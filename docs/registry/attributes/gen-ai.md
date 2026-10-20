@@ -399,6 +399,12 @@ contracted price, effective price after discounts), this attribute
 SHOULD record the effective cost, the amount actually charged after
 any applicable discounts or commitments.
 
+The amount covers only the charges that whoever produced the value was
+able to price. Which charges those are varies by emitter and by
+provider, so the amount is not guaranteed to be the operation's
+complete charge, and no attribute records which charge classes are
+included.
+
 This attribute records only the cost of the operation being recorded and
 MUST NOT include cost attributable to nested operations. Note that this
 alone does not make cost summable across a trace: if two layers of
@@ -419,6 +425,10 @@ be set.
 **[46] `gen_ai.usage.cost.source`:** Distinguishes cost values received in the response from cost values
 computed at recording time by the emitting component. See the enum
 member notes for the receive-vs-derive test.
+
+This attribute records provenance only. Neither value indicates which
+charge classes the amount covers, and neither implies the amount is the
+operation's complete charge.
 
 **[47] `gen_ai.usage.image.cache_read.input_tokens`:** The value SHOULD be included in `gen_ai.usage.cache_read.input_tokens` and in `gen_ai.usage.image.input_tokens`.
 
@@ -572,11 +582,15 @@ what `gen_ai.workflow.name` means in the context of that framework.
 | `local` | The emitting component computed the value itself. [61] | ![Development](https://img.shields.io/badge/-development-blue) |
 | `provider` | The cost value was present in the response the client received. [62] | ![Development](https://img.shields.io/badge/-development-blue) |
 
-**[61]:** No cost was present in the response; the emitting component
-computed the value at recording time from token counts and
-pricing data it owns, such as a configured pricing table or
+**[61]:** No cost value was present in the response; the emitting
+component derived the value at recording time from pricing
+data it owns, such as a configured pricing table or
 maintained pricing data bundled as a versioned dependency
-(e.g. `genai-prices`).
+(e.g. `genai-prices`). Which charge classes the amount
+covers, whether token counts, built-in tool calls such as
+web search, per-request fees, or any combination, depends on
+the pricing data the component holds and is not constrained
+by this member.
 
 **[62]:** The cost value was present in the response the instrumented
 client received, whether from the model provider directly or

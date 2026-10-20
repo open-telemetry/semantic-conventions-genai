@@ -120,6 +120,10 @@ be set.
 computed at recording time by the emitting component. See the enum
 member notes for the receive-vs-derive test.
 
+This attribute records provenance only. Neither value indicates which
+charge classes the amount covers, and neither implies the amount is the
+operation's complete charge.
+
 **[7] `server.address`:** When observed from the client side, and when communicating through an intermediary, `server.address` SHOULD represent the server address behind any intermediaries, for example proxies, if it's available.
 
 ---
@@ -187,11 +191,15 @@ member notes for the receive-vs-derive test.
 | `local` | The emitting component computed the value itself. [12] | ![Development](https://img.shields.io/badge/-development-blue) |
 | `provider` | The cost value was present in the response the client received. [13] | ![Development](https://img.shields.io/badge/-development-blue) |
 
-**[12]:** No cost was present in the response; the emitting component
-computed the value at recording time from token counts and
-pricing data it owns, such as a configured pricing table or
+**[12]:** No cost value was present in the response; the emitting
+component derived the value at recording time from pricing
+data it owns, such as a configured pricing table or
 maintained pricing data bundled as a versioned dependency
-(e.g. `genai-prices`).
+(e.g. `genai-prices`). Which charge classes the amount
+covers, whether token counts, built-in tool calls such as
+web search, per-request fees, or any combination, depends on
+the pricing data the component holds and is not constrained
+by this member.
 
 **[13]:** The cost value was present in the response the instrumented
 client received, whether from the model provider directly or
