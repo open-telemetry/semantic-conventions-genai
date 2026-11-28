@@ -37,10 +37,20 @@ GenAI clients, MCP, and provider-specific conventions. Attributes live in
 9. **Stay in the GenAI domain.** This repo holds GenAI-related conventions. If a
    proposal is broader than GenAI, take it to
    [open-telemetry/semantic-conventions](https://github.com/open-telemetry/semantic-conventions).
+10. **Only require structural discriminators in JSON schemas.** In
+    `docs/gen-ai/non-normative/models.py`, only union `type` discriminators
+    may be required. Mark all other fields optional with
+    `Optional[...] = Field(default=None, ...)`. Put attribute-level producer
+    rules in the specification docs, and type- or field-specific producer
+    requirements in `models.py` descriptions (generated into
+    `model/gen-ai/*.json`) rather than JSON Schema `required`. Never add a
+    required field to an existing type. See
+    [.github/instructions/json-schemas.instructions.md](.github/instructions/json-schemas.instructions.md).
 ## Workflow
 
 ```bash
 make generate-all      # regenerate registry docs, embedded tables, reports — run after editing model
+make test-json-schemas # validate sample documents against model/gen-ai/*.json; see docs/gen-ai/non-normative/tests/README.md
 
 cd reference
 uv run run-scenario <library>   # or --all; runs scenario, validates telemetry, writes data.json
@@ -60,7 +70,7 @@ changes, not a skill to invoke.
 
 ## Further reading
 
-- [How to write conventions - best practices](https://github.com/open-telemetry/semantic-conventions/blob/v1.44.0/docs/how-to-write-conventions/README.md#best-practices)
-- [Naming](https://github.com/open-telemetry/semantic-conventions/blob/v1.44.0/docs/general/naming.md)
-- [Events](https://github.com/open-telemetry/semantic-conventions/blob/v1.44.0/docs/general/events.md)
-- [Recording errors](https://github.com/open-telemetry/semantic-conventions/blob/v1.44.0/docs/general/recording-errors.md)
+- [How to write conventions - best practices](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/how-to-write-conventions/README.md#best-practices)
+- [Naming](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/naming.md)
+- [Events](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/events.md)
+- [Recording errors](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/recording-errors.md)
