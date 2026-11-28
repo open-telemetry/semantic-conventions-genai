@@ -735,10 +735,19 @@ def run_generate_media():
 
 
 def _stream_usage_response(request):
-    """Gemini stream with tool-use and reasoning counts on the final chunk."""
+    """Gemini stream with cumulative usage on both chunks."""
     assert request.url.path.endswith(":streamGenerateContent")
     chunks = [
-        {"candidates": [{"content": {"role": "model", "parts": [{"text": "Hello!"}]}}]},
+        {
+            "candidates": [{"content": {"role": "model", "parts": [{"text": "Hello!"}]}}],
+            "usageMetadata": {
+                "promptTokenCount": 12,
+                "toolUsePromptTokenCount": 3,
+                "candidatesTokenCount": 2,
+                "thoughtsTokenCount": 5,
+                "totalTokenCount": 22,
+            },
+        },
         {
             "candidates": [{"finishReason": "STOP"}],
             "usageMetadata": {
