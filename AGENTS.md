@@ -39,6 +39,7 @@ GenAI clients, MCP, and provider-specific conventions. Attributes live in
    [open-telemetry/semantic-conventions](https://github.com/open-telemetry/semantic-conventions).
 10. **Only require structural discriminators in JSON schemas.** In
     `docs/gen-ai/non-normative/models.py`, only union `type` discriminators
+    (and `type_original` on `_OTHER` types)
     may be required. Mark all other fields optional with
     `Optional[...] = Field(default=None, ...)`. Put attribute-level producer
     rules in the specification docs, and type- or field-specific producer

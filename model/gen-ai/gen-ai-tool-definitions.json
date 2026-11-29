@@ -58,13 +58,14 @@
         },
         "GenericToolDefinition": {
             "additionalProperties": true,
-            "description": "Fallback for consumers when a tool definition has a `type` not defined by\nthis version of semantic conventions (such as a provider-specific built-in\ntool or a tool type added in a newer version).",
+            "description": "Fallback for consumers when a tool definition has a `type` not defined by\nthis version of semantic conventions, such as a custom tool type documented\nby provider semantic conventions or a tool type added in a newer version.",
             "properties": {
                 "type": {
-                    "description": "The type of the tool. When recording a provider-specific tool definition, it is RECOMMENDED to prefix the value with `gen_ai.provider.name` (for example `anthropic.web_search_20250305`) to avoid name collisions with current or future tool types defined by semantic conventions.",
+                    "description": "The type of the tool. Custom tool types documented by provider semantic conventions SHOULD prefix the value with `gen_ai.provider.name` (for example `anthropic.web_search_20250305`).",
                     "not": {
                         "enum": [
-                            "function"
+                            "function",
+                            "_OTHER"
                         ]
                     },
                     "title": "Type",
@@ -89,6 +90,29 @@
             ],
             "title": "GenericToolDefinition",
             "type": "object"
+        },
+        "OtherToolDefinition": {
+            "additionalProperties": true,
+            "description": "Represents a tool definition with a type that semantic conventions don't\ndocument. See\n[Undocumented types](/docs/gen-ai/gen-ai-spans.md#undocumented-types).",
+            "properties": {
+                "type": {
+                    "const": "_OTHER",
+                    "description": "Set to `_OTHER` for a tool type that semantic conventions don't document.",
+                    "title": "Type",
+                    "type": "string"
+                },
+                "type_original": {
+                    "description": "The tool type as reported by the provider, for example `web_search_20250305`.",
+                    "title": "Type Original",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "type",
+                "type_original"
+            ],
+            "title": "OtherToolDefinition",
+            "type": "object"
         }
     },
     "description": "Represents the list of tool definitions available to the GenAI agent or model.",
@@ -96,6 +120,9 @@
         "anyOf": [
             {
                 "$ref": "#/$defs/FunctionToolDefinition"
+            },
+            {
+                "$ref": "#/$defs/OtherToolDefinition"
             },
             {
                 "$ref": "#/$defs/GenericToolDefinition"
