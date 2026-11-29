@@ -532,13 +532,24 @@ conforming to their JSON schemas. Instrumentations SHOULD populate fields when
 values are available, unless the field description says otherwise.
 
 The JSON schemas describe the structure of these attribute values in the
-OpenTelemetry data model, not an export format or encoding. Producers SHOULD
-use them as a reference for modeling values with language-specific `AnyValue`
-types. For example, a property with `"format": "binary"` SHOULD be recorded as
-a byte array, not a string.
+OpenTelemetry data model, not an export format or encoding. Instrumentations
+SHOULD NOT serialize these values to JSON strings. Instrumentations SHOULD use
+the JSON schemas as a reference for modeling values with language-specific
+[AnyValue](https://opentelemetry.io/docs/specs/otel/common/#anyvalue) types,
+which OTLP exporters translate to the
+[`AnyValue` proto](https://github.com/open-telemetry/opentelemetry-proto/blob/v1.11.1/opentelemetry/proto/common/v1/common.proto#L25-L53),
+and map JSON Schema types as follows:
+
+| JSON Schema | AnyValue |
+|---|---|
+| `object` | map |
+| `array` | array |
+| `string` | string, or byte array for `"format": "binary"` |
+| `integer`, `number`, `boolean` | int, double, bool |
+| `null` (not recommended for producers) | empty value |
 
 Instrumentations SHOULD omit properties that have no value. Consumers should
-treat a property with a `null` value the same as an absent property.
+treat a property with a `null` or empty value the same as an absent property.
 
 Instrumentation MAY provide a configuration option allowing to truncate properties
 such as individual message contents, preserving JSON structure.
