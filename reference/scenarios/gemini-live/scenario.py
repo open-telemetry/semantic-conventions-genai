@@ -42,7 +42,6 @@ boundaries for a full user-and-model exchange.
 
 import asyncio
 import base64
-import json
 import os
 import ssl
 import time
@@ -91,38 +90,34 @@ def _audio_modality_tokens(details):
 
 def _user_audio_message():
     """The user's spoken input as an audio-modality input message."""
-    return json.dumps(
-        [
-            {
-                "role": "user",
-                "parts": [
-                    {
-                        "type": "blob",
-                        "modality": "audio",
-                        "mime_type": "audio/pcm",
-                        "content": INPUT_AUDIO_B64,
-                    }
-                ],
-            }
-        ]
-    )
+    return [
+        {
+            "role": "user",
+            "parts": [
+                {
+                    "type": "blob",
+                    "modality": "audio",
+                    "mime_type": "audio/pcm",
+                    "content": INPUT_AUDIO_B64,
+                }
+            ],
+        }
+    ]
 
 
 def _user_transcription_message(transcript):
     """The provider's transcription of the user's spoken input."""
-    return json.dumps(
-        [
-            {
-                "role": "user",
-                "parts": [
-                    {
-                        "type": "transcription",
-                        "content": transcript,
-                    }
-                ],
-            }
-        ]
-    )
+    return [
+        {
+            "role": "user",
+            "parts": [
+                {
+                    "type": "transcription",
+                    "content": transcript,
+                }
+            ],
+        }
+    ]
 
 
 def _output_type(response_modalities):
@@ -153,20 +148,18 @@ def _live_attributes(request_model, host, port, operation, output_type=None):
 
 def _tool_result_message(function_call, result):
     """The tool result as the input message for the answer generation."""
-    return json.dumps(
-        [
-            {
-                "role": "tool",
-                "parts": [
-                    {
-                        "type": "tool_call_response",
-                        "id": function_call["id"],
-                        "response": result,
-                    }
-                ],
-            }
-        ]
-    )
+    return [
+        {
+            "role": "tool",
+            "parts": [
+                {
+                    "type": "tool_call_response",
+                    "id": function_call["id"],
+                    "response": result,
+                }
+            ],
+        }
+    ]
 
 
 def _execute_tool(function_call):
@@ -340,7 +333,7 @@ async def _run_generation(
             print(f"    -> {transcript[:60]} ({finish_reason})")
 
         span.set_attribute("gen_ai.response.finish_reasons", [finish_reason])
-        span.set_attribute("gen_ai.output.messages", json.dumps(output_messages))
+        span.set_attribute("gen_ai.output.messages", output_messages)
         if usage:
             if usage.prompt_token_count:
                 span.set_attribute("gen_ai.usage.input_tokens", usage.prompt_token_count)
