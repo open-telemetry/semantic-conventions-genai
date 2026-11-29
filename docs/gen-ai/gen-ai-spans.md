@@ -388,6 +388,9 @@ unless the field description says otherwise.
 > [!Warning]
 > This attribute may contain sensitive information including user/PII data.
 
+See [Recording content on attributes](/docs/gen-ai/gen-ai-spans.md#recording-content-on-attributes)
+section for more details.
+
 This attribute MUST be recorded as an [AnyValue](https://opentelemetry.io/docs/specs/otel/common/#anyvalue) conforming to its [JSON schema](/model/gen-ai/gen-ai-memory-records.json).
 
 ---
@@ -511,7 +514,9 @@ application needs and maturity:
 #### Recording content on attributes
 
 The content captured in `gen_ai.system_instructions`, `gen_ai.input.messages`,
-`gen_ai.output.messages`, and `gen_ai.tool.definitions` attributes is likely to be large.
+`gen_ai.output.messages`, `gen_ai.tool.definitions`, `gen_ai.tool.call.arguments`,
+`gen_ai.tool.call.result`, `gen_ai.retrieval.documents`, `gen_ai.memory.records`,
+and `gen_ai.prompt.variables` attributes is likely to be large.
 
 It may contain media, and even in the text form, it may be larger than
 observability backend limits for telemetry envelopes or attribute values.
@@ -531,6 +536,9 @@ OpenTelemetry data model, not an export format or encoding. Producers SHOULD
 use them as a reference for modeling values with language-specific `AnyValue`
 types. For example, a property with `"format": "binary"` SHOULD be recorded as
 a byte array, not a string.
+
+Instrumentations SHOULD omit properties that have no value. Consumers should
+treat a property with a `null` value the same as an absent property.
 
 Instrumentation MAY provide a configuration option allowing to truncate properties
 such as individual message contents, preserving JSON structure.
