@@ -20,9 +20,18 @@ where the source agent and function-tool call are available. The returned agent
 provides the target name. The tool records `pass_control` and ends before the
 target's SDK turn begins. Each agent's turn has its own `invoke_agent` span.
 
+Both delegation scenarios (`Agent.as_tool` and `handoff()`) propagate the
+active agent name and delegation lineage through OpenTelemetry Context, and
+the underlying `openai` client call boundary reads that context to record
+`gen_ai.client.inference.usage.{input,output}_tokens` (with `gen_ai.agent.name`)
+and `gen_ai.client.inference.usage.rollup.{input,output}_tokens`. Assertions
+in `scenario.py` check own-spend and roll-up totals across both `return_to_caller`
+and `pass_control` delegation.
+
 | Operation | Should be instrumented here | Status |
 | --- | --- | --- |
-| inference (`chat`) | No — delegates to the `openai` client | ✅ Correctly not emitted |
+| inference (`chat` span) | No — delegates to the `openai` client | ✅ Correctly not emitted |
+| inference usage & roll-up metrics | No — owned by `openai`; recorded at the `openai` call boundary here to demonstrate reading delegation lineage from OTel Context | ✅ Demonstrated (via `openai` hook) |
 | invoke_agent (internal) | Yes — each agent that `Runner.run` executes | ✅ Implemented |
 | invoke_runner | Yes — `Runner.run` is the SDK entrypoint | ✅ Implemented |
 | execute_tool | Yes — the SDK runs the function tool | ✅ Implemented |

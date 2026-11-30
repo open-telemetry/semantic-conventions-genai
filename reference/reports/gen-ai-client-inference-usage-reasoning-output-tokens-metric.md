@@ -6,24 +6,26 @@
 
 | Attribute | Supporting Libraries |
 | --- | --- |
-| gen_ai.operation.name | [google-genai], [groq], [openai] |
-| gen_ai.provider.name | [google-genai], [groq], [openai] |
+| gen_ai.operation.name | [google-adk], [google-genai], [groq], [openai] |
+| gen_ai.provider.name | [google-adk], [google-genai], [groq], [openai] |
 
 ## Conditionally Required
 
 | Attribute | Supporting Libraries |
 | --- | --- |
-| gen_ai.request.model | [google-genai], [groq], [openai] |
-| server.port | [groq], [openai] |
+| gen_ai.agent.name | [google-adk] |
+| gen_ai.request.model | [google-adk], [google-genai], [groq], [openai] |
+| server.port | [google-adk], [groq], [openai] |
 
 ## Recommended
 
 | Attribute | Supporting Libraries |
 | --- | --- |
-| gen_ai.response.model | [google-genai], [groq], [openai] |
+| gen_ai.response.model | [google-adk], [google-genai], [groq], [openai] |
 | gen_ai.response.service_tier | [openai] |
-| server.address | [groq], [openai] |
+| server.address | [google-adk], [groq], [openai] |
 
+[google-adk]: ../scenarios/google-adk/scenario.py
 [google-genai]: ../scenarios/google-genai/scenario.py
 [groq]: ../scenarios/groq/scenario.py
 [openai]: ../scenarios/openai/scenario.py

@@ -16,4 +16,4 @@ dependencies = [
 extend = "../pyproject.toml"
 
 [tool.setuptools]
-py-modules = ["reference_shared"]
+py-modules = ["reference_shared", "inference_metrics"]

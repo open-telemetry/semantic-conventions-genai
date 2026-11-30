@@ -21,17 +21,26 @@ from semconv_genai.semconv_model import entity_specs, metric_specs, span_specs
 
 _TOOL_CALLS = "gen_ai.invoke_agent.tool_calls"
 _INFERENCE_CALLS = "gen_ai.invoke_agent.inference_calls"
+_INFERENCE_USAGE_COUNTERS = (
+    "gen_ai.client.inference.usage.input_tokens",
+    "gen_ai.client.inference.usage.output_tokens",
+    "gen_ai.client.inference.usage.cache_read.input_tokens",
+    "gen_ai.client.inference.usage.cache_write.input_tokens",
+    "gen_ai.client.inference.usage.reasoning.output_tokens",
+)
+_INFERENCE_USAGE_ROLLUP_COUNTERS = (
+    "gen_ai.client.inference.usage.rollup.input_tokens",
+    "gen_ai.client.inference.usage.rollup.output_tokens",
+)
 
 
 def test_metric_specs_expose_conditionally_required_agent_name():
     specs = metric_specs()
     assert specs, "expected at least one tracked metric"
-    # Only the per-invocation agent metrics are agent-scoped; gen_ai.client.*
-    # metrics (token usage, operation duration) are not dimensioned by
-    # gen_ai.agent.name, so this checks the invoke_agent metrics specifically
-    # rather than every tracked metric.
-    for name in (_INFERENCE_CALLS, _TOOL_CALLS):
+    for name in (_INFERENCE_CALLS, _TOOL_CALLS, *_INFERENCE_USAGE_COUNTERS):
         assert "gen_ai.agent.name" in specs[name].conditionally_required, name
+    for name in _INFERENCE_USAGE_ROLLUP_COUNTERS:
+        assert "gen_ai.agent.name" in specs[name].required, name
 
 
 def test_metric_specs_are_named_as_the_registry_names_them():

@@ -78,6 +78,17 @@ scenarios:
         context:
           attribute_key: gen_ai.operation.name
         reason: ADK native instrumentation records the gen_ai.invoke_agent.* metrics without gen_ai.operation.name.
+    metrics:
+      - gen_ai.client.inference.usage.cache_read.input_tokens
+      - gen_ai.client.inference.usage.input_tokens
+      - gen_ai.client.inference.usage.output_tokens
+      - gen_ai.client.inference.usage.reasoning.output_tokens
+      - gen_ai.client.inference.usage.rollup.input_tokens
+      - gen_ai.client.inference.usage.rollup.output_tokens
+      - gen_ai.execute_tool.duration
+      - gen_ai.invoke_agent.duration
+      - gen_ai.invoke_agent.inference_calls
+      - gen_ai.invoke_agent.tool_calls
     spans:
       - match:
           attributes:

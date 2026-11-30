@@ -30,6 +30,11 @@ scenarios:
           keyed_attr: gen_ai.tool.name
           operation: execute_tool
         reason: The runner does not recognize the span-name refinements for skill and command tools.
+    metrics:
+      - gen_ai.client.inference.usage.input_tokens
+      - gen_ai.client.inference.usage.output_tokens
+      - gen_ai.client.inference.usage.rollup.input_tokens
+      - gen_ai.client.inference.usage.rollup.output_tokens
     events:
       - gen_ai.execute_tool.exception
       - gen_ai.invoke_agent.exception
