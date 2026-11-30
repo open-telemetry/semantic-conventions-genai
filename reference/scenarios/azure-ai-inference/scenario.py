@@ -2,6 +2,7 @@
 
 import os
 import time
+from contextlib import contextmanager
 
 from opentelemetry._logs import SeverityNumber
 from opentelemetry.trace import SpanKind, StatusCode
@@ -38,27 +39,40 @@ _embeddings_duration = _reference_meter.create_histogram(
         60,
     ],
 )
+_TOKEN_BUCKET_BOUNDARIES = (1, 4, 16, 64, 256, 1024, 4096, 16384, 65536, 262144, 1048576, 4194304, 16777216, 67108864)
 _embeddings_input_tokens = _reference_meter.create_histogram(
     "gen_ai.client.embeddings.operation.input_tokens",
     unit="{token}",
     description="The number of input tokens used per embeddings operation.",
-    explicit_bucket_boundaries_advisory=[
-        1,
-        4,
-        16,
-        64,
-        256,
-        1024,
-        4096,
-        16384,
-        65536,
-        262144,
-        1048576,
-        4194304,
-        16777216,
-        67108864,
-    ],
+    explicit_bucket_boundaries_advisory=_TOKEN_BUCKET_BOUNDARIES,
 )
+_operation_input_tokens = _reference_meter.create_histogram(
+    "gen_ai.client.inference.operation.input_tokens",
+    unit="{token}",
+    description="The number of input (prompt) tokens used per inference operation.",
+    explicit_bucket_boundaries_advisory=_TOKEN_BUCKET_BOUNDARIES,
+)
+_operation_output_tokens = _reference_meter.create_histogram(
+    "gen_ai.client.inference.operation.output_tokens",
+    unit="{token}",
+    description="The number of output (completion) tokens used per inference operation.",
+    explicit_bucket_boundaries_advisory=_TOKEN_BUCKET_BOUNDARIES,
+)
+
+
+@contextmanager
+def _inference_token_metrics(span_attributes):
+    """Record the inference token histograms when the operation ends, including on failure."""
+    metric = {"attributes": dict(span_attributes), "usage": None}
+    try:
+        yield metric
+    except Exception as exc:
+        metric["attributes"]["error.type"] = type(exc).__qualname__
+        raise
+    finally:
+        usage = metric["usage"]
+        _operation_input_tokens.record((usage.prompt_tokens if usage else None) or 0, metric["attributes"])
+        _operation_output_tokens.record((usage.completion_tokens if usage else None) or 0, metric["attributes"])
 
 
 def run_chat_reference(client):
@@ -77,9 +91,12 @@ def run_chat_reference(client):
         span_attributes["server.address"] = host
     if port is not None:
         span_attributes["server.port"] = port
-    with _reference_tracer.start_as_current_span(
-        "chat gpt-4o-mini", kind=SpanKind.CLIENT, attributes=span_attributes
-    ) as span:
+    with (
+        _reference_tracer.start_as_current_span(
+            "chat gpt-4o-mini", kind=SpanKind.CLIENT, attributes=span_attributes
+        ) as span,
+        _inference_token_metrics(span_attributes) as metric,
+    ):
         user_content = "Say hello."
         resp = client.complete(
             model=request_model,
@@ -89,6 +106,8 @@ def run_chat_reference(client):
         span.set_attribute("gen_ai.response.id", resp.id)
         finish_reasons = [str(c.finish_reason) if c.finish_reason else "error" for c in resp.choices]
         span.set_attribute("gen_ai.response.finish_reasons", finish_reasons)
+        metric["attributes"]["gen_ai.response.model"] = resp.model
+        metric["usage"] = resp.usage
         if resp.usage:
             span.set_attribute("gen_ai.usage.input_tokens", resp.usage.prompt_tokens)
             span.set_attribute("gen_ai.usage.output_tokens", resp.usage.completion_tokens)
@@ -160,9 +179,12 @@ def run_chat_tool_call_reference(client):
         span_attributes_2["server.address"] = host
     if port is not None:
         span_attributes_2["server.port"] = port
-    with _reference_tracer.start_as_current_span(
-        "chat gpt-4o-mini", kind=SpanKind.CLIENT, attributes=span_attributes_2
-    ) as span:
+    with (
+        _reference_tracer.start_as_current_span(
+            "chat gpt-4o-mini", kind=SpanKind.CLIENT, attributes=span_attributes_2
+        ) as span,
+        _inference_token_metrics(span_attributes_2) as metric,
+    ):
         span.set_attribute(
             "gen_ai.tool.definitions",
             [
@@ -183,6 +205,8 @@ def run_chat_tool_call_reference(client):
         span.set_attribute("gen_ai.response.id", resp.id)
         finish_reasons = [str(c.finish_reason) if c.finish_reason else "error" for c in resp.choices]
         span.set_attribute("gen_ai.response.finish_reasons", finish_reasons)
+        metric["attributes"]["gen_ai.response.model"] = resp.model
+        metric["usage"] = resp.usage
         if resp.usage:
             span.set_attribute("gen_ai.usage.input_tokens", resp.usage.prompt_tokens)
             span.set_attribute("gen_ai.usage.output_tokens", resp.usage.completion_tokens)
@@ -209,9 +233,12 @@ def run_chat_streaming_reference(client):
         span_attributes_3["server.address"] = host
     if port is not None:
         span_attributes_3["server.port"] = port
-    with _reference_tracer.start_as_current_span(
-        "chat gpt-4o-mini", kind=SpanKind.CLIENT, attributes=span_attributes_3
-    ) as span:
+    with (
+        _reference_tracer.start_as_current_span(
+            "chat gpt-4o-mini", kind=SpanKind.CLIENT, attributes=span_attributes_3
+        ) as span,
+        _inference_token_metrics(span_attributes_3) as metric,
+    ):
         stream = client.complete(
             model=request_model,
             messages=[UserMessage(content="Tell me a joke.")],
@@ -236,8 +263,10 @@ def run_chat_streaming_reference(client):
                     finish_reasons_by_index[choice.index] = str(choice.finish_reason)
         if model:
             span.set_attribute("gen_ai.response.model", model)
+            metric["attributes"]["gen_ai.response.model"] = model
         if response_id:
             span.set_attribute("gen_ai.response.id", response_id)
+        metric["usage"] = usage
         if usage:
             span.set_attribute("gen_ai.usage.input_tokens", usage.prompt_tokens)
             span.set_attribute("gen_ai.usage.output_tokens", usage.completion_tokens)
