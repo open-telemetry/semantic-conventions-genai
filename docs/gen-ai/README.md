@@ -44,9 +44,9 @@ context, instrumentation SHOULD prefer the library's value.
 
 On operations where `gen_ai.agent.name` identifies the target (`invoke_agent`,
 `create_agent`, or A2A client spans), instrumentations MUST NOT populate it from
-outer context. Instrumentation of a nested agent SHOULD replace the propagated
-`gen_ai.agent.name` with that agent's name, or clear it when the agent has no
-name, for operations it performs.
+outer context. Agent instrumentations SHOULD set the propagated
+`gen_ai.agent.name` to the agent's name, or clear it when the agent has no
+name, for operations performed by that agent.
 
 Instrumentations SHOULD NOT propagate attributes not listed here.
 Instrumentations SHOULD NOT use these attributes on signals that don't reference them
