@@ -66,9 +66,12 @@ def invocation_scope():
         context.detach(token)
 
 
-def root_invocation_attributes() -> dict:
-    """Return `gen_ai.agent.invocation.root`: `true` if no tracked invocation is active, else empty."""
-    return {} if context.get_value(_INVOCATION_KEY) else {"gen_ai.agent.invocation.root": True}
+def is_root_invocation() -> bool:
+    """Return whether no tracked invoke_* invocation is active in the current context.
+
+    Callers set ``gen_ai.agent.invocation.root`` inline when this returns ``True``.
+    """
+    return not context.get_value(_INVOCATION_KEY)
 
 
 def inference_duration_view() -> View:

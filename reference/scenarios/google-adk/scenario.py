@@ -16,10 +16,10 @@ from opentelemetry.trace import StatusCode
 from reference_shared import (
     flush_and_shutdown,
     invocation_scope,
+    is_root_invocation,
     reference_event_logger,
     reference_meter,
     reference_tracer,
-    root_invocation_attributes,
     setup_otel,
 )
 
@@ -252,8 +252,9 @@ def run_agent_reference():
             # `Runner` is not itself an agent or a workflow, so its invocation is `invoke_runner`.
             runner_span_attributes = {
                 "gen_ai.operation.name": "invoke_runner",
-                **root_invocation_attributes(),
             }
+            if is_root_invocation():
+                runner_span_attributes["gen_ai.agent.invocation.root"] = True
             runner_start = time.perf_counter()
             with (
                 _reference_tracer.start_as_current_span(
@@ -268,10 +269,11 @@ def run_agent_reference():
                 )
                 agent_span_attributes = {
                     "gen_ai.operation.name": "invoke_agent",
-                    **root_invocation_attributes(),
                     "gen_ai.request.model": request_model,
                     "gen_ai.agent.name": agent.name,
                 }
+                if is_root_invocation():
+                    agent_span_attributes["gen_ai.agent.invocation.root"] = True
                 agent_start = time.perf_counter()
                 with _reference_tracer.start_as_current_span(
                     "invoke_agent test_agent", attributes=agent_span_attributes, record_exception=False
@@ -528,12 +530,13 @@ def run_multi_agent_delegation_reference():
                 return
             sub_agent_span_attributes = {
                 "gen_ai.operation.name": "invoke_agent",
-                **root_invocation_attributes(),
                 "gen_ai.request.model": agent.model.model,
                 "gen_ai.agent.name": agent.name,
                 "gen_ai.agent.description": agent.description,
                 "gen_ai.conversation.id": session_id,
             }
+            if is_root_invocation():
+                sub_agent_span_attributes["gen_ai.agent.invocation.root"] = True
             with _reference_tracer.start_as_current_span(
                 f"invoke_agent {agent.name}", attributes=sub_agent_span_attributes, record_exception=False
             ) as sub_agent_span:
@@ -592,11 +595,12 @@ def run_multi_agent_delegation_reference():
             session = await session_service.create_session(app_name="delegation_app", user_id="test_user")
             agent_span_attributes = {
                 "gen_ai.operation.name": "invoke_agent",
-                **root_invocation_attributes(),
                 "gen_ai.request.model": request_model,
                 "gen_ai.agent.name": root_agent.name,
                 "gen_ai.agent.description": root_agent.description,
             }
+            if is_root_invocation():
+                agent_span_attributes["gen_ai.agent.invocation.root"] = True
             with (
                 _reference_tracer.start_as_current_span(
                     "invoke_agent root_agent", attributes=agent_span_attributes, record_exception=False
@@ -727,11 +731,12 @@ def run_multi_agent_handoff_reference():
     async def traced_agent_run(agent, parent_context):
         attributes = {
             "gen_ai.operation.name": "invoke_agent",
-            **root_invocation_attributes(),
             "gen_ai.agent.name": agent.name,
             "gen_ai.request.model": agent.model.model,
             "gen_ai.conversation.id": parent_context.session.id,
         }
+        if is_root_invocation():
+            attributes["gen_ai.agent.invocation.root"] = True
         span = _reference_tracer.start_span(f"invoke_agent {agent.name}", attributes=attributes)
         input_tokens = None
         output_tokens = None
@@ -784,10 +789,11 @@ def run_multi_agent_handoff_reference():
     async def run():
         session = await session_service.create_session(app_name=runner.app_name, user_id="test_user")
         # `Runner` is not itself an agent or a workflow, so its invocation is `invoke_runner`.
+        runner_span_attributes = {"gen_ai.operation.name": "invoke_runner"}
+        if is_root_invocation():
+            runner_span_attributes["gen_ai.agent.invocation.root"] = True
         with (
-            _reference_tracer.start_as_current_span(
-                "invoke_runner", attributes={"gen_ai.operation.name": "invoke_runner", **root_invocation_attributes()}
-            ),
+            _reference_tracer.start_as_current_span("invoke_runner", attributes=runner_span_attributes),
             invocation_scope(),
         ):
             async for event in runner.run_async(

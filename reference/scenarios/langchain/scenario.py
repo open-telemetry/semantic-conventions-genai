@@ -11,10 +11,10 @@ from opentelemetry.trace import StatusCode
 from reference_shared import (
     flush_and_shutdown,
     invocation_scope,
+    is_root_invocation,
     reference_event_logger,
     reference_meter,
     reference_tracer,
-    root_invocation_attributes,
     setup_otel,
 )
 
@@ -72,10 +72,11 @@ async def agent_node(state: GraphState) -> GraphState:
     input_text = state["messages"][-1]
     agent_span_attributes = {
         "gen_ai.operation.name": "invoke_agent",
-        **root_invocation_attributes(),
         "gen_ai.agent.name": AGENT_NAME,
         "gen_ai.request.model": AGENT_MODEL,
     }
+    if is_root_invocation():
+        agent_span_attributes["gen_ai.agent.invocation.root"] = True
     with _reference_tracer.start_as_current_span(
         f"invoke_agent {AGENT_NAME}", attributes=agent_span_attributes, record_exception=False
     ) as agent_span:
@@ -352,8 +353,9 @@ async def run_workflow_reference():
     workflow_name = graph.name
     workflow_span_attributes = {
         "gen_ai.operation.name": "invoke_workflow",
-        **root_invocation_attributes(),
     }
+    if is_root_invocation():
+        workflow_span_attributes["gen_ai.agent.invocation.root"] = True
     with (
         _reference_tracer.start_as_current_span(
             f"invoke_workflow {workflow_name}", attributes=workflow_span_attributes
