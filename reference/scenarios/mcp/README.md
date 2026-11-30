@@ -11,4 +11,8 @@ retrieval (`prompts/get`), and resource reads (`resources/read`).
 | Operation | Should be instrumented here | Status |
 | --- | --- | --- |
 | `mcp.client` (`mcp.client.operation.duration`, `mcp.client.operation.active`) | Yes — MCP client per-request boundary (`ClientSession.send_request`) | ✅ Implemented |
-| `mcp.server` (`mcp.server.operation.duration`, `mcp.server.operation.active`) | Yes — MCP server request boundary (`ServerMiddleware` + ASGI response completion) | ✅ Implemented |
+| `mcp.server` (`mcp.server.operation.duration`, `mcp.server.operation.active`) | Yes — MCP server request boundary (`ServerMiddleware` + ASGI response/disconnect lifecycle) | ✅ Implemented |
+| `mcp.client.session.duration` | Yes — SDK client startup, initialization, and termination | ✅ Implemented |
+| `mcp.server.session.duration` | Yes — SDK connection loop for the stateful Streamable HTTP session | ✅ Implemented |
+
+The session histograms record one measurement per initialized session, with the negotiated MCP protocol version. They don't record the session ID.
