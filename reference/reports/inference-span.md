@@ -63,9 +63,9 @@
 
 | Attribute | Supporting Libraries |
 | --- | --- |
-| gen_ai.input.messages | [agent-framework], [anthropic], [aws-bedrock], [claude-agent-sdk], [groq], [litellm], [mistralai], [openai] |
+| gen_ai.input.messages | [agent-framework], [anthropic], [aws-bedrock], [claude-agent-sdk], [groq], [litellm], [mistralai], [oci-generative-ai], [openai] |
 | gen_ai.input.messages_ref | [anthropic] |
-| gen_ai.output.messages | [agent-framework], [anthropic], [aws-bedrock], [claude-agent-sdk], [litellm], [mistralai], [openai] |
+| gen_ai.output.messages | [agent-framework], [anthropic], [aws-bedrock], [claude-agent-sdk], [litellm], [mistralai], [oci-generative-ai], [openai] |
 | gen_ai.output.messages_ref | [anthropic] |
 | gen_ai.prompt.variables | [aws-bedrock], [openai] |
 | gen_ai.system_instructions | [agent-framework], [anthropic] |

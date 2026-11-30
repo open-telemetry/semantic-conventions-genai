@@ -6,13 +6,14 @@
 
 | Attribute | Supporting Libraries |
 | --- | --- |
-| exception.message | [openai] |
-| exception.type | [openai] |
+| exception.message | [oci-generative-ai], [openai] |
+| exception.type | [oci-generative-ai], [openai] |
 
 ## Recommended
 
 | Attribute | Supporting Libraries |
 | --- | --- |
-| exception.stacktrace | [openai] |
+| exception.stacktrace | [oci-generative-ai], [openai] |
 
+[oci-generative-ai]: ../scenarios/oci-generative-ai/scenario.py
 [openai]: ../scenarios/openai/scenario.py
