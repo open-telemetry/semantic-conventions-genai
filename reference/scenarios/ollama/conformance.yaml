@@ -61,9 +61,10 @@ scenarios:
     spans:
       # Every chat span that succeeds carries the same request options and the
       # same mock response timings, so the Ollama refinement attributes are
-      # asserted once for all eight scenarios (basic, tool call, formatted,
+      # asserted once for all ten scenarios (basic, tool call, formatted,
       # streaming, streaming tool call, the two span content capture modes,
-      # and the cached prompt-token chat); the successful finish reason keeps
+      # the two default-EVENT_ONLY tool-call runs, and the cached
+      # prompt-token chat); the successful finish reason keeps
       # the mid-stream failure
       # span out, now that the stream identifies the model before the
       # connection drops.
@@ -74,7 +75,7 @@ scenarios:
             gen_ai.response.finish_reasons: [stop]
           type: gen_ai.client.inference
         expect:
-          count: 8
+          count: 10
           attributes:
             ollama.request.num_ctx: 2048
             ollama.request.num_batch: 512
@@ -96,6 +97,21 @@ scenarios:
           attributes:
             gen_ai.tool.definitions:
               present: true
+            gen_ai.response.finish_reasons: [stop]
+      # The non-streaming tool-call run under the default EVENT_ONLY capture
+      # mode keeps the offered tool definitions off the span while the
+      # operation details event carries them, per the content capture
+      # configuration.
+      - match:
+          attributes:
+            gen_ai.operation.name: chat
+            gen_ai.request.seed: 51
+          type: gen_ai.client.inference
+        expect:
+          count: 1
+          attributes:
+            gen_ai.tool.definitions:
+              present: false
             gen_ai.response.finish_reasons: [stop]
       # The formatted scenario is singled out by its seed; the request passes
       # format="json", so the conditionally required gen_ai.output.type must
@@ -171,6 +187,23 @@ scenarios:
             gen_ai.response.finish_reasons: [stop]
             gen_ai.tool.definitions:
               present: true
+      # The streaming tool-call run under the default EVENT_ONLY capture mode
+      # likewise keeps the tool definitions off the span while the operation
+      # details event carries them.
+      - match:
+          attributes:
+            gen_ai.operation.name: chat
+            gen_ai.request.seed: 52
+          type: gen_ai.client.inference
+        expect:
+          count: 1
+          attributes:
+            gen_ai.request.stream: true
+            gen_ai.response.time_to_first_chunk:
+              present: true
+            gen_ai.response.finish_reasons: [stop]
+            gen_ai.tool.definitions:
+              present: false
       # The streaming failure scenario is singled out by its seed: a chunk
       # arrived before the connection dropped, so the time to it and the
       # model the stream identified are preserved, and the finish reason

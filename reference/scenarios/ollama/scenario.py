@@ -47,9 +47,10 @@ UNREACHABLE_BASE_URL = "http://127.0.0.1:1"
 # registry note. They are content, so the scenario records them per the
 # content capture configuration: on the span when a span-enabled mode is
 # active and on the operation details event when an event-enabled mode is
-# active. The tool-call scenarios run with the SPAN_AND_EVENT capture mode,
-# so the conformance runner can assert the definitions are recorded on the
-# span, and the operation details events carry them as well.
+# active. The SPAN_AND_EVENT tool-call runs let the conformance runner
+# assert the definitions are recorded on the span, the operation details
+# events carry them as well, and the default EVENT_ONLY tool-call runs
+# assert they stay off the span while the events still carry them.
 
 # The weather tool used by the tool-call scenarios: the ollama SDK takes
 # OpenAI-style tool definitions, while gen_ai.tool.definitions records the
@@ -678,15 +679,16 @@ def run_chat(client, base_url, *, expect_error=False, capture_mode=None, seed=42
         print(f"    -> {content[:60]}")
 
 
-def run_chat_with_tools(client, base_url, *, capture_mode=None):
+def run_chat_with_tools(client, base_url, *, capture_mode=None, seed=43):
     """Scenario: chat completion offering a tool and receiving a tool call.
 
     The request offers a weather tool through the SDK `tools` argument, and
     the mock server answers with a tool call. The span records the offered
     tools as `gen_ai.tool.definitions`, recorded on the span and the event
     only on the capture sides the content capture configuration enables;
-    this scenario runs with the SPAN_AND_EVENT mode so both sides are
-    exercised. The event records
+    the SPAN_AND_EVENT runs exercise both sides, and the default
+    EVENT_ONLY runs keep the definitions off the span while the events
+    carry them. The event records
     the model's answer as `tool_call` parts of the output message, keeping any
     text of the same response as an independent part. Ollama tool calls carry
     no identifier, which the output message parts permit.
@@ -705,7 +707,7 @@ def run_chat_with_tools(client, base_url, *, capture_mode=None):
         "frequency_penalty": 1.0,
         "presence_penalty": 0.5,
         "stop": ["\n\n"],
-        "seed": 43,
+        "seed": seed,
         "num_ctx": 2048,
         "num_batch": 512,
         "num_gpu": 1,
@@ -1889,7 +1891,7 @@ def run_chat_cached_prompt(seed=50):
         print(f"    -> {content[:60]}")
 
 
-def run_chat_streaming_tools():
+def run_chat_streaming_tools(seed=48, capture_mode="SPAN_AND_EVENT"):
     """Scenario: streaming chat completion offering a tool.
 
     The request offers the weather tool through the SDK `tools` argument
@@ -1897,9 +1899,11 @@ def run_chat_streaming_tools():
     followed by a tool call, so the first chunk with output carries the
     reasoning payload and the stream also exercises the reasoning capture:
     the chunk arrival times, and with them time_to_first_chunk, are driven
-    by the reasoning chunk, per the chunk definition. The run uses the
-    SPAN_AND_EVENT capture mode, so the offered tool definitions are also
-    recorded on the span, per the content capture configuration.
+    by the reasoning chunk, per the chunk definition. The default run uses
+    the SPAN_AND_EVENT capture mode, so the offered tool definitions are
+    also recorded on the span; a second run with the default EVENT_ONLY
+    mode asserts the span stays free of them, per the content capture
+    configuration.
     """
     server = ThreadingHTTPServer(("127.0.0.1", 0), _StreamingToolsMockHandler)
     port = server.server_address[1]
@@ -1912,8 +1916,8 @@ def run_chat_streaming_tools():
             client,
             base_url,
             tools=_WEATHER_TOOLS,
-            seed=48,
-            capture_mode="SPAN_AND_EVENT",
+            seed=seed,
+            capture_mode=capture_mode,
             mock_host="127.0.0.1",
             mock_port=port,
         )
@@ -1971,10 +1975,12 @@ def main():
     client = ollama.Client(host=MOCK_BASE_URL)
 
     run_chat(client, MOCK_BASE_URL)
-    # The tool-call scenarios run with the SPAN_AND_EVENT capture mode: tool
-    # definitions are content, so recording them on the span requires a
-    # span-enabled capture mode, while the event side stays enabled too.
+    # The tool-call scenarios run in both directions of the content capture
+    # configuration: SPAN_AND_EVENT records the definitions on the span (and
+    # on the event), while the default EVENT_ONLY runs prove the span stays
+    # free of them while the operation details events carry them.
     run_chat_with_tools(client, MOCK_BASE_URL, capture_mode="SPAN_AND_EVENT")
+    run_chat_with_tools(client, MOCK_BASE_URL, seed=51)
     run_chat_formatted(client, MOCK_BASE_URL)
     run_chat_streaming(client, MOCK_BASE_URL)
     # The span content capture modes are exercised with explicit per-call
@@ -1988,6 +1994,7 @@ def main():
     run_text_completion()
     run_chat_cached_prompt()
     run_chat_streaming_tools()
+    run_chat_streaming_tools(seed=52, capture_mode=None)
     run_chat_streaming_failure()
 
     # The failure paths point the SDK at a server that accepts no
