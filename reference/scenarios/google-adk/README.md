@@ -8,6 +8,9 @@ Runner, agent, and workflow invocations record the application user's ID from
 the ADK session or the runner's `user_id` argument. Tools read the same
 `gen_ai.user.id` from `ToolContext.session.user_id`.
 
+Agent and runner duration histograms use boundaries aligned with minutes, hours, and days.
+ADK records tool timings and attributes on a reference `gen_ai.execute_tool.duration` histogram created with the recommended bucket advice.
+
 The retry test runs the basic agent scenario with a real `google-genai` client
 and a mocked HTTP transport returning 503 then 200. For the two HTTP attempts,
 the scenario records one inference call in `gen_ai.invoke_agent.inference_calls`.
