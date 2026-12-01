@@ -50,11 +50,6 @@ including their streaming and non-streaming variants.
 
 This span represents a logical client call to Generative AI model or service that generates a response or requests a tool call based on the input prompt.
 
-**Span kind** SHOULD be `CLIENT` and MAY be set to `INTERNAL` on spans representing
-call to models running in the same process. It's RECOMMENDED to use `CLIENT` kind
-when the GenAI system being instrumented usually runs in a different process than its
-client or when the GenAI call happens over instrumented protocol such as HTTP.
-
 One client request may involve multiple server-side inference operations.
 The model provider or server, when instrumented, may record those operations
 as nested inference spans.
@@ -65,6 +60,8 @@ when counting operations or tokens.
 **Span name** SHOULD be `{gen_ai.operation.name} {gen_ai.request.model}`.
 Semantic conventions for individual GenAI systems and frameworks MAY specify different span name format
 and MUST follow the overall [guidelines for span names](https://github.com/open-telemetry/opentelemetry-specification/blob/v1.56.0/specification/trace/api.md#span).
+
+**Span kind** SHOULD be `CLIENT`.
 
 **Span status** SHOULD follow the [Recording Errors](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/recording-errors.md) document.
 
