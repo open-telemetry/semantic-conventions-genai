@@ -4,10 +4,6 @@ The Google Agent Development Kit (ADK) is an agent framework. It calls models
 through its model layer (e.g. `google-genai`), so it **delegates inference**. It
 owns the agent, workflow, tool, and memory operations it runs directly.
 
-Runner, agent, and workflow invocations record the application user's ID from
-the ADK session or the runner's `user_id` argument. Tools read the same
-`gen_ai.user.id` from `ToolContext.session.user_id`.
-
 Agent and runner duration histograms use boundaries aligned with minutes, hours, and days.
 ADK records tool timings and attributes on a reference `gen_ai.execute_tool.duration` histogram created with the recommended bucket advice.
 

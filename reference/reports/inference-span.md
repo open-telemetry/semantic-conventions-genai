@@ -24,7 +24,6 @@
 | gen_ai.request.stream | [anthropic], [openai] |
 | gen_ai.request.top_k | (none) |
 | gen_ai.response.service_tier | [azure-openai], [groq], [openai] |
-| gen_ai.user.id | [anthropic] |
 | server.port | [anthropic], [aws-bedrock], [azure-ai-inference], [azure-openai], [cohere], [google-genai], [litellm], [mistralai], [openai] |
 
 ## Recommended
@@ -58,6 +57,7 @@
 | gen_ai.usage.text.cache_read.input_tokens | [google-genai], [vertexai] |
 | gen_ai.usage.text.input_tokens | [google-genai], [vertexai] |
 | gen_ai.usage.text.output_tokens | [google-genai], [vertexai] |
+| gen_ai.user.id | [anthropic] |
 | server.address | [agent-framework], [anthropic], [aws-bedrock], [azure-ai-inference], [azure-openai], [cohere], [google-genai], [groq], [litellm], [mistralai], [openai], [vertexai] |
 
 ## Opt-In

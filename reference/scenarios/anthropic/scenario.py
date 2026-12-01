@@ -124,7 +124,7 @@ def record_inference_usage(inv, request_model, server_address, server_port, *, e
         _cache_write_input_tokens.add(cache_write, modality_attributes)
 
 
-def run_chat(handler):
+def run_chat(handler, metadata: anthropic.types.MetadataParam):
     """Scenario: basic chat completion with reasoning.level."""
     print("  [chat] basic chat completion (util-genai handler)")
     request_model = "claude-sonnet-4-20250514"
@@ -132,7 +132,6 @@ def run_chat(handler):
     request_reasoning_level = "medium"
     request_service_tier = "auto"
     system_instruction = "Answer briefly."
-    metadata = {"user_id": "usr_7f32a"}
     messages = [{"role": "user", "content": "Say hello."}]
     tool = {
         "name": "get_weather",
@@ -153,7 +152,9 @@ def run_chat(handler):
         server_port=port,
     ) as inv:
         inv.max_tokens = request_max_tokens  # -> gen_ai.request.max_tokens
-        inv.attributes["gen_ai.user.id"] = metadata["user_id"]
+        # user_id is an SDK-defined MetadataParam field, passed to messages.create below.
+        if metadata.get("user_id") is not None:
+            inv.attributes["gen_ai.user.id"] = metadata["user_id"]
         inv.attributes["gen_ai.request.reasoning.level"] = request_reasoning_level  # -> gen_ai.request.reasoning.level
         inv.attributes["gen_ai.request.service_tier"] = request_service_tier  # -> gen_ai.request.service_tier
         inv.system_instruction = [Text(content=system_instruction)]  # -> gen_ai.system_instructions
@@ -487,6 +488,7 @@ def run_compaction(handler):
     print("  [chat_compaction] chat with server-side compaction (util-genai handler)")
     request_model = "claude-sonnet-4-20250514"
     request_max_tokens = 100
+    metadata: anthropic.types.beta.BetaMetadataParam = {"user_id": "usr_7f32a"}
     messages = [
         {
             "role": "assistant",
@@ -509,6 +511,7 @@ def run_compaction(handler):
         server_port=port,
     ) as inv:
         inv.max_tokens = request_max_tokens  # -> gen_ai.request.max_tokens
+        inv.attributes["gen_ai.user.id"] = metadata["user_id"]
 
         # Compaction blocks have no util-genai part type, but `dataclasses.asdict`
         # recurses into plain dicts, so a dict part reaches the span and the event
@@ -523,6 +526,7 @@ def run_compaction(handler):
             model=request_model,
             max_tokens=request_max_tokens,
             messages=messages,
+            metadata=metadata,
             context_management={
                 "edits": [
                     {
@@ -841,7 +845,7 @@ def run_create_agent():
             raise
 
 
-def main(*, caller_close=False):
+def main(*, caller_close=False, without_user=False):
     """Run all Anthropic reference scenarios."""
     print("=== Reference Implementation: Anthropic (util-genai) ===")
 
@@ -867,7 +871,12 @@ def main(*, caller_close=False):
         flush_and_shutdown(tp, lp, mp)
         return
 
-    run_chat(handler)
+    if without_user:
+        run_chat(handler, {})
+        flush_and_shutdown(tp, lp, mp)
+        return
+
+    run_chat(handler, {"user_id": "usr_7f32a"})
     run_compaction(handler)
     run_chat_with_document_input(handler)
     run_chat_with_image_input(handler)

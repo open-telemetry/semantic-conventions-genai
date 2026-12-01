@@ -94,7 +94,7 @@
 | <a id="gen-ai-usage-text-cache-read-input-tokens" href="#gen-ai-usage-text-cache-read-input-tokens">`gen_ai.usage.text.cache_read.input_tokens`</a> | ![Development](https://img.shields.io/badge/-development-blue) | int | The number of text input tokens served from a provider-managed cache. [59] | `40` |
 | <a id="gen-ai-usage-text-input-tokens" href="#gen-ai-usage-text-input-tokens">`gen_ai.usage.text.input_tokens`</a> | ![Development](https://img.shields.io/badge/-development-blue) | int | The number of text input tokens. [60] | `100` |
 | <a id="gen-ai-usage-text-output-tokens" href="#gen-ai-usage-text-output-tokens">`gen_ai.usage.text.output_tokens`</a> | ![Development](https://img.shields.io/badge/-development-blue) | int | The number of text output tokens. [61] | `180` |
-| <a id="gen-ai-user-id" href="#gen-ai-user-id">`gen_ai.user.id`</a> | ![Development](https://img.shields.io/badge/-development-blue) | string | The identifier of the application user on whose behalf the GenAI operation is performed. [62] | `usr_7f32a` |
+| <a id="gen-ai-user-id" href="#gen-ai-user-id">`gen_ai.user.id`</a> | ![Development](https://img.shields.io/badge/-development-blue) | string | The identifier of the user interacting with a GenAI session, as identified by the instrumented framework or component. [62] | `usr_7f32a` |
 
 
 **[1] `gen_ai.agent.id`:** For hosted agents, this SHOULD be the provider-assigned stable identifier of the agent resource such as [AWS Bedrock agent ARN](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_agent_Agent.html) or [GCP Agent Registry identifier](https://docs.cloud.google.com/agent-registry/concepts#agent-identifier).
@@ -515,19 +515,20 @@ The same tokens can be reported on multiple types of spans. See
 
 **[61] `gen_ai.usage.text.output_tokens`:** The value SHOULD be included in `gen_ai.usage.output_tokens`.
 
-**[62] `gen_ai.user.id`:** Instrumentations MUST use only an identifier that the framework or provider explicitly
-defines for this purpose, such as Google ADK's `Session.user_id`. The same user may
-participate in multiple conversations.
+**[62] `gen_ai.user.id`:** The value SHOULD map to the component's user concept for the session associated
+with this operation, for example:
 
-Browser login state, a visitor cookie, or a generic `user.id` alone is insufficient
-to identify the user of a GenAI operation. For example, if the application supplies
-its signed-in user's ID as `metadata.user_id` in an Anthropic Messages request,
-the instrumentation records the identifier from that request.
+- Google ADK [`Session.user_id`](https://adk.dev/sessions/session/).
+- Anthropic Messages [`metadata.user_id`](https://github.com/anthropics/anthropic-sdk-python/blob/main/src/anthropic/types/metadata_param.py).
+- Amazon Bedrock AgentCore [`runtimeUserId`](https://docs.aws.amazon.com/bedrock-agentcore/latest/APIReference/API_InvokeAgentRuntime.html).
 
-Instrumentations MUST NOT infer the user from a conversation ID, a memory partition key,
-an agent identity, a service account, or the OS or IAM principal used to execute the operation.
-This identifier can differ from the application's `user.id`.
-Instrumentations MUST NOT overwrite an application-provided `user.id` with this value.
+This attribute identifies the session's interacting user, not browser login state,
+visitor cookies, or the identity used to authenticate or authorize the operation.
+Instrumentations MUST NOT infer it from those values alone, and SHOULD NOT set it
+when the component does not expose this user concept.
+
+> [!WARNING]
+> This attribute may contain sensitive information.
 
 ---
 

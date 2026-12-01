@@ -1,11 +1,15 @@
-"""Reference implementation: AWS Bedrock AgentCore memory APIs."""
+"""Reference implementation: AWS Bedrock AgentCore runtime and memory APIs."""
 
 import os
 from datetime import UTC, datetime
+from io import BytesIO
+from unittest.mock import patch
 
 import boto3
+from botocore.awsrequest import AWSResponse
 from opentelemetry.trace import SpanKind
 from reference_shared import flush_and_shutdown, mock_server_host_port, reference_tracer, setup_otel
+from urllib3.response import HTTPResponse
 
 MOCK_BASE_URL = os.environ["MOCK_LLM_URL"]
 
@@ -53,6 +57,56 @@ def create_agentcore_data_client():
         aws_access_key_id="mock",
         aws_secret_access_key="mock",
     )
+
+
+def run_invoke_agent_reference(client, *, user_id=None):
+    """Invoke a remote agent using the SDK's distinct session and user parameters."""
+    request = {
+        "agentRuntimeArn": "arn:aws:bedrock-agentcore:us-east-1:123456789012:runtime/reference_agent-0123456789",
+        "runtimeSessionId": "reference-session-01234567890123456789",
+        "contentType": "application/json",
+        "accept": "application/json",
+        "payload": b'{"prompt":"Hello, agent!"}',
+    }
+    if user_id is not None:
+        request["runtimeUserId"] = user_id
+
+    # The pinned mock server has no Runtime endpoint. Mock only the HTTP response
+    # so boto3 still validates and serializes the real InvokeAgentRuntime parameters.
+    mock_response = AWSResponse(
+        url=client.meta.endpoint_url,
+        status_code=200,
+        headers={
+            "content-type": "application/json",
+            "x-amzn-bedrock-agentcore-runtime-session-id": request["runtimeSessionId"],
+        },
+        raw=HTTPResponse(body=BytesIO(b'{"reply":"Hello!"}'), preload_content=False),
+    )
+    host, port = mock_server_host_port(client.meta.endpoint_url)
+    attributes = {
+        "gen_ai.operation.name": "invoke_agent",
+        "gen_ai.provider.name": "aws.bedrock",
+        "gen_ai.agent.id": request["agentRuntimeArn"],
+        "gen_ai.conversation.id": request["runtimeSessionId"],
+    }
+    if host:
+        attributes["server.address"] = host
+    if port is not None:
+        attributes["server.port"] = port
+    with (
+        patch.object(client._endpoint.http_session, "send", return_value=mock_response) as send,
+        _reference_tracer.start_as_current_span("invoke_agent", kind=SpanKind.CLIENT, attributes=attributes) as span,
+    ):
+        if "runtimeUserId" in request:
+            span.set_attribute("gen_ai.user.id", request["runtimeUserId"])
+        response = client.invoke_agent_runtime(**request)
+        with response["response"] as stream:
+            stream.read()
+
+    # Check the SDK actually sends the user parameter, independently of credentials.
+    headers = send.call_args.args[0].headers
+    expected_user = user_id.encode() if user_id is not None else None
+    assert headers.get("X-Amzn-Bedrock-AgentCore-Runtime-User-Id") == expected_user
 
 
 def run_create_memory_store_reference(client):
@@ -262,13 +316,19 @@ def run_delete_memory_store_reference(client, memory_id):
         )
 
 
-def main():
-    print("=== Reference Implementation: AWS Bedrock AgentCore Memory ===")
+def main(*, without_user=False):
+    print("=== Reference Implementation: AWS Bedrock AgentCore ===")
     os.environ["OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT"] = "SPAN_ONLY"
     tp, lp, mp = setup_otel()
 
-    control_client = create_agentcore_control_client()
     data_client = create_agentcore_data_client()
+    if without_user:
+        run_invoke_agent_reference(data_client)
+        flush_and_shutdown(tp, lp, mp)
+        return
+
+    run_invoke_agent_reference(data_client, user_id="usr_7f32a")
+    control_client = create_agentcore_control_client()
     memory_id = run_create_memory_store_reference(control_client)
     memory_record_id = run_create_and_update_memory_reference(data_client, memory_id)
     run_search_memory_reference(data_client, memory_id)

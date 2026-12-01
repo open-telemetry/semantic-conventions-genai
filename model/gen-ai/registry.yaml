@@ -472,21 +472,22 @@ attributes:
   - key: gen_ai.user.id
     type: string
     stability: development
-    brief: The identifier of the application user on whose behalf the GenAI operation is performed.
+    brief: The identifier of the user interacting with a GenAI session, as identified by the instrumented framework or component.
     note: |
-      Instrumentations MUST use only an identifier that the framework or provider explicitly
-      defines for this purpose, such as Google ADK's `Session.user_id`. The same user may
-      participate in multiple conversations.
+      The value SHOULD map to the component's user concept for the session associated
+      with this operation, for example:
 
-      Browser login state, a visitor cookie, or a generic `user.id` alone is insufficient
-      to identify the user of a GenAI operation. For example, if the application supplies
-      its signed-in user's ID as `metadata.user_id` in an Anthropic Messages request,
-      the instrumentation records the identifier from that request.
+      - Google ADK [`Session.user_id`](https://adk.dev/sessions/session/).
+      - Anthropic Messages [`metadata.user_id`](https://github.com/anthropics/anthropic-sdk-python/blob/main/src/anthropic/types/metadata_param.py).
+      - Amazon Bedrock AgentCore [`runtimeUserId`](https://docs.aws.amazon.com/bedrock-agentcore/latest/APIReference/API_InvokeAgentRuntime.html).
 
-      Instrumentations MUST NOT infer the user from a conversation ID, a memory partition key,
-      an agent identity, a service account, or the OS or IAM principal used to execute the operation.
-      This identifier can differ from the application's `user.id`.
-      Instrumentations MUST NOT overwrite an application-provided `user.id` with this value.
+      This attribute identifies the session's interacting user, not browser login state,
+      visitor cookies, or the identity used to authenticate or authorize the operation.
+      Instrumentations MUST NOT infer it from those values alone, and SHOULD NOT set it
+      when the component does not expose this user concept.
+
+      > [!WARNING]
+      > This attribute may contain sensitive information.
     examples: ["usr_7f32a"]
   - key: gen_ai.conversation.id
     type: string

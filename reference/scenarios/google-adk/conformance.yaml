@@ -85,15 +85,57 @@ scenarios:
           attribute_key: gen_ai.operation.name
         reason: ADK native instrumentation records the gen_ai.invoke_agent.* metrics without gen_ai.operation.name.
     spans:
+      # Keep existing SDK-native and memory spans declared alongside user assertions.
+      - match:
+          attributes:
+            gen_ai.system: gcp.vertex.agent
+      - match:
+          attributes:
+            gen_ai.operation.name: search_memory
+          type: gen_ai.memory.client
+      - match:
+          attributes:
+            gen_ai.operation.name: upsert_memory
+          type: gen_ai.memory.client
+      - match:
+          attributes:
+            gen_ai.operation.name: invoke_agent
+          type: gen_ai.invoke_agent.internal
       - match:
           attributes:
             gen_ai.operation.name: invoke_runner
           type: gen_ai.invoke_agent.internal
+        expect:
+          count: 2
+          attributes:
+            gen_ai.user.id: test_user
       - match:
           attributes:
             gen_ai.operation.name: invoke_workflow
           type: gen_ai.invoke_agent.internal
+        expect:
+          count: 1
+          attributes:
+            gen_ai.user.id: test_user
+      - match:
+          attributes:
+            gen_ai.operation.name: invoke_agent
+            gen_ai.agent.name: test_agent
+          type: gen_ai.invoke_agent.internal
+        expect:
+          count: 1
+          attributes:
+            gen_ai.user.id: test_user
       - match:
           attributes:
             gen_ai.operation.name: execute_tool
           type: gen_ai.execute_tool
+      - match:
+          attributes:
+            gen_ai.operation.name: execute_tool
+            gen_ai.tool.name: weather_specialist
+          type: gen_ai.execute_tool
+        expect:
+          count: 1
+          attributes:
+            gen_ai.user.id: test_user
