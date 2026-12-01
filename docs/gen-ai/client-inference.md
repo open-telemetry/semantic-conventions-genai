@@ -741,6 +741,9 @@ For example, `service_tier` in [OpenAI](https://developers.openai.com/api/refere
 `usage.service_tier` in [Anthropic](https://platform.claude.com/docs/en/api/service-tiers),
 or [`usageMetadata.trafficType`](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/rest/v1/GenerateContentResponse#UsageMetadata.FIELDS.traffic_type) in Vertex AI.
 
+Instrumentation SHOULD set this attribute only if the provider reports it by the time the first chunk is received.
+When set, it SHOULD be the same on all measurements from a streaming response.
+
 **[6] `server.address`:** When observed from the client side, and when communicating through an intermediary, `server.address` SHOULD represent the server address behind any intermediaries, for example proxies, if it's available.
 
 ---
@@ -827,6 +830,10 @@ This metric SHOULD be specified with [ExplicitBucketBoundaries] of [0.01, 0.025,
 
 **[1]:** This metric SHOULD be reported for streaming calls and SHOULD NOT be reported otherwise.
 
+The chunk definition is the same as for [`gen_ai.response.time_to_first_chunk`](/docs/registry/attributes/gen-ai.md#gen-ai-response-time-to-first-chunk).
+
+Chunk timestamps SHOULD be taken when each chunk is fully received by the client, before application processing.
+
 **Requirement level:** [Recommended](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/signal-requirement-level.md).
 
 **Attributes:**
@@ -870,6 +877,9 @@ applicable `aws.bedrock.*` attributes and are not expected to include
 For example, `service_tier` in [OpenAI](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create),
 `usage.service_tier` in [Anthropic](https://platform.claude.com/docs/en/api/service-tiers),
 or [`usageMetadata.trafficType`](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/rest/v1/GenerateContentResponse#UsageMetadata.FIELDS.traffic_type) in Vertex AI.
+
+Instrumentation SHOULD set this attribute only if the provider reports it by the time the first chunk is received.
+When set, it SHOULD be the same on all measurements from a streaming response.
 
 **[6] `server.address`:** When observed from the client side, and when communicating through an intermediary, `server.address` SHOULD represent the server address behind any intermediaries, for example proxies, if it's available.
 
