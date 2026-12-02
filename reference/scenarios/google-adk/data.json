@@ -39,13 +39,6 @@
       "gen_ai.tool.definitions",
       "gen_ai.usage.input_tokens",
       "gen_ai.usage.output_tokens"
-    ],
-    "gen_ai.memory.client": [
-      "gen_ai.memory.query.text",
-      "gen_ai.memory.record.count",
-      "gen_ai.memory.records",
-      "gen_ai.memory.store.id",
-      "gen_ai.operation.name"
     ]
   },
   "events": {},
