@@ -449,11 +449,9 @@ spans:
     requirement_level: recommended
     kind: client
     name:
-      templates:
-        - "{gen_ai.operation.name} {gen_ai.data_source.id}"
-        - "{gen_ai.operation.name}"
       note: |
-        Semantic conventions for individual GenAI providers and retrievers MAY specify different span name format.
+        **Span name** SHOULD be `{gen_ai.operation.name} {gen_ai.data_source.id}`. Semantic conventions
+        for individual GenAI providers and retrievers MAY specify different span name format.
     brief: >
       Describes GenAI retrieval span - a request to a Generative AI service or framework
       that retrieves relevant information or context from a vector database or search system.
