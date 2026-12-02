@@ -38,9 +38,11 @@ deny contains finding if {
 
 	finding := {
 		"id": "duration_histogram_buckets_missing",
-		"context": {"metric_name": metric.name},
+		"context": {},
 		"message": sprintf("Duration histogram '%s' must define annotations.code_generation.explicit_bucket_boundaries.", [metric.name]),
 		"level": "violation",
+		"signal_type": "metric",
+		"signal_name": metric.name,
 	}
 }
 
@@ -51,8 +53,10 @@ deny contains finding if {
 
 	finding := {
 		"id": "duration_histogram_buckets_nonstandard",
-		"context": {"metric_name": metric.name, "explicit_bucket_boundaries": b},
+		"context": {"explicit_bucket_boundaries": b},
 		"message": sprintf("Duration histogram '%s' bucket boundaries must be a contiguous range of %v.", [metric.name, duration_buckets]),
 		"level": "violation",
+		"signal_type": "metric",
+		"signal_name": metric.name,
 	}
 }
