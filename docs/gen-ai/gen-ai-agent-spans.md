@@ -40,10 +40,9 @@ Check out [agent call examples](non-normative/examples-agent-calls.md).
 
 Describes GenAI agent creation and is usually applicable when working with remote agent services.
 
-The span SHOULD cover the duration of the logical operation as observed by the
-caller, starting when it is initiated and ending when the response is fully
-received or the operation is terminated due to an error or cancellation.
-If the operation is retried automatically, the span SHOULD cover all retries.
+The span SHOULD cover the logical operation as observed by the caller, including
+automatic retries, until the response is fully received or the operation fails
+or is cancelled.
 
 The `gen_ai.operation.name` SHOULD be `create_agent`.
 

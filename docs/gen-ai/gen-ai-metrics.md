@@ -344,10 +344,8 @@ This metric SHOULD be specified with [ExplicitBucketBoundaries] of
 | -------- | --------------- | ----------- | -------------- | --------- | ------ |
 | `gen_ai.server.time_per_output_token` | Histogram | `s` | Time per output token generated after the first token for successful responses. [1] | ![Development](https://img.shields.io/badge/-development-blue) | |
 
-**[1]:** Measured by subtracting the time taken to generate the first output token
-from the request duration and dividing the rest of the duration by the number
-of output tokens generated after the first token. It reflects the performance
-of the decode phase of LLM inference.
+**[1]:** Calculated as (request duration - time to first token) / number of output
+tokens after the first. Reflects decode-phase performance.
 
 **Requirement level:** [Recommended](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/signal-requirement-level.md).
 
@@ -471,8 +469,7 @@ This metric SHOULD be specified with [ExplicitBucketBoundaries] of
 | -------- | --------------- | ----------- | -------------- | --------- | ------ |
 | `gen_ai.server.time_to_first_token` | Histogram | `s` | Time to generate first token for successful responses. [1] | ![Development](https://img.shields.io/badge/-development-blue) | |
 
-**[1]:** Covers the time spent in the queue and the prefill phase. It is especially
-important for streaming requests. Recorded per request.
+**[1]:** Includes queue time and the prefill phase.
 
 **Requirement level:** [Recommended](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/signal-requirement-level.md).
 
@@ -701,17 +698,14 @@ This metric SHOULD be specified with [ExplicitBucketBoundaries] of
 | -------- | --------------- | ----------- | -------------- | --------- | ------ |
 | `gen_ai.invoke_agent.inference_calls` | Histogram | `{inference_call}` | The number of inference (model) calls a GenAI agent, workflow, or framework entrypoint makes during a single invocation. [1] | ![Development](https://img.shields.io/badge/-development-blue) | |
 
-**[1]:** This metric is recommended for instrumentations of agent frameworks that can
-reliably attribute inference (model) calls to a single agent, workflow, or
-framework entrypoint invocation.
-
-The distribution is scoped to a single invocation and SHOULD include
+**[1]:** The distribution is scoped to a single invocation and SHOULD include
 only the inference calls the invocation itself issued including failed
 ones; calls made by nested invocations (for example, sub-agents or
 transferred-to agents) are recorded against those invocations so that
 each inference call is counted exactly once across the call tree.
 
-Instrumentations SHOULD NOT report this metric for invocations that never
+Instrumentations SHOULD NOT report this metric when they can't reliably
+attribute inference calls to a single invocation, or for invocations that never
 issue inference calls themselves, for example a framework entrypoint that only
 delegates to agents. They SHOULD report `0` when an invocation that can
 issue inference calls issued none.
@@ -794,17 +788,14 @@ This metric SHOULD be specified with [ExplicitBucketBoundaries] of
 | -------- | --------------- | ----------- | -------------- | --------- | ------ |
 | `gen_ai.invoke_agent.tool_calls` | Histogram | `{tool_call}` | The number of tool calls a GenAI agent, workflow, or framework entrypoint makes during a single invocation. [1] | ![Development](https://img.shields.io/badge/-development-blue) | |
 
-**[1]:** This metric is recommended for instrumentations of agent frameworks that can
-reliably attribute tool calls to a single agent, workflow, or framework
-entrypoint invocation.
-
-The distribution is scoped to a single invocation and SHOULD include
+**[1]:** The distribution is scoped to a single invocation and SHOULD include
 only the tool calls the invocation itself triggers including failed
 ones; calls made by nested invocations (for example, sub-agents or
 transferred-to agents) are recorded against those invocations so that
 each tool call is counted exactly once across the call tree.
 
-Instrumentations SHOULD NOT report this metric for invocations that never
+Instrumentations SHOULD NOT report this metric when they can't reliably
+attribute tool calls to a single invocation, or for invocations that never
 issue tool calls themselves, for example a framework entrypoint that only
 delegates to agents. They SHOULD report `0` when an invocation that can
 issue tool calls issued none.

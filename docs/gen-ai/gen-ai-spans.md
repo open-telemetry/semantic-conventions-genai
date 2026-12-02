@@ -50,10 +50,9 @@ are defined in [Retrieval](retrieval.md).
 
 Describes a request to a Generative AI provider that fetches a previously generated model response by its identifier.
 
-The span SHOULD cover the duration of the logical operation as observed by the
-caller, starting when it is initiated and ending when the response is fully
-received or the operation is terminated due to an error or cancellation.
-If the operation is retried automatically, the span SHOULD cover all retries.
+The span SHOULD cover the logical operation as observed by the caller, including
+automatic retries, until the response is fully received or the operation fails
+or is cancelled.
 
 The `gen_ai.operation.name` SHOULD be `fetch_response`.
 
@@ -290,10 +289,9 @@ classify the failure.
 
 Describes a memory operation, including memory store lifecycle operations and memory record operations.
 
-The span SHOULD cover the duration of the logical operation as observed by the
-caller, starting when it is initiated and ending when the response is fully
-received or the operation is terminated due to an error or cancellation.
-If the operation is retried automatically, the span SHOULD cover all retries.
+The span SHOULD cover the logical operation as observed by the caller, including
+automatic retries, until the response is fully received or the operation fails
+or is cancelled.
 
 The `gen_ai.operation.name` SHOULD be one of `create_memory_store`, `search_memory`, `create_memory`,
 `update_memory`, `upsert_memory`, `delete_memory`, or `delete_memory_store`.

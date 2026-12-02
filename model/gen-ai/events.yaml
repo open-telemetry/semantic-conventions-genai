@@ -61,9 +61,9 @@ events:
       This event could be used to store input and output details
       independently from traces.
 
-      Capturing message content on this event is controlled by
+      Message content is captured on this event only when
       [content capture configuration](/docs/gen-ai/gen-ai-spans.md#content-capture-configuration)
-      (e.g. `OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT=EVENT_ONLY` or `SPAN_AND_EVENT`).
+      includes events (`EVENT_ONLY` or `SPAN_AND_EVENT`).
 
       Instrumentations SHOULD set the severity to DEBUG (severity number 5) when recording this event.
     stability: development
