@@ -310,7 +310,7 @@ and
 <!-- see templates/registry/markdown/snippet.md.j2 -->
 <!-- prettier-ignore-start -->
 
-**Refines:** `http.server`
+**Extends and overrides:** `http.server`
 
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)
 
@@ -707,7 +707,7 @@ and SHOULD be provided **at span creation time** (if provided at all):
 <!-- see templates/registry/markdown/snippet.md.j2 -->
 <!-- prettier-ignore-start -->
 
-**Refines:** `rpc.grpc.call.server`
+**Extends and overrides:** `rpc.grpc.call.server`
 
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)
 

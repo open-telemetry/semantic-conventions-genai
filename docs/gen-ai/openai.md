@@ -35,7 +35,7 @@ The Semantic Conventions for [OpenAI](https://openai.com/) extend and override t
 <!-- see templates/registry/markdown/snippet.md.j2 -->
 <!-- prettier-ignore-start -->
 
-**Refines:** `gen_ai.client.inference`
+**Extends and overrides:** `gen_ai.client.inference`
 
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)
 
@@ -477,7 +477,7 @@ See [common embeddings span definition](./client-embeddings.md#span-gen_aiclient
 <!-- see templates/registry/markdown/snippet.md.j2 -->
 <!-- prettier-ignore-start -->
 
-**Refines:** `gen_ai.fetch_response.client`
+**Extends and overrides:** `gen_ai.fetch_response.client`
 
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)
 
@@ -636,7 +636,7 @@ Individual systems may include additional system-specific attributes. It is reco
 <!-- see templates/registry/markdown/snippet.md.j2 -->
 <!-- prettier-ignore-start -->
 
-**Refines:** `gen_ai.client.inference.usage.input_tokens`
+**Extends and overrides:** `gen_ai.client.inference.usage.input_tokens`
 
 | Name | Instrument Type | Unit (UCUM) | Description | Stability | Entity Associations |
 | -------- | --------------- | ----------- | -------------- | --------- | ------ |
@@ -776,7 +776,7 @@ reported following their own conventions.
 <!-- see templates/registry/markdown/snippet.md.j2 -->
 <!-- prettier-ignore-start -->
 
-**Refines:** `gen_ai.client.inference.usage.output_tokens`
+**Extends and overrides:** `gen_ai.client.inference.usage.output_tokens`
 
 | Name | Instrument Type | Unit (UCUM) | Description | Stability | Entity Associations |
 | -------- | --------------- | ----------- | -------------- | --------- | ------ |
@@ -916,7 +916,7 @@ reported following their own conventions.
 <!-- see templates/registry/markdown/snippet.md.j2 -->
 <!-- prettier-ignore-start -->
 
-**Refines:** `gen_ai.client.inference.usage.cache_read.input_tokens`
+**Extends and overrides:** `gen_ai.client.inference.usage.cache_read.input_tokens`
 
 | Name | Instrument Type | Unit (UCUM) | Description | Stability | Entity Associations |
 | -------- | --------------- | ----------- | -------------- | --------- | ------ |
@@ -1054,7 +1054,7 @@ reported following their own conventions.
 <!-- see templates/registry/markdown/snippet.md.j2 -->
 <!-- prettier-ignore-start -->
 
-**Refines:** `gen_ai.client.inference.usage.cache_write.input_tokens`
+**Extends and overrides:** `gen_ai.client.inference.usage.cache_write.input_tokens`
 
 | Name | Instrument Type | Unit (UCUM) | Description | Stability | Entity Associations |
 | -------- | --------------- | ----------- | -------------- | --------- | ------ |
@@ -1192,7 +1192,7 @@ reported following their own conventions.
 <!-- see templates/registry/markdown/snippet.md.j2 -->
 <!-- prettier-ignore-start -->
 
-**Refines:** `gen_ai.client.inference.usage.reasoning.output_tokens`
+**Extends and overrides:** `gen_ai.client.inference.usage.reasoning.output_tokens`
 
 | Name | Instrument Type | Unit (UCUM) | Description | Stability | Entity Associations |
 | -------- | --------------- | ----------- | -------------- | --------- | ------ |
@@ -1307,7 +1307,7 @@ reported following their own conventions.
 <!-- see templates/registry/markdown/snippet.md.j2 -->
 <!-- prettier-ignore-start -->
 
-**Refines:** `gen_ai.client.inference.operation.input_tokens`
+**Extends and overrides:** `gen_ai.client.inference.operation.input_tokens`
 
 | Name | Instrument Type | Unit (UCUM) | Description | Stability | Entity Associations |
 | -------- | --------------- | ----------- | -------------- | --------- | ------ |
@@ -1425,7 +1425,7 @@ reported following their own conventions.
 <!-- see templates/registry/markdown/snippet.md.j2 -->
 <!-- prettier-ignore-start -->
 
-**Refines:** `gen_ai.client.inference.operation.output_tokens`
+**Extends and overrides:** `gen_ai.client.inference.operation.output_tokens`
 
 | Name | Instrument Type | Unit (UCUM) | Description | Stability | Entity Associations |
 | -------- | --------------- | ----------- | -------------- | --------- | ------ |
@@ -1543,7 +1543,7 @@ reported following their own conventions.
 <!-- see templates/registry/markdown/snippet.md.j2 -->
 <!-- prettier-ignore-start -->
 
-**Refines:** `gen_ai.client.operation.duration`
+**Extends and overrides:** `gen_ai.client.operation.duration`
 
 | Name | Instrument Type | Unit (UCUM) | Description | Stability | Entity Associations |
 | -------- | --------------- | ----------- | -------------- | --------- | ------ |
@@ -1653,7 +1653,7 @@ reported following their own conventions.
 <!-- see templates/registry/markdown/snippet.md.j2 -->
 <!-- prettier-ignore-start -->
 
-**Refines:** `gen_ai.client.inference.duration`
+**Extends and overrides:** `gen_ai.client.inference.duration`
 
 | Name | Instrument Type | Unit (UCUM) | Description | Stability | Entity Associations |
 | -------- | --------------- | ----------- | -------------- | --------- | ------ |
