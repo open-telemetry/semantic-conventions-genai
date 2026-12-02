@@ -1,24 +1,22 @@
 # mcp
 
-The MCP Python SDK implements both sides of the Model Context Protocol. The
-scenario runs an `MCPServer` and a `Client` in one process, connected over
-Streamable HTTP with the `initialize` handshake, and records the MCP client and
-server spans. The SDK emits its own spans; the scenario turns them off and
-records the reference spans in their place.
+The `mcp` Python SDK implements the **Model Context Protocol** client and
+server over JSON-RPC. It owns the `mcp.client` and `mcp.server` spans and
+the `mcp.client.operation.duration` and `mcp.server.operation.duration`
+metrics at the protocol request/response boundary, including tool discovery
+(`tools/list`), tool calls (`tools/call`), prompt retrieval (`prompts/get`),
+and resource reads (`resources/read`).
 
 | Operation | Should be instrumented here | Status |
 | --- | --- | --- |
-| MCP client span for requests | Yes — `ClientSession.send_request` sends every request; the Streamable HTTP transport knows the request ID, session ID and server address | ✅ Implemented |
-| MCP client span for notifications | Yes — `ClientSession.send_notification` sends them | ❌ Not implemented |
-| MCP server span | Yes — server middleware wraps every inbound message | ✅ Implemented |
-| MCP metrics | Yes — same boundaries as the spans | ❌ Not implemented |
+| `mcp.client` (`mcp.client.operation.duration`) | Yes — MCP client per-request boundary (`ClientSession.send_request`) | ✅ Implemented |
+| `mcp.server` (`mcp.server.operation.duration`) | Yes — MCP server request boundary (`ServerMiddleware`) | ✅ Implemented |
 
 The `tools/call` spans cover these tool results:
 
 | Tool | `CallToolResult` | Recorded in `gen_ai.tool.call.result` |
 | --- | --- | --- |
 | `get_weather` | `structuredContent` and a text block that repeats it | `value` |
-| `get_weather_map` | `structuredContent`, a text block that repeats it, and an image block | `value` and `parts` |
+| `get_weather_map` | `structuredContent`, a text block that repeats it, and an image block | `value` and `parts` (image) |
 | `get_weather_summary` | One text block | `value` as a string |
-| `get_tides` (not on the server) | `isError` | Nothing; `error.type` = `tool_error` |
-| `get_weather_alerts` | JSON-RPC error | Nothing; `error.type` and `rpc.response.status_code` |
+| `missing_tool` (not on the server) | `isError` | Nothing; `error.type` = `tool_error` |

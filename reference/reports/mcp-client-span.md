@@ -12,11 +12,11 @@
 
 | Attribute | Supporting Libraries |
 | --- | --- |
-| gen_ai.prompt.name | (none) |
+| gen_ai.prompt.name | [mcp] |
 | gen_ai.tool.name | [mcp] |
 | jsonrpc.request.id | [mcp] |
-| mcp.resource.uri | (none) |
-| rpc.response.status_code | [mcp] |
+| mcp.resource.uri | [mcp] |
+| rpc.status_code | [mcp] |
 
 ## Recommended
 
@@ -27,7 +27,7 @@
 | mcp.protocol.version | [mcp] |
 | mcp.session.id | [mcp] |
 | network.protocol.name | [mcp] |
-| network.protocol.version | (none) |
+| network.protocol.version | [mcp] |
 | network.transport | [mcp] |
 | server.address | [mcp] |
 | server.port | [mcp] |
@@ -36,7 +36,7 @@
 
 | Attribute | Supporting Libraries |
 | --- | --- |
-| gen_ai.prompt.variable | (none) |
+| gen_ai.prompt.variables | [mcp] |
 | gen_ai.tool.call.arguments | [mcp] |
 | gen_ai.tool.call.result | [mcp] |
 
