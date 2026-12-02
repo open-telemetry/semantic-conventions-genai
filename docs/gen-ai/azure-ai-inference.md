@@ -32,6 +32,8 @@ The Semantic Conventions for [Azure AI Inference](https://learn.microsoft.com/az
 
 Describes an inference call to [Azure AI Inference](https://learn.microsoft.com/rest/api/microsoft-foundry/modelinference/).
 
+<!-- TODO: set to "" once weaver 0.29.0 ships, see https://github.com/open-telemetry/weaver/issues/1840 -->
+
 **Span name** SHOULD be `{gen_ai.operation.name} {gen_ai.request.model}`.
 Semantic conventions for individual GenAI systems and frameworks MAY specify different span name format
 and MUST follow the overall [guidelines for span names](https://github.com/open-telemetry/opentelemetry-specification/blob/v1.56.0/specification/trace/api.md#span).

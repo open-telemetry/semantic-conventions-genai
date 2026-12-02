@@ -972,6 +972,7 @@ span_refinements:
   - id: openai.gen_ai.client.inference
     ref: gen_ai.client.inference
     brief: Describes an inference call to [OpenAI](https://openai.com/).
+    note: '<!-- TODO: set to "" once weaver 0.29.0 ships, see https://github.com/open-telemetry/weaver/issues/1840 -->'
     stability: development
     attributes:
       - ref: gen_ai.provider.name
@@ -1046,6 +1047,7 @@ span_refinements:
     brief: >
       Describes an inference call to
       [Azure AI Inference](https://learn.microsoft.com/rest/api/microsoft-foundry/modelinference/).
+    note: '<!-- TODO: set to "" once weaver 0.29.0 ships, see https://github.com/open-telemetry/weaver/issues/1840 -->'
     stability: development
     attributes:
       - ref: gen_ai.provider.name
@@ -1073,6 +1075,7 @@ span_refinements:
   - id: anthropic.gen_ai.client.inference
     ref: gen_ai.client.inference
     brief: Describes an inference call to [Anthropic](https://www.anthropic.com/).
+    note: '<!-- TODO: set to "" once weaver 0.29.0 ships, see https://github.com/open-telemetry/weaver/issues/1840 -->'
     stability: development
     attributes:
       - ref: gen_ai.provider.name
@@ -1105,6 +1108,7 @@ span_refinements:
   - id: aws.bedrock.gen_ai.client.inference
     ref: gen_ai.client.inference
     brief: Describes an inference call to [AWS Bedrock](https://aws.amazon.com/bedrock/).
+    note: '<!-- TODO: set to "" once weaver 0.29.0 ships, see https://github.com/open-telemetry/weaver/issues/1840 -->'
     stability: development
     attributes:
       - ref: gen_ai.provider.name
