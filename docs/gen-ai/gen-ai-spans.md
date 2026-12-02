@@ -55,8 +55,6 @@ are defined in [Retrieval](retrieval.md).
 <!-- see templates/registry/markdown/snippet.md.j2 -->
 <!-- prettier-ignore-start -->
 
-**Known refinements:** `openai.fetch_response.client`
-
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)
 
 Describes a request to a Generative AI provider that fetches a previously generated model response by its identifier.

@@ -29,10 +29,6 @@
 **Extends and overrides:** `{{ _refines }}`
 
 {% endif -%}
-{% if _refinements | default([]) -%}
-**Known refinements:** {% for r in _refinements %}{% if not loop.first %}, {% endif %}`{{ r }}`{% endfor %}
-
-{% endif -%}
 {% if _kind %}
 {%- set span = {"type": (type | default(none)), "id": (id | default(none)), "kind": _kind, "stability": _stability, "deprecated": _deprecated, "brief": _brief, "note": _note, "requirement_level": _requirement_level, "name": _name, "entity_associations": (entity_associations | default(none))} -%}
 {{ sp.header(span, entity_registry_base_url) }}{{ at.generate(_attrs, attribute_registry_base_url, upstream_docs_base, "Attributes") }}

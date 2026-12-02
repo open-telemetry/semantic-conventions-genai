@@ -32,8 +32,6 @@ GenAI agents, frameworks, or applications, including spans, events, and metrics.
 <!-- see templates/registry/markdown/snippet.md.j2 -->
 <!-- prettier-ignore-start -->
 
-**Known refinements:** `gen_ai.execute_tool.command`, `gen_ai.execute_tool.load_skill`, `gen_ai.execute_tool.read_skill_resource`, `gen_ai.execute_tool.transfer`
-
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)
 
 Describes tool execution span.
