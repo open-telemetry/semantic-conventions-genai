@@ -184,6 +184,8 @@ metrics:
     instrument: histogram
     unit: "s"
     brief: 'Generative AI server request duration such as time-to-last byte or last output token.'
+    note: |
+      Reports the model server latency in terms of time spent per request.
     stability: development
     annotations:
       code_generation:
@@ -196,6 +198,11 @@ metrics:
     instrument: histogram
     unit: "s"
     brief: 'Time per output token generated after the first token for successful responses.'
+    note: |
+      Measured by subtracting the time taken to generate the first output token
+      from the request duration and dividing the rest of the duration by the number
+      of output tokens generated after the first token. It reflects the performance
+      of the decode phase of LLM inference.
     stability: development
     annotations:
       code_generation:
@@ -207,6 +214,9 @@ metrics:
     instrument: histogram
     unit: "s"
     brief: 'Time to generate first token for successful responses.'
+    note: |
+      Covers the time spent in the queue and the prefill phase. It is especially
+      important for streaming requests. Recorded per request.
     stability: development
     annotations:
       code_generation:
@@ -252,6 +262,10 @@ metrics:
       The number of inference (model) calls a GenAI agent, workflow, or
       framework entrypoint makes during a single invocation.
     note: |
+      This metric is recommended for instrumentations of agent frameworks that can
+      reliably attribute inference (model) calls to a single agent, workflow, or
+      framework entrypoint invocation.
+
       The distribution is scoped to a single invocation and SHOULD include
       only the inference calls the invocation itself issued including failed
       ones; calls made by nested invocations (for example, sub-agents or
@@ -282,6 +296,10 @@ metrics:
       The number of tool calls a GenAI agent, workflow, or framework
       entrypoint makes during a single invocation.
     note: |
+      This metric is recommended for instrumentations of agent frameworks that can
+      reliably attribute tool calls to a single agent, workflow, or framework
+      entrypoint invocation.
+
       The distribution is scoped to a single invocation and SHOULD include
       only the tool calls the invocation itself triggers including failed
       ones; calls made by nested invocations (for example, sub-agents or

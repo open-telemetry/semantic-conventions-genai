@@ -37,6 +37,11 @@ Examples of embeddings operations include:
 
 Describes a GenAI embeddings operation - a client call to a model or service that returns embeddings for one or more inputs.
 
+The span SHOULD cover the duration of the logical operation as observed by the
+caller, starting when it is initiated and ending when the response is fully
+received or the operation is terminated due to an error or cancellation.
+If the operation is retried automatically, the span SHOULD cover all retries.
+
 **Span name** SHOULD be `{gen_ai.operation.name} {gen_ai.request.model}`.
 
 **Span kind** SHOULD be `CLIENT`.

@@ -224,6 +224,11 @@ spans:
       This span represents a logical client call to Generative AI model or
       service that generates a response or requests a tool call based on the input prompt.
     note: |
+      The span SHOULD cover the duration of the logical operation as observed by the
+      caller, starting when it is initiated and ending when the response is fully
+      received or the operation is terminated due to an error or cancellation.
+      If the operation is retried automatically, the span SHOULD cover all retries.
+
       **Span kind** SHOULD be `CLIENT` and MAY be set to `INTERNAL` on spans representing
       call to models running in the same process. It's RECOMMENDED to use `CLIENT` kind
       when the GenAI system being instrumented usually runs in a different process than its
@@ -410,6 +415,11 @@ spans:
     brief: >
       Describes a GenAI embeddings operation - a client call to a model or service
       that returns embeddings for one or more inputs.
+    note: |
+      The span SHOULD cover the duration of the logical operation as observed by the
+      caller, starting when it is initiated and ending when the response is fully
+      received or the operation is terminated due to an error or cancellation.
+      If the operation is retried automatically, the span SHOULD cover all retries.
     stability: development
     attributes:
       - ref_group: attributes.gen_ai.embeddings
@@ -515,6 +525,11 @@ spans:
       Describes a request to a Generative AI provider that fetches a
       previously generated model response by its identifier.
     note: |
+      The span SHOULD cover the duration of the logical operation as observed by the
+      caller, starting when it is initiated and ending when the response is fully
+      received or the operation is terminated due to an error or cancellation.
+      If the operation is retried automatically, the span SHOULD cover all retries.
+
       The `gen_ai.operation.name` SHOULD be `fetch_response`.
 
     stability: development
@@ -587,6 +602,11 @@ spans:
     brief: >
       Describes a memory operation, including memory store lifecycle operations and memory record operations.
     note: |
+      The span SHOULD cover the duration of the logical operation as observed by the
+      caller, starting when it is initiated and ending when the response is fully
+      received or the operation is terminated due to an error or cancellation.
+      If the operation is retried automatically, the span SHOULD cover all retries.
+
       The `gen_ai.operation.name` SHOULD be one of `create_memory_store`, `search_memory`, `create_memory`,
       `update_memory`, `upsert_memory`, `delete_memory`, or `delete_memory_store`.
 
@@ -640,6 +660,11 @@ spans:
       Describes GenAI agent creation and is usually applicable when working
       with remote agent services.
     note: |
+      The span SHOULD cover the duration of the logical operation as observed by the
+      caller, starting when it is initiated and ending when the response is fully
+      received or the operation is terminated due to an error or cancellation.
+      If the operation is retried automatically, the span SHOULD cover all retries.
+
       The `gen_ai.operation.name` SHOULD be `create_agent`.
     stability: development
     attributes:
@@ -692,6 +717,11 @@ spans:
     brief: >
       Describes GenAI agent invocation over a remote service.
     note: |
+      The span SHOULD cover the duration of the logical operation as observed by the
+      caller, starting when it is initiated and ending when the response is fully
+      received or the operation is terminated due to an error or cancellation.
+      If the operation is retried automatically, the span SHOULD cover all retries.
+
       The `gen_ai.operation.name` SHOULD be `invoke_agent`.
 
       This span SHOULD be emitted when the instrumented API represents the target as
@@ -1168,6 +1198,10 @@ span_refinements:
         when `gen_ai.skill.name` is available and `execute_tool {gen_ai.tool.name}`
         otherwise.
     note: |
+      An [Agent Skill](https://agentskills.io) is a folder holding a `SKILL.md` file -
+      metadata (`name`, `description`) plus instructions - and, optionally, bundled
+      `references/`, `assets/`, and `scripts/`.
+
       This refinement applies when a dedicated tool loads a skill.
       Examples include:
 
@@ -1204,6 +1238,10 @@ span_refinements:
 
         The skill name SHOULD NOT be appended by itself.
     note: |
+      An [Agent Skill](https://agentskills.io) is a folder holding a `SKILL.md` file -
+      metadata (`name`, `description`) plus instructions - and, optionally, bundled
+      `references/`, `assets/`, and `scripts/`.
+
       This refinement applies when a dedicated tool reads a skill resource.
       Examples include:
 

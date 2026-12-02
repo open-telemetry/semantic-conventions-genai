@@ -335,10 +335,8 @@ and SHOULD be provided **at span creation time** (if provided at all):
 
 ### Agent skills
 
-An [Agent Skill](https://agentskills.io) is a folder holding a `SKILL.md` file -
-metadata (`name`, `description`) plus instructions - and, optionally, bundled
-`references/`, `assets/`, and `scripts/`. When a tool is used to interact with a
-skill, instrumentations SHOULD refine
+When a tool is used to interact with an [Agent Skill](https://agentskills.io),
+instrumentations SHOULD refine
 the [execute tool span](#span-gen_aiexecute_tool) as described
 below.
 
@@ -352,6 +350,10 @@ below.
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)
 
 Describes a tool call that loads a skill into an agent's context.
+
+An [Agent Skill](https://agentskills.io) is a folder holding a `SKILL.md` file -
+metadata (`name`, `description`) plus instructions - and, optionally, bundled
+`references/`, `assets/`, and `scripts/`.
 
 This refinement applies when a dedicated tool loads a skill.
 Examples include:
@@ -507,6 +509,10 @@ and SHOULD be provided **at span creation time** (if provided at all):
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)
 
 Describes a tool call that reads a resource belonging to a skill.
+
+An [Agent Skill](https://agentskills.io) is a folder holding a `SKILL.md` file -
+metadata (`name`, `description`) plus instructions - and, optionally, bundled
+`references/`, `assets/`, and `scripts/`.
 
 This refinement applies when a dedicated tool reads a skill resource.
 Examples include:

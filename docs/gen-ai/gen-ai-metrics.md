@@ -197,9 +197,6 @@ operational metrics. It includes both functional and performance metrics.
 
 ### Metric: `gen_ai.server.request.duration`
 
-This metric reports the model server
-latency in terms of time spent per request.
-
 This metric SHOULD be specified with [ExplicitBucketBoundaries] of
 [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60].
 
@@ -210,7 +207,9 @@ This metric SHOULD be specified with [ExplicitBucketBoundaries] of
 
 | Name | Instrument Type | Unit (UCUM) | Description | Stability | Entity Associations |
 | -------- | --------------- | ----------- | -------------- | --------- | ------ |
-| `gen_ai.server.request.duration` | Histogram | `s` | Generative AI server request duration such as time-to-last byte or last output token. | ![Development](https://img.shields.io/badge/-development-blue) | |
+| `gen_ai.server.request.duration` | Histogram | `s` | Generative AI server request duration such as time-to-last byte or last output token. [1] | ![Development](https://img.shields.io/badge/-development-blue) | |
+
+**[1]:** Reports the model server latency in terms of time spent per request.
 
 **Requirement level:** [Recommended](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/signal-requirement-level.md).
 
@@ -335,14 +334,6 @@ reported following their own conventions.
 
 ### Metric: `gen_ai.server.time_per_output_token`
 
-This metric reports the model server
-latency in terms of time per token generated after the first token for any model
-servers which support serving LLMs. It is measured by subtracting the time taken
-to generate the first output token from the request duration and dividing the
-rest of the duration by the number of output tokens generated after the first
-token. This is important in measuring the performance of the decode phase of LLM
-inference.
-
 This metric SHOULD be specified with [ExplicitBucketBoundaries] of
 [0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1].
 
@@ -353,7 +344,12 @@ This metric SHOULD be specified with [ExplicitBucketBoundaries] of
 
 | Name | Instrument Type | Unit (UCUM) | Description | Stability | Entity Associations |
 | -------- | --------------- | ----------- | -------------- | --------- | ------ |
-| `gen_ai.server.time_per_output_token` | Histogram | `s` | Time per output token generated after the first token for successful responses. | ![Development](https://img.shields.io/badge/-development-blue) | |
+| `gen_ai.server.time_per_output_token` | Histogram | `s` | Time per output token generated after the first token for successful responses. [1] | ![Development](https://img.shields.io/badge/-development-blue) | |
+
+**[1]:** Measured by subtracting the time taken to generate the first output token
+from the request duration and dividing the rest of the duration by the number
+of output tokens generated after the first token. It reflects the performance
+of the decode phase of LLM inference.
 
 **Requirement level:** [Recommended](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/signal-requirement-level.md).
 
@@ -465,13 +461,6 @@ reported following their own conventions.
 
 ### Metric: `gen_ai.server.time_to_first_token`
 
-This metric reports the model server
-latency in terms of time spent to generate the first token of the response for
-any model servers which support serving LLMs. It helps measure the time spent in
-the queue and the prefill phase. It is important especially for streaming
-requests. It is calculated at a request level and is reported as a histogram
-using the buckets mentioned below.
-
 This metric SHOULD be specified with [ExplicitBucketBoundaries] of
 [0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10].
 
@@ -482,7 +471,10 @@ This metric SHOULD be specified with [ExplicitBucketBoundaries] of
 
 | Name | Instrument Type | Unit (UCUM) | Description | Stability | Entity Associations |
 | -------- | --------------- | ----------- | -------------- | --------- | ------ |
-| `gen_ai.server.time_to_first_token` | Histogram | `s` | Time to generate first token for successful responses. | ![Development](https://img.shields.io/badge/-development-blue) | |
+| `gen_ai.server.time_to_first_token` | Histogram | `s` | Time to generate first token for successful responses. [1] | ![Development](https://img.shields.io/badge/-development-blue) | |
+
+**[1]:** Covers the time spent in the queue and the prefill phase. It is especially
+important for streaming requests. Recorded per request.
 
 **Requirement level:** [Recommended](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/signal-requirement-level.md).
 
@@ -699,10 +691,6 @@ reported following their own conventions.
 
 ### Metric: `gen_ai.invoke_agent.inference_calls`
 
-This metric is [recommended][MetricRecommended] for instrumentations of agent
-frameworks that can reliably attribute inference (model) calls to a single
-agent, workflow, or framework entrypoint invocation.
-
 This metric SHOULD be specified with [ExplicitBucketBoundaries] of
 [1, 2, 4, 8, 16, 32, 64, 128].
 
@@ -715,7 +703,11 @@ This metric SHOULD be specified with [ExplicitBucketBoundaries] of
 | -------- | --------------- | ----------- | -------------- | --------- | ------ |
 | `gen_ai.invoke_agent.inference_calls` | Histogram | `{inference_call}` | The number of inference (model) calls a GenAI agent, workflow, or framework entrypoint makes during a single invocation. [1] | ![Development](https://img.shields.io/badge/-development-blue) | |
 
-**[1]:** The distribution is scoped to a single invocation and SHOULD include
+**[1]:** This metric is recommended for instrumentations of agent frameworks that can
+reliably attribute inference (model) calls to a single agent, workflow, or
+framework entrypoint invocation.
+
+The distribution is scoped to a single invocation and SHOULD include
 only the inference calls the invocation itself issued including failed
 ones; calls made by nested invocations (for example, sub-agents or
 transferred-to agents) are recorded against those invocations so that
@@ -792,10 +784,6 @@ reported following their own conventions.
 
 ### Metric: `gen_ai.invoke_agent.tool_calls`
 
-This metric is [recommended][MetricRecommended] for instrumentations of agent
-frameworks that can reliably attribute tool calls to a single agent,
-workflow, or framework entrypoint invocation.
-
 This metric SHOULD be specified with [ExplicitBucketBoundaries] of
 [1, 2, 4, 8, 16, 32, 64, 128].
 
@@ -808,7 +796,11 @@ This metric SHOULD be specified with [ExplicitBucketBoundaries] of
 | -------- | --------------- | ----------- | -------------- | --------- | ------ |
 | `gen_ai.invoke_agent.tool_calls` | Histogram | `{tool_call}` | The number of tool calls a GenAI agent, workflow, or framework entrypoint makes during a single invocation. [1] | ![Development](https://img.shields.io/badge/-development-blue) | |
 
-**[1]:** The distribution is scoped to a single invocation and SHOULD include
+**[1]:** This metric is recommended for instrumentations of agent frameworks that can
+reliably attribute tool calls to a single agent, workflow, or framework
+entrypoint invocation.
+
+The distribution is scoped to a single invocation and SHOULD include
 only the tool calls the invocation itself triggers including failed
 ones; calls made by nested invocations (for example, sub-agents or
 transferred-to agents) are recorded against those invocations so that
