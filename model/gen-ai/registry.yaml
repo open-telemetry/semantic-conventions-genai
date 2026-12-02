@@ -677,8 +677,8 @@ attributes:
       `parts`, or both. Instrumentations SHOULD set at least one of them.
       See [examples](/docs/gen-ai/non-normative/examples-llm-calls.md#tool-call-results).
 
-      Instrumentations SHOULD NOT set this attribute when the tool returns no
-      value.
+      Instrumentations SHOULD set `value` to null when the tool returns null or
+      no value.
     examples:
       - |
         {

@@ -74,14 +74,14 @@ def _to_message_part(block: dict[str, Any]) -> dict[str, Any]:
     return {**block, "type": f"mcp.{block['type']}"}
 
 
-def _tool_call_result(structured_content: Any, content: list[dict[str, Any]]) -> dict[str, Any] | None:
+def _tool_call_result(structured_content: Any, content: list[dict[str, Any]]) -> dict[str, Any]:
     """Maps a `CallToolResult` in wire form to `gen_ai.tool.call.result`."""
     tool_result: dict[str, Any] = {}
     if structured_content is not None:
         tool_result["value"] = structured_content
     if content:
         tool_result["parts"] = [_to_message_part(block) for block in content]
-    return tool_result or None
+    return tool_result or {"value": None}
 
 
 _MCP_DURATION_BUCKETS = [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300]
@@ -239,8 +239,11 @@ class ReferenceMCPServerMiddleware(ServerMiddleware[Any]):
                         span.set_attribute("error.type", "tool_error")
                         metric_attrs["error.type"] = "tool_error"
                         span.set_status(StatusCode.ERROR)
-                    elif tool_result := _tool_call_result(wire.get("structuredContent"), wire.get("content", [])):
-                        span.set_attribute("gen_ai.tool.call.result", tool_result)
+                    elif "content" in wire:
+                        span.set_attribute(
+                            "gen_ai.tool.call.result",
+                            _tool_call_result(wire.get("structuredContent"), wire["content"]),
+                        )
                 return result
             finally:
                 assert "gen_ai.prompt.variables" not in metric_attrs
@@ -448,11 +451,13 @@ class ReferenceMCPClientSession(ClientSession):
                         span.set_attribute("error.type", "tool_error")
                         metric_attrs["error.type"] = "tool_error"
                         span.set_status(StatusCode.ERROR)
-                    elif tool_result := _tool_call_result(
-                        result.structured_content,
-                        [block.model_dump(by_alias=True, mode="json", exclude_none=True) for block in result.content],
-                    ):
-                        span.set_attribute("gen_ai.tool.call.result", tool_result)
+                    else:
+                        content = [
+                            block.model_dump(by_alias=True, mode="json", exclude_none=True) for block in result.content
+                        ]
+                        span.set_attribute(
+                            "gen_ai.tool.call.result", _tool_call_result(result.structured_content, content)
+                        )
                 return result
             finally:
                 assert "gen_ai.prompt.variables" not in metric_attrs

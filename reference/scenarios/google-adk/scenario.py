@@ -425,10 +425,10 @@ def run_tool_media_reference():
                 function_response = event.content.parts[0].function_response if event else None
                 if function_response is not None:
                     # ADK moves media to `parts` and sends the rest in `response`, which is `{}` when
-                    # nothing is left and `{"result": None}` when the tool returns no value.
+                    # nothing is left.
                     tool_result = {}
                     response = function_response.response
-                    if response != {"result": None} and (response or not function_response.parts):
+                    if response or not function_response.parts:
                         tool_result["value"] = response
                     if function_response.parts:
                         tool_result["parts"] = [
@@ -613,8 +613,7 @@ def run_multi_agent_delegation_reference():
                         tool_span.set_attribute("gen_ai.tool.call.id", tool_context.function_call_id)
                     tool_span.set_attribute("gen_ai.tool.call.arguments", args)
                     result = await original_run_async(args=args, tool_context=tool_context)
-                    if result is not None:
-                        tool_span.set_attribute("gen_ai.tool.call.result", {"value": result})
+                    tool_span.set_attribute("gen_ai.tool.call.result", {"value": result})
                 except Exception as e:
                     tool_span.set_status(StatusCode.ERROR, str(e))
                     tool_span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
@@ -812,8 +811,7 @@ def run_multi_agent_handoff_reference():
                 if target_name:
                     span.set_attribute("gen_ai.transfer.mode", "pass_control")
                     span.set_attribute("gen_ai.transfer.target.name", target_name)
-                if result is not None:
-                    span.set_attribute("gen_ai.tool.call.result", {"value": result})
+                span.set_attribute("gen_ai.tool.call.result", {"value": result})
                 return result
             except Exception as e:
                 span.set_status(StatusCode.ERROR, str(e))
@@ -997,7 +995,7 @@ def run_skills_reference():
                     if error_type:
                         span.set_attribute("error.type", error_type)
                         span.set_status(StatusCode.ERROR, result.get("error", ""))
-                    elif result is not None:
+                    else:
                         span.set_attribute("gen_ai.tool.call.result", {"value": result})
                     self._record_skill_signals(span, args, result, error_type, tool_context)
                     return result

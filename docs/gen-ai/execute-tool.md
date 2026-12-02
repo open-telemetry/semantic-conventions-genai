@@ -150,8 +150,8 @@ It's an object with the result recorded in `value`, as message parts in
 `parts`, or both. Instrumentations SHOULD set at least one of them.
 See [examples](/docs/gen-ai/non-normative/examples-llm-calls.md#tool-call-results).
 
-Instrumentations SHOULD NOT set this attribute when the tool returns no
-value.
+Instrumentations SHOULD set `value` to null when the tool returns null or
+no value.
 
 This attribute MUST be recorded as an [AnyValue](https://opentelemetry.io/docs/specs/otel/common/#anyvalue) conforming to its [JSON schema](/model/gen-ai/gen-ai-tool-call-result.json).
 
@@ -304,8 +304,8 @@ It's an object with the result recorded in `value`, as message parts in
 `parts`, or both. Instrumentations SHOULD set at least one of them.
 See [examples](/docs/gen-ai/non-normative/examples-llm-calls.md#tool-call-results).
 
-Instrumentations SHOULD NOT set this attribute when the tool returns no
-value.
+Instrumentations SHOULD set `value` to null when the tool returns null or
+no value.
 
 This attribute MUST be recorded as an [AnyValue](https://opentelemetry.io/docs/specs/otel/common/#anyvalue) conforming to its [JSON schema](/model/gen-ai/gen-ai-tool-call-result.json).
 
@@ -480,8 +480,8 @@ It's an object with the result recorded in `value`, as message parts in
 `parts`, or both. Instrumentations SHOULD set at least one of them.
 See [examples](/docs/gen-ai/non-normative/examples-llm-calls.md#tool-call-results).
 
-Instrumentations SHOULD NOT set this attribute when the tool returns no
-value.
+Instrumentations SHOULD set `value` to null when the tool returns null or
+no value.
 
 This attribute MUST be recorded as an [AnyValue](https://opentelemetry.io/docs/specs/otel/common/#anyvalue) conforming to its [JSON schema](/model/gen-ai/gen-ai-tool-call-result.json).
 
@@ -642,8 +642,8 @@ It's an object with the result recorded in `value`, as message parts in
 `parts`, or both. Instrumentations SHOULD set at least one of them.
 See [examples](/docs/gen-ai/non-normative/examples-llm-calls.md#tool-call-results).
 
-Instrumentations SHOULD NOT set this attribute when the tool returns no
-value.
+Instrumentations SHOULD set `value` to null when the tool returns null or
+no value.
 
 This attribute MUST be recorded as an [AnyValue](https://opentelemetry.io/docs/specs/otel/common/#anyvalue) conforming to its [JSON schema](/model/gen-ai/gen-ai-tool-call-result.json).
 
@@ -840,8 +840,8 @@ It's an object with the result recorded in `value`, as message parts in
 `parts`, or both. Instrumentations SHOULD set at least one of them.
 See [examples](/docs/gen-ai/non-normative/examples-llm-calls.md#tool-call-results).
 
-Instrumentations SHOULD NOT set this attribute when the tool returns no
-value.
+Instrumentations SHOULD set `value` to null when the tool returns null or
+no value.
 
 This attribute MUST be recorded as an [AnyValue](https://opentelemetry.io/docs/specs/otel/common/#anyvalue) conforming to its [JSON schema](/model/gen-ai/gen-ai-tool-call-result.json).
 

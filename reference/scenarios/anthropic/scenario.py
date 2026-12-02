@@ -924,6 +924,8 @@ def run_tool_runner(tracer_provider):
             elif content:
                 parts = [_tool_result_block_to_part(block) for block in content]
                 tool_span.set_attribute("gen_ai.tool.call.result", {"parts": parts})
+            else:
+                tool_span.set_attribute("gen_ai.tool.call.result", {"value": None})
             return tool_result
 
     BetaToolRunner._run_tool = traced_run_tool

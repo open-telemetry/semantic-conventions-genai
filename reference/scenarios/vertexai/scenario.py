@@ -79,8 +79,7 @@ def _patch_automatic_function_calling():
                         tool_span.set_attribute("gen_ai.tool.call.id", raw_call["id"])
                     tool_span.set_attribute("gen_ai.tool.call.arguments", raw_call.get("args") or {})
                     result = function(**kwargs)
-                    if result is not None:
-                        tool_span.set_attribute("gen_ai.tool.call.result", {"value": result})
+                    tool_span.set_attribute("gen_ai.tool.call.result", {"value": result})
                     return result
                 except Exception as e:
                     tool_span.set_status(StatusCode.ERROR, str(e))

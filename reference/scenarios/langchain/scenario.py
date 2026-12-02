@@ -250,10 +250,8 @@ def run_execute_tool_reference():
             tool_span.set_attribute("gen_ai.tool.call.id", tool_call["id"])
             tool_span.set_attribute("gen_ai.tool.call.arguments", tool_call["args"])
             tool_message = get_weather.invoke(tool_call)
-            # LangChain serializes a tool that returns no value as "null".
             result = deserialize_tool_result(tool_message.content)
-            if result is not None:
-                tool_span.set_attribute("gen_ai.tool.call.result", {"value": result})
+            tool_span.set_attribute("gen_ai.tool.call.result", {"value": result})
         except Exception as e:
             tool_span.set_status(StatusCode.ERROR, str(e))
             tool_span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
@@ -310,8 +308,7 @@ def run_command_execution_reference():
                 if exit_code is not None:
                     tool_span.set_attribute("process.exit.code", exit_code)
                 result = deserialize_tool_result(tool_message.content)
-                if result is not None:
-                    tool_span.set_attribute("gen_ai.tool.call.result", {"value": result})
+                tool_span.set_attribute("gen_ai.tool.call.result", {"value": result})
                 return tool_message
             except Exception as e:
                 tool_span.set_status(StatusCode.ERROR, str(e))
