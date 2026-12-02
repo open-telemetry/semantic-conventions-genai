@@ -12,6 +12,9 @@
 # Namespace bucketing: split the attribute key on `.` and group by the first
 # segment. `aws.bedrock.*` therefore lands under "aws"; refine by hand-list if
 # we ever need finer granularity.
+jq_modules:
+  - jq/docs.jq
+
 templates:
   - pattern: attributes_readme.md.j2
     filter: semconv_grouped_attributes({"v2":true})
