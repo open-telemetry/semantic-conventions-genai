@@ -562,8 +562,8 @@ attributes:
     type: boolean
     brief: Whether this is the outermost agent invocation.
     note: |
-      `true` when the invocation does not run within another invocation
-      (described by `gen_ai.invoke_agent.internal`, whether or not its span is
+      `true` when the invocation does not run within another invocation in the same
+      process (described by `gen_ai.invoke_agent.internal`, whether or not its span is
       recorded).
 
       Instrumentations SHOULD track active invocations in context (for example,
