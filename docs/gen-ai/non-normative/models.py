@@ -667,9 +667,7 @@ SCHEMAS: dict[str, type[BaseModel]] = {
 class NonNullableOptionalJsonSchema(GenerateJsonSchema):
     """
     Emits `Optional[...] = Field(default=None)` fields as non-required and
-    non-nullable: values are recorded as OTLP `AnyValue`, where a null value
-    is equivalent to an absent property, so the schema describes only the
-    shape of populated values.
+    non-nullable.
     """
 
     def nullable_schema(self, schema: core_schema.NullableSchema) -> JsonSchemaValue:
