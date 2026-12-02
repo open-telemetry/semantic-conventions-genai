@@ -546,10 +546,14 @@ and map JSON Schema types as follows:
 | `array` | array |
 | `string` | string, or byte array for `"format": "binary"` |
 | `integer`, `number`, `boolean` | int, double, bool |
-| `null` (not recommended for producers) | empty value |
+| `null` (not recommended for known properties, see below) | empty value |
 
-Instrumentations SHOULD omit properties that have no value. Consumers should
-treat a property with a `null` or empty value the same as an absent property.
+Instrumentations SHOULD omit properties that have no value instead of setting
+them to `null`. Instrumentations MAY preserve `null` property values in
+user-provided objects such as tool call arguments when they consider them
+meaningful. Instrumentations SHOULD preserve `null` array elements.
+
+Consumers SHOULD NOT rely on `null` and absent properties being distinguished.
 
 Instrumentation MAY provide a configuration option allowing to truncate properties
 such as individual message contents, preserving JSON structure.
