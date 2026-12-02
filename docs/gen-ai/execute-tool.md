@@ -36,6 +36,10 @@ GenAI agents, frameworks, or applications, including spans, events, and metrics.
 
 Describes tool execution span.
 
+The span SHOULD cover the logical operation as observed by the caller, including
+automatic retries, until the response is fully received or the operation fails
+or is cancelled.
+
 `gen_ai.operation.name` SHOULD be `execute_tool`.
 
 GenAI instrumentations that can instrument tool execution calls SHOULD do so,

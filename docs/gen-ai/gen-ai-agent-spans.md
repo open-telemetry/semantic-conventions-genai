@@ -180,6 +180,10 @@ Invoke agent client span, event, and metric conventions are defined in [Client A
 
 Describes an in-process GenAI agent, workflow, or framework entrypoint invocation.
 
+The span SHOULD cover the logical operation as observed by the caller, including
+automatic retries, until the response is fully received or the operation fails
+or is cancelled.
+
 This span SHOULD be emitted for an agent, workflow, or framework entrypoint invocation
 executed within the instrumented process. Instrumentation SHOULD use information available
 from the API type or configuration.
@@ -569,6 +573,10 @@ classify the failure.
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)
 
 Represents an agent planning or task decomposition phase.
+
+The span SHOULD cover the logical operation as observed by the caller, including
+automatic retries, until the response is fully received or the operation fails
+or is cancelled.
 
 The `gen_ai.operation.name` SHOULD be `plan`.
 

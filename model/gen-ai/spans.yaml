@@ -497,6 +497,10 @@ spans:
     brief: >
       Describes a retrieval operation - an execution of a framework retrieval pipeline
       that returns documents relevant to a query.
+    note: |
+      The span SHOULD cover the logical operation as observed by the caller, including
+      automatic retries, until the response is fully received or the operation fails
+      or is cancelled.
     stability: development
     entity_associations:
       - "gen_ai.main_agent"
@@ -789,6 +793,10 @@ spans:
     brief: >
       Describes an in-process GenAI agent, workflow, or framework entrypoint invocation.
     note: |
+      The span SHOULD cover the logical operation as observed by the caller, including
+      automatic retries, until the response is fully received or the operation fails
+      or is cancelled.
+
       This span SHOULD be emitted for an agent, workflow, or framework entrypoint invocation
       executed within the instrumented process. Instrumentation SHOULD use information available
       from the API type or configuration.
@@ -903,6 +911,10 @@ spans:
         **Span name** SHOULD be `execute_tool {gen_ai.tool.name}`.
     brief: Describes tool execution span.
     note: |
+      The span SHOULD cover the logical operation as observed by the caller, including
+      automatic retries, until the response is fully received or the operation fails
+      or is cancelled.
+
       `gen_ai.operation.name` SHOULD be `execute_tool`.
 
       GenAI instrumentations that can instrument tool execution calls SHOULD do so,
@@ -963,6 +975,10 @@ spans:
     brief: >
       Represents an agent planning or task decomposition phase.
     note: |
+      The span SHOULD cover the logical operation as observed by the caller, including
+      automatic retries, until the response is fully received or the operation fails
+      or is cancelled.
+
       The `gen_ai.operation.name` SHOULD be `plan`.
 
       A plan span represents the decision phase where an agent formulates
