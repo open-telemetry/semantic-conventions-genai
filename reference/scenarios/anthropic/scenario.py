@@ -857,7 +857,7 @@ def _tool_result_block_to_part(block):
                 "type": "blob",
                 "modality": modality,
                 "mime_type": source["media_type"],
-                "content": source["data"],
+                "content": base64.b64decode(source["data"]),
             }
     # Blocks without a defined part type keep their original fields.
     return {**block, "type": f"anthropic.{block['type']}"}
@@ -955,7 +955,7 @@ def run_tool_runner(tracer_provider):
     assert [part["type"] for part in results["get_weather_map"]["parts"]] == ["text", "uri"], results
     assert results["get_weather_report"] == {
         "parts": [
-            {"type": "blob", "modality": "image", "mime_type": "image/png", "content": png},
+            {"type": "blob", "modality": "image", "mime_type": "image/png", "content": base64.b64decode(png)},
             {**search_result, "type": "anthropic.search_result"},
         ]
     }, results

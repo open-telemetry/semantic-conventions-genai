@@ -370,7 +370,7 @@ def _function_response_part_to_message_part(part):
             "type": "blob",
             "modality": part.inline_data.mime_type.split("/")[0],
             "mime_type": part.inline_data.mime_type,
-            "content": base64.b64encode(part.inline_data.data).decode(),
+            "content": part.inline_data.data,
         }
     return {
         "type": "uri",

@@ -64,7 +64,12 @@ def _to_message_part(block: dict[str, Any]) -> dict[str, Any]:
     if block["type"] == "text":
         return {"type": "text", "content": block["text"]}
     if block["type"] in ("image", "audio"):
-        return {"type": "blob", "modality": block["type"], "mime_type": block["mimeType"], "content": block["data"]}
+        return {
+            "type": "blob",
+            "modality": block["type"],
+            "mime_type": block["mimeType"],
+            "content": base64.b64decode(block["data"]),
+        }
     if block["type"] == "resource_link":
         part = {"type": "uri", "uri": block["uri"]}
         if block.get("mimeType"):
