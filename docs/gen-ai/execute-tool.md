@@ -189,8 +189,6 @@ as described below.
 
 **Refines:** `gen_ai.execute_tool`
 
-**Adds:** `gen_ai.transfer.mode`, `gen_ai.transfer.target.name`
-
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)
 
 Describes a tool call that transfers work or control to another agent.
@@ -357,8 +355,6 @@ below.
 
 **Refines:** `gen_ai.execute_tool`
 
-**Adds:** `gen_ai.skill.description`, `gen_ai.skill.name`, `gen_ai.skill.source.uri`
-
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)
 
 Describes a tool call that loads a skill into an agent's context.
@@ -515,8 +511,6 @@ and SHOULD be provided **at span creation time** (if provided at all):
 <!-- prettier-ignore-start -->
 
 **Refines:** `gen_ai.execute_tool`
-
-**Adds:** `gen_ai.skill.description`, `gen_ai.skill.name`, `gen_ai.skill.resource.name`, `gen_ai.skill.source.uri`
 
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)
 
@@ -679,8 +673,6 @@ and SHOULD be provided **at span creation time** (if provided at all):
 <!-- prettier-ignore-start -->
 
 **Refines:** `gen_ai.execute_tool`
-
-**Adds:** `gen_ai.skill.description`, `gen_ai.skill.name`, `gen_ai.skill.resource.name`, `gen_ai.skill.source.uri`, `process.executable.name`, `process.executable.path`, `process.exit.code`
 
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)
 

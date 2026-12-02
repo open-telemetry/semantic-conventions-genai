@@ -28,10 +28,6 @@ The Semantic Conventions for [Azure AI Inference](https://learn.microsoft.com/az
 
 **Refines:** `gen_ai.client.inference`
 
-**Adds:** `azure.resource_provider.namespace`
-
-**Changes requirement level of:** `server.port`
-
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)
 
 Describes an inference call to [Azure AI Inference](https://learn.microsoft.com/rest/api/microsoft-foundry/modelinference/).

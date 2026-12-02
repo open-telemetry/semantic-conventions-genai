@@ -28,14 +28,6 @@
 
 {% if _refines is defined -%}
 **Refines:** `{{ _refines }}`
-{%- if _added | default([]) %}
-
-**Adds:** {% for k in _added %}{% if not loop.first %}, {% endif %}`{{ k }}`{% endfor %}
-{%- endif %}
-{%- if _changed | default([]) %}
-
-**Changes requirement level of:** {% for k in _changed %}{% if not loop.first %}, {% endif %}`{{ k }}`{% endfor %}
-{%- endif %}
 
 {% endif -%}
 {% if _refinements | default([]) -%}

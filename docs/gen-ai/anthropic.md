@@ -28,8 +28,6 @@ The Semantic Conventions for [Anthropic](https://www.anthropic.com/) extend and 
 
 **Refines:** `gen_ai.client.inference`
 
-**Changes requirement level of:** `gen_ai.request.top_k`
-
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)
 
 Describes an inference call to [Anthropic](https://www.anthropic.com/).

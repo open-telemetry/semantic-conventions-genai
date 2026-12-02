@@ -37,10 +37,6 @@ The Semantic Conventions for [OpenAI](https://openai.com/) extend and override t
 
 **Refines:** `gen_ai.client.inference`
 
-**Adds:** `openai.api.type`, `openai.response.system_fingerprint`
-
-**Changes requirement level of:** `gen_ai.request.model`
-
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)
 
 Describes an inference call to [OpenAI](https://openai.com/).
@@ -481,8 +477,6 @@ See [common embeddings span definition](./client-embeddings.md#span-gen_aiclient
 
 **Refines:** `gen_ai.fetch_response.client`
 
-**Adds:** `gen_ai.response.service_tier`, `openai.api.type`
-
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)
 
 Describes an [OpenAI Get a model response](https://platform.openai.com/docs/api-reference/responses/get) call, which fetches a stored response from the Responses API by its identifier.
@@ -642,8 +636,6 @@ Individual systems may include additional system-specific attributes. It is reco
 
 **Refines:** `gen_ai.client.inference.usage.input_tokens`
 
-**Adds:** `openai.response.system_fingerprint`
-
 | Name | Instrument Type | Unit (UCUM) | Description | Stability | Entity Associations |
 | -------- | --------------- | ----------- | -------------- | --------- | ------ |
 | `gen_ai.client.inference.usage.input_tokens` | Counter | `{token}` | OpenAI-specific extension to `gen_ai.client.inference.usage.input_tokens`. Adds `openai.response.system_fingerprint` when the provider is `openai`. | ![Development](https://img.shields.io/badge/-development-blue) | |
@@ -777,8 +769,6 @@ reported following their own conventions.
 <!-- prettier-ignore-start -->
 
 **Refines:** `gen_ai.client.inference.usage.output_tokens`
-
-**Adds:** `openai.response.system_fingerprint`
 
 | Name | Instrument Type | Unit (UCUM) | Description | Stability | Entity Associations |
 | -------- | --------------- | ----------- | -------------- | --------- | ------ |
@@ -914,8 +904,6 @@ reported following their own conventions.
 
 **Refines:** `gen_ai.client.inference.usage.cache_read.input_tokens`
 
-**Adds:** `openai.response.system_fingerprint`
-
 | Name | Instrument Type | Unit (UCUM) | Description | Stability | Entity Associations |
 | -------- | --------------- | ----------- | -------------- | --------- | ------ |
 | `gen_ai.client.inference.usage.cache_read.input_tokens` | Counter | `{token}` | OpenAI-specific extension to `gen_ai.client.inference.usage.cache_read.input_tokens`. Adds `openai.response.system_fingerprint` when the provider is `openai`. | ![Development](https://img.shields.io/badge/-development-blue) | |
@@ -1049,8 +1037,6 @@ reported following their own conventions.
 <!-- prettier-ignore-start -->
 
 **Refines:** `gen_ai.client.inference.usage.cache_write.input_tokens`
-
-**Adds:** `openai.response.system_fingerprint`
 
 | Name | Instrument Type | Unit (UCUM) | Description | Stability | Entity Associations |
 | -------- | --------------- | ----------- | -------------- | --------- | ------ |
@@ -1186,8 +1172,6 @@ reported following their own conventions.
 
 **Refines:** `gen_ai.client.inference.usage.reasoning.output_tokens`
 
-**Adds:** `openai.response.system_fingerprint`
-
 | Name | Instrument Type | Unit (UCUM) | Description | Stability | Entity Associations |
 | -------- | --------------- | ----------- | -------------- | --------- | ------ |
 | `gen_ai.client.inference.usage.reasoning.output_tokens` | Counter | `{token}` | OpenAI-specific extension to `gen_ai.client.inference.usage.reasoning.output_tokens`. Adds `openai.response.system_fingerprint` when the provider is `openai`. | ![Development](https://img.shields.io/badge/-development-blue) | |
@@ -1299,8 +1283,6 @@ reported following their own conventions.
 <!-- prettier-ignore-start -->
 
 **Refines:** `gen_ai.client.inference.operation.input_tokens`
-
-**Adds:** `openai.response.system_fingerprint`
 
 | Name | Instrument Type | Unit (UCUM) | Description | Stability | Entity Associations |
 | -------- | --------------- | ----------- | -------------- | --------- | ------ |
@@ -1414,8 +1396,6 @@ reported following their own conventions.
 
 **Refines:** `gen_ai.client.inference.operation.output_tokens`
 
-**Adds:** `openai.response.system_fingerprint`
-
 | Name | Instrument Type | Unit (UCUM) | Description | Stability | Entity Associations |
 | -------- | --------------- | ----------- | -------------- | --------- | ------ |
 | `gen_ai.client.inference.operation.output_tokens` | Histogram | `{token}` | OpenAI-specific extension to `gen_ai.client.inference.operation.output_tokens`. Adds `openai.response.system_fingerprint` when the provider is `openai`. | ![Development](https://img.shields.io/badge/-development-blue) | |
@@ -1528,8 +1508,6 @@ reported following their own conventions.
 
 **Refines:** `gen_ai.client.operation.duration`
 
-**Adds:** `openai.response.system_fingerprint`
-
 | Name | Instrument Type | Unit (UCUM) | Description | Stability | Entity Associations |
 | -------- | --------------- | ----------- | -------------- | --------- | ------ |
 | `gen_ai.client.operation.duration` | Histogram | `s` | OpenAI-specific extension to `gen_ai.client.operation.duration`. Adds `openai.response.system_fingerprint` when the provider is `openai`. | ![Development](https://img.shields.io/badge/-development-blue) | |
@@ -1636,8 +1614,6 @@ reported following their own conventions.
 <!-- prettier-ignore-start -->
 
 **Refines:** `gen_ai.client.inference.duration`
-
-**Adds:** `openai.response.system_fingerprint`
 
 | Name | Instrument Type | Unit (UCUM) | Description | Stability | Entity Associations |
 | -------- | --------------- | ----------- | -------------- | --------- | ------ |

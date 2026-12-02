@@ -18,10 +18,6 @@ for [Gen AI Spans](gen-ai-spans.md).
 
 **Refines:** `gen_ai.client.inference`
 
-**Adds:** `aws.bedrock.guardrail.id`, `aws.bedrock.knowledge_base.id`
-
-**Changes requirement level of:** `gen_ai.request.top_k`
-
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)
 
 Describes an inference call to [AWS Bedrock](https://aws.amazon.com/bedrock/).
