@@ -42,7 +42,11 @@ Describes GenAI agent creation and is usually applicable when working with remot
 
 The `gen_ai.operation.name` SHOULD be `create_agent`.
 
-**Span name** SHOULD be `create_agent {gen_ai.agent.name}`.
+**Span name** SHOULD be the first of the following formats for which all attributes are available.
+
+1. `{gen_ai.operation.name} {gen_ai.agent.name}`
+2. `{gen_ai.operation.name}`
+
 Semantic conventions for individual GenAI systems and frameworks MAY specify different span name format.
 
 **Span kind** SHOULD be `CLIENT`.
@@ -210,11 +214,12 @@ to delegate to a sub-agent) rather than a user-facing entry point. Workflows def
 application SHOULD be reported even when nested, for example a sub-graph invoked as a node
 of another graph.
 
-**Span name** SHOULD be `{gen_ai.operation.name} {gen_ai.agent.name}` if `gen_ai.agent.name`
-is readily available. When `gen_ai.agent.name` is not available, it SHOULD be
-`{gen_ai.operation.name}`.
-Semantic conventions for individual GenAI systems and frameworks MAY specify a different
-span name format.
+**Span name** SHOULD be the first of the following formats for which all attributes are available.
+
+1. `{gen_ai.operation.name} {gen_ai.agent.name}`
+2. `{gen_ai.operation.name}`
+
+Semantic conventions for individual GenAI systems and frameworks MAY specify different span name format.
 
 **Span kind** SHOULD be `INTERNAL`.
 
@@ -579,7 +584,10 @@ that the operation being instrumented is planning or task decomposition, and SHO
 NOT be reported when the instrumentation cannot distinguish planning from generic
 reasoning or normal inference.
 
-**Span name** SHOULD be `plan {gen_ai.agent.name}` if `gen_ai.agent.name` is readily available. When `gen_ai.agent.name` is not available, it SHOULD be `plan`.
+**Span name** SHOULD be the first of the following formats for which all attributes are available.
+
+1. `{gen_ai.operation.name} {gen_ai.agent.name}`
+2. `{gen_ai.operation.name}`
 
 **Span kind** SHOULD be `INTERNAL`.
 

@@ -724,7 +724,7 @@ completion of the request, the transport error SHOULD take precedence in
 `error.type`, following the gRPC server conventions. In that case, the
 A2A error identifier is not retained separately on the span.
 
-**Span name** SHOULD follow the gRPC semantic conventions: it already
+The span name SHOULD follow the gRPC semantic conventions: it already
 identifies the A2A method, so A2A instrumentation SHOULD NOT change it.
 
 **Span kind** SHOULD be `SERVER`.

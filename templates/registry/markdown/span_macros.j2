@@ -1,14 +1,28 @@
-{# v2 span objects expose: type (semantic id like gen_ai.client.inference),
-   kind (client/server/internal), brief, note, stability, attributes,
-   and `name.note` -- a markdown blob describing the span name template
-   (e.g. "**Span name** SHOULD be `{gen_ai.operation.name} {gen_ai.request.model}`."). #}
 {% import 'stability.j2' as stability %}
 {% import 'entity_macros.j2' as entities %}
 {% import 'signal_requirement_level.j2' as sr %}
 
-{# Span-name guidance is rendered from `span.name.note`. Refinements and imported
-   spans inherit the base span's `name` (weaver PR 1403), so provider docs get it
-   without repeating it in their own `note`. #}
+{#- `name.templates` is an ordered list; each item is a string or `{pattern, ...}`.
+   Refinements and imported spans inherit the base span's `name`. -#}
+{% macro pattern(t) %}{{ t.pattern if t is mapping else t }}{% endmacro %}
+{% macro span_name(name) -%}
+{%- set templates = name.templates or [] -%}
+{%- if templates | length == 1 -%}
+**Span name** SHOULD be `{{ pattern(templates[0]) }}`.
+{%- elif templates -%}
+**Span name** SHOULD be the first of the following formats for which all attributes are available.
+{% for t in templates %}
+{{ loop.index }}. `{{ pattern(t) }}`
+{%- endfor %}
+{%- endif %}
+{%- if name.note %}
+{%- if templates %}
+
+{% endif %}
+{{- name.note | trim }}
+{%- endif %}
+{%- endmacro %}
+
 {% macro header(span, entity_registry=none) -%}
 **Status:** {{ stability.badge(span.stability, span.deprecated) }}
 
@@ -16,9 +30,9 @@
 {%- if span.note %}
 
 {{ span.note | trim }}{% endif %}
-{%- if span.name and span.name.note %}
+{%- if span.name and (span.name.templates or span.name.note) %}
 
-{{ span.name.note | trim }}{% endif %}
+{{ span_name(span.name) }}{% endif %}
 {%- if "**Span kind" not in (span.note or "") %}
 
 **Span kind** SHOULD be `{{ span.kind | upper }}`.{% endif %}

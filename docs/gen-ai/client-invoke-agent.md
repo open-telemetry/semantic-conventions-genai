@@ -61,8 +61,11 @@ to a protocol or framework name, such as `a2a`.
 For local agent invocations, refer to the
 `gen_ai.invoke_agent.internal` span.
 
-**Span name** SHOULD be `invoke_agent {gen_ai.agent.name}` if `gen_ai.agent.name` is readily available.
-When `gen_ai.agent.name` is not available, it SHOULD be `invoke_agent`.
+**Span name** SHOULD be the first of the following formats for which all attributes are available.
+
+1. `{gen_ai.operation.name} {gen_ai.agent.name}`
+2. `{gen_ai.operation.name}`
+
 Semantic conventions for individual GenAI systems and frameworks MAY specify different span name format.
 
 **Span kind** SHOULD be `CLIENT`.
