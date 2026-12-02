@@ -50,9 +50,9 @@ including their streaming and non-streaming variants.
 
 This span represents a logical client call to Generative AI model or service that generates a response or requests a tool call based on the input prompt.
 
-One client request may involve multiple server-side inference operations.
-The model provider or server, when instrumented, may record those operations
-as nested inference spans.
+One client call may involve multiple inference operations. The model provider,
+when instrumented, may record them as nested client inference spans or other
+spans describing its internal processing.
 
 Telemetry consumers should group inference spans by [`service.name`](https://opentelemetry.io/docs/specs/semconv/registry/entities/service/)
 when counting operations or tokens.
