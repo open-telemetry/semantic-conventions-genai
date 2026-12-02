@@ -220,7 +220,6 @@ async def _run_generation(
 
     Returns the function call requested by the model, if any.
     """
-    turn_input_messages = input_messages
     from google.genai import types
 
     attributes = _live_attributes(request_model, host, port, "realtime_inference", output_type=output_type)
@@ -265,7 +264,7 @@ async def _run_generation(
             if server_content is not None:
                 if server_content.input_transcription and server_content.input_transcription.text:
                     input_transcript_deltas.append(server_content.input_transcription.text)
-                    input_messages = _with_user_transcription(turn_input_messages, "".join(input_transcript_deltas))
+                    input_messages = _with_user_transcription(input_messages, "".join(input_transcript_deltas))
                     if span is not None:
                         span.set_attribute("gen_ai.input.messages", input_messages)
                 has_output = bool(
@@ -323,7 +322,7 @@ async def _run_generation(
         else:
             transcript = "".join(transcript_deltas)
             output_audio_bytes = b"".join(audio_chunks)
-            output_audio = base64.b64encode(output_audio_bytes).decode() if audio_chunks else ""
+            output_audio = base64.b64encode(output_audio_bytes).decode()
             output_messages = [
                 {
                     "role": "assistant",
