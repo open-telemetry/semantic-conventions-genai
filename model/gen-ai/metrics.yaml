@@ -184,8 +184,6 @@ metrics:
     instrument: histogram
     unit: "s"
     brief: 'Generative AI server request duration such as time-to-last byte or last output token.'
-    note: |
-      Reports the model server latency in terms of time spent per request.
     stability: development
     annotations:
       code_generation:
