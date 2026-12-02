@@ -931,8 +931,9 @@ spans:
       instrumentation SHOULD apply the corresponding
       [refinement](/docs/gen-ai/execute-tool.md#specialized-tool-call-spans) to the execute-tool
       span. Available refinements include
-      [agents exposed as tools](/docs/gen-ai/execute-tool.md#agent-as-a-tool) and
-      [Agent Skills](/docs/gen-ai/execute-tool.md#agent-skills).
+      [agents exposed as tools](/docs/gen-ai/execute-tool.md#agent-as-a-tool),
+      [Agent Skills](/docs/gen-ai/execute-tool.md#agent-skills), and
+      [command execution](/docs/gen-ai/execute-tool.md#command-execution-span).
     stability: development
     entity_associations:
       - "gen_ai.main_agent"

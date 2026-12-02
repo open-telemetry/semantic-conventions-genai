@@ -56,8 +56,9 @@ When the library API or state identifies a specialized tool call,
 instrumentation SHOULD apply the corresponding
 [refinement](/docs/gen-ai/execute-tool.md#specialized-tool-call-spans) to the execute-tool
 span. Available refinements include
-[agents exposed as tools](/docs/gen-ai/execute-tool.md#agent-as-a-tool) and
-[Agent Skills](/docs/gen-ai/execute-tool.md#agent-skills).
+[agents exposed as tools](/docs/gen-ai/execute-tool.md#agent-as-a-tool),
+[Agent Skills](/docs/gen-ai/execute-tool.md#agent-skills), and
+[command execution](/docs/gen-ai/execute-tool.md#command-execution-span).
 
 **Span name** SHOULD be `execute_tool {gen_ai.tool.name}`.
 
@@ -177,10 +178,6 @@ and SHOULD be provided **at span creation time** (if provided at all):
 <!-- endweaver -->
 
 ## Specialized tool call spans
-
-When the library API or state identifies a specialized tool call,
-instrumentation SHOULD refine the [execute tool span](#span-gen_aiexecute_tool)
-as described below.
 
 ### Agent as a tool
 
@@ -338,11 +335,6 @@ and SHOULD be provided **at span creation time** (if provided at all):
 <!-- endweaver -->
 
 ### Agent skills
-
-When a tool is used to interact with an [Agent Skill](https://agentskills.io),
-instrumentations SHOULD refine
-the [execute tool span](#span-gen_aiexecute_tool) as described
-below.
 
 #### Load skill span
 
