@@ -34,7 +34,7 @@ Examples of retrieval operations include:
 
 Describes a retrieval operation - an execution of a framework retrieval pipeline that returns documents relevant to a query.
 
-**Span name** SHOULD be `{gen_ai.operation.name}`.
+**Span name:** MUST follow the overall [guidelines for span names](https://opentelemetry.io/docs/specs/otel/trace/api/#span). It SHOULD be `{gen_ai.operation.name}`.
 
 **Span kind** SHOULD be `INTERNAL`.
 

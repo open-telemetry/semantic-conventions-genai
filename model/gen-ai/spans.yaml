@@ -220,8 +220,7 @@ spans:
         - "{gen_ai.operation.name} {gen_ai.request.model}"
         - "{gen_ai.operation.name}"
       note: |
-        Semantic conventions for individual GenAI systems and frameworks MAY specify different span name format
-        and MUST follow the overall [guidelines for span names](https://github.com/open-telemetry/opentelemetry-specification/blob/v1.56.0/specification/trace/api.md#span).
+        Semantic conventions for individual GenAI systems and frameworks MAY specify different span name format.
     brief: >
       This span represents a logical client call to Generative AI model or
       service that generates a response or requests a tool call based on the input prompt.
@@ -266,8 +265,7 @@ spans:
         - "{gen_ai.operation.name} {gen_ai.request.model}"
         - "{gen_ai.operation.name}"
       note: |
-        Semantic conventions for individual GenAI systems and frameworks MAY specify different span name format
-        and MUST follow the overall [guidelines for span names](https://github.com/open-telemetry/opentelemetry-specification/blob/v1.56.0/specification/trace/api.md#span).
+        Semantic conventions for individual GenAI systems and frameworks MAY specify different span name format.
     brief: >
       This span represents one server-side model generation within a realtime, bidirectional
       streaming session (such as OpenAI Realtime or Gemini Live).

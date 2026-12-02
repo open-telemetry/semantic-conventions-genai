@@ -61,7 +61,7 @@ to a protocol or framework name, such as `a2a`.
 For local agent invocations, refer to the
 `gen_ai.invoke_agent.internal` span.
 
-**Span name** SHOULD be the first of the following formats for which all attributes are available.
+**Span name:** MUST follow the overall [guidelines for span names](https://opentelemetry.io/docs/specs/otel/trace/api/#span). It SHOULD be the first of the following for which all attributes are available:
 
 1. `{gen_ai.operation.name} {gen_ai.agent.name}`
 2. `{gen_ai.operation.name}`

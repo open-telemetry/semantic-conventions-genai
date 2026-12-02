@@ -42,7 +42,7 @@ Describes GenAI agent creation and is usually applicable when working with remot
 
 The `gen_ai.operation.name` SHOULD be `create_agent`.
 
-**Span name** SHOULD be the first of the following formats for which all attributes are available.
+**Span name:** MUST follow the overall [guidelines for span names](https://opentelemetry.io/docs/specs/otel/trace/api/#span). It SHOULD be the first of the following for which all attributes are available:
 
 1. `{gen_ai.operation.name} {gen_ai.agent.name}`
 2. `{gen_ai.operation.name}`
@@ -214,7 +214,7 @@ to delegate to a sub-agent) rather than a user-facing entry point. Workflows def
 application SHOULD be reported even when nested, for example a sub-graph invoked as a node
 of another graph.
 
-**Span name** SHOULD be the first of the following formats for which all attributes are available.
+**Span name:** MUST follow the overall [guidelines for span names](https://opentelemetry.io/docs/specs/otel/trace/api/#span). It SHOULD be the first of the following for which all attributes are available:
 
 1. `{gen_ai.operation.name} {gen_ai.agent.name}`
 2. `{gen_ai.operation.name}`
@@ -584,7 +584,7 @@ that the operation being instrumented is planning or task decomposition, and SHO
 NOT be reported when the instrumentation cannot distinguish planning from generic
 reasoning or normal inference.
 
-**Span name** SHOULD be the first of the following formats for which all attributes are available.
+**Span name:** MUST follow the overall [guidelines for span names](https://opentelemetry.io/docs/specs/otel/trace/api/#span). It SHOULD be the first of the following for which all attributes are available:
 
 1. `{gen_ai.operation.name} {gen_ai.agent.name}`
 2. `{gen_ai.operation.name}`

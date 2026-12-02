@@ -140,7 +140,7 @@ Instead, it SHOULD add MCP-specific attributes to the existing tool execution sp
 Instrumentations that support this behavior MAY provide a configuration
 option to enable it.
 
-**Span name** SHOULD be the first of the following formats for which all attributes are available.
+**Span name:** MUST follow the overall [guidelines for span names](https://opentelemetry.io/docs/specs/otel/trace/api/#span). It SHOULD be the first of the following for which all attributes are available:
 
 1. `{mcp.method.name} {gen_ai.tool.name}`
 2. `{mcp.method.name} {gen_ai.prompt.name}`
@@ -370,7 +370,7 @@ for the details on which values classify as errors.
 
 If the span status is set to `ERROR`, the status description SHOULD match the `JSONRPCError.message` if the message is available.
 
-**Span name** SHOULD be the first of the following formats for which all attributes are available.
+**Span name:** MUST follow the overall [guidelines for span names](https://opentelemetry.io/docs/specs/otel/trace/api/#span). It SHOULD be the first of the following for which all attributes are available:
 
 1. `{mcp.method.name} {gen_ai.tool.name}`
 2. `{mcp.method.name} {gen_ai.prompt.name}`

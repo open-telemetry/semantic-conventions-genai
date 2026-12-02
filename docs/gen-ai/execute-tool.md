@@ -55,8 +55,7 @@ span. Available refinements include
 [agents exposed as tools](/docs/gen-ai/execute-tool.md#agent-as-a-tool) and
 [Agent Skills](/docs/gen-ai/execute-tool.md#agent-skills).
 
-**Span name** SHOULD be `{gen_ai.operation.name} {gen_ai.tool.name}`.
-
+**Span name:** MUST follow the overall [guidelines for span names](https://opentelemetry.io/docs/specs/otel/trace/api/#span). It SHOULD be `{gen_ai.operation.name} {gen_ai.tool.name}`.
 Semantic conventions for individual frameworks MAY specify different span name format.
 
 **Span kind** SHOULD be `INTERNAL`.
@@ -205,8 +204,7 @@ Examples include:
 - [OpenAI Agents tools](https://openai.github.io/openai-agents-python/tools/#agents-as-tools)
   created from another agent.
 
-**Span name** SHOULD be `{gen_ai.operation.name} {gen_ai.tool.name}`.
-
+**Span name:** MUST follow the overall [guidelines for span names](https://opentelemetry.io/docs/specs/otel/trace/api/#span). It SHOULD be `{gen_ai.operation.name} {gen_ai.tool.name}`.
 Semantic conventions for individual frameworks MAY specify different span name format.
 
 **Span kind** SHOULD be `INTERNAL`.
@@ -367,7 +365,7 @@ Examples include:
 - [Agno](https://docs.agno.com/skills/overview)
   `get_skill_instructions`.
 
-**Span name** SHOULD be the first of the following formats for which all attributes are available.
+**Span name:** MUST follow the overall [guidelines for span names](https://opentelemetry.io/docs/specs/otel/trace/api/#span). It SHOULD be the first of the following for which all attributes are available:
 
 1. `{gen_ai.operation.name} {gen_ai.tool.name} {gen_ai.skill.name}`
 2. `{gen_ai.operation.name} {gen_ai.tool.name}`
@@ -522,7 +520,7 @@ Examples include:
   `get_skill_reference` and `get_skill_script` when called with
   `execute=false`.
 
-**Span name** SHOULD be the first of the following formats for which all attributes are available.
+**Span name:** MUST follow the overall [guidelines for span names](https://opentelemetry.io/docs/specs/otel/trace/api/#span). It SHOULD be the first of the following for which all attributes are available:
 
 1. `{gen_ai.operation.name} {gen_ai.tool.name} {gen_ai.skill.name} {gen_ai.skill.resource.name}`
 2. `{gen_ai.operation.name} {gen_ai.tool.name} {gen_ai.skill.resource.name}`
@@ -696,7 +694,7 @@ Instrumentations MAY also emit additional spans following the
 [CLI client span conventions](https://opentelemetry.io/docs/specs/semconv/cli/cli-spans/)
 for each observed command, script, or process execution.
 
-**Span name** SHOULD be the first of the following formats for which all attributes are available.
+**Span name:** MUST follow the overall [guidelines for span names](https://opentelemetry.io/docs/specs/otel/trace/api/#span). It SHOULD be the first of the following for which all attributes are available:
 
 1. `{gen_ai.operation.name} {gen_ai.tool.name} {gen_ai.skill.name} {gen_ai.skill.resource.name}`
 2. `{gen_ai.operation.name} {gen_ai.tool.name} {gen_ai.skill.resource.name}`
