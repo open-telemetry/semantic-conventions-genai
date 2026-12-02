@@ -56,7 +56,8 @@ def instrument_function_tool(tool: FunctionTool) -> FunctionTool:
                     tool_span.set_attribute("gen_ai.tool.call.id", ctx.tool_call_id)
                 tool_span.set_attribute("gen_ai.tool.call.arguments", json.loads(input_json or "{}"))
                 result = await original_on_invoke_tool(ctx, input_json)
-                tool_span.set_attribute("gen_ai.tool.call.result", {"value": result})
+                if result is not None:
+                    tool_span.set_attribute("gen_ai.tool.call.result", {"value": result})
                 return result
             except Exception as e:
                 tool_span.set_status(StatusCode.ERROR, str(e))
@@ -266,7 +267,8 @@ async def run_agent_as_tool_delegation():
                 tool_span.set_attribute("gen_ai.tool.call.id", tool_context.tool_call_id)
                 tool_span.set_attribute("gen_ai.tool.call.arguments", json.loads(input_json or "{}"))
                 result = await original_on_invoke_tool(tool_context, input_json)
-                tool_span.set_attribute("gen_ai.tool.call.result", {"value": result})
+                if result is not None:
+                    tool_span.set_attribute("gen_ai.tool.call.result", {"value": result})
             except Exception as e:
                 tool_span.set_status(StatusCode.ERROR, str(e))
                 tool_span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
@@ -408,7 +410,8 @@ async def run_command_execution():
                     if executable_name and posixpath.isabs(executable):
                         span.set_attribute("process.executable.path", executable)
                     result = await self.run(args)
-                    span.set_attribute("gen_ai.tool.call.result", {"value": result})
+                    if result is not None:
+                        span.set_attribute("gen_ai.tool.call.result", {"value": result})
                     return result
                 except Exception as exc:
                     span.set_attribute("error.type", f"{type(exc).__module__}.{type(exc).__qualname__}")

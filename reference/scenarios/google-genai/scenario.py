@@ -147,7 +147,10 @@ def _patch_automatic_function_calling():
                     for result_part in result_parts:
                         # The SDK wraps what the tool returns in {"result": ...}, or {"error": ...} when it raises.
                         function_response = result_part.function_response.response
-                        if function_response.get("result") is not None:
+                        if "error" in function_response and "result" not in function_response:
+                            tool_span.set_status(StatusCode.ERROR, function_response["error"])
+                            tool_span.set_attribute("error.type", "tool_error")
+                        elif function_response.get("result") is not None:
                             tool_span.set_attribute("gen_ai.tool.call.result", {"value": function_response["result"]})
                     parts.extend(result_parts)
                 except Exception as e:

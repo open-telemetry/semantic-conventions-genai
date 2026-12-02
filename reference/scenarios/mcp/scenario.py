@@ -44,6 +44,7 @@ from reference_shared import (
     reference_meter,
     reference_tracer,
     setup_otel,
+    to_plain,
 )
 
 # Suppress the SDK's built-in non-semconv spans ("MCP send ...") so the
@@ -59,13 +60,18 @@ _WEATHER_MAP_PNG = base64.b64decode(
 )
 
 
-_KNOWN_BLOCK_TYPES = ("text", "image", "audio")
-
-
 def _to_message_part(block: dict[str, Any]) -> dict[str, Any]:
     if block["type"] == "text":
         return {"type": "text", "content": block["text"]}
-    return {"type": "blob", "modality": block["type"], "mime_type": block["mimeType"], "content": block["data"]}
+    if block["type"] in ("image", "audio"):
+        return {"type": "blob", "modality": block["type"], "mime_type": block["mimeType"], "content": block["data"]}
+    if block["type"] == "resource_link":
+        part = {"type": "uri", "uri": block["uri"]}
+        if block.get("mimeType"):
+            part["mime_type"] = block["mimeType"]
+        return part
+    # Blocks without a defined part type (for example `resource`) keep their original fields.
+    return {**block, "type": f"mcp.{block['type']}"}
 
 
 def _tool_call_result(structured_content: Any, content: list[dict[str, Any]]) -> dict[str, Any] | None:
@@ -73,10 +79,8 @@ def _tool_call_result(structured_content: Any, content: list[dict[str, Any]]) ->
     tool_result: dict[str, Any] = {}
     if structured_content is not None:
         tool_result["value"] = structured_content
-    # Blocks without a matching part type (for example `resource`) are not recorded.
-    parts = [_to_message_part(block) for block in content if block["type"] in _KNOWN_BLOCK_TYPES]
-    if parts:
-        tool_result["parts"] = parts
+    if content:
+        tool_result["parts"] = [_to_message_part(block) for block in content]
     return tool_result or None
 
 
@@ -446,7 +450,7 @@ class ReferenceMCPClientSession(ClientSession):
                         span.set_status(StatusCode.ERROR)
                     elif tool_result := _tool_call_result(
                         result.structured_content,
-                        [block.model_dump(by_alias=True, mode="json") for block in result.content],
+                        [block.model_dump(by_alias=True, mode="json", exclude_none=True) for block in result.content],
                     ):
                         span.set_attribute("gen_ai.tool.call.result", tool_result)
                 return result
@@ -592,6 +596,26 @@ def main() -> None:
     finished_spans = span_exporter.get_finished_spans()
     client_spans = [s for s in finished_spans if s.kind == SpanKind.CLIENT and s.attributes]
     server_spans = [s for s in finished_spans if s.kind == SpanKind.SERVER and s.attributes]
+    for spans in (client_spans, server_spans):
+        results = {
+            s.attributes["gen_ai.tool.name"]: to_plain(s.attributes["gen_ai.tool.call.result"])
+            for s in spans
+            if "gen_ai.tool.call.result" in s.attributes
+        }
+        weather_map = results["get_weather_map"]
+        assert weather_map["value"]["temperature_f"] == 72, results
+        assert [part["type"] for part in weather_map["parts"]] == ["text", "blob"], results
+        assert results["get_weather_summary"] == {
+            "parts": [{"type": "text", "content": "72 degrees and sunny in Seattle"}]
+        }, results
+        assert results["get_weather_report"]["parts"][1] == {
+            "type": "mcp.resource",
+            "resource": {
+                "uri": "file:///weather/seattle.md",
+                "mimeType": "text/markdown",
+                "text": "# Seattle\n72 degrees and sunny",
+            },
+        }, results
     assert len(client_spans) == len(server_spans), (
         f"Expected 1:1 client/server spans, got {len(client_spans)} client and {len(server_spans)} server"
     )

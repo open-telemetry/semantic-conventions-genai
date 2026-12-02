@@ -4,9 +4,6 @@ schema: gen-ai-tool-call-result.json
 document: { "parts": { "type": "text", "content": "57 degrees" } }
 # Regenerate with `uv run pytest --update-snapshots`, do not edit by hand.
 errors:
-  - path: $
-    keyword: anyOf
-    message: "{'parts': {'type': 'text', 'content': '57 degrees'}} is not valid under any of the given schemas"
   - path: $.parts
     keyword: type
     message: "{'type': 'text', 'content': '57 degrees'} is not of type 'array'"

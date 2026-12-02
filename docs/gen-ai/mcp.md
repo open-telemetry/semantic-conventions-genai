@@ -255,7 +255,8 @@ This attribute MUST be recorded as an [AnyValue](https://opentelemetry.io/docs/s
 > This attribute may contain sensitive information.
 
 It's an object with the result recorded in `value`, as message parts in
-`parts`, or both. See [examples](/docs/gen-ai/non-normative/examples-llm-calls.md#tool-call-results).
+`parts`, or both. Instrumentations SHOULD set at least one of them.
+See [examples](/docs/gen-ai/non-normative/examples-llm-calls.md#tool-call-results).
 
 Instrumentations SHOULD NOT set this attribute when the tool returns no
 value.
@@ -498,7 +499,8 @@ This attribute MUST be recorded as an [AnyValue](https://opentelemetry.io/docs/s
 > This attribute may contain sensitive information.
 
 It's an object with the result recorded in `value`, as message parts in
-`parts`, or both. See [examples](/docs/gen-ai/non-normative/examples-llm-calls.md#tool-call-results).
+`parts`, or both. Instrumentations SHOULD set at least one of them.
+See [examples](/docs/gen-ai/non-normative/examples-llm-calls.md#tool-call-results).
 
 Instrumentations SHOULD NOT set this attribute when the tool returns no
 value.

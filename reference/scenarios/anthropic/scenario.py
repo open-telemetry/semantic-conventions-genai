@@ -11,6 +11,8 @@ from time import perf_counter
 
 import anthropic
 from anthropic.lib.tools import BetaToolRunner
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import SpanKind, StatusCode
 from opentelemetry.util.genai.completion_hook import load_completion_hook
 from opentelemetry.util.genai.handler import get_telemetry_handler
@@ -32,6 +34,7 @@ from reference_shared import (
     reference_meter,
     reference_tracer,
     setup_otel,
+    to_plain,
 )
 
 MOCK_BASE_URL = os.environ["MOCK_LLM_URL"]
@@ -841,18 +844,26 @@ def run_create_agent():
 
 
 def _tool_result_block_to_part(block):
-    source = block.get("source") or {}
     if block["type"] == "text":
         return {"type": "text", "content": block["text"]}
-    if block["type"] == "image" and source.get("type") == "url":
-        return {"type": "uri", "modality": "image", "uri": source["url"]}
-    if block["type"] == "image" and source.get("type") == "base64":
-        return {"type": "blob", "modality": "image", "mime_type": source["media_type"], "content": source["data"]}
-    # Blocks without a defined part type aren't recorded.
-    return None
+    if block["type"] in ("image", "document"):
+        modality, source = block["type"], block["source"]
+        if source["type"] == "url":
+            return {"type": "uri", "modality": modality, "uri": source["url"]}
+        if source["type"] == "file":
+            return {"type": "file", "modality": modality, "file_id": source["file_id"]}
+        if source["type"] == "base64":
+            return {
+                "type": "blob",
+                "modality": modality,
+                "mime_type": source["media_type"],
+                "content": source["data"],
+            }
+    # Blocks without a defined part type keep their original fields.
+    return {**block, "type": f"anthropic.{block['type']}"}
 
 
-def run_tool_runner():
+def run_tool_runner(tracer_provider):
     """Scenario: the SDK tool runner executes tools that return serialized JSON and content blocks."""
     print("  [execute_tool] Anthropic tool runner: tools returning serialized JSON and content blocks")
 
@@ -870,6 +881,24 @@ def run_tool_runner():
             {"type": "image", "source": {"type": "url", "url": "https://example.com/weather-map.png"}},
         ]
 
+    png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+    search_result = {
+        "type": "search_result",
+        "source": "https://example.com/weather",
+        "title": "Weather report",
+        "content": [{"type": "text", "text": "57 degrees and rainy"}],
+    }
+
+    @anthropic.beta_tool
+    def get_weather_report(location: str):
+        """Get a weather chart and search result for a location."""
+        return [
+            {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": png}},
+            search_result,
+        ]
+
+    span_exporter = InMemorySpanExporter()
+    tracer_provider.add_span_processor(SimpleSpanProcessor(span_exporter))
     original_run_tool = BetaToolRunner._run_tool
 
     def traced_run_tool(runner, tool, tool_use):
@@ -892,10 +921,9 @@ def run_tool_runner():
             content = tool_result["content"]
             if isinstance(content, str):
                 tool_span.set_attribute("gen_ai.tool.call.result", {"value": deserialize_tool_result(content)})
-            elif content is not None:
-                parts = [part for part in map(_tool_result_block_to_part, content) if part is not None]
-                if parts:
-                    tool_span.set_attribute("gen_ai.tool.call.result", {"parts": parts})
+            elif content:
+                parts = [_tool_result_block_to_part(block) for block in content]
+                tool_span.set_attribute("gen_ai.tool.call.result", {"parts": parts})
             return tool_result
 
     BetaToolRunner._run_tool = traced_run_tool
@@ -904,6 +932,7 @@ def run_tool_runner():
         for tool, prompt in (
             (get_weather, "What is the weather in Seattle?"),
             (get_weather_map, "Show me the weather map for Seattle."),
+            (get_weather_report, "Show me the weather report for Seattle."),
         ):
             runner = client.beta.messages.tool_runner(
                 model="claude-sonnet-5",
@@ -914,6 +943,20 @@ def run_tool_runner():
             print(f"    -> {runner.until_done().content[0].text[:60]}")
     finally:
         BetaToolRunner._run_tool = original_run_tool
+
+    results = {
+        span.attributes["gen_ai.tool.name"]: to_plain(span.attributes["gen_ai.tool.call.result"])
+        for span in span_exporter.get_finished_spans()
+        if "gen_ai.tool.call.result" in span.attributes
+    }
+    assert results["get_weather"]["value"]["temperature"] == 57, results
+    assert [part["type"] for part in results["get_weather_map"]["parts"]] == ["text", "uri"], results
+    assert results["get_weather_report"] == {
+        "parts": [
+            {"type": "blob", "modality": "image", "mime_type": "image/png", "content": png},
+            {**search_result, "type": "anthropic.search_result"},
+        ]
+    }, results
 
 
 def main(*, caller_close=False):
@@ -948,7 +991,7 @@ def main(*, caller_close=False):
     run_chat_with_image_input(handler)
     run_chat_with_search_result_input(handler)
     run_create_agent()
-    run_tool_runner()
+    run_tool_runner(tp)
 
     flush_and_shutdown(tp, lp, mp)
 

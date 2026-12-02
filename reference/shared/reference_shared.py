@@ -3,6 +3,7 @@
 import json
 import os
 import re
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -60,14 +61,37 @@ def inference_duration_view() -> View:
     )
 
 
+def _parse_int64(digits):
+    number = int(digits)
+    if not -(2**63) <= number < 2**63:
+        raise ValueError(f"{digits} doesn't fit in an AnyValue integer")
+    return number
+
+
+def _reject_constant(name):
+    raise ValueError(f"{name} is not valid JSON")
+
+
 def deserialize_tool_result(value):
-    """Deserializes a string tool call result, returning it unchanged when it's not valid JSON."""
+    """Deserializes a string tool call result.
+
+    Returns it unchanged when it's not valid JSON or can't be recorded as an AnyValue.
+    """
     if not isinstance(value, str):
         return value
     try:
-        return json.loads(value)
-    except ValueError:
+        return json.loads(value, parse_int=_parse_int64, parse_constant=_reject_constant)
+    except (ValueError, RecursionError):
         return value
+
+
+def to_plain(value):
+    """Converts a recorded attribute value to plain dicts and lists, for assertions."""
+    if isinstance(value, Mapping):
+        return {key: to_plain(item) for key, item in value.items()}
+    if isinstance(value, Sequence) and not isinstance(value, str | bytes):
+        return [to_plain(item) for item in value]
+    return value
 
 
 def mock_server_host_port(url: str) -> tuple[str | None, int | None]:

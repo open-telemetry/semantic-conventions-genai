@@ -634,17 +634,17 @@ class AnyValue(RootModel[Any]):
 
 class ToolCallResult(BaseModel):
     """
-    The result returned by a tool call. At least one field must be set.
+    The result returned by a tool call.
     """
 
-    value: AnyValue = Field(
+    value: Optional[AnyValue] = Field(
         default=None,
         description=(
             "The whole tool call result, or the structured data returned alongside `parts`. "
-            "If the instrumented library doesn't accept objects as a tool call result (for example, only "
-            "strings or content blocks), instrumentations SHOULD try to deserialize a string result and "
-            "otherwise record it as is. Text content blocks are recorded in `parts` without deserializing. "
-            "If the library accepts objects, instrumentations SHOULD NOT deserialize string results."
+            "If the result can't be an object at the point where the instrumentation reads it (for example, "
+            "it can only be a string or content blocks), instrumentations SHOULD try to deserialize a string "
+            "result and otherwise record it as is. If it can be an object, instrumentations SHOULD NOT "
+            "deserialize string results. Text content blocks are recorded in `parts` without deserializing."
         ),
     )
     parts: Optional[List[MessagePart]] = Field(
@@ -656,15 +656,7 @@ class ToolCallResult(BaseModel):
         ),
     )
 
-    model_config = ConfigDict(
-        extra="allow",
-        json_schema_extra={
-            "anyOf": [
-                {"required": ["value"]},
-                {"required": ["parts"], "properties": {"parts": {"type": "array"}}},
-            ]
-        },
-    )
+    model_config = ConfigDict(extra="allow")
 
 
 # --------------------------------------------------------------------------
