@@ -100,8 +100,8 @@
 **[1] `gen_ai.agent.id`:** For hosted agents, this SHOULD be the provider-assigned stable identifier of the agent resource such as [AWS Bedrock agent ARN](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_agent_Agent.html) or [GCP Agent Registry identifier](https://docs.cloud.google.com/agent-registry/concepts#agent-identifier).
 It's NOT RECOMMENDED to record in-memory agent instance ids on this attribute due to their transient nature.
 
-**[2] `gen_ai.agent.invocation.root`:** `true` when the invocation does not run within another invocation
-(described by `gen_ai.invoke_agent.internal`, whether or not its span is
+**[2] `gen_ai.agent.invocation.root`:** `true` when the invocation does not run within another invocation in the same
+process (described by `gen_ai.invoke_agent.internal`, whether or not its span is
 recorded).
 
 Instrumentations SHOULD track active invocations in context (for example,
