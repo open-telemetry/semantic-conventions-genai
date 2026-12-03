@@ -114,7 +114,7 @@ class OtherServerToolCall(BaseModel):
         description="Set to `_OTHER` for a server tool type that semantic conventions don't document."
     )
     type_original: str = Field(
-        description="The provider's type of the call block, for example `code_interpreter_call` or `server_tool_use`.",
+        description="The value the provider uses on the wire to discriminate the call block, for example `server_tool_use`, or the fully qualified name of the object's type when no such value is available.",
     )
 
     model_config = ConfigDict(extra="allow")
@@ -131,7 +131,7 @@ class OtherServerToolCallResponse(BaseModel):
         description="Set to `_OTHER` for a server tool type that semantic conventions don't document."
     )
     type_original: str = Field(
-        description="The provider's type of the call or result block, for example `code_interpreter_call` or `web_search_tool_result`.",
+        description="The value the provider uses on the wire to discriminate the result block, for example `web_search_tool_result`, or the fully qualified name of the object's type when no such value is available.",
     )
 
     model_config = ConfigDict(extra="allow")
@@ -353,7 +353,7 @@ class OtherPart(BaseModel):
         description="Set to `_OTHER` for a part type that semantic conventions don't document."
     )
     type_original: str = Field(
-        description="The part type as reported by the provider, for example `search_result`.",
+        description="The value the provider uses on the wire to discriminate the part, for example `search_result`, or the fully qualified name of the object's type when no such value is available.",
     )
 
     model_config = ConfigDict(extra="allow")
@@ -573,7 +573,7 @@ class OtherToolDefinition(BaseModel):
         description="Set to `_OTHER` for a tool type that semantic conventions don't document."
     )
     type_original: str = Field(
-        description="The tool type as reported by the provider, for example `web_search_20250305`.",
+        description="The value the provider uses on the wire to discriminate the tool, for example `web_search_20250305`, or the fully qualified name of the object's type when no such value is available.",
     )
 
     model_config = ConfigDict(extra="allow")

@@ -102,7 +102,7 @@
                     "type": "string"
                 },
                 "type_original": {
-                    "description": "The tool type as reported by the provider, for example `web_search_20250305`.",
+                    "description": "The value the provider uses on the wire to discriminate the tool, for example `web_search_20250305`, or the fully qualified name of the object's type when no such value is available.",
                     "title": "Type Original",
                     "type": "string"
                 }

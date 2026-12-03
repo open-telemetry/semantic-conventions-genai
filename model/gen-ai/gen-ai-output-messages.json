@@ -269,7 +269,7 @@
                     "type": "string"
                 },
                 "type_original": {
-                    "description": "The part type as reported by the provider, for example `search_result`.",
+                    "description": "The value the provider uses on the wire to discriminate the part, for example `search_result`, or the fully qualified name of the object's type when no such value is available.",
                     "title": "Type Original",
                     "type": "string"
                 }
@@ -292,7 +292,7 @@
                     "type": "string"
                 },
                 "type_original": {
-                    "description": "The provider's type of the call block, for example `code_interpreter_call` or `server_tool_use`.",
+                    "description": "The value the provider uses on the wire to discriminate the call block, for example `server_tool_use`, or the fully qualified name of the object's type when no such value is available.",
                     "title": "Type Original",
                     "type": "string"
                 }
@@ -315,7 +315,7 @@
                     "type": "string"
                 },
                 "type_original": {
-                    "description": "The provider's type of the call or result block, for example `code_interpreter_call` or `web_search_tool_result`.",
+                    "description": "The value the provider uses on the wire to discriminate the result block, for example `web_search_tool_result`, or the fully qualified name of the object's type when no such value is available.",
                     "title": "Type Original",
                     "type": "string"
                 }

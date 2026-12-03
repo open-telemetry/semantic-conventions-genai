@@ -33,7 +33,7 @@
                     "type": "string"
                 },
                 "type_original": {
-                    "description": "The part type as reported by the provider, for example `search_result`.",
+                    "description": "The value the provider uses on the wire to discriminate the part, for example `search_result`, or the fully qualified name of the object's type when no such value is available.",
                     "title": "Type Original",
                     "type": "string"
                 }
