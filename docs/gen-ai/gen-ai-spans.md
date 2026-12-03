@@ -544,10 +544,9 @@ supports, with `type` prefixed by `gen_ai.provider.name` (for example
 
 Message parts, tool definitions, and server tool calls and responses that
 semantic conventions don't document SHOULD be recorded with `type` set to
-`_OTHER` and `type_original` set to the type reported by the provider library
-(for example `search_result`) or, when the library doesn't report one, the
-fully qualified name of the object's type (for example
-`google.genai.types.Part`). Their other fields have no stability guarantees.
+`_OTHER` and `type_original` set to the value the provider uses on the wire to
+discriminate the part or, when no such value is available, the fully qualified
+name of the object's type. Their other fields have no stability guarantees.
 
 ##### Content capture configuration
 
