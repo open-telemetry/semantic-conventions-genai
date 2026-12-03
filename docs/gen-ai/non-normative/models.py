@@ -114,7 +114,7 @@ class OtherServerToolCall(BaseModel):
         description="Set to `_OTHER` for a server tool type that semantic conventions don't document."
     )
     type_original: str = Field(
-        description="The provider's type of the call or result block, for example `code_interpreter_call` or `web_search_tool_result`.",
+        description="The provider's type of the call block, for example `code_interpreter_call` or `server_tool_use`.",
     )
 
     model_config = ConfigDict(extra="allow")

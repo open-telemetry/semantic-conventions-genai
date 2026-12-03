@@ -868,9 +868,8 @@ content block, which general semantic conventions don't define a part type for.
 
 ### Undocumented part
 
-Assuming Anthropic semantic conventions don't document a `search_result` part
-and the user opted in to recording undocumented parts, the block is recorded as
-an `_OTHER` part with its original fields:
+Assuming Anthropic semantic conventions don't document a `search_result` part,
+the block is recorded as an `_OTHER` part with its original fields:
 
 ```jsonc
 [
@@ -881,7 +880,7 @@ an `_OTHER` part with its original fields:
         "type": "text",
         "content": "Answer using the attached search result."
       },
-      // Anthropic search_result block, recorded with its original fields (opt-in)
+      // Anthropic search_result block, recorded with its original fields
       {
         "type": "_OTHER",
         "type_original": "search_result",
@@ -901,9 +900,6 @@ an `_OTHER` part with its original fields:
   }
 ]
 ```
-
-Without the opt-in, the block is recorded as
-`{"type": "_OTHER", "type_original": "search_result"}`.
 
 ### Part documented by provider conventions
 

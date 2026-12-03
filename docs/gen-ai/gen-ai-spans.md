@@ -544,13 +544,10 @@ supports, with `type` prefixed by `gen_ai.provider.name` (for example
 
 Message parts, tool definitions, and server tool calls and responses that
 semantic conventions don't document SHOULD be recorded with `type` set to
-`_OTHER` and `type_original` set to the provider's type (for example
-`search_result`). Their other fields have no stability guarantees.
-
-Stable instrumentations SHOULD NOT record the content of these undocumented
-types by default, even when content capture is enabled, and SHOULD
-record only `type` and `type_original`. They MAY provide a configuration option
-to record the content.
+`_OTHER` and `type_original` set to the type reported by the provider library
+(for example `search_result`) or, when the library doesn't report one, the
+fully qualified name of the object's type (for example
+`google.genai.types.Part`). Their other fields have no stability guarantees.
 
 ##### Content capture configuration
 

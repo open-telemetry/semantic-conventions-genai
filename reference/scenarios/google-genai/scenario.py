@@ -354,7 +354,7 @@ def run_chat_system_instruction_parts():
 
     The Gemini API accepts only text system instructions, but the SDK type takes any
     `Content`. The non-text part is recorded as `_OTHER` with its SDK field name as
-    `type_original` and without content.
+    `type_original`.
     """
     from google import genai
     from google.genai import types

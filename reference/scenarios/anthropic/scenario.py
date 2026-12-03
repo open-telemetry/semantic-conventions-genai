@@ -733,7 +733,7 @@ def run_chat_with_search_result_input(handler):
 
     Search result blocks, built-in tools, and server tool use and result blocks
     aren't documented by semantic conventions, so they're recorded as `_OTHER`
-    with `type_original` and without content.
+    with `type_original`.
     """
     print("  [chat_search_result] chat with search result block (util-genai handler)")
     request_model = "claude-sonnet-4-20250514"
