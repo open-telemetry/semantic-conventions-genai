@@ -353,8 +353,9 @@ def run_chat_system_instruction_parts():
     """Scenario: chat with a system instruction that has a part semantic conventions don't document.
 
     The Gemini API accepts only text system instructions, but the SDK type takes any
-    `Content`. The non-text part is recorded as `_OTHER` with its wire field name as
-    `type_original`.
+    `Content`. Non-text parts are recorded as `_OTHER` with their wire field name as
+    `type_original`. An empty part, which is also what the SDK returns for part types
+    it doesn't know, has no wire field, so its fully qualified type name is recorded.
     """
     from google import genai
     from google.genai import types
@@ -372,6 +373,7 @@ def run_chat_system_instruction_parts():
         parts=[
             types.Part(text="You are a helpful bot."),
             types.Part(executable_code=types.ExecutableCode(language="PYTHON", code="print('hello')")),
+            types.Part(),
         ]
     )
     span_attributes = {
@@ -388,8 +390,9 @@ def run_chat_system_instruction_parts():
             if part.text is not None:
                 system_instructions.append({"type": "text", "content": part.text})
             else:
-                field = next(iter(part.model_dump(exclude_none=True, by_alias=True)))
-                system_instructions.append({"type": "_OTHER", "type_original": field})
+                fields = part.model_dump(exclude_none=True, by_alias=True)
+                type_original = next(iter(fields), None) or f"{type(part).__module__}.{type(part).__qualname__}"
+                system_instructions.append({"type": "_OTHER", "type_original": type_original})
         span.set_attribute("gen_ai.system_instructions", system_instructions)
 
         response = client.models.generate_content(
