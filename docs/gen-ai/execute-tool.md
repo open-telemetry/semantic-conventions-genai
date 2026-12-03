@@ -502,11 +502,8 @@ and SHOULD be provided **at span creation time** (if provided at all):
 
 Describes a tool call that reads a resource belonging to a skill.
 
-An [Agent Skill](https://agentskills.io) is a folder holding a `SKILL.md` file -
-metadata (`name`, `description`) plus instructions - and, optionally, bundled
-`references/`, `assets/`, and `scripts/`.
-
-This refinement applies when a dedicated tool reads a skill resource.
+This refinement applies when a dedicated tool reads an
+[Agent Skill](https://agentskills.io) resource.
 Examples include:
 
 - [Google ADK](https://adk.dev/skills/) `load_skill_resource`;
