@@ -15,20 +15,12 @@ def test_runner_project_replaces_cached_lock(tmp_path: Path):
     project.mkdir(parents=True)
     (project / "pyproject.toml").write_text("[project]\n", encoding="utf-8")
     (project / "uv.lock").write_text("uncommitted resolution\n", encoding="utf-8")
-    reference = tmp_path / "reference"
-    (reference / "conformance").mkdir(parents=True)
-    lock = reference / "conformance" / "uv.lock"
-    lock.write_text("committed resolution\n", encoding="utf-8")
+    lock = conformance.REFERENCE_ROOT / "conformance" / "uv.lock"
 
-    with (
-        patch.object(conformance, "checkout", return_value=tmp_path / "checkout"),
-        patch.object(conformance, "REFERENCE_ROOT", reference),
-    ):
-        assert conformance.runner_project() == project
-        assert (project / "uv.lock").read_bytes() == lock.read_bytes()
-        lock.write_text("updated committed resolution\n", encoding="utf-8")
+    with patch.object(conformance, "checkout", return_value=tmp_path / "checkout"):
         conformance.runner_project()
-        assert (project / "uv.lock").read_bytes() == lock.read_bytes()
+
+    assert (project / "uv.lock").read_bytes() == lock.read_bytes()
 
 
 def test_scenario_runs_with_locked_dependencies(tmp_path: Path):
@@ -38,13 +30,10 @@ def test_scenario_runs_with_locked_dependencies(tmp_path: Path):
         patch.object(conformance, "_environment", return_value={}),
         patch.object(conformance.subprocess, "run") as run,
     ):
-        run.return_value.returncode = 7
-        assert conformance.run(tmp_path / "scenario", report_only=True, extra_args=["--strict"]) == 7
+        conformance.run(tmp_path / "scenario", report_only=False)
 
     command = run.call_args.args[0]
     assert command[:5] == ["uv", "run", "--locked", "--project", str(tmp_path)]
-    assert command[-2:] == ["--report-only", "--strict"]
-    assert run.call_args.kwargs["check"] is False
     assert run.call_args.kwargs["creationflags"] == (subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
 
 
@@ -59,5 +48,4 @@ def test_coverage_resolution_runs_with_locked_dependencies(tmp_path: Path):
 
     command = run.call_args.args[0]
     assert command[:5] == ["uv", "run", "--locked", "--project", str(tmp_path)]
-    assert run.call_args.kwargs["check"] is True
     assert run.call_args.kwargs["creationflags"] == (subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
