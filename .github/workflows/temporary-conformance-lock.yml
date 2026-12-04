@@ -30,6 +30,7 @@ jobs:
           PROJECT: ${{ steps.runner.outputs.project }}
         run: |
           uv lock --project "$PROJECT" --exclude-newer 2026-12-04T16:23:09Z
+          uv lock --project "$PROJECT"
           uv run --locked --project "$PROJECT" python -c 'from importlib.metadata import version; from opentelemetry.test import weaver_live_check; assert callable(weaver_live_check.Retry); print(version("opentelemetry-test-utils"))'
           mkdir -p lock
           cp "$PROJECT/uv.lock" lock/uv.lock
