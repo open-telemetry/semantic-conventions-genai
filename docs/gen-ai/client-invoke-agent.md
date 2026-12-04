@@ -44,6 +44,10 @@ Agent creation is covered by the
 
 Describes GenAI agent invocation over a remote service.
 
+The span SHOULD cover the logical operation as observed by the caller, including
+automatic retries, until the response is fully received or the operation fails
+or is cancelled.
+
 The `gen_ai.operation.name` SHOULD be `invoke_agent`.
 
 This span SHOULD be emitted when the instrumented API represents the target as

@@ -50,6 +50,10 @@ including their streaming and non-streaming variants.
 
 This span represents a logical client call to Generative AI model or service that generates a response or requests a tool call based on the input prompt.
 
+The span SHOULD cover the logical operation as observed by the caller, including
+automatic retries, until the response is fully received or the operation fails
+or is cancelled.
+
 One client call may involve multiple inference operations. The model provider,
 when instrumented, may record them as nested client inference spans or other
 spans describing its internal processing.
@@ -996,6 +1000,7 @@ The event name MUST be `gen_ai.client.inference.operation.details`.
 Describes the details of a GenAI completion request including chat history and parameters.
 
 This event could be used to store input and output details independently from traces.
+Message content is captured on this event only when [content capture configuration](/docs/gen-ai/gen-ai-spans.md#content-capture-configuration) includes events (`EVENT_ONLY` or `SPAN_AND_EVENT`).
 Instrumentations SHOULD set the severity to DEBUG (severity number 5) when recording this event.
 
 **Requirement level:** [Recommended](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/signal-requirement-level.md).

@@ -34,6 +34,10 @@ Examples of retrieval operations include:
 
 Describes a retrieval operation - an execution of a framework retrieval pipeline that returns documents relevant to a query.
 
+The span SHOULD cover the logical operation as observed by the caller, including
+automatic retries, until the response is fully received or the operation fails
+or is cancelled.
+
 **Span name** SHOULD be `{gen_ai.operation.name}`.
 
 **Span kind** SHOULD be `INTERNAL`.
