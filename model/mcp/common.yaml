@@ -1,5 +1,6 @@
 file_format: definition/2
 attribute_groups:
+  # Known when the request or notification is sent or received.
   - id: mcp.common.attributes
     visibility: internal
     attributes:
@@ -15,12 +16,22 @@ attribute_groups:
             call and SHOULD NOT be set otherwise.
         note: >
           Populating this attribute for tool calling along with `mcp.method.name`
-          allows consumers to treat MCP tool calls spans similarly with other tool
-          call types.
+          allows consumers to treat MCP tool calls similarly to other tool call
+          types.
+        annotations:
+          markdown:
+            omit_enum_table: true
       - ref: gen_ai.prompt.name
         brief: The name of the prompt or prompt template provided in the request or response.
         requirement_level:
           conditionally_required: When operation is related to a specific prompt.
+      - ref: mcp.method.name
+        requirement_level: required
+      - ref: mcp.protocol.version
+
+  - id: mcp.error.attributes
+    visibility: internal
+    attributes:
       - ref: error.type
         requirement_level:
           conditionally_required: If and only if the operation fails.
@@ -43,9 +54,6 @@ attribute_groups:
           `rpc.status_code` carries the same string representation of
           the JSON-RPC error code. Unlike `rpc.status_code`,
           `error.type` is also set when no JSON-RPC error response is available.
-      - ref: mcp.method.name
-        requirement_level: required
-      - ref: mcp.protocol.version
 
   - id: mcp.client.status.attributes
     visibility: internal
