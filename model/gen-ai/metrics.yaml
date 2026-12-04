@@ -132,7 +132,7 @@ metrics:
     stability: development
     annotations:
       code_generation:
-        explicit_bucket_boundaries: [0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300, 600, 1800, 3600, 7200, 18000, 43200, 86400]
+        explicit_bucket_boundaries: [0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300, 600, 1800, 3600, 7200, 21600, 43200, 86400]
         metric_value_type: double
     attributes:
       - ref_group: attributes.gen_ai.address_and_port
@@ -360,14 +360,6 @@ metrics:
       - ref_group: attributes.gen_ai.retrieval.common
 
 metric_refinements:
-  - id: openai.client.operation.duration
-    ref: gen_ai.client.operation.duration
-    brief: >
-      OpenAI-specific extension to `gen_ai.client.operation.duration`. Adds
-      `openai.response.system_fingerprint` when the provider is `openai`.
-    stability: development
-    attributes:
-      - ref_group: metric_attributes.openai
   - id: openai.gen_ai.client.inference.duration
     ref: gen_ai.client.inference.duration
     brief: >

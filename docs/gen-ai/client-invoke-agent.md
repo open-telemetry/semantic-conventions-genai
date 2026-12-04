@@ -470,7 +470,7 @@ The following metric instruments describe remote agent invocations.
 When this metric is reported alongside a `gen_ai.client.invoke_agent` span, the metric value SHOULD be the same as the span duration.
 `gen_ai.provider.name` identifies the GenAI provider of the agent service, for example `openai` or `aws.bedrock`. Instrumentation SHOULD NOT set it to a protocol or framework name, such as `a2a`.
 
-This metric SHOULD be specified with [ExplicitBucketBoundaries](https://github.com/open-telemetry/opentelemetry-specification/blob/v1.55.0/specification/metrics/api.md#instrument-advisory-parameters) of `[0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300, 600, 1800, 3600, 7200, 18000, 43200, 86400]`.
+This metric SHOULD be specified with [ExplicitBucketBoundaries](https://github.com/open-telemetry/opentelemetry-specification/blob/v1.55.0/specification/metrics/api.md#instrument-advisory-parameters) of `[0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300, 600, 1800, 3600, 7200, 21600, 43200, 86400]`.
 
 **Requirement level:** [Recommended](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/signal-requirement-level.md).
 
