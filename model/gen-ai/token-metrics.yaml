@@ -1,4 +1,13 @@
 file_format: definition/2
+attribute_groups:
+  - id: metric_attributes.gen_ai.inference.usage.agent
+    visibility: internal
+    attributes:
+      - ref: gen_ai.agent.name
+        brief: The human-readable name of the agent performing the inference.
+        requirement_level:
+          conditionally_required: When available in context.
+
 metrics:
   - name: gen_ai.client.inference.usage.input_tokens
     requirement_level: recommended
@@ -29,6 +38,7 @@ metrics:
       - ref_group: metric_attributes.gen_ai.inference
       - ref: gen_ai.operation.name
         examples: ["chat", "generate_content"]
+      - ref_group: metric_attributes.gen_ai.inference.usage.agent
       - ref: gen_ai.token.modality
         requirement_level: required
       - ref_group: attributes.gen_ai.error
@@ -47,6 +57,7 @@ metrics:
       - ref_group: metric_attributes.gen_ai.inference
       - ref: gen_ai.operation.name
         examples: ["chat", "generate_content"]
+      - ref_group: metric_attributes.gen_ai.inference.usage.agent
       - ref: gen_ai.token.modality
         requirement_level: required
       - ref_group: attributes.gen_ai.error
@@ -73,6 +84,7 @@ metrics:
       - ref_group: metric_attributes.gen_ai.inference
       - ref: gen_ai.operation.name
         examples: ["chat", "generate_content"]
+      - ref_group: metric_attributes.gen_ai.inference.usage.agent
       - ref: gen_ai.token.modality
         requirement_level: required
       - ref_group: attributes.gen_ai.error
@@ -99,6 +111,7 @@ metrics:
       - ref_group: metric_attributes.gen_ai.inference
       - ref: gen_ai.operation.name
         examples: ["chat", "generate_content"]
+      - ref_group: metric_attributes.gen_ai.inference.usage.agent
       - ref: gen_ai.token.modality
         requirement_level: required
       - ref_group: attributes.gen_ai.error
@@ -122,6 +135,56 @@ metrics:
       - ref_group: metric_attributes.gen_ai.inference
       - ref: gen_ai.operation.name
         examples: ["chat", "generate_content"]
+      - ref_group: metric_attributes.gen_ai.inference.usage.agent
+      - ref_group: attributes.gen_ai.error
+  - name: gen_ai.client.inference.usage.rollup.input_tokens
+    requirement_level: recommended
+    instrument: counter
+    unit: "{token}"
+    brief: 'The number of input (prompt) tokens attributed to an agent, including cached tokens and tokens from delegated agents.'
+    note: &inference_usage_rollup_note >
+      Instrumentation SHOULD record this metric when an inference runs within a
+      non-empty [delegation lineage](/docs/gen-ai/gen-ai-token-metrics.md#delegation-lineage-propagation),
+      emitting one measurement per `(gen_ai.agent.name, gen_ai.token.modality)` for
+      each distinct agent in the lineage, applying the same billable-token,
+      failed-operation, strictly-positive, and modality rules as
+      `gen_ai.client.inference.usage.input_tokens` and
+      `gen_ai.client.inference.usage.output_tokens`.
+    stability: development
+    annotations:
+      code_generation:
+        metric_value_type: int
+    attributes:
+      - ref_group: metric_attributes.gen_ai
+      - ref_group: metric_attributes.gen_ai.inference
+      - ref: gen_ai.operation.name
+        examples: ["chat", "generate_content"]
+      - ref: gen_ai.agent.name
+        brief: The human-readable name of an agent in the delegation lineage of the inference.
+        requirement_level: required
+      - ref: gen_ai.token.modality
+        requirement_level: required
+      - ref_group: attributes.gen_ai.error
+  - name: gen_ai.client.inference.usage.rollup.output_tokens
+    requirement_level: recommended
+    instrument: counter
+    unit: "{token}"
+    brief: 'The number of output (completion) tokens attributed to an agent, including reasoning tokens and tokens from delegated agents.'
+    note: *inference_usage_rollup_note
+    stability: development
+    annotations:
+      code_generation:
+        metric_value_type: int
+    attributes:
+      - ref_group: metric_attributes.gen_ai
+      - ref_group: metric_attributes.gen_ai.inference
+      - ref: gen_ai.operation.name
+        examples: ["chat", "generate_content"]
+      - ref: gen_ai.agent.name
+        brief: The human-readable name of an agent in the delegation lineage of the inference.
+        requirement_level: required
+      - ref: gen_ai.token.modality
+        requirement_level: required
       - ref_group: attributes.gen_ai.error
 
   - name: gen_ai.client.inference.operation.input_tokens

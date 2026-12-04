@@ -9,7 +9,9 @@ import asyncio
 import json
 import os
 import posixpath
+from collections.abc import Callable, Mapping
 from contextvars import ContextVar
+from typing import Any
 from unittest.mock import patch
 
 import openai
@@ -18,16 +20,105 @@ from agents.exceptions import MaxTurnsExceeded, ModelBehaviorError
 from agents.models.openai_chatcompletions import OpenAIChatCompletionsModel
 from agents.run import AgentRunner
 from agents.tool import FunctionTool, ToolContext
+from inference_metrics import (
+    AgentNode,
+    agent_lineage_scope,
+    assert_agent_token_rollups,
+    current_agent_lineage,
+    current_agent_name,
+    new_delta_counter_reader,
+)
 from opentelemetry import trace
 from opentelemetry._logs import SeverityNumber
 from opentelemetry.trace import StatusCode
-from reference_shared import flush_and_shutdown, reference_event_logger, reference_tracer, setup_otel
+from reference_shared import (
+    flush_and_shutdown,
+    mock_server_host_port,
+    reference_event_logger,
+    reference_meter,
+    reference_tracer,
+    setup_otel,
+)
 
 MOCK_BASE_URL = os.environ["MOCK_LLM_URL"] + "/v1"
 # The shell this deployment lets the sandboxed agent run commands with.
 SANDBOX_SHELL = "/bin/bash"
+_ASSISTANT_AGENT = "assistant"
+_WEATHER_SPECIALIST_AGENT = "weather-specialist"
+_AGENT_A = "agent-a"
+_AGENT_B = "agent-b"
 
 _reference_tracer = reference_tracer()
+_reference_meter = reference_meter()
+_input_tokens = _reference_meter.create_counter(
+    "gen_ai.client.inference.usage.input_tokens",
+    unit="{token}",
+    description="The number of input (prompt) tokens used, including cached tokens.",
+)
+_output_tokens = _reference_meter.create_counter(
+    "gen_ai.client.inference.usage.output_tokens",
+    unit="{token}",
+    description="The number of output (completion) tokens used, including reasoning tokens.",
+)
+_rollup_input_tokens = _reference_meter.create_counter(
+    "gen_ai.client.inference.usage.rollup.input_tokens",
+    unit="{token}",
+    description="The number of input (prompt) tokens attributed to an agent, including cached tokens and tokens from delegated agents.",
+)
+_rollup_output_tokens = _reference_meter.create_counter(
+    "gen_ai.client.inference.usage.rollup.output_tokens",
+    unit="{token}",
+    description="The number of output (completion) tokens attributed to an agent, including reasoning tokens and tokens from delegated agents.",
+)
+
+
+def _wrap_inference_usage(
+    original_create: Callable[..., Any],
+    host: str | None,
+    port: int | None,
+    on_response: Callable[[Any], None],
+) -> Callable[..., Any]:
+    """Stand in for underlying inference-client instrumentation reading delegation lineage from Context."""
+
+    async def instrumented_create(*args: Any, **kwargs: Any) -> Any:
+        response = await original_create(*args, **kwargs)
+        on_response(response)
+        if response.usage is not None:
+            base_attributes: dict[str, str | int] = {
+                "gen_ai.operation.name": "chat",
+                "gen_ai.provider.name": "openai",
+                "gen_ai.request.model": kwargs["model"],
+            }
+            if response.model:
+                base_attributes["gen_ai.response.model"] = response.model
+            if host:
+                base_attributes["server.address"] = host
+            if port is not None:
+                base_attributes["server.port"] = port
+            own_attributes: Mapping[str, str | int] = (
+                {**base_attributes, "gen_ai.agent.name": agent_name}
+                if (agent_name := current_agent_name())
+                else base_attributes
+            )
+            if response.usage.prompt_tokens:
+                _input_tokens.add(response.usage.prompt_tokens, {**own_attributes, "gen_ai.token.modality": "unknown"})
+            if response.usage.completion_tokens:
+                _output_tokens.add(
+                    response.usage.completion_tokens, {**own_attributes, "gen_ai.token.modality": "unknown"}
+                )
+            for lineage_agent in sorted(current_agent_lineage()):
+                rollup_attributes = {**base_attributes, "gen_ai.agent.name": lineage_agent}
+                if response.usage.prompt_tokens:
+                    _rollup_input_tokens.add(
+                        response.usage.prompt_tokens, {**rollup_attributes, "gen_ai.token.modality": "unknown"}
+                    )
+                if response.usage.completion_tokens:
+                    _rollup_output_tokens.add(
+                        response.usage.completion_tokens, {**rollup_attributes, "gen_ai.token.modality": "unknown"}
+                    )
+        return response
+
+    return instrumented_create
 
 
 def instrument_function_tool(tool: FunctionTool) -> FunctionTool:
@@ -226,12 +317,12 @@ async def run_agent_as_tool_delegation():
 
     # The target agent has no tools, so its mock model call returns plain text.
     specialist = Agent(
-        name="weather-specialist",
+        name=_WEATHER_SPECIALIST_AGENT,
         instructions="You report the weather.",
         model=model,
     )
     weather_tool = specialist.as_tool(
-        tool_name="weather-specialist",
+        tool_name=_WEATHER_SPECIALIST_AGENT,
         tool_description="Delegate weather questions to the weather specialist agent.",
     )
 
@@ -244,9 +335,9 @@ async def run_agent_as_tool_delegation():
             "gen_ai.transfer.target.name": weather_tool._agent_instance.name,
         }
         assert transfer_attributes == {
-            "gen_ai.agent.name": "assistant",
+            "gen_ai.agent.name": _ASSISTANT_AGENT,
             "gen_ai.transfer.mode": "return_to_caller",
-            "gen_ai.transfer.target.name": "weather-specialist",
+            "gen_ai.transfer.target.name": _WEATHER_SPECIALIST_AGENT,
         }
         tool_span_attributes = {
             "gen_ai.operation.name": "execute_tool",
@@ -277,13 +368,14 @@ async def run_agent_as_tool_delegation():
     model_responses = ContextVar("delegation_model_responses", default=None)
     original_create = client.chat.completions.create
     original_agent_run = AgentRunner.run
+    host, port = mock_server_host_port(MOCK_BASE_URL)
 
-    async def _capture_create(*args, **kwargs):
-        response = await original_create(*args, **kwargs)
+    def _record_response(response):
         responses = model_responses.get()
         if responses is not None:
             responses.append(response)
-        return response
+
+    _capture_create = _wrap_inference_usage(original_create, host, port, _record_response)
 
     async def _traced_agent_run(runner, starting_agent, input, **kwargs):
         agent_span_attributes = {
@@ -291,9 +383,12 @@ async def run_agent_as_tool_delegation():
             "gen_ai.request.model": starting_agent.model.model,
             "gen_ai.agent.name": starting_agent.name,
         }
-        with _reference_tracer.start_as_current_span(
-            f"invoke_agent {starting_agent.name}", attributes=agent_span_attributes, record_exception=False
-        ) as agent_span:
+        with (
+            _reference_tracer.start_as_current_span(
+                f"invoke_agent {starting_agent.name}", attributes=agent_span_attributes, record_exception=False
+            ) as agent_span,
+            agent_lineage_scope(starting_agent.name),
+        ):
             try:
                 agent_span.set_attribute(
                     "gen_ai.system_instructions", [{"type": "text", "content": starting_agent.instructions}]
@@ -345,7 +440,7 @@ async def run_agent_as_tool_delegation():
         return result
 
     caller = Agent(
-        name="assistant",
+        name=_ASSISTANT_AGENT,
         instructions="You are a helpful assistant. Delegate weather questions to the specialist.",
         model=model,
         tools=[weather_tool],
@@ -479,12 +574,12 @@ async def run_runner():
     model = OpenAIChatCompletionsModel(model=request_model, openai_client=client)
 
     agent_b = Agent(
-        name="agent-b",
+        name=_AGENT_B,
         instructions="You are agent B, tell the user the weather is sunny.",
         model=model,
     )
     agent_a = Agent(
-        name="agent-a",
+        name=_AGENT_A,
         instructions="You are agent A. Handoff to agent-b immediately to answer the user's weather question.",
         model=model,
         handoffs=[handoff(agent_b)],
@@ -494,8 +589,12 @@ async def run_runner():
     original_execute_handoffs = turn_resolution.execute_handoffs
     original_run_single_turn = agent_run.run_single_turn
     original_create = client.chat.completions.create
+    host, port = mock_server_host_port(MOCK_BASE_URL)
+    # Keyed by (id(context_wrapper), id(target_agent)) so concurrent runs and circular handoffs
+    # do not collide across agents that share a name or re-enter the same agent.
+    delegation_lineage_from_run_target: dict[tuple[int, int], frozenset[str]] = {}
 
-    async def traced_execute_handoffs(*, public_agent, run_handoffs, **kwargs):
+    async def traced_execute_handoffs(*, public_agent, run_handoffs, context_wrapper, **kwargs):
         # The SDK executes only the first handoff when a model requests several.
         selected = run_handoffs[0]
         original_invoke = selected.handoff.on_invoke_handoff
@@ -516,6 +615,7 @@ async def run_runner():
                     target = await original_invoke(context, arguments)
                     span.set_attribute("gen_ai.transfer.mode", "pass_control")
                     span.set_attribute("gen_ai.transfer.target.name", target.name)
+                    delegation_lineage_from_run_target[(id(context_wrapper), id(target))] = current_agent_lineage()
                     span.set_attribute(
                         "gen_ai.tool.call.result", json.loads(selected.handoff.get_transfer_message(target))
                     )
@@ -531,20 +631,26 @@ async def run_runner():
                     raise
 
         with patch.object(selected.handoff, "on_invoke_handoff", traced_invoke):
-            return await original_execute_handoffs(public_agent=public_agent, run_handoffs=run_handoffs, **kwargs)
+            return await original_execute_handoffs(
+                public_agent=public_agent, run_handoffs=run_handoffs, context_wrapper=context_wrapper, **kwargs
+            )
 
-    async def traced_run_single_turn(*, bindings, **kwargs):
+    async def traced_run_single_turn(*, bindings, context_wrapper, **kwargs):
         agent = bindings.public_agent
         attributes = {
             "gen_ai.operation.name": "invoke_agent",
             "gen_ai.agent.name": agent.name,
             "gen_ai.request.model": agent.model.model,
         }
-        with _reference_tracer.start_as_current_span(
-            f"invoke_agent {agent.name}", attributes=attributes, record_exception=False
-        ) as span:
+        inherited_lineage = delegation_lineage_from_run_target.pop((id(context_wrapper), id(agent)), None)
+        with (
+            _reference_tracer.start_as_current_span(
+                f"invoke_agent {agent.name}", attributes=attributes, record_exception=False
+            ) as span,
+            agent_lineage_scope(agent.name, inherited=inherited_lineage),
+        ):
             try:
-                result = await original_run_single_turn(bindings=bindings, **kwargs)
+                result = await original_run_single_turn(bindings=bindings, context_wrapper=context_wrapper, **kwargs)
                 span.set_attribute("gen_ai.usage.input_tokens", result.model_response.usage.input_tokens)
                 span.set_attribute("gen_ai.usage.output_tokens", result.model_response.usage.output_tokens)
                 parts = []
@@ -577,12 +683,12 @@ async def run_runner():
                 )
                 raise
 
-    async def capture_create(*args, **kwargs):
-        response = await original_create(*args, **kwargs)
+    def _record_finish_reasons(response):
         finish_reasons = [choice.finish_reason for choice in response.choices if choice.finish_reason is not None]
         if finish_reasons:
             trace.get_current_span().set_attribute("gen_ai.response.finish_reasons", finish_reasons)
-        return response
+
+    capture_create = _wrap_inference_usage(original_create, host, port, _record_finish_reasons)
 
     print("  [runner_run] multi-agent handoff via Runner.run (reference implementation)")
     # `Runner` is not itself an agent or a workflow, so its invocation is `invoke_runner`.
@@ -616,13 +722,29 @@ def main():
     print("=== Reference Implementation: OpenAI Agents Reference Implementation ===")
 
     tp, lp, mp = setup_otel()
+    # DELTA reader resets its counters on every read so each scenario asserts its own tokens directly.
+    metric_reader = new_delta_counter_reader()
+    mp.add_metric_reader(metric_reader)
 
     asyncio.run(run_agent())
     asyncio.run(run_tool_error_reference())
     asyncio.run(run_agent_error_reference())
+    metric_reader.get_metrics_data()
+
     asyncio.run(run_agent_as_tool_delegation())
+    assert_agent_token_rollups(
+        metric_reader,
+        AgentNode(name=_ASSISTANT_AGENT, delegates=(AgentNode(name=_WEATHER_SPECIALIST_AGENT),)),
+    )
+
     asyncio.run(run_command_execution())
+    metric_reader.get_metrics_data()
+
     asyncio.run(run_runner())
+    assert_agent_token_rollups(
+        metric_reader,
+        AgentNode(name=_AGENT_A, handed_off_to=AgentNode(name=_AGENT_B)),
+    )
 
     flush_and_shutdown(tp, lp, mp)
 

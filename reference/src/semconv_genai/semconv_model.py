@@ -72,6 +72,8 @@ _METRICS = {
     "gen_ai.client.inference.usage.cache_read.input_tokens": "Client Inference Cache Read Input Tokens",
     "gen_ai.client.inference.usage.cache_write.input_tokens": "Client Inference Cache Write Input Tokens",
     "gen_ai.client.inference.usage.reasoning.output_tokens": "Client Inference Reasoning Output Tokens",
+    "gen_ai.client.inference.usage.rollup.input_tokens": "Client Inference Usage Rollup Input Tokens",
+    "gen_ai.client.inference.usage.rollup.output_tokens": "Client Inference Usage Rollup Output Tokens",
     "gen_ai.client.inference.operation.input_tokens": "Client Inference Operation Input Tokens",
     "gen_ai.client.inference.operation.output_tokens": "Client Inference Operation Output Tokens",
     "gen_ai.client.operation.duration": "Client Operation Duration",

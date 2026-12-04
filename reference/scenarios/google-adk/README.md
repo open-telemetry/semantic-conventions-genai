@@ -22,9 +22,18 @@ and the target comes from `ToolContext.actions.transfer_to_agent` after the
 tool executes. The transfer records `pass_control`; the target's separate
 `BaseAgent.run_async` span starts after the transfer tool returns.
 
+Both delegation scenarios (`AgentTool` and `TransferToAgentTool`) propagate
+the active agent name and delegation lineage through OpenTelemetry Context,
+and the underlying `google-genai` client boundary reads that context to record
+`gen_ai.client.inference.usage.*` (with `gen_ai.agent.name`) and
+`gen_ai.client.inference.usage.rollup.{input,output}_tokens`. Assertions in
+`scenario.py` check own-spend and roll-up totals across both `return_to_caller`
+and `pass_control` delegation.
+
 | Operation | Should be instrumented here | Status |
 | --- | --- | --- |
-| inference (`chat`) | No — delegates to the model client (`google-genai`) | ✅ Correctly not emitted |
+| inference (`generate_content` span) | No — delegates to the model client (`google-genai`) | ✅ Correctly not emitted |
+| inference usage & roll-up metrics | No — owned by `google-genai`; recorded at the `google-genai` call boundary here to demonstrate reading delegation lineage from OTel Context | ✅ Demonstrated (via `google-genai` hook) |
 | invoke_agent (internal) | Yes — each agent that `Runner.run` executes | ✅ Implemented |
 | invoke_runner | Yes — `Runner.run` is the SDK entrypoint | ✅ Implemented |
 | execute_tool | Yes — ADK runs the tool | ✅ Implemented |

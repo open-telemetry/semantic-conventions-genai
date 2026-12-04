@@ -7,6 +7,7 @@ This document explains the design of the token instruments in
 
 - **Histograms** (`gen_ai.client.inference.operation.*`) measure per-operation token size distributions. It is invalid to record more than one observation per operation that a histogram represents, so breakdowns like modality cannot go on the histogram without corrupting percentiles.
 - **Counters** (`gen_ai.client.inference.usage.*`) measure cumulative token consumption over time for cost and spend tracking. Except for the reasoning counter, they safely carry breakdowns like modality where each token bucket increments independently.
+- **Roll-up counters** (`gen_ai.client.inference.usage.rollup.*`) attribute each inference's tokens to every agent in its delegation lineage so consumers can query an agent's total spend including delegated sub-agents by model, while keeping own-spend counters summable across all attributes.
 
 ## Why is modality on counters instead of histograms? Why two sets of metrics?
 
@@ -130,6 +131,29 @@ The two metric families serve different purposes, reflected in their namespaces:
   operations. The `operation` namespace indicates that each measurement represents
   a single operation's token count, producing per-operation distributions and
   percentiles rather than totals.
+
+## Why separate own-spend and roll-up counters for agents?
+
+In multi-agent systems, users want two views of an agent's token consumption:
+its **direct spend** (inferences the agent issues itself) and its **total spend
+including delegation** (its own inferences plus those of every sub-agent it
+invokes or hands off to).
+
+Those two views have incompatible aggregation rules:
+
+- `gen_ai.client.inference.usage.*` records each token once, attributed via
+  `gen_ai.agent.name` to the agent that directly issued the inference. Every
+  series is disjoint, so summing across `gen_ai.agent.name` (or any other
+  attribute) always equals true total consumption.
+- `gen_ai.client.inference.usage.rollup.*` records each inference's tokens once
+  per agent in its delegation lineage so consumers can query any agent's total
+  spend—including delegated sub-agents—broken down by model and modality.
+  Because a delegated inference's tokens appear under every ancestor in the
+  lineage, these counters are not additive across `gen_ai.agent.name`.
+
+Keeping them as separate counter families preserves unconditional summability on
+`gen_ai.client.inference.usage.*` while making total delegated cost directly
+queryable for any agent on `gen_ai.client.inference.usage.rollup.*`.
 
 ## Why do embeddings have only a histogram?
 

@@ -7,14 +7,26 @@ import pathlib
 import shutil
 import tempfile
 import time
+from collections.abc import AsyncIterator, Mapping, Sequence
+from typing import Any
 from unittest.mock import patch
 
+from inference_metrics import (
+    AgentNode,
+    agent_lineage_scope,
+    assert_agent_token_rollups,
+    current_agent_lineage,
+    current_agent_name,
+    new_delta_counter_reader,
+)
+from opentelemetry import metrics
 from opentelemetry import trace as _trace
 from opentelemetry._logs import SeverityNumber
 from opentelemetry.sdk.trace import SpanProcessor
 from opentelemetry.trace import StatusCode
 from reference_shared import (
     flush_and_shutdown,
+    mock_server_host_port,
     reference_event_logger,
     reference_meter,
     reference_tracer,
@@ -23,6 +35,8 @@ from reference_shared import (
 
 MOCK_BASE_URL = os.environ["MOCK_LLM_URL"]
 SKILLS_DIR = pathlib.Path(__file__).parent / "skills"
+_ROOT_AGENT = "root_agent"
+_WEATHER_SPECIALIST = "weather_specialist"
 
 _reference_tracer = reference_tracer()
 _reference_meter = reference_meter()
@@ -68,6 +82,134 @@ _tool_calls = _reference_meter.create_histogram(
     unit="{tool_call}",
     description="The number of tool calls a GenAI agent makes during a single invocation.",
 )
+_input_tokens = _reference_meter.create_counter(
+    "gen_ai.client.inference.usage.input_tokens",
+    unit="{token}",
+    description="The number of input (prompt) tokens used, including cached tokens.",
+)
+_output_tokens = _reference_meter.create_counter(
+    "gen_ai.client.inference.usage.output_tokens",
+    unit="{token}",
+    description="The number of output (completion) tokens used, including reasoning tokens.",
+)
+_cache_read_input_tokens = _reference_meter.create_counter(
+    "gen_ai.client.inference.usage.cache_read.input_tokens",
+    unit="{token}",
+    description="The number of input tokens served from a provider-managed cache.",
+)
+_reasoning_output_tokens = _reference_meter.create_counter(
+    "gen_ai.client.inference.usage.reasoning.output_tokens",
+    unit="{token}",
+    description="The number of output tokens used for reasoning.",
+)
+_rollup_input_tokens = _reference_meter.create_counter(
+    "gen_ai.client.inference.usage.rollup.input_tokens",
+    unit="{token}",
+    description="The number of input (prompt) tokens attributed to an agent, including cached tokens and tokens from delegated agents.",
+)
+_rollup_output_tokens = _reference_meter.create_counter(
+    "gen_ai.client.inference.usage.rollup.output_tokens",
+    unit="{token}",
+    description="The number of output (completion) tokens attributed to an agent, including reasoning tokens and tokens from delegated agents.",
+)
+
+
+_MODALITY_MAP = {"TEXT": "text", "IMAGE": "image", "AUDIO": "audio"}
+
+
+def _add_by_modality(
+    counter: metrics.Counter,
+    total: int,
+    details: Sequence[Any] | None,
+    attributes: Mapping[str, str | int],
+) -> None:
+    """Split `total` across modalities in provider token details, putting any remainder in `unknown`."""
+    remainder = total
+    for entry in details or []:
+        raw = getattr(entry, "modality", None)
+        modality = _MODALITY_MAP.get(getattr(raw, "name", str(raw)).split(".")[-1].upper())
+        count = getattr(entry, "token_count", None)
+        if modality and count:
+            counter.add(count, {**attributes, "gen_ai.token.modality": modality})
+            remainder -= count
+    if remainder > 0:
+        counter.add(remainder, {**attributes, "gen_ai.token.modality": "unknown"})
+
+
+@contextlib.contextmanager
+def _instrument_inference_usage():
+    """Stand in for underlying inference-client instrumentation reading delegation lineage from Context."""
+    from google.genai.models import AsyncModels
+
+    original_generate_content = AsyncModels.generate_content
+    host, port = mock_server_host_port(MOCK_BASE_URL)
+
+    async def instrumented_generate_content(self, *, model, contents, config=None):
+        response = await original_generate_content(self, model=model, contents=contents, config=config)
+        usage = getattr(response, "usage_metadata", None)
+        if usage is not None:
+            base_attributes: dict[str, str | int] = {
+                "gen_ai.operation.name": "generate_content",
+                "gen_ai.provider.name": "gcp.gemini",
+                "gen_ai.request.model": model,
+            }
+            response_model = getattr(response, "model_version", None)
+            if response_model:
+                base_attributes["gen_ai.response.model"] = response_model
+            if host:
+                base_attributes["server.address"] = host
+            if port is not None:
+                base_attributes["server.port"] = port
+            own_attributes = dict(base_attributes)
+            agent_name = current_agent_name()
+            if agent_name:
+                own_attributes["gen_ai.agent.name"] = agent_name
+            reasoning_tokens = getattr(usage, "thoughts_token_count", None) or 0
+            tool_use_tokens = getattr(usage, "tool_use_prompt_token_count", None) or 0
+            input_tokens = (getattr(usage, "prompt_token_count", None) or 0) + tool_use_tokens
+            output_tokens = (getattr(usage, "candidates_token_count", None) or 0) + reasoning_tokens
+            prompt_details = getattr(usage, "prompt_tokens_details", None)
+            candidates_details = getattr(usage, "candidates_tokens_details", None)
+            cache_details = getattr(usage, "cache_tokens_details", None)
+            if input_tokens > 0:
+                _add_by_modality(_input_tokens, input_tokens, prompt_details, own_attributes)
+            if output_tokens > 0:
+                _add_by_modality(_output_tokens, output_tokens, candidates_details, own_attributes)
+            cached_tokens = getattr(usage, "cached_content_token_count", None) or 0
+            if cached_tokens > 0:
+                _add_by_modality(_cache_read_input_tokens, cached_tokens, cache_details, own_attributes)
+            if reasoning_tokens > 0:
+                _reasoning_output_tokens.add(reasoning_tokens, own_attributes)
+            for lineage_agent in sorted(current_agent_lineage()):
+                rollup_attributes = {**base_attributes, "gen_ai.agent.name": lineage_agent}
+                if input_tokens > 0:
+                    _add_by_modality(_rollup_input_tokens, input_tokens, prompt_details, rollup_attributes)
+                if output_tokens > 0:
+                    _add_by_modality(_rollup_output_tokens, output_tokens, candidates_details, rollup_attributes)
+        return response
+
+    with patch.object(AsyncModels, "generate_content", instrumented_generate_content):
+        yield
+
+
+async def _iter_with_agent_lineage(
+    events: AsyncIterator[Any],
+    agent_name: str,
+    *,
+    inherited: frozenset[str],
+    span: _trace.Span | None = None,
+) -> AsyncIterator[Any]:
+    """Yield events while attaching agent lineage (and optional span) only during each SDK step."""
+    async with contextlib.aclosing(events) as stream:
+        while True:
+            with contextlib.ExitStack() as stack:
+                if span is not None:
+                    stack.enter_context(_trace.use_span(span, end_on_exit=False, record_exception=False))
+                stack.enter_context(agent_lineage_scope(agent_name, inherited=inherited))
+                event = await anext(stream, None)
+            if event is None:
+                break
+            yield event
 
 
 class SpanCounter(SpanProcessor):
@@ -464,7 +606,7 @@ def run_multi_agent_delegation_reference():
     with _suppress_adk_native_telemetry():
         # The target sub-agent has no tools, so its mock model call returns text.
         specialist = Agent(
-            name="weather_specialist",
+            name=_WEATHER_SPECIALIST,
             description="Answers weather questions for a given location.",
             model=Gemini(model=request_model, base_url=MOCK_BASE_URL),
             instruction="You report the weather.",
@@ -481,9 +623,9 @@ def run_multi_agent_delegation_reference():
                 "gen_ai.transfer.target.name": agent_tool.agent.name,
             }
             assert transfer_attributes == {
-                "gen_ai.agent.name": "root_agent",
+                "gen_ai.agent.name": _ROOT_AGENT,
                 "gen_ai.transfer.mode": "return_to_caller",
-                "gen_ai.transfer.target.name": "weather_specialist",
+                "gen_ai.transfer.target.name": _WEATHER_SPECIALIST,
             }
             tool_span_attributes = {
                 "gen_ai.operation.name": "execute_tool",
@@ -526,6 +668,7 @@ def run_multi_agent_delegation_reference():
                 "gen_ai.agent.description": agent.description,
                 "gen_ai.conversation.id": session_id,
             }
+            inherited_lineage = current_agent_lineage()
             with _reference_tracer.start_as_current_span(
                 f"invoke_agent {agent.name}", attributes=sub_agent_span_attributes, record_exception=False
             ) as sub_agent_span:
@@ -533,7 +676,11 @@ def run_multi_agent_delegation_reference():
                     input_tokens = None
                     output_tokens = None
                     last_text = ""
-                    async for event in original_runner_run_async(active_runner, session_id=session_id, **kwargs):
+                    async for event in _iter_with_agent_lineage(
+                        original_runner_run_async(active_runner, session_id=session_id, **kwargs),
+                        agent.name,
+                        inherited=inherited_lineage,
+                    ):
                         if event.author == agent.name:
                             usage = event.usage_metadata
                             if usage is not None:
@@ -571,7 +718,7 @@ def run_multi_agent_delegation_reference():
                     raise
 
         root_agent = Agent(
-            name="root_agent",
+            name=_ROOT_AGENT,
             description="Routes questions to specialist agents.",
             model=Gemini(model=request_model, base_url=MOCK_BASE_URL),
             instruction="Delegate weather questions to the weather_specialist tool.",
@@ -588,9 +735,12 @@ def run_multi_agent_delegation_reference():
                 "gen_ai.agent.name": root_agent.name,
                 "gen_ai.agent.description": root_agent.description,
             }
-            with _reference_tracer.start_as_current_span(
-                "invoke_agent root_agent", attributes=agent_span_attributes, record_exception=False
-            ) as agent_span:
+            with (
+                _reference_tracer.start_as_current_span(
+                    f"invoke_agent {root_agent.name}", attributes=agent_span_attributes, record_exception=False
+                ) as agent_span,
+                agent_lineage_scope(root_agent.name),
+            ):
                 try:
                     agent_span.set_attribute("gen_ai.conversation.id", session.id)
                     agent_span.set_attribute(
@@ -644,6 +794,7 @@ def run_multi_agent_delegation_reference():
         with (
             patch.object(agent_tool, "run_async", _traced_run_async),
             patch.object(Runner, "run_async", _traced_specialist_run_async),
+            _instrument_inference_usage(),
         ):
             asyncio.run(_run())
 
@@ -661,7 +812,7 @@ def run_multi_agent_handoff_reference():
     os.environ.setdefault("GOOGLE_API_KEY", "mock-key")
     request_model = "gemini-2.0-flash"
     specialist = Agent(
-        name="weather_specialist",
+        name=_WEATHER_SPECIALIST,
         description="Answers weather questions.",
         model=Gemini(model=request_model, base_url=MOCK_BASE_URL),
         instruction="Report the weather.",
@@ -669,7 +820,7 @@ def run_multi_agent_handoff_reference():
         disallow_transfer_to_peers=True,
     )
     root_agent = Agent(
-        name="root_agent",
+        name=_ROOT_AGENT,
         model=Gemini(model=request_model, base_url=MOCK_BASE_URL),
         instruction="Transfer weather questions to weather_specialist.",
         sub_agents=[specialist],
@@ -678,6 +829,9 @@ def run_multi_agent_handoff_reference():
     runner = Runner(agent=root_agent, app_name="handoff_app", session_service=session_service)
     original_tool_run = TransferToAgentTool.run_async
     original_agent_run = BaseAgent.run_async
+    # Keyed by (invocation_id, target_agent_name) so concurrent invocations cannot collide
+    # and circular transfers (A -> B -> A) pop their entry before the next hop stores the updated lineage.
+    delegation_lineage_from_invocation_target: dict[tuple[str, str], frozenset[str]] = {}
 
     async def traced_tool_run(tool, *, args, tool_context):
         attributes = {
@@ -699,6 +853,9 @@ def run_multi_agent_handoff_reference():
                 if target_name:
                     span.set_attribute("gen_ai.transfer.mode", "pass_control")
                     span.set_attribute("gen_ai.transfer.target.name", target_name)
+                    delegation_lineage_from_invocation_target[(tool_context.invocation_id, target_name)] = (
+                        current_agent_lineage()
+                    )
                 if result is not None:
                     span.set_attribute("gen_ai.tool.call.result", result)
                 return result
@@ -719,37 +876,40 @@ def run_multi_agent_handoff_reference():
             "gen_ai.request.model": agent.model.model,
             "gen_ai.conversation.id": parent_context.session.id,
         }
+        inherited_lineage = delegation_lineage_from_invocation_target.pop(
+            (parent_context.invocation_id, agent.name), None
+        )
+        if inherited_lineage is None:
+            inherited_lineage = current_agent_lineage()
         span = _reference_tracer.start_span(f"invoke_agent {agent.name}", attributes=attributes)
         input_tokens = None
         output_tokens = None
         try:
             try:
-                async with contextlib.aclosing(original_agent_run(agent, parent_context)) as events:
-                    while True:
-                        # Restore agent context for each SDK step, not across a yield
-                        # where Runner restores the caller's context.
-                        with _trace.use_span(span, end_on_exit=False, record_exception=False):
-                            event = await anext(events, None)
-                        if event is None:
-                            break
-                        if event.author == agent.name:
-                            if event.usage_metadata is not None:
-                                if event.usage_metadata.prompt_token_count is not None:
-                                    input_tokens = (input_tokens or 0) + event.usage_metadata.prompt_token_count
-                                if event.usage_metadata.candidates_token_count is not None:
-                                    output_tokens = (output_tokens or 0) + event.usage_metadata.candidates_token_count
-                            if event.finish_reason is not None:
+                # Restore agent context for each SDK step, not across a yield
+                # where Runner restores the caller's context.
+                async for event in _iter_with_agent_lineage(
+                    original_agent_run(agent, parent_context),
+                    agent.name,
+                    inherited=inherited_lineage,
+                    span=span,
+                ):
+                    if event.author == agent.name:
+                        if event.usage_metadata is not None:
+                            if event.usage_metadata.prompt_token_count is not None:
+                                input_tokens = (input_tokens or 0) + event.usage_metadata.prompt_token_count
+                            if event.usage_metadata.candidates_token_count is not None:
+                                output_tokens = (output_tokens or 0) + event.usage_metadata.candidates_token_count
+                        if event.finish_reason is not None:
+                            span.set_attribute("gen_ai.response.finish_reasons", [event.finish_reason.value.lower()])
+                        if event.content and event.content.parts:
+                            text = "".join(part.text for part in event.content.parts if part.text)
+                            if text:
                                 span.set_attribute(
-                                    "gen_ai.response.finish_reasons", [event.finish_reason.value.lower()]
+                                    "gen_ai.output.messages",
+                                    [{"role": "assistant", "parts": [{"type": "text", "content": text}]}],
                                 )
-                            if event.content and event.content.parts:
-                                text = "".join(part.text for part in event.content.parts if part.text)
-                                if text:
-                                    span.set_attribute(
-                                        "gen_ai.output.messages",
-                                        [{"role": "assistant", "parts": [{"type": "text", "content": text}]}],
-                                    )
-                        yield event
+                    yield event
             finally:
                 if input_tokens is not None:
                     span.set_attribute("gen_ai.usage.input_tokens", input_tokens)
@@ -788,6 +948,7 @@ def run_multi_agent_handoff_reference():
         _suppress_adk_native_telemetry(),
         patch.object(TransferToAgentTool, "run_async", traced_tool_run),
         patch.object(BaseAgent, "run_async", traced_agent_run),
+        _instrument_inference_usage(),
     ):
         asyncio.run(run())
 
@@ -1144,6 +1305,9 @@ def main():
     print("=== Reference Implementation: Google ADK Reference Implementation ===")
 
     tp, lp, mp = setup_otel()
+    # DELTA reader resets its counters on every read so each scenario asserts its own tokens directly.
+    metric_reader = new_delta_counter_reader()
+    mp.add_metric_reader(metric_reader)
 
     from google.adk.telemetry import _metrics as adk_metrics
 
@@ -1152,8 +1316,20 @@ def main():
 
     with patch.object(adk_metrics, "_tool_execution_duration", _tool_execution_duration):
         run_agent_reference()
+        metric_reader.get_metrics_data()
+
         run_multi_agent_delegation_reference()
+        assert_agent_token_rollups(
+            metric_reader,
+            AgentNode(name=_ROOT_AGENT, delegates=(AgentNode(name=_WEATHER_SPECIALIST),)),
+        )
+
         run_multi_agent_handoff_reference()
+        assert_agent_token_rollups(
+            metric_reader,
+            AgentNode(name=_ROOT_AGENT, handed_off_to=AgentNode(name=_WEATHER_SPECIALIST)),
+        )
+
         run_memory_reference()
         run_skills_reference()
 
