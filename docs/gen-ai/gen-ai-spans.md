@@ -26,15 +26,6 @@ linkTitle: Spans
 
 ## Spans
 
-GenAI spans represent logical operations as observed by the caller.
-They SHOULD cover the duration of the operation, starting when it is
-initiated and ending when the response is fully received or the operation
-is terminated due to an error or cancellation.
-
-If a transient issue happened and the request was retried automatically, the
-corresponding span SHOULD cover the duration of the logical operation with all
-retries.
-
 ### Inference
 
 Inference span and metric conventions are defined in [Client Inference](client-inference.md).
@@ -59,11 +50,14 @@ are defined in [Retrieval](retrieval.md).
 
 Describes a request to a Generative AI provider that fetches a previously generated model response by its identifier.
 
+The span SHOULD cover the logical operation as observed by the caller, including
+automatic retries, until the response is fully received or the operation fails
+or is cancelled.
+
 The `gen_ai.operation.name` SHOULD be `fetch_response`.
 
-**Span name** SHOULD be `{gen_ai.operation.name}`. The response identifier is high
-cardinality, so it is not included in the span name. Semantic conventions for individual
-GenAI providers MAY specify a different span name format.
+**Span name:** MUST follow the overall [guidelines for span names](https://opentelemetry.io/docs/specs/otel/trace/api/#span). It SHOULD be `{gen_ai.operation.name}`.
+Semantic conventions for individual GenAI providers MAY specify a different span name format.
 
 **Span kind** SHOULD be `CLIENT`.
 
@@ -297,6 +291,10 @@ classify the failure.
 
 Describes a memory operation, including memory store lifecycle operations and memory record operations.
 
+The span SHOULD cover the logical operation as observed by the caller, including
+automatic retries, until the response is fully received or the operation fails
+or is cancelled.
+
 The `gen_ai.operation.name` SHOULD be one of `create_memory_store`, `search_memory`, `create_memory`,
 `update_memory`, `upsert_memory`, `delete_memory`, or `delete_memory_store`.
 
@@ -317,7 +315,7 @@ client or when the memory call happens over instrumented protocol such as HTTP.
 For `delete_memory`, lack of `gen_ai.memory.record.id` may indicate that
 the operation intends to delete all memory records in the specified store.
 
-**Span name** SHOULD be `{gen_ai.operation.name}`.
+**Span name:** MUST follow the overall [guidelines for span names](https://opentelemetry.io/docs/specs/otel/trace/api/#span). It SHOULD be `{gen_ai.operation.name}`.
 
 **Span status** SHOULD follow the [Recording Errors](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/recording-errors.md) document.
 
