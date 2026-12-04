@@ -3,12 +3,6 @@
         "BlobPart": {
             "description": "Represents blob binary data sent inline to the model",
             "properties": {
-                "type": {
-                    "const": "blob",
-                    "description": "The type of the content captured in this part.",
-                    "title": "Type",
-                    "type": "string"
-                },
                 "mime_type": {
                     "anyOf": [
                         {
@@ -37,6 +31,12 @@
                     "default": null,
                     "description": "The general modality of the data if it is known. Instrumentations SHOULD also set the `mime_type` field if the specific type is known.",
                     "title": "Modality"
+                },
+                "type": {
+                    "const": "blob",
+                    "description": "The type of the content captured in this part.",
+                    "title": "Type",
+                    "type": "string"
                 },
                 "content": {
                     "anyOf": [
@@ -106,12 +106,6 @@
             "additionalProperties": true,
             "description": "Represents an external referenced file sent to the model by file id",
             "properties": {
-                "type": {
-                    "const": "file",
-                    "description": "The type of the content captured in this part.",
-                    "title": "Type",
-                    "type": "string"
-                },
                 "mime_type": {
                     "anyOf": [
                         {
@@ -140,6 +134,12 @@
                     "default": null,
                     "description": "The general modality of the data if it is known. Instrumentations SHOULD also set the `mime_type` field if the specific type is known.",
                     "title": "Modality"
+                },
+                "type": {
+                    "const": "file",
+                    "description": "The type of the content captured in this part.",
+                    "title": "Type",
+                    "type": "string"
                 },
                 "file_id": {
                     "anyOf": [
@@ -638,12 +638,6 @@
             "additionalProperties": true,
             "description": "Represents an external referenced file sent to the model by URI",
             "properties": {
-                "type": {
-                    "const": "uri",
-                    "description": "The type of the content captured in this part.",
-                    "title": "Type",
-                    "type": "string"
-                },
                 "mime_type": {
                     "anyOf": [
                         {
@@ -672,6 +666,12 @@
                     "default": null,
                     "description": "The general modality of the data if it is known. Instrumentations SHOULD also set the `mime_type` field if the specific type is known.",
                     "title": "Modality"
+                },
+                "type": {
+                    "const": "uri",
+                    "description": "The type of the content captured in this part.",
+                    "title": "Type",
+                    "type": "string"
                 },
                 "uri": {
                     "anyOf": [
