@@ -7,8 +7,8 @@ running in application code.
 
 | Operation | Should be instrumented here | Status |
 | --- | --- | --- |
-| inference (`chat`) | Yes — calls the provider model directly | ✅ Implemented |
-| embeddings | Yes — calls the provider model directly | ✅ Implemented |
+| inference (`chat`) | Yes — calls the provider model directly | ✅ Implemented (includes client-side `litellm.cache` hit) |
+| embeddings | Yes — calls the provider model directly | ✅ Implemented (includes client-side `litellm.cache` hit) |
 | execute_tool | No — the client returns tool calls but doesn't execute them; the tool runs in app code | ➖ Not instrumentable |
 
 The embeddings error handler records a correlated

@@ -28,3 +28,19 @@ scenarios:
           attributes:
             gen_ai.operation.name: embeddings
           type: gen_ai.client.embeddings
+    expected_violations:
+      - id: genai_expected_attribute_missing
+        context:
+          missing_attribute: gen_ai.usage.input_tokens
+          operation: chat
+        reason: Cached response span intentionally omits token usage attributes; the conformance policy does not yet skip usage attributes when gen_ai.response.cached is true.
+      - id: genai_expected_attribute_missing
+        context:
+          missing_attribute: gen_ai.usage.output_tokens
+          operation: chat
+        reason: Cached response span intentionally omits token usage attributes; the conformance policy does not yet skip usage attributes when gen_ai.response.cached is true.
+      - id: genai_expected_attribute_missing
+        context:
+          missing_attribute: gen_ai.usage.input_tokens
+          operation: embeddings
+        reason: Cached response span intentionally omits token usage attributes; the conformance policy does not yet skip usage attributes when gen_ai.response.cached is true.
