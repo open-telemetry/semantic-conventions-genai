@@ -38,7 +38,7 @@ The span SHOULD cover the logical operation as observed by the caller, including
 automatic retries, until the response is fully received or the operation fails
 or is cancelled.
 
-**Span name** SHOULD be `{gen_ai.operation.name}`.
+**Span name:** MUST follow the overall [guidelines for span names](https://opentelemetry.io/docs/specs/otel/trace/api/#span). It SHOULD be `{gen_ai.operation.name}`.
 
 **Span kind** SHOULD be `INTERNAL`.
 
