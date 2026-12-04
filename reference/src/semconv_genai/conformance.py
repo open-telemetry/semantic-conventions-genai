@@ -5,7 +5,8 @@ The runner, the GenAI advice policies and the mock LLM server live in
 <https://github.com/open-telemetry/semantic-conventions-conformance>`_. Nothing
 of them is vendored here: the checkout is fetched at the ``CONFORMANCE_REF``
 pinned in the repository-root ``versions.env`` and its ``genai-conformance``
-project is synced into a uv environment beside it.
+project is synced into a uv environment beside it using the committed
+``reference/conformance/uv.lock``.
 
 That package pins a *released* GenAI registry, which is not what a change to
 this repository should be checked against, so every run passes ``--registry
@@ -87,6 +88,10 @@ def runner_project() -> Path:
     project = checkout() / "tools" / "gen-ai" / "runner"
     if not (project / "pyproject.toml").is_file():
         raise RuntimeError(f"The pinned conformance checkout has no runner project at {project}")
+    with tempfile.TemporaryDirectory(dir=project, prefix=".lock-") as tmp:
+        lock = Path(tmp) / "uv.lock"
+        shutil.copyfile(REFERENCE_ROOT / "conformance" / "uv.lock", lock)
+        lock.replace(project / "uv.lock")
     return project
 
 
@@ -135,6 +140,7 @@ def coverage_model(output: Path = COVERAGE_MODEL) -> Path:
     command = [
         _uv(),
         "run",
+        "--locked",
         "--project",
         str(runner_project()),
         "python",
@@ -143,7 +149,13 @@ def coverage_model(output: Path = COVERAGE_MODEL) -> Path:
         str(MODEL_ROOT),
         str(output),
     ]
-    subprocess.run(command, cwd=SEMCONV_ROOT, env=_environment(), check=True)
+    subprocess.run(
+        command,
+        cwd=SEMCONV_ROOT,
+        env=_environment(),
+        check=True,
+        creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+    )
     return output
 
 
@@ -152,6 +164,7 @@ def run(directory: Path, *, report_only: bool, extra_args: list[str] | None = No
     command = [
         _uv(),
         "run",
+        "--locked",
         "--project",
         str(runner_project()),
         "python",
@@ -163,4 +176,10 @@ def run(directory: Path, *, report_only: bool, extra_args: list[str] | None = No
     if report_only:
         command.append("--report-only")
     command.extend(extra_args or [])
-    return subprocess.run(command, cwd=SEMCONV_ROOT, env=_environment(), check=False).returncode
+    return subprocess.run(
+        command,
+        cwd=SEMCONV_ROOT,
+        env=_environment(),
+        check=False,
+        creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+    ).returncode
