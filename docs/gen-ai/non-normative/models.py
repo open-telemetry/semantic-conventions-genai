@@ -624,12 +624,39 @@ class ToolCallArguments(RootModel[dict[str, Any]]):
     pass
 
 
-class ToolCallResult(RootModel[dict[str, Any]]):
+class AnyValue(RootModel[Any]):
     """
-    Represents object-like results returned by a tool call.
+    A value convertible to [OpenTelemetry AnyValue](https://opentelemetry.io/docs/specs/otel/common/#anyvalue).
     """
 
     pass
+
+
+class ToolCallResult(BaseModel):
+    """
+    The result returned by a tool call.
+    """
+
+    value: Optional[AnyValue] = Field(
+        default=None,
+        description=(
+            "The whole tool call result, or the structured data returned alongside `parts`. "
+            "If the result can't be an object at the point where the instrumentation reads it (for example, "
+            "it can only be a string or content blocks), instrumentations SHOULD try to deserialize a string "
+            "result and otherwise record it as is. If it can be an object, instrumentations SHOULD NOT "
+            "deserialize string results. Text content blocks are recorded in `parts` without deserializing."
+        ),
+    )
+    parts: Optional[List[MessagePart]] = Field(
+        default=None,
+        description=(
+            "The whole tool call result, or the content returned alongside `value`, as message parts. "
+            "Instrumentations SHOULD set it only when the instrumented library supports content blocks "
+            "in a tool call result, and SHOULD NOT parse other results into parts."
+        ),
+    )
+
+    model_config = ConfigDict(extra="allow")
 
 
 # --------------------------------------------------------------------------

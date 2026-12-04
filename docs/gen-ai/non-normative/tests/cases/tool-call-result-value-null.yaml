@@ -1,0 +1,7 @@
+# yaml-language-server: $schema=../case.schema.json
+description: The result of a tool that returns null or no value
+schema: gen-ai-tool-call-result.json
+document:
+  value: null
+# Regenerate with `uv run pytest --update-snapshots`, do not edit by hand.
+errors: []

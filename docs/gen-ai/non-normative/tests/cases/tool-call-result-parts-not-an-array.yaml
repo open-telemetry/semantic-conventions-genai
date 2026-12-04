@@ -1,0 +1,9 @@
+# yaml-language-server: $schema=../case.schema.json
+description: Tool call result `parts` must be an array
+schema: gen-ai-tool-call-result.json
+document: { "parts": { "type": "text", "content": "57 degrees" } }
+# Regenerate with `uv run pytest --update-snapshots`, do not edit by hand.
+errors:
+  - path: $.parts
+    keyword: type
+    message: "{'type': 'text', 'content': '57 degrees'} is not of type 'array'"

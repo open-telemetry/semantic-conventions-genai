@@ -673,17 +673,36 @@ attributes:
       > [!WARNING]
       > This attribute may contain sensitive information.
 
-      It's expected to be an object - in case a serialized string is available
-      to the instrumentation, the instrumentation SHOULD do the best effort to
-      deserialize it to an object.
+      It's an object with the result recorded in `value`, as message parts in
+      `parts`, or both. Instrumentations SHOULD set at least one of them.
+      See [examples](/docs/gen-ai/non-normative/examples-llm-calls.md#tool-call-results).
+
+      Instrumentations SHOULD set `value` to null when the tool returns null or
+      no value.
     examples:
       - |
         {
-          "temperature_range": {
-            "high": 75,
-            "low": 60
-          },
-          "conditions": "sunny"
+          "value": {
+            "temperature_range": {
+              "high": 75,
+              "low": 60
+            },
+            "conditions": "sunny"
+          }
+        }
+      - |
+        {
+          "parts": [
+            {
+              "type": "text",
+              "content": "Weather map for Seattle"
+            },
+            {
+              "type": "uri",
+              "modality": "image",
+              "uri": "https://example.com/weather-map.png"
+            }
+          ]
         }
 
     stability: development
