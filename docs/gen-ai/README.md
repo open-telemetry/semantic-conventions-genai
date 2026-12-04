@@ -44,9 +44,18 @@ context, instrumentation SHOULD prefer the library's value.
 
 On operations where `gen_ai.agent.name` identifies the target (`invoke_agent`,
 `create_agent`, or A2A client spans), instrumentations MUST NOT populate it from
-outer context. Agent instrumentations SHOULD set the propagated
-`gen_ai.agent.name` to the agent's name, or clear it when the agent has no
-name, for operations performed by that agent.
+outer context.
+
+Each language ecosystem SHOULD provide a shared API with two operations on
+OpenTelemetry Context:
+
+- Given a Context, return the current agent name, if any.
+- Given a Context and an optional agent name, return a Context with that name
+  set or cleared, preserving all other values.
+
+Agent instrumentations SHOULD use this API to set `gen_ai.agent.name` to the
+agent's name, or clear it when the agent has no name, for operations performed
+by that agent.
 
 Instrumentations SHOULD NOT propagate attributes not listed here.
 Instrumentations SHOULD NOT use these attributes on signals that don't reference them
