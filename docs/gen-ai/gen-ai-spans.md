@@ -533,6 +533,19 @@ a byte array, not a string.
 Instrumentation MAY provide a configuration option allowing to truncate properties
 such as individual message contents, preserving JSON structure.
 
+##### Undocumented types
+
+Semantic conventions for individual providers SHOULD document custom message
+parts, tool definitions, and server tool calls and responses the provider
+supports, with `type` prefixed by `gen_ai.provider.name` (for example
+`anthropic.search_result`).
+
+Message parts, tool definitions, and server tool calls and responses that
+semantic conventions don't document SHOULD be recorded with `type` set to
+`_OTHER` and `type_original` set to the value the provider uses on the wire to
+discriminate the part or, when no such value is available, the fully qualified
+name of the object's type. Their other fields have no stability guarantees.
+
 ##### Content capture configuration
 
 Capturing model instructions, prompts, completions, tool definitions, retrieval queries, prompt template variables, and memory records is gated by an explicit user opt-in.

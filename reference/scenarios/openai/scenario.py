@@ -1834,8 +1834,8 @@ def _emit_fetch_response_span(client, response_id, starting_after=None, stream=F
                     else:
                         tool_definitions.append(
                             {
-                                "type": f"openai.{tool.type}",
-                                "name": getattr(tool, "name", None) or getattr(tool, "server_label", None) or tool.type,
+                                "type": "_OTHER",
+                                "type_original": tool.type,
                             }
                         )
                 span.set_attribute("gen_ai.tool.definitions", json.dumps(tool_definitions))

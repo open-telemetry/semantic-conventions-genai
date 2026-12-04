@@ -351,6 +351,72 @@ def run_chat():
         print(f"    -> {response.text[:60]}")
 
 
+def run_chat_system_instruction_parts():
+    """Scenario: chat with a system instruction that has a part semantic conventions don't document.
+
+    The Gemini API accepts only text system instructions, but the SDK type takes any
+    `Content`. Non-text parts are recorded as `_OTHER` with their wire field name as
+    `type_original`. An empty part, which is also what the SDK returns for part types
+    it doesn't know, has no wire field, so its fully qualified type name is recorded.
+    """
+    from google import genai
+    from google.genai import types
+
+    print("  [chat_system_instruction_parts] system instruction with an undocumented part")
+    client = genai.Client(
+        api_key="mock-key",
+        http_options=types.HttpOptions(
+            base_url=MOCK_BASE_URL,
+            api_version="v1beta",
+        ),
+    )
+    request_model = "gemini-2.0-flash"
+    system_instruction = types.Content(
+        parts=[
+            types.Part(text="You are a helpful bot."),
+            types.Part(executable_code=types.ExecutableCode(language="PYTHON", code="print('hello')")),
+            types.Part(),
+        ]
+    )
+    span_attributes = {
+        "gen_ai.operation.name": "generate_content",
+        "gen_ai.provider.name": "gcp.gemini",
+        "gen_ai.request.model": request_model,
+        "server.address": _SERVER_ADDRESS,
+    }
+    with _reference_tracer.start_as_current_span(
+        "generate_content gemini-2.0-flash", kind=SpanKind.CLIENT, attributes=span_attributes
+    ) as span:
+        system_instructions = []
+        for part in system_instruction.parts:
+            if part.text is not None:
+                system_instructions.append({"type": "text", "content": part.text})
+            else:
+                fields = part.model_dump(exclude_none=True, by_alias=True)
+                type_original = next(iter(fields), None) or f"{type(part).__module__}.{type(part).__qualname__}"
+                system_instructions.append({"type": "_OTHER", "type_original": type_original})
+        span.set_attribute("gen_ai.system_instructions", system_instructions)
+
+        response = client.models.generate_content(
+            model=request_model,
+            contents="Say hello.",
+            config=types.GenerateContentConfig(system_instruction=system_instruction),
+        )
+        if response.response_id:
+            span.set_attribute("gen_ai.response.id", response.response_id)
+        if response.model_version:
+            span.set_attribute("gen_ai.response.model", response.model_version)
+        if response.candidates and response.candidates[0].finish_reason:
+            span.set_attribute("gen_ai.response.finish_reasons", [str(response.candidates[0].finish_reason)])
+        if response.usage_metadata:
+            usage = _usage_attributes(response.usage_metadata)
+            for attr, value in usage.items():
+                span.set_attribute(attr, value)
+            _record_inference_usage(usage, _usage_metric_attributes(request_model, response))
+
+        print(f"    -> {response.text[:60]}")
+
+
 def run_interactions_continuation():
     """Scenario: Google GenAI Interactions API continuation."""
     from google import genai
@@ -910,6 +976,7 @@ def main():
     # NO instrument() call - reference implementation only
 
     run_chat()
+    run_chat_system_instruction_parts()
     run_interactions_continuation()
     run_agent_interaction(stream=True)
     run_chat_tool_call()
