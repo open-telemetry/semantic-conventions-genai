@@ -10,14 +10,22 @@ from unittest.mock import patch
 from semconv_genai import conformance
 
 
-def test_runner_project_replaces_cached_lock(tmp_path: Path):
+def test_runner_project_replaces_cached_lock_atomically(tmp_path: Path):
     project = tmp_path / "checkout" / "tools" / "gen-ai" / "runner"
     project.mkdir(parents=True)
     (project / "pyproject.toml").write_text("[project]\n", encoding="utf-8")
     (project / "uv.lock").write_text("uncommitted resolution\n", encoding="utf-8")
     lock = conformance.REFERENCE_ROOT / "conformance" / "uv.lock"
 
-    with patch.object(conformance, "checkout", return_value=tmp_path / "checkout"):
+    def copy_with_concurrent_read(source: Path, destination: Path):
+        destination.write_bytes(b"partial")
+        assert (project / "uv.lock").read_text(encoding="utf-8") == "uncommitted resolution\n"
+        destination.write_bytes(source.read_bytes())
+
+    with (
+        patch.object(conformance, "checkout", return_value=tmp_path / "checkout"),
+        patch.object(conformance.shutil, "copyfile", side_effect=copy_with_concurrent_read),
+    ):
         conformance.runner_project()
 
     assert (project / "uv.lock").read_bytes() == lock.read_bytes()

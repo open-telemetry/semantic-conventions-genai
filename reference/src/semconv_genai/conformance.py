@@ -88,7 +88,10 @@ def runner_project() -> Path:
     project = checkout() / "tools" / "gen-ai" / "runner"
     if not (project / "pyproject.toml").is_file():
         raise RuntimeError(f"The pinned conformance checkout has no runner project at {project}")
-    shutil.copyfile(REFERENCE_ROOT / "conformance" / "uv.lock", project / "uv.lock")
+    with tempfile.TemporaryDirectory(dir=project, prefix=".lock-") as tmp:
+        lock = Path(tmp) / "uv.lock"
+        shutil.copyfile(REFERENCE_ROOT / "conformance" / "uv.lock", lock)
+        lock.replace(project / "uv.lock")
     return project
 
 
