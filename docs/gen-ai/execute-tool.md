@@ -36,6 +36,10 @@ GenAI agents, frameworks, or applications, including spans, events, and metrics.
 
 Describes tool execution span.
 
+The span SHOULD cover the logical operation as observed by the caller, including
+automatic retries, until the response is fully received or the operation fails
+or is cancelled.
+
 `gen_ai.operation.name` SHOULD be `execute_tool`.
 
 GenAI instrumentations that can instrument tool execution calls SHOULD do so,
@@ -52,8 +56,9 @@ When the library API or state identifies a specialized tool call,
 instrumentation SHOULD apply the corresponding
 [refinement](/docs/gen-ai/execute-tool.md#specialized-tool-call-spans) to the execute-tool
 span. Available refinements include
-[agents exposed as tools](/docs/gen-ai/execute-tool.md#agent-as-a-tool) and
-[Agent Skills](/docs/gen-ai/execute-tool.md#agent-skills).
+[agents exposed as tools](/docs/gen-ai/execute-tool.md#agent-as-a-tool),
+[Agent Skills](/docs/gen-ai/execute-tool.md#agent-skills), and
+[command execution](/docs/gen-ai/execute-tool.md#command-execution-span).
 
 **Span name** SHOULD be `execute_tool {gen_ai.tool.name}`.
 
@@ -173,10 +178,6 @@ and SHOULD be provided **at span creation time** (if provided at all):
 <!-- endweaver -->
 
 ## Specialized tool call spans
-
-When the library API or state identifies a specialized tool call,
-instrumentation SHOULD refine the [execute tool span](#span-gen_aiexecute_tool)
-as described below.
 
 ### Agent as a tool
 
@@ -334,13 +335,6 @@ and SHOULD be provided **at span creation time** (if provided at all):
 <!-- endweaver -->
 
 ### Agent skills
-
-An [Agent Skill](https://agentskills.io) is a folder holding a `SKILL.md` file -
-metadata (`name`, `description`) plus instructions - and, optionally, bundled
-`references/`, `assets/`, and `scripts/`. When a tool is used to interact with a
-skill, instrumentations SHOULD refine
-the [execute tool span](#span-gen_aiexecute_tool) as described
-below.
 
 #### Load skill span
 
@@ -508,7 +502,8 @@ and SHOULD be provided **at span creation time** (if provided at all):
 
 Describes a tool call that reads a resource belonging to a skill.
 
-This refinement applies when a dedicated tool reads a skill resource.
+This refinement applies when a dedicated tool reads an
+[Agent Skill](https://agentskills.io) resource.
 Examples include:
 
 - [Google ADK](https://adk.dev/skills/) `load_skill_resource`;
