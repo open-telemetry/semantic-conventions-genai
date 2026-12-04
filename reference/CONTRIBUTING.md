@@ -34,6 +34,17 @@ vendored here: it is fetched at the `CONFORMANCE_REF` pinned in the
 repository-root [versions.env](../versions.env) and cached under
 `~/.cache/semconv-genai/conformance/`.
 
+The runner's Python dependencies are pinned separately in
+[`conformance/uv.lock`](conformance/uv.lock). Each invocation copies this
+lockfile into the cached runner project and uses `uv run --locked`, including
+when resolving the coverage model. Changing `CONFORMANCE_REF` may require
+updating this lockfile too.
+
+To update the runner's dependencies, run `uv lock --upgrade` in the cached
+checkout's `tools/gen-ai/runner/` directory, then copy its `uv.lock` to
+`reference/conformance/uv.lock` and run a scenario. Commit the updated
+lockfile along with any compatibility changes needed for the new releases.
+
 Runs are checked against the working tree's `model/`, not the registry that
 package pins, so a change to the conventions takes effect immediately.
 
