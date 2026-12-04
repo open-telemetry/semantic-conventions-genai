@@ -11,41 +11,21 @@
                     "type": "string"
                 },
                 "name": {
-                    "anyOf": [
-                        {
-                            "type": "string"
-                        },
-                        {
-                            "type": "null"
-                        }
-                    ],
-                    "default": null,
                     "description": "The name of the tool.",
-                    "title": "Name"
+                    "title": "Name",
+                    "type": "string"
                 },
                 "description": {
-                    "anyOf": [
-                        {
-                            "type": "string"
-                        },
-                        {
-                            "type": "null"
-                        }
-                    ],
-                    "default": null,
                     "description": "The description of the tool.",
-                    "title": "Description"
+                    "title": "Description",
+                    "type": "string"
                 },
                 "parameters": {
                     "anyOf": [
                         {
                             "$ref": "http://json-schema.org/draft-07/schema#"
-                        },
-                        {
-                            "type": "null"
                         }
                     ],
-                    "default": null,
                     "description": "JSON Schema document describing the parameters accepted by the tool. The value MUST conform to JSON Schema draft-07.",
                     "title": "Parameters"
                 }
@@ -71,17 +51,9 @@
                     "type": "string"
                 },
                 "name": {
-                    "anyOf": [
-                        {
-                            "type": "string"
-                        },
-                        {
-                            "type": "null"
-                        }
-                    ],
-                    "default": null,
                     "description": "The name of the tool.",
-                    "title": "Name"
+                    "title": "Name",
+                    "type": "string"
                 }
             },
             "required": [

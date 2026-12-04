@@ -34,6 +34,7 @@ from pydantic import (
     GetJsonSchemaHandler,
     RootModel,
 )
+from pydantic.json_schema import GenerateJsonSchema, JsonSchemaValue
 from pydantic_core import core_schema
 
 
@@ -663,6 +664,24 @@ SCHEMAS: dict[str, type[BaseModel]] = {
 }
 
 
+class NonNullableOptionalJsonSchema(GenerateJsonSchema):
+    """
+    Emits `Optional[...] = Field(default=None)` fields as non-required and
+    non-nullable.
+    """
+
+    def nullable_schema(self, schema: core_schema.NullableSchema) -> JsonSchemaValue:
+        return self.generate_inner(schema["schema"])
+
+    def default_schema(
+        self, schema: core_schema.WithDefaultSchema
+    ) -> JsonSchemaValue:
+        json_schema = super().default_schema(schema)
+        if "default" in json_schema and json_schema["default"] is None:
+            del json_schema["default"]
+        return json_schema
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Regenerate the JSON schemas from the pydantic models."
@@ -683,7 +702,11 @@ def main() -> None:
     for filename, model in SCHEMAS.items():
         target = output_dir / filename
         with target.open("w", encoding="utf-8", newline="\n") as f:
-            json.dump(model.model_json_schema(), f, indent=4)
+            json.dump(
+                model.model_json_schema(schema_generator=NonNullableOptionalJsonSchema),
+                f,
+                indent=4,
+            )
             f.write("\n")
         try:
             print(f"wrote {target.relative_to(repo_root)}")
