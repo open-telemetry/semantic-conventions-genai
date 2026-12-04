@@ -4,13 +4,11 @@ Exercises: chat, chat_streaming, embeddings, create_agent, invoke_agent
 against a mock Google GenAI server, with manual OTel spans.
 """
 
-import json
 import os
 import time
 from contextlib import contextmanager
 from urllib.parse import urlparse
 
-import httpx
 from opentelemetry._logs import SeverityNumber
 from opentelemetry.trace import SpanKind, StatusCode
 from reference_shared import (
@@ -734,39 +732,7 @@ def run_generate_media():
             print(f"    -> {label} output usage captured")
 
 
-def _stream_usage_response(request):
-    """Gemini stream with cumulative usage on both chunks."""
-    assert request.url.path.endswith(":streamGenerateContent")
-    chunks = [
-        {
-            "candidates": [{"content": {"role": "model", "parts": [{"text": "Hello!"}]}}],
-            "usageMetadata": {
-                "promptTokenCount": 12,
-                "toolUsePromptTokenCount": 3,
-                "candidatesTokenCount": 2,
-                "thoughtsTokenCount": 5,
-                "totalTokenCount": 22,
-            },
-        },
-        {
-            "candidates": [{"finishReason": "STOP"}],
-            "usageMetadata": {
-                "promptTokenCount": 12,
-                "toolUsePromptTokenCount": 3,
-                "candidatesTokenCount": 7,
-                "thoughtsTokenCount": 5,
-                "totalTokenCount": 27,
-            },
-        },
-    ]
-    for chunk in chunks:
-        chunk["responseId"] = "stream-usage"
-        chunk["modelVersion"] = "gemini-2.0-flash"
-    body = "".join(f"data: {json.dumps(chunk)}\n\n" for chunk in chunks)
-    return httpx.Response(200, text=body, headers={"Content-Type": "text/event-stream"})
-
-
-def run_chat_streaming(*, httpx_client=None):
+def run_chat_streaming():
     """Scenario: streaming chat completion with reference implementation."""
     from google import genai
     from google.genai import types
@@ -777,7 +743,6 @@ def run_chat_streaming(*, httpx_client=None):
         http_options=types.HttpOptions(
             base_url=MOCK_BASE_URL,
             api_version="v1beta",
-            httpx_client=httpx_client,
         ),
     )
     request_model = "gemini-2.0-flash"
@@ -928,8 +893,6 @@ def main():
     run_chat_multimodal()
     run_generate_media()
     run_chat_streaming()
-    with httpx.Client(transport=httpx.MockTransport(_stream_usage_response)) as httpx_client:
-        run_chat_streaming(httpx_client=httpx_client)
     run_embeddings()
     run_create_agent()
     run_agent_interaction()
