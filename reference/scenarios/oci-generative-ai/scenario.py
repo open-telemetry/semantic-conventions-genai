@@ -129,6 +129,7 @@ def run_chat_reference(client):
             reference_event_logger().emit(
                 event_name="gen_ai.client.inference.operation.details",
                 body="Inference operation details",
+                severity_number=SeverityNumber.DEBUG,
                 attributes={
                     **span_attributes,
                     "gen_ai.response.id": resp.id,
