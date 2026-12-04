@@ -790,16 +790,7 @@ def run_chat_streaming():
         if last_chunk and last_chunk.candidates and last_chunk.candidates[0].finish_reason:
             span.set_attribute("gen_ai.response.finish_reasons", [str(last_chunk.candidates[0].finish_reason)])
         if last_chunk and hasattr(last_chunk, "usage_metadata") and last_chunk.usage_metadata:
-            if (
-                hasattr(last_chunk.usage_metadata, "prompt_token_count")
-                and last_chunk.usage_metadata.prompt_token_count
-            ):
-                span.set_attribute("gen_ai.usage.input_tokens", last_chunk.usage_metadata.prompt_token_count)
-            if (
-                hasattr(last_chunk.usage_metadata, "candidates_token_count")
-                and last_chunk.usage_metadata.candidates_token_count
-            ):
-                span.set_attribute("gen_ai.usage.output_tokens", last_chunk.usage_metadata.candidates_token_count)
+            span.set_attributes(_usage_attributes(last_chunk.usage_metadata))
         print(f"    -> {text[:60]}")
 
 
