@@ -15,14 +15,20 @@
 | gen_ai.output.type | [google-genai][google-genai@gemini-live], [openai][openai@openai-realtime] |
 | gen_ai.realtime_session.id | [openai][openai@openai-realtime] |
 | gen_ai.request.model | [google-genai][google-genai@gemini-live], [openai][openai@openai-realtime] |
+| gen_ai.request.seed | [google-genai][google-genai@gemini-live] |
+| gen_ai.request.top_k | [google-genai][google-genai@gemini-live] |
 | server.port | [google-genai][google-genai@gemini-live], [openai][openai@openai-realtime] |
 
 ## Recommended
 
 | Attribute | Supporting Libraries |
 | --- | --- |
+| gen_ai.request.frequency_penalty | [google-genai][google-genai@gemini-live] |
 | gen_ai.request.max_tokens | (none) |
+| gen_ai.request.presence_penalty | [google-genai][google-genai@gemini-live] |
 | gen_ai.request.reasoning.level | (none) |
+| gen_ai.request.temperature | [google-genai][google-genai@gemini-live] |
+| gen_ai.request.top_p | [google-genai][google-genai@gemini-live] |
 | gen_ai.response.finish_reasons | [google-genai][google-genai@gemini-live], [openai][openai@openai-realtime] |
 | gen_ai.response.id | [openai][openai@openai-realtime] |
 | gen_ai.response.model | [openai][openai@openai-realtime] |
