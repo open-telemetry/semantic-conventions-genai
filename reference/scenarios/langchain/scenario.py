@@ -8,7 +8,15 @@ from typing import TypedDict
 from langchain_core.tools import StructuredTool, ToolException, tool
 from opentelemetry._logs import SeverityNumber
 from opentelemetry.trace import StatusCode
-from reference_shared import flush_and_shutdown, reference_event_logger, reference_meter, reference_tracer, setup_otel
+from reference_shared import (
+    flush_and_shutdown,
+    invocation_scope,
+    is_root_invocation,
+    reference_event_logger,
+    reference_meter,
+    reference_tracer,
+    setup_otel,
+)
 
 MOCK_BASE_URL = os.environ["MOCK_LLM_URL"] + "/v1"
 
@@ -67,6 +75,8 @@ async def agent_node(state: GraphState) -> GraphState:
         "gen_ai.agent.name": AGENT_NAME,
         "gen_ai.request.model": AGENT_MODEL,
     }
+    if is_root_invocation():
+        agent_span_attributes["gen_ai.agent.invocation.root"] = True
     with _reference_tracer.start_as_current_span(
         f"invoke_agent {AGENT_NAME}", attributes=agent_span_attributes, record_exception=False
     ) as agent_span:
@@ -359,9 +369,14 @@ async def run_workflow_reference():
     workflow_span_attributes = {
         "gen_ai.operation.name": "invoke_workflow",
     }
-    with _reference_tracer.start_as_current_span(
-        f"invoke_workflow {workflow_name}", attributes=workflow_span_attributes
-    ) as workflow_span:
+    if is_root_invocation():
+        workflow_span_attributes["gen_ai.agent.invocation.root"] = True
+    with (
+        _reference_tracer.start_as_current_span(
+            f"invoke_workflow {workflow_name}", attributes=workflow_span_attributes
+        ) as workflow_span,
+        invocation_scope(),
+    ):
         workflow_span.set_attribute("gen_ai.agent.name", workflow_name)
         workflow_span.set_attribute(
             "gen_ai.input.messages", [{"role": "user", "parts": [{"type": "text", "content": input_text}]}]
