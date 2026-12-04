@@ -196,6 +196,9 @@ metrics:
     instrument: histogram
     unit: "s"
     brief: 'Time per output token generated after the first token for successful responses.'
+    note: |
+      Calculated as (request duration - time to first token) / number of output
+      tokens after the first. Reflects decode-phase performance.
     stability: development
     annotations:
       code_generation:
@@ -207,6 +210,8 @@ metrics:
     instrument: histogram
     unit: "s"
     brief: 'Time to generate first token for successful responses.'
+    note: |
+      Includes queue time and the prefill phase.
     stability: development
     annotations:
       code_generation:
@@ -258,7 +263,8 @@ metrics:
       transferred-to agents) are recorded against those invocations so that
       each inference call is counted exactly once across the call tree.
 
-      Instrumentations SHOULD NOT report this metric for invocations that never
+      Instrumentations SHOULD NOT report this metric when they can't reliably
+      attribute inference calls to a single invocation, or for invocations that never
       issue inference calls themselves, for example a framework entrypoint that only
       delegates to agents. They SHOULD report `0` when an invocation that can
       issue inference calls issued none.
@@ -288,7 +294,8 @@ metrics:
       transferred-to agents) are recorded against those invocations so that
       each tool call is counted exactly once across the call tree.
 
-      Instrumentations SHOULD NOT report this metric for invocations that never
+      Instrumentations SHOULD NOT report this metric when they can't reliably
+      attribute tool calls to a single invocation, or for invocations that never
       issue tool calls themselves, for example a framework entrypoint that only
       delegates to agents. They SHOULD report `0` when an invocation that can
       issue tool calls issued none.
