@@ -26,15 +26,6 @@ linkTitle: Spans
 
 ## Spans
 
-GenAI spans represent logical operations as observed by the caller.
-They SHOULD cover the duration of the operation, starting when it is
-initiated and ending when the response is fully received or the operation
-is terminated due to an error or cancellation.
-
-If a transient issue happened and the request was retried automatically, the
-corresponding span SHOULD cover the duration of the logical operation with all
-retries.
-
 ### Inference
 
 Inference span and metric conventions are defined in [Client Inference](client-inference.md).
@@ -58,6 +49,10 @@ are defined in [Retrieval](retrieval.md).
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)
 
 Describes a request to a Generative AI provider that fetches a previously generated model response by its identifier.
+
+The span SHOULD cover the logical operation as observed by the caller, including
+automatic retries, until the response is fully received or the operation fails
+or is cancelled.
 
 The `gen_ai.operation.name` SHOULD be `fetch_response`.
 
@@ -292,6 +287,10 @@ classify the failure.
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)
 
 Describes a memory operation, including memory store lifecycle operations and memory record operations.
+
+The span SHOULD cover the logical operation as observed by the caller, including
+automatic retries, until the response is fully received or the operation fails
+or is cancelled.
 
 The `gen_ai.operation.name` SHOULD be one of `create_memory_store`, `search_memory`, `create_memory`,
 `update_memory`, `upsert_memory`, `delete_memory`, or `delete_memory_store`.

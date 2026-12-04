@@ -40,6 +40,10 @@ Check out [agent call examples](non-normative/examples-agent-calls.md).
 
 Describes GenAI agent creation and is usually applicable when working with remote agent services.
 
+The span SHOULD cover the logical operation as observed by the caller, including
+automatic retries, until the response is fully received or the operation fails
+or is cancelled.
+
 The `gen_ai.operation.name` SHOULD be `create_agent`.
 
 **Span name:** MUST follow the overall [guidelines for span names](https://opentelemetry.io/docs/specs/otel/trace/api/#span). It SHOULD be the first of the following for which all attributes are available:
@@ -179,6 +183,10 @@ Invoke agent client span, event, and metric conventions are defined in [Client A
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)
 
 Describes an in-process GenAI agent, workflow, or framework entrypoint invocation.
+
+The span SHOULD cover the logical operation as observed by the caller, including
+automatic retries, until the response is fully received or the operation fails
+or is cancelled.
 
 This span SHOULD be emitted for an agent, workflow, or framework entrypoint invocation
 executed within the instrumented process. Instrumentation SHOULD use information available
@@ -570,6 +578,10 @@ classify the failure.
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)
 
 Represents an agent planning or task decomposition phase.
+
+The span SHOULD cover the logical operation as observed by the caller, including
+automatic retries, until the response is fully received or the operation fails
+or is cancelled.
 
 The `gen_ai.operation.name` SHOULD be `plan`.
 
