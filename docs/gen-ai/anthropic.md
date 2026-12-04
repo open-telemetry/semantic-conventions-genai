@@ -32,8 +32,6 @@ The Semantic Conventions for [Anthropic](https://www.anthropic.com/) extend and 
 
 Describes an inference call to [Anthropic](https://www.anthropic.com/).
 
-<!-- TODO: set to "" once weaver 0.29.0 ships, see https://github.com/open-telemetry/weaver/issues/1840 -->
-
 **Span name** SHOULD be `{gen_ai.operation.name} {gen_ai.request.model}`.
 Semantic conventions for individual GenAI systems and frameworks MAY specify different span name format
 and MUST follow the overall [guidelines for span names](https://github.com/open-telemetry/opentelemetry-specification/blob/v1.56.0/specification/trace/api.md#span).
