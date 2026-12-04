@@ -228,14 +228,9 @@ spans:
       automatic retries, until the response is fully received or the operation fails
       or is cancelled.
 
-      **Span kind** SHOULD be `CLIENT` and MAY be set to `INTERNAL` on spans representing
-      call to models running in the same process. It's RECOMMENDED to use `CLIENT` kind
-      when the GenAI system being instrumented usually runs in a different process than its
-      client or when the GenAI call happens over instrumented protocol such as HTTP.
-
-      One client request may involve multiple server-side inference operations.
-      The model provider or server, when instrumented, may record those operations
-      as nested inference spans.
+      One client call may involve multiple inference operations. The model provider,
+      when instrumented, may record them as nested client inference spans or other
+      spans describing its internal processing.
 
       Telemetry consumers should group inference spans by [`service.name`](https://opentelemetry.io/docs/specs/semconv/registry/entities/service/)
       when counting operations or tokens.

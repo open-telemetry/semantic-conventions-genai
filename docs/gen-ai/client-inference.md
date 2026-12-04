@@ -54,14 +54,9 @@ The span SHOULD cover the logical operation as observed by the caller, including
 automatic retries, until the response is fully received or the operation fails
 or is cancelled.
 
-**Span kind** SHOULD be `CLIENT` and MAY be set to `INTERNAL` on spans representing
-call to models running in the same process. It's RECOMMENDED to use `CLIENT` kind
-when the GenAI system being instrumented usually runs in a different process than its
-client or when the GenAI call happens over instrumented protocol such as HTTP.
-
-One client request may involve multiple server-side inference operations.
-The model provider or server, when instrumented, may record those operations
-as nested inference spans.
+One client call may involve multiple inference operations. The model provider,
+when instrumented, may record them as nested client inference spans or other
+spans describing its internal processing.
 
 Telemetry consumers should group inference spans by [`service.name`](https://opentelemetry.io/docs/specs/semconv/registry/entities/service/)
 when counting operations or tokens.
@@ -69,6 +64,8 @@ when counting operations or tokens.
 **Span name** SHOULD be `{gen_ai.operation.name} {gen_ai.request.model}`.
 Semantic conventions for individual GenAI systems and frameworks MAY specify different span name format
 and MUST follow the overall [guidelines for span names](https://github.com/open-telemetry/opentelemetry-specification/blob/v1.56.0/specification/trace/api.md#span).
+
+**Span kind** SHOULD be `CLIENT`.
 
 **Span status** SHOULD follow the [Recording Errors](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/recording-errors.md) document.
 
