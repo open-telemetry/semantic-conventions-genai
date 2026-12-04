@@ -94,7 +94,6 @@ def _user_audio_message():
     return json.dumps(
         [
             {
-                "role": "user",
                 "parts": [
                     {
                         "type": "blob",
@@ -113,7 +112,6 @@ def _user_transcription_message(transcript):
     return json.dumps(
         [
             {
-                "role": "user",
                 "parts": [
                     {
                         "type": "transcription",
@@ -226,6 +224,7 @@ async def _run_generation(
     input_transcript_deltas = []
     transcript_deltas = []
     audio_chunks = []
+    model_role = None
     usage = None
     function_call = None
 
@@ -284,6 +283,7 @@ async def _run_generation(
                 if server_content.output_transcription and server_content.output_transcription.text:
                     transcript_deltas.append(server_content.output_transcription.text)
                 if server_content.model_turn and server_content.model_turn.parts:
+                    model_role = model_role or server_content.model_turn.role
                     for part in server_content.model_turn.parts:
                         if part.inline_data and part.inline_data.data:
                             audio_chunks.append(part.inline_data.data)
@@ -320,7 +320,7 @@ async def _run_generation(
             output_audio = base64.b64encode(b"".join(audio_chunks)).decode() if audio_chunks else ""
             output_messages = [
                 {
-                    "role": "assistant",
+                    "role": model_role,
                     "parts": [
                         {
                             "type": "blob",

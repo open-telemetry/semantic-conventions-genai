@@ -199,8 +199,13 @@ def response_has_compaction_item(response):
 
 
 def responses_output_messages(response):
-    """Convert Responses API output items into OTel output messages."""
-    output_messages = []
+    """Convert Responses API output items into OTel output messages.
+
+    Responses returns one generation as a list of items, so all items go into
+    one output message. Role-less items such as `compaction` become parts of it.
+    """
+    role = None
+    parts = []
     for item in getattr(response, "output", []) or []:
         item_type = item.get("type") if isinstance(item, dict) else getattr(item, "type", None)
         if item_type == "compaction":
@@ -208,13 +213,12 @@ def responses_output_messages(response):
             compaction_id = item.get("id") if isinstance(item, dict) else getattr(item, "id", None)
             if compaction_id:
                 compaction_part["id"] = compaction_id
-            output_messages.append({"parts": [compaction_part]})
+            parts.append(compaction_part)
             continue
         if item_type != "message":
             continue
-        role = item.get("role") if isinstance(item, dict) else getattr(item, "role", None)
+        role = role or (item.get("role") if isinstance(item, dict) else getattr(item, "role", None))
         content = item.get("content", []) if isinstance(item, dict) else getattr(item, "content", [])
-        parts = []
         for block in content or []:
             block_type = block.get("type") if isinstance(block, dict) else getattr(block, "type", None)
             if block_type != "output_text":
@@ -222,12 +226,12 @@ def responses_output_messages(response):
             text = block.get("text") if isinstance(block, dict) else getattr(block, "text", None)
             if text:
                 parts.append({"type": "text", "content": text})
-        if parts:
-            message = {"parts": parts}
-            if role:
-                message["role"] = role
-            output_messages.append(message)
-    return output_messages
+    if not parts:
+        return []
+    message = {"parts": parts}
+    if role:
+        message["role"] = role
+    return [message]
 
 
 def run_chat_reference(client):
@@ -768,7 +772,11 @@ def run_responses_roleless_tool_items_reference(client):
             usage["gen_ai.usage.output_tokens"] = response.usage.output_tokens
         for attr, value in usage.items():
             span.set_attribute(attr, value)
-        record_inference_usage(usage, usage_metric_attributes(request_model, response.model, host, port))
+        metric_attributes = usage_metric_attributes(request_model, response.model, host, port)
+        if response.service_tier is not None:
+            span.set_attribute("gen_ai.response.service_tier", response.service_tier)
+            metric_attributes["gen_ai.response.service_tier"] = response.service_tier
+        record_inference_usage(usage, metric_attributes)
         print(f"    -> {response.output_text[:60]}")
 
 
