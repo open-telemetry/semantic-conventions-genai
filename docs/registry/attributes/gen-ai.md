@@ -104,11 +104,14 @@ It's NOT RECOMMENDED to record in-memory agent instance ids on this attribute du
 process (described by `gen_ai.invoke_agent.internal`, whether or not its span is
 recorded).
 
-Instrumentations SHOULD track active invocations in context (for example,
-OpenTelemetry Context) independently of span recording, using keys that
-other instrumentations can read.
-They SHOULD make a best effort to detect invocations started by
-other instrumentations.
+Each language ecosystem SHOULD provide a shared API with two operations
+on OpenTelemetry Context:
+
+- Given a Context, return whether it reports an active invocation.
+- Given a Context, return a Context that reports an active invocation
+  and preserves all other values.
+
+Instrumentations SHOULD use this API to track active invocations.
 
 Instrumentations SHOULD NOT set the attribute to `false`. They SHOULD
 leave it unset when the invocation is nested or when they cannot reliably
