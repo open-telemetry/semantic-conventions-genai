@@ -3,6 +3,8 @@
 
 # Span `mcp.client`
 
+Part of [MCP Client](/docs/mcp/README.md) operation.
+
 <!-- prettier-ignore-start -->
 
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)

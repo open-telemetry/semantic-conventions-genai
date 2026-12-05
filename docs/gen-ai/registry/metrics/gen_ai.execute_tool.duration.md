@@ -3,6 +3,8 @@
 
 # Metric `gen_ai.execute_tool.duration`
 
+Part of [Execute Tool](/docs/gen-ai/execute-tool.md) operation.
+
 <!-- prettier-ignore-start -->
 
 | Name | Instrument Type | Unit (UCUM) | Description | Stability | Entity Associations |

@@ -3,6 +3,8 @@
 
 # Event `gen_ai.client.fetch_response.exception`
 
+Part of [Client Fetch Response](/docs/gen-ai/client-fetch-response.md) operation.
+
 <!-- prettier-ignore-start -->
 
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)

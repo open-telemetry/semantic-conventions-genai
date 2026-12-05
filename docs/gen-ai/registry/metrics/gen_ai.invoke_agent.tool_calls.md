@@ -3,6 +3,8 @@
 
 # Metric `gen_ai.invoke_agent.tool_calls`
 
+Part of [Invoke Agent](/docs/gen-ai/invoke-agent.md) operation.
+
 <!-- prettier-ignore-start -->
 
 | Name | Instrument Type | Unit (UCUM) | Description | Stability | Entity Associations |

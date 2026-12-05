@@ -3,6 +3,8 @@
 
 # Metric `mcp.server.operation.duration`
 
+Part of [MCP Server](/docs/mcp/README.md) operation.
+
 <!-- prettier-ignore-start -->
 
 | Name | Instrument Type | Unit (UCUM) | Description | Stability | Entity Associations |

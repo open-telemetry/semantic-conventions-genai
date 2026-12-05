@@ -3,6 +3,8 @@
 
 # Span `gen_ai.execute_tool`
 
+Part of [Execute Tool](/docs/gen-ai/execute-tool.md) operation.
+
 <!-- prettier-ignore-start -->
 
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)

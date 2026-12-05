@@ -3,6 +3,8 @@
 
 # Event `gen_ai.client.inference.operation.details`
 
+Part of [Client Inference](/docs/gen-ai/client-inference.md) operation.
+
 <!-- prettier-ignore-start -->
 
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)

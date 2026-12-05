@@ -3,6 +3,8 @@
 
 # Span `gen_ai.client.invoke_agent`
 
+Part of [Client Invoke Agent](/docs/gen-ai/client-invoke-agent.md) operation.
+
 <!-- prettier-ignore-start -->
 
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)

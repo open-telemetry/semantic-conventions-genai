@@ -3,6 +3,8 @@
 
 # Event `gen_ai.client.embeddings.exception`
 
+Part of [Client Embeddings](/docs/gen-ai/client-embeddings.md) operation.
+
 <!-- prettier-ignore-start -->
 
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)

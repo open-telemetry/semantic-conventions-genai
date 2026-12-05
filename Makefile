@@ -80,7 +80,9 @@ check-policies:
 
 # Generate the registry under docs/<namespace>/registry/ (an index plus one
 # page per signal) from local templates that consume the v2 resolved registry.
+# Weaver does not delete outputs, so stale pages are removed first.
 generate-registry:
+	rm -rf docs/*/registry
 	$(WEAVER) registry generate \
 		-r ./model \
 		--v2 \
@@ -165,6 +167,7 @@ package-dev:
 # `uv sync` which re-downloads every tooling dependency. Remove it manually
 # (`rm -rf reference/.venv`) for a full reset.
 clean:
+	rm -rf docs/*/registry
 	rm -rf .build
 	rm -rf reference/.cache
 	find . -type d -name __pycache__ -prune -exec rm -rf {} +

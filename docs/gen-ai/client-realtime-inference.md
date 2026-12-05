@@ -13,6 +13,14 @@ linkTitle: Client Realtime Inference
 
 <!-- tocstop -->
 
+This document defines semantic conventions for realtime, bidirectional streaming
+GenAI sessions, including client spans and events.
+
+Examples of realtime operations include:
+
+- [OpenAI Realtime API](https://platform.openai.com/docs/guides/realtime)
+- [Gemini Live API](https://ai.google.dev/gemini-api/docs/live)
+
 ## Spans
 
 <!-- weaver operation_index_table("gen_ai.client.realtime_inference"; "spans") -->

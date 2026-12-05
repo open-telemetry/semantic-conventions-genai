@@ -3,6 +3,8 @@
 
 # Span `gen_ai.realtime_inference.client`
 
+Part of [Client Realtime Inference](/docs/gen-ai/client-realtime-inference.md) operation.
+
 <!-- prettier-ignore-start -->
 
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)
