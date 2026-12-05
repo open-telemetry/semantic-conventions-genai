@@ -31,6 +31,9 @@ spans:
       spans for A2A requests only and SHOULD NOT report telemetry describing
       higher level GenAI agent operations.
     stability: development
+    annotations:
+      docs:
+        operation: a2a.client
     attributes:
       - ref_group: a2a.protocol.attributes
       - ref_group: a2a.error.attributes
@@ -53,6 +56,9 @@ spans:
       [HTTP](/docs/gen-ai/a2a.md#server-over-http) and
       [gRPC](/docs/gen-ai/a2a.md#server-over-grpc) server spans.
     stability: development
+    annotations:
+      docs:
+        operation: a2a.server
     attributes:
       - ref_group: a2a.protocol.attributes
       - ref_group: a2a.error.attributes
@@ -91,6 +97,9 @@ span_refinements:
       span status unset for 4xx responses and does not set `error.type` based on
       the status code, so the A2A error classification is preserved.
     stability: development
+    annotations:
+      docs:
+        operation: a2a.server
     name:
       templates:
         - "{a2a.method.name}"
@@ -119,6 +128,9 @@ span_refinements:
       `error.type`, following the gRPC server conventions. In that case, the
       A2A error identifier is not retained separately on the span.
     stability: development
+    annotations:
+      docs:
+        operation: a2a.server
     name:
       note: |
         The span name SHOULD follow the gRPC semantic conventions: it already
