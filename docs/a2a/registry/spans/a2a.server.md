@@ -3,6 +3,8 @@
 
 # Span `a2a.server`
 
+Part of [A2A Server](/docs/a2a/README.md) operation.
+
 <!-- prettier-ignore-start -->
 
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)

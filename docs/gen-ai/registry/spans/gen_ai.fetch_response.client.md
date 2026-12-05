@@ -3,6 +3,8 @@
 
 # Span `gen_ai.fetch_response.client`
 
+Part of [Client Fetch Response](/docs/gen-ai/client-fetch-response.md) operation.
+
 <!-- prettier-ignore-start -->
 
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)

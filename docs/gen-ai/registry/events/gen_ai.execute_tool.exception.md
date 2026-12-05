@@ -3,6 +3,8 @@
 
 # Event `gen_ai.execute_tool.exception`
 
+Part of [Execute Tool](/docs/gen-ai/execute-tool.md) operation.
+
 <!-- prettier-ignore-start -->
 
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)

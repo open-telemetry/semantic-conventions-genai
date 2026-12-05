@@ -3,6 +3,8 @@
 
 # Span `gen_ai.memory.client`
 
+Part of [Client Memory](/docs/gen-ai/client-memory.md) operation.
+
 <!-- prettier-ignore-start -->
 
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)

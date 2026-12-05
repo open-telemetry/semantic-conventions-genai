@@ -3,6 +3,8 @@
 
 # Metric `gen_ai.retrieval.duration`
 
+Part of [Retrieval](/docs/gen-ai/retrieval.md) operation.
+
 <!-- prettier-ignore-start -->
 
 | Name | Instrument Type | Unit (UCUM) | Description | Stability | Entity Associations |

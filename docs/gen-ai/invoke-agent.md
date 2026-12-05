@@ -17,6 +17,10 @@ linkTitle: Invoke Agent
 This document defines semantic conventions for in-process GenAI agent, workflow,
 or framework entrypoint invocations, including spans, metrics, and events.
 
+An agent combines a GenAI model with access to tools and the ability to plan and
+execute tasks in a self-directed way, for example, looking up a customer's
+purchase history and then sending them tailored recommendations.
+
 Remote agent invocations are covered by
 [Client Agent Invocations](/docs/gen-ai/client-invoke-agent.md).
 

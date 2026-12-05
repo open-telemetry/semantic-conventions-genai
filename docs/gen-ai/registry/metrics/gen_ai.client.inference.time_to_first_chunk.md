@@ -3,6 +3,8 @@
 
 # Metric `gen_ai.client.inference.time_to_first_chunk`
 
+Part of [Client Inference](/docs/gen-ai/client-inference.md) operation.
+
 <!-- prettier-ignore-start -->
 
 | Name | Instrument Type | Unit (UCUM) | Description | Stability | Entity Associations |

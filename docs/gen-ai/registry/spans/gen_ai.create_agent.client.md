@@ -3,6 +3,8 @@
 
 # Span `gen_ai.create_agent.client`
 
+Part of [Client Create Agent](/docs/gen-ai/client-create-agent.md) operation.
+
 <!-- prettier-ignore-start -->
 
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)

@@ -4,5 +4,9 @@
 <!-- see templates/registry/markdown/signal_page.md.j2 -->
 
 # {{ ops.signal_title(ctx.signal) | trim }} `{{ ctx.id }}`
+{%- if ctx.operation %}
+
+Part of [{{ ops.operation_title(ctx.operation) | trim }}]({{ ops.operation_url(ctx.operation) | trim }}) operation.
+{%- endif %}
 
 {{ signals.render(ctx.item, ctx.signal) | trim }}

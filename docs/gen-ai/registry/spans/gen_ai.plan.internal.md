@@ -3,6 +3,8 @@
 
 # Span `gen_ai.plan.internal`
 
+Part of [Plan](/docs/gen-ai/plan.md) operation.
+
 <!-- prettier-ignore-start -->
 
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)

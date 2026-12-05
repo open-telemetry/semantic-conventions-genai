@@ -3,6 +3,8 @@
 
 # Span `gen_ai.retrieval.client`
 
+Part of [Retrieval](/docs/gen-ai/retrieval.md) operation.
+
 <!-- prettier-ignore-start -->
 
 **Status:** ![Deprecated](https://img.shields.io/badge/-deprecated-red)<br>Calls to retrieval or search services SHOULD be instrumented following database or other applicable client semantic conventions. Retrieval performed by GenAI frameworks and applications SHOULD be reported with the `gen_ai.retrieval` span.

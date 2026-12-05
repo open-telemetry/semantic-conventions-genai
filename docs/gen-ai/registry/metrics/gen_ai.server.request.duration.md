@@ -3,6 +3,8 @@
 
 # Metric `gen_ai.server.request.duration`
 
+Part of [Server Inference](/docs/gen-ai/server-inference.md) operation.
+
 <!-- prettier-ignore-start -->
 
 | Name | Instrument Type | Unit (UCUM) | Description | Stability | Entity Associations |

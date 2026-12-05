@@ -18,3 +18,19 @@
 {% macro signal_title(signal) -%}
 {{ {"spans": "Span", "metrics": "Metric", "events": "Event", "entities": "Entity"}[signal] }}
 {%- endmacro %}
+{#- Operation docs: `gen_ai.client.inference` -> `/docs/gen-ai/client-inference.md`,
+   titled `Client Inference`. MCP and A2A document client and server operations
+   in their namespace README. -#}
+{% macro operation_url(operation) -%}
+{%- set parts = operation | split_id | list -%}
+{%- if parts[0] in ["mcp", "a2a"] -%}
+/docs/{{ parts[0] }}/README.md
+{%- else -%}
+/docs/{{ ns_dir(operation) | trim }}/{{ parts[1:] | join("-") | replace("_", "-") }}.md
+{%- endif -%}
+{%- endmacro %}
+{% macro operation_title(operation) -%}
+{%- set parts = operation | split_id | list -%}
+{%- if parts[0] in ["mcp", "a2a"] %}{{ parts[0] | upper }} {% endif -%}
+{{ parts[1:] | join(" ") | replace("_", " ") | title_case }}
+{%- endmacro %}

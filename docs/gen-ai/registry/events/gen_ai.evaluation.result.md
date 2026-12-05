@@ -3,6 +3,8 @@
 
 # Event `gen_ai.evaluation.result`
 
+Part of [Evaluation](/docs/gen-ai/evaluation.md) operation.
+
 <!-- prettier-ignore-start -->
 
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)

@@ -3,6 +3,8 @@
 
 # Metric `gen_ai.client.embeddings.duration`
 
+Part of [Client Embeddings](/docs/gen-ai/client-embeddings.md) operation.
+
 <!-- prettier-ignore-start -->
 
 | Name | Instrument Type | Unit (UCUM) | Description | Stability | Entity Associations |
