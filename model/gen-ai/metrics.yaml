@@ -85,7 +85,7 @@ metrics:
       span, the metric value SHOULD be the same as the span duration.
     stability: development
     annotations:
-      docs:
+      markdown:
         operation: gen_ai.client.inference
       code_generation:
         explicit_bucket_boundaries: [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]
@@ -108,7 +108,7 @@ metrics:
       span, the metric value SHOULD be the same as the span duration.
     stability: development
     annotations:
-      docs:
+      markdown:
         operation: gen_ai.client.embeddings
       code_generation:
         explicit_bucket_boundaries: [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]
@@ -135,7 +135,7 @@ metrics:
       to a protocol or framework name, such as `a2a`.
     stability: development
     annotations:
-      docs:
+      markdown:
         operation: gen_ai.client.invoke_agent
       code_generation:
         explicit_bucket_boundaries: [0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300, 600, 1800, 3600, 7200, 21600, 43200, 86400]
@@ -165,7 +165,7 @@ metrics:
       The chunk definition and measurement boundaries are the same as for [`gen_ai.response.time_to_first_chunk`](/docs/gen-ai/registry/README.md#gen-ai-response-time-to-first-chunk).
     stability: development
     annotations:
-      docs:
+      markdown:
         operation: gen_ai.client.inference
       code_generation:
         explicit_bucket_boundaries: [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]
@@ -187,7 +187,7 @@ metrics:
       Chunk timestamps SHOULD be taken when each chunk is fully received by the client, before application processing.
     stability: development
     annotations:
-      docs:
+      markdown:
         operation: gen_ai.client.inference
       code_generation:
         explicit_bucket_boundaries: [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]
@@ -202,7 +202,7 @@ metrics:
     brief: 'Generative AI server request duration such as time-to-last byte or last output token.'
     stability: development
     annotations:
-      docs:
+      markdown:
         operation: gen_ai.server.inference
       code_generation:
         explicit_bucket_boundaries: [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]
@@ -220,7 +220,7 @@ metrics:
       tokens after the first. Reflects decode-phase performance.
     stability: development
     annotations:
-      docs:
+      markdown:
         operation: gen_ai.server.inference
       code_generation:
         explicit_bucket_boundaries: [0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1]
@@ -236,7 +236,7 @@ metrics:
       Includes queue time and the prefill phase.
     stability: development
     annotations:
-      docs:
+      markdown:
         operation: gen_ai.server.inference
       code_generation:
         explicit_bucket_boundaries: [0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10]
@@ -246,7 +246,7 @@ metrics:
   - name: gen_ai.invoke_agent.duration
     requirement_level: recommended
     annotations:
-      docs:
+      markdown:
         operation: gen_ai.invoke_agent
       code_generation:
         explicit_bucket_boundaries: [0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300, 600, 1800, 3600, 7200, 21600, 43200, 86400]
@@ -282,7 +282,7 @@ metrics:
           recommended: When `gen_ai.operation.name` is `invoke_agent`, if applicable.
   - name: gen_ai.invoke_agent.inference_calls
     annotations:
-      docs:
+      markdown:
         operation: gen_ai.invoke_agent
       code_generation:
         explicit_bucket_boundaries: [1, 2, 4, 8, 16, 32, 64, 128]
@@ -316,7 +316,7 @@ metrics:
       - ref_group: metric_attributes.gen_ai.invoke_agent.calls
   - name: gen_ai.invoke_agent.tool_calls
     annotations:
-      docs:
+      markdown:
         operation: gen_ai.invoke_agent
       code_generation:
         explicit_bucket_boundaries: [1, 2, 4, 8, 16, 32, 64, 128]
@@ -352,7 +352,7 @@ metrics:
   - name: gen_ai.execute_tool.duration
     requirement_level: recommended
     annotations:
-      docs:
+      markdown:
         operation: gen_ai.execute_tool
       code_generation:
         explicit_bucket_boundaries: [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]
@@ -374,7 +374,7 @@ metrics:
   - name: gen_ai.retrieval.duration
     requirement_level: recommended
     annotations:
-      docs:
+      markdown:
         operation: gen_ai.retrieval
       code_generation:
         explicit_bucket_boundaries: [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]

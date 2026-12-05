@@ -237,7 +237,7 @@ spans:
       when counting operations or tokens.
     stability: development
     annotations:
-      docs:
+      markdown:
         operation: gen_ai.client.inference
     attributes:
       - ref_group: attributes.gen_ai.common
@@ -298,7 +298,7 @@ spans:
       The `gen_ai.operation.name` SHOULD be `realtime_inference`.
     stability: development
     annotations:
-      docs:
+      markdown:
         operation: gen_ai.client.realtime_inference
     attributes:
       - ref_group: attributes.gen_ai.common
@@ -399,7 +399,7 @@ spans:
       The `gen_ai.operation.name` SHOULD be `user_speech`.
     stability: development
     annotations:
-      docs:
+      markdown:
         operation: gen_ai.client.realtime_inference
     attributes:
       - ref_group: attributes.gen_ai.error
@@ -428,7 +428,7 @@ spans:
       or is cancelled.
     stability: development
     annotations:
-      docs:
+      markdown:
         operation: gen_ai.client.embeddings
     attributes:
       - ref_group: attributes.gen_ai.embeddings
@@ -474,7 +474,7 @@ spans:
       The `gen_ai.operation.name` SHOULD be `retrieval`.
     stability: development
     annotations:
-      docs:
+      markdown:
         operation: gen_ai.retrieval
     # Hosted retrieval and search APIs are not GenAI-specific, see
     # https://github.com/open-telemetry/semantic-conventions-genai/issues/637 and
@@ -517,7 +517,7 @@ spans:
       or is cancelled.
     stability: development
     annotations:
-      docs:
+      markdown:
         operation: gen_ai.retrieval
     entity_associations:
       - "gen_ai.main_agent"
@@ -552,7 +552,7 @@ spans:
 
     stability: development
     annotations:
-      docs:
+      markdown:
         operation: gen_ai.client.fetch_response
     attributes:
       - ref_group: attributes.gen_ai.address_and_port
@@ -648,7 +648,7 @@ spans:
       the operation intends to delete all memory records in the specified store.
     stability: development
     annotations:
-      docs:
+      markdown:
         operation: gen_ai.client.memory
     attributes:
       - ref: gen_ai.operation.name
@@ -692,7 +692,7 @@ spans:
       The `gen_ai.operation.name` SHOULD be `create_agent`.
     stability: development
     annotations:
-      docs:
+      markdown:
         operation: gen_ai.client.create_agent
     attributes:
       - ref_group: attributes.gen_ai.common
@@ -767,7 +767,7 @@ spans:
       `gen_ai.invoke_agent.internal` span.
     stability: development
     annotations:
-      docs:
+      markdown:
         operation: gen_ai.client.invoke_agent
     attributes:
       - ref_group: attributes.gen_ai.invoke_agent.common
@@ -863,7 +863,7 @@ spans:
       of another graph.
     stability: development
     annotations:
-      docs:
+      markdown:
         operation: gen_ai.invoke_agent
     entity_associations:
       - "gen_ai.main_agent"
@@ -960,7 +960,7 @@ spans:
       GenAI instrumentations that can instrument tool execution calls SHOULD do so,
       unless another instrumentation can reliably cover all supported tool types.
       MCP tool executions may also be traced by the
-      [corresponding MCP instrumentation](/docs/gen-ai/mcp.md#client).
+      [corresponding MCP instrumentation](/docs/mcp/README.md#client).
 
       Tools are often executed directly by application code. Application developers
       are encouraged to follow this semantic convention for tools invoked by their
@@ -976,7 +976,7 @@ spans:
       [command execution](/docs/gen-ai/execute-tool.md#command-execution-span).
     stability: development
     annotations:
-      docs:
+      markdown:
         operation: gen_ai.execute_tool
     entity_associations:
       - "gen_ai.main_agent"
@@ -1037,7 +1037,7 @@ spans:
       reasoning or normal inference.
     stability: development
     annotations:
-      docs:
+      markdown:
         operation: gen_ai.plan
     entity_associations:
       - "gen_ai.main_agent"

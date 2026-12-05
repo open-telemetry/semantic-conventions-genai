@@ -64,7 +64,7 @@ spans:
       option to enable it.
     stability: development
     annotations:
-      docs:
+      markdown:
         operation: mcp.client
     attributes:
       - ref_group: mcp.common.attributes
@@ -95,7 +95,7 @@ spans:
       If the span status is set to `ERROR`, the status description SHOULD match the `JSONRPCError.message` if the message is available.
     stability: development
     annotations:
-      docs:
+      markdown:
         operation: mcp.server
     attributes:
       - ref_group: mcp.common.attributes
