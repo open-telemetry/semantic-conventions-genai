@@ -544,6 +544,17 @@
       }
     },
     {
+      "id": "genai_span_name_format",
+      "message": "invoke_workflow span name should be 'invoke_workflow', got 'invoke_workflow slogan_review_workflow'",
+      "signal_type": "span",
+      "signal_name": "invoke_workflow slogan_review_workflow",
+      "context": {
+        "expected_form": "invoke_workflow",
+        "keyed_attr": "gen_ai.agent.name",
+        "operation": "invoke_workflow"
+      }
+    },
+    {
       "id": "missing_attribute",
       "message": "Attribute 'message.type' does not exist in the registry.",
       "signal_type": "span",
