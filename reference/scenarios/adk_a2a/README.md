@@ -4,6 +4,13 @@ Google ADK serves an agent over A2A and delegates model calls to its Gemini clie
 
 | Operation | Should be instrumented here | Status |
 | --- | --- | --- |
-| Client operation duration | No, model calls belong to the Gemini client | Suppressed |
+| `invoke_agent` (internal) | Yes, the served agent runs through ADK's `Agent.run_async` | Implemented |
+| `chat` | No, model calls belong to the Gemini client | Not emitted |
 
-ADK's native `gen_ai.client.operation.duration` measures inference. The scenario suppresses it because inference duration belongs on `gen_ai.client.inference.duration` in the Gemini client.
+The scenario suppresses SDK telemetry and wraps `Agent.run_async` in a
+reference span. It reads token counts and the finish reason from the invoked
+agent's own events before ADK converts them to A2A responses.
+
+The span's `gen_ai.main_agent` resource gets its name and description from the
+served AgentCard. The ID comes from `GEN_AI_MAIN_AGENT_ID` when set, or from
+the AgentCard URL otherwise.
