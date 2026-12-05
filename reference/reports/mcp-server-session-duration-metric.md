@@ -1,6 +1,6 @@
 # MCP Server Session Duration Metric
 
-> **[Semantic Convention](../../docs/gen-ai/mcp.md#metric-mcpserversessionduration)**
+> **[Semantic Convention](../../docs/mcp/registry/metrics/mcp.server.session.duration.md)**
 
 ## Recommended
 

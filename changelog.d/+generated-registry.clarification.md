@@ -1,0 +1,1 @@
+Generate a registry page for every span, metric, event, and entity under `docs/<namespace>/registry/`, replacing `docs/registry/`. Hand-written docs link to these pages through generated index tables and are split into one doc per operation.

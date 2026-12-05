@@ -1,6 +1,6 @@
 # Client Inference Time Per Output Chunk Metric
 
-> **[Semantic Convention](../../docs/gen-ai/client-inference.md#metric-gen_aiclientinferencetime_per_output_chunk)**
+> **[Semantic Convention](../../docs/gen-ai/registry/metrics/gen_ai.client.inference.time_per_output_chunk.md)**
 
 ## Required
 

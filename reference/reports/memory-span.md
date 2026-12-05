@@ -1,6 +1,6 @@
 # Memory Span
 
-> **[Semantic Convention](../../docs/gen-ai/gen-ai-spans.md#memory)**
+> **[Semantic Convention](../../docs/gen-ai/registry/spans/gen_ai.memory.client.md)**
 
 ## Required
 

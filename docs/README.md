@@ -19,8 +19,10 @@ repository.
 
 * **[Generative AI](gen-ai/README.md)**: prose and signal definitions for GenAI
   client inference, agents, tool execution, evaluation, and MCP.
-* **[Registry](registry/README.md)**: auto-generated reference for attribute
-  namespaces defined in this repository (`gen_ai.*`, `mcp.*`, `openai.*`).
+* **Registry**: auto-generated reference for signals and attributes defined in
+  this repository, per namespace: [GenAI](/docs/gen-ai/registry/README.md),
+  [MCP](/docs/mcp/registry/README.md), [A2A](/docs/a2a/registry/README.md),
+  [OpenAI](/docs/openai/registry/README.md), [AWS](/docs/aws/registry/README.md).
 
 Shared attributes, prose, and conventions not specific to GenAI continue to
 live in the upstream
