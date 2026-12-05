@@ -1,6 +1,6 @@
 # Plan Span
 
-> **[Semantic Convention](../../docs/gen-ai/gen-ai-agent-spans.md#plan-span)**
+> **[Semantic Convention](../../docs/gen-ai/registry/spans/gen_ai.plan.internal.md)**
 
 ## Required
 

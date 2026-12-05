@@ -78,8 +78,8 @@ check-policies:
 		--policy policies/check/histogram-buckets
 		# --baseline-registry '$(BASELINE_REGISTRY)' \ uncomment after removing deprecated entries
 
-# Generate the attribute registry pages under docs/registry/ from local
-# templates that consume the v2 resolved registry.
+# Generate the registry under docs/<namespace>/registry/ (an index plus one
+# page per signal) from local templates that consume the v2 resolved registry.
 generate-registry:
 	$(WEAVER) registry generate \
 		-r ./model \
@@ -87,7 +87,7 @@ generate-registry:
 		-t ./templates/registry \
 		--param upstream_docs_base=$(UPSTREAM_DOCS_BASE) \
 		markdown \
-		./docs/registry
+		./docs
 
 # Refresh the weaver snippet tables embedded in hand-written signal docs under
 # docs/gen-ai/ (rewritten in place between <!-- weaver ... --> markers).
@@ -97,7 +97,6 @@ generate-docs:
 		--v2 \
 		-t ./templates \
 		--target markdown \
-		--param registry_base_url=/docs/registry/ \
 		--param upstream_docs_base=$(UPSTREAM_DOCS_BASE) \
 		docs
 
@@ -166,7 +165,6 @@ package-dev:
 # `uv sync` which re-downloads every tooling dependency. Remove it manually
 # (`rm -rf reference/.venv`) for a full reset.
 clean:
-	rm -rf docs/registry
 	rm -rf .build
 	rm -rf reference/.cache
 	find . -type d -name __pycache__ -prune -exec rm -rf {} +
