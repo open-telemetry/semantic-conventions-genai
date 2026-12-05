@@ -14,7 +14,7 @@ def _ns: .id | split(".") | first;
 def operation_index_table($operation; $signal):
   {signal_overview: [_signals[]
     | select(.signal == $signal and .deprecated == null
-             and .annotations.docs.operation == $operation)]};
+             and .annotations.markdown.operation == $operation)]};
 
 # Snippet: index table of a namespace's signals, excluding deprecated ones.
 def namespace_index_table($namespace; $signal):
@@ -22,7 +22,7 @@ def namespace_index_table($namespace; $signal):
 
 # One item per signal page.
 def signal_pages:
-  _signals | map({signal, id, operation: .annotations.docs.operation, item: .});
+  _signals | map({signal, id, operation: .annotations.markdown.operation, item: .});
 
 # Registry README per namespace: all its signals and attributes.
 def namespace_registry:

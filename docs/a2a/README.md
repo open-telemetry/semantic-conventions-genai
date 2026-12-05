@@ -82,7 +82,7 @@ Instrumentation SHOULD use the additional A2A error context to set the
 span status to `ERROR`, as permitted by the
 [HTTP span status conventions](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/http/http-spans.md#status),
 and SHOULD set `error.type` according to the
-[A2A error guidance](/docs/gen-ai/a2a.md#server), even when the HTTP response
+[A2A error guidance](/docs/a2a/README.md#server), even when the HTTP response
 indicates success.
 
 Instrumentation coordinating A2A and HTTP telemetry SHOULD preserve the
@@ -471,7 +471,7 @@ instrumented gRPC server call, it SHOULD enrich the gRPC server span with
 A2A attributes instead of reporting a nested `a2a.server` span.
 
 A2A protocol errors SHOULD set the span status to `ERROR` and SHOULD set
-`error.type` according to the [A2A error guidance](/docs/gen-ai/a2a.md#server),
+`error.type` according to the [A2A error guidance](/docs/a2a/README.md#server),
 preferring an available A2A error reason over its mapped gRPC status code.
 
 Instrumentation coordinating A2A and gRPC telemetry SHOULD preserve the

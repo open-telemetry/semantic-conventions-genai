@@ -64,10 +64,10 @@ spans:
       option to enable it.
 
       Instrumentations SHOULD inject context into the request as described in
-      [context propagation](/docs/gen-ai/mcp.md#context-propagation).
+      [context propagation](/docs/mcp/README.md#context-propagation).
     stability: development
     annotations:
-      docs:
+      markdown:
         operation: mcp.client
     attributes:
       - ref_group: mcp.common.attributes
@@ -98,10 +98,10 @@ spans:
       If the span status is set to `ERROR`, the status description SHOULD match the `JSONRPCError.message` if the message is available.
 
       Instrumentations SHOULD use the context extracted from the request as the parent
-      as described in [context propagation](/docs/gen-ai/mcp.md#context-propagation).
+      as described in [context propagation](/docs/mcp/README.md#context-propagation).
     stability: development
     annotations:
-      docs:
+      markdown:
         operation: mcp.server
     attributes:
       - ref_group: mcp.common.attributes

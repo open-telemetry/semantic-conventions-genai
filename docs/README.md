@@ -67,8 +67,8 @@ Check out [agent call examples](/docs/gen-ai/non-normative/examples-agent-calls.
 
 ## Protocols
 
-* [Model Context Protocol (MCP)](/docs/gen-ai/mcp.md)
-* [Agent2Agent Protocol (A2A)](/docs/gen-ai/a2a.md)
+* [Model Context Protocol (MCP)](/docs/mcp/README.md)
+* [Agent2Agent Protocol (A2A)](/docs/a2a/README.md)
 
 ## Evaluation
 

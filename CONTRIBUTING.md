@@ -20,8 +20,10 @@ first — it covers the CLA, Code of Conduct, and other prerequisites.
 
 ```text
 ├── docs
-│   ├── gen-ai/            # hand-written docs with embedded generated tables
-│   └── <namespace>/
+│   ├── README.md          # hand-written: entry point and cross-cutting guidance
+│   └── <namespace>/       # e.g. gen-ai, mcp, openai
+│       ├── README.md      # hand-written: namespace overview, provider-specific conventions
+│       ├── <operation>.md # hand-written: operation docs with generated index tables
 │       └── registry/      # auto-generated signal and attribute registry pages
 ├── model
 │   └── <namespace>/       # e.g. gen-ai, mcp, openai

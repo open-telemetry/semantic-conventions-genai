@@ -33,7 +33,7 @@ metrics:
       from the time it was sent until the response or ack is received.
     stability: development
     annotations:
-      docs:
+      markdown:
         operation: mcp.client
       code_generation:
         explicit_bucket_boundaries: [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300]
@@ -53,7 +53,7 @@ metrics:
       from the time it was received until the result or ack is sent.
     stability: development
     annotations:
-      docs:
+      markdown:
         operation: mcp.server
       code_generation:
         explicit_bucket_boundaries: [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300]
@@ -70,7 +70,7 @@ metrics:
     brief: The duration of the MCP session as observed on the MCP client.
     stability: development
     annotations:
-      docs:
+      markdown:
         operation: mcp.client
       code_generation:
         explicit_bucket_boundaries: [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300]
@@ -85,7 +85,7 @@ metrics:
     brief: The duration of the MCP session as observed on the MCP server.
     stability: development
     annotations:
-      docs:
+      markdown:
         operation: mcp.server
       code_generation:
         explicit_bucket_boundaries: [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300]
