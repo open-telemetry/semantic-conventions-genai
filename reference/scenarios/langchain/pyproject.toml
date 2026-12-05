@@ -5,8 +5,8 @@ requires-python = ">=3.12"
 dependencies = [
     "langchain==1.5.2",
     "langchain-experimental==0.4.2",
-    "langchain-openai==1.8.5",
-    "openai==3.57.0",
+    "langchain-openai==1.8.7",
+    "openai==3.65.0",
     "genai-reference-shared",
 ]
 

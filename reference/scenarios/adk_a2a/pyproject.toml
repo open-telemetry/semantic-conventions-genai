@@ -3,7 +3,7 @@ name = "adk-a2a-reference-test"
 version = "0.0.0"
 requires-python = ">=3.12"
 dependencies = [
-    "google-adk[a2a]==2.11.0",
+    "google-adk[a2a]==2.16.0",
     "google-genai==2.34.0",
     "httpx>=0.28.0",
     "starlette>=0.40.0",
@@ -20,9 +20,9 @@ genai-reference-shared = { path = "../../shared", editable = true }
 [tool.uv]
 package = false
 override-dependencies = [
-    "opentelemetry-api==1.45.2",
-    "opentelemetry-sdk==1.45.2",
-    "opentelemetry-exporter-otlp-proto-grpc==1.45.2",
+    "opentelemetry-api==1.46.1",
+    "opentelemetry-sdk==1.46.1",
+    "opentelemetry-exporter-otlp-proto-grpc==1.46.1",
 ]
 
 [tool.pyright]
