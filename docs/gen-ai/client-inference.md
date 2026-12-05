@@ -530,7 +530,7 @@ reported following their own conventions.
 <!-- endweaver -->
 
 For conventions on capturing instructions, inputs, and outputs on inference spans,
-see [Capturing instructions, inputs, and outputs](../README.md#capturing-instructions-inputs-and-outputs).
+see [Capturing instructions, inputs, and outputs](/docs/README.md#capturing-instructions-inputs-and-outputs).
 
 ## Metrics
 

@@ -15,7 +15,7 @@ linkTitle: Anthropic
 
 <!-- tocstop -->
 
-The Semantic Conventions for [Anthropic](https://www.anthropic.com/) extend and override the [GenAI Semantic Conventions](../README.md).
+The Semantic Conventions for [Anthropic](https://www.anthropic.com/) extend and override the [GenAI Semantic Conventions](/docs/README.md).
 
 ## Spans
 

@@ -16,7 +16,7 @@ Semantic conventions for generative AI operations and related protocols, split o
 [open-telemetry/semantic-conventions](https://github.com/open-telemetry/semantic-conventions)
 repository. Shared attributes and conventions not specific to GenAI live in the upstream repository;
 docs generated here link to it at a pinned upstream version. Attributes defined here are listed in
-the [registry](registry/README.md).
+the [registry](/docs/registry/README.md).
 
 <details>
 <summary>Table of contents</summary>
@@ -29,6 +29,8 @@ the [registry](registry/README.md).
 - [Attributes shared across operations](#attributes-shared-across-operations)
 - [Capturing instructions, inputs, and outputs](#capturing-instructions-inputs-and-outputs)
   - [Full (buffered) content](#full-buffered-content)
+    - [Recording content on attributes](#recording-content-on-attributes)
+    - [Uploading content to external storage](#uploading-content-to-external-storage)
 - [How to aggregate token usage](#how-to-aggregate-token-usage)
 - [Inference token metrics](#inference-token-metrics)
 
@@ -38,44 +40,44 @@ the [registry](registry/README.md).
 
 Operations:
 
-* [Client inference](gen-ai/client-inference.md)
-* [Client realtime inference](gen-ai/gen-ai-realtime.md)
-* [Client embeddings](gen-ai/client-embeddings.md)
-* [Client fetch response](gen-ai/gen-ai-spans.md#fetch-response)
-* [Server inference](gen-ai/gen-ai-metrics.md#generative-ai-model-server-metrics)
-* [Execute tool](gen-ai/execute-tool.md)
+* [Client inference](/docs/gen-ai/client-inference.md)
+* [Client realtime inference](/docs/gen-ai/gen-ai-realtime.md)
+* [Client embeddings](/docs/gen-ai/client-embeddings.md)
+* [Client fetch response](/docs/gen-ai/gen-ai-spans.md#fetch-response)
+* [Server inference](/docs/gen-ai/gen-ai-metrics.md#generative-ai-model-server-metrics)
+* [Execute tool](/docs/gen-ai/execute-tool.md)
 
-Check out [LLM call examples](gen-ai/non-normative/examples-llm-calls.md).
+Check out [LLM call examples](/docs/gen-ai/non-normative/examples-llm-calls.md).
 
 ## Agents
 
 Operations:
 
-* [Client create agent](gen-ai/gen-ai-agent-spans.md#create-agent-span)
-* [Client invoke agent](gen-ai/client-invoke-agent.md)
-* [Invoke agent](gen-ai/gen-ai-agent-spans.md#invoke-agent-internal-span)
-* [Plan](gen-ai/gen-ai-agent-spans.md#plan-span)
-* [Execute tool](gen-ai/execute-tool.md)
-* [Retrieval](gen-ai/retrieval.md)
-* [Client memory](gen-ai/gen-ai-spans.md#memory)
+* [Client create agent](/docs/gen-ai/gen-ai-agent-spans.md#create-agent-span)
+* [Client invoke agent](/docs/gen-ai/client-invoke-agent.md)
+* [Invoke agent](/docs/gen-ai/gen-ai-agent-spans.md#invoke-agent-internal-span)
+* [Plan](/docs/gen-ai/gen-ai-agent-spans.md#plan-span)
+* [Execute tool](/docs/gen-ai/execute-tool.md)
+* [Retrieval](/docs/gen-ai/retrieval.md)
+* [Client memory](/docs/gen-ai/gen-ai-spans.md#memory)
 
-Check out [agent call examples](gen-ai/non-normative/examples-agent-calls.md).
+Check out [agent call examples](/docs/gen-ai/non-normative/examples-agent-calls.md).
 
 ## Protocols
 
-* [Model Context Protocol (MCP)](gen-ai/mcp.md)
-* [Agent2Agent Protocol (A2A)](gen-ai/a2a.md)
+* [Model Context Protocol (MCP)](/docs/gen-ai/mcp.md)
+* [Agent2Agent Protocol (A2A)](/docs/gen-ai/a2a.md)
 
 ## Evaluation
 
-See [Evaluation](gen-ai/gen-ai-events.md) for Generative AI evaluation result events.
+See [Evaluation](/docs/gen-ai/gen-ai-events.md) for Generative AI evaluation result events.
 
 ## Technology-specific conventions
 
-* [Anthropic](gen-ai/anthropic.md)
-* [Azure AI Inference](gen-ai/azure-ai-inference.md)
-* [AWS Bedrock](gen-ai/aws-bedrock.md)
-* [OpenAI](gen-ai/openai.md)
+* [Anthropic](/docs/gen-ai/anthropic.md)
+* [Azure AI Inference](/docs/gen-ai/azure-ai-inference.md)
+* [AWS Bedrock](/docs/gen-ai/aws-bedrock.md)
+* [OpenAI](/docs/gen-ai/openai.md)
 
 ## Attributes shared across operations
 
@@ -118,7 +120,7 @@ application needs and maturity:
    and either privacy regulations do not apply or the telemetry storage complies
    with them, for example, in pre-production environments.
 
-   See [Recording content on attributes](README.md#recording-content-on-attributes)
+   See [Recording content on attributes](#recording-content-on-attributes)
    section for more details.
 3. Store content externally and record references on the spans.
 
@@ -126,7 +128,7 @@ application needs and maturity:
    is a concern or sensitive data needs to be handled securely. Using external
    storage enables separate access controls.
 
-   See [Uploading content to external storage](README.md#uploading-content-to-external-storage)
+   See [Uploading content to external storage](#uploading-content-to-external-storage)
    section for more details.
 
 #### Recording content on attributes
@@ -140,7 +142,7 @@ observability backend limits for telemetry envelopes or attribute values.
 The inputs and outputs attributes follow common structure
 formally defined in [inputs JSON schema](/model/gen-ai/gen-ai-input-messages.json) and
 [outputs JSON schema](/model/gen-ai/gen-ai-output-messages.json). See also their representation
-in [Python code](gen-ai/non-normative/models.py).
+in [Python code](/docs/gen-ai/non-normative/models.py).
 
 These attributes MUST be recorded as
 [AnyValue](https://opentelemetry.io/docs/specs/otel/common/#anyvalue) values
@@ -177,7 +179,7 @@ The content capture configuration governs the following attributes and their rep
 
 A content attribute MUST NOT be reported on a signal unless that signal's conventions
 reference the attribute or explicitly permit copying it from another signal.
-For example, [GenAI client operation exception events](gen-ai/gen-ai-exceptions.md#generative-ai-client-operation-exception)
+For example, [GenAI client operation exception events](/docs/gen-ai/gen-ai-exceptions.md#generative-ai-client-operation-exception)
 MAY include attributes captured on the corresponding span when configured to do so.
 In either case, the content capture configuration MUST enable content on the destination signal.
 
@@ -267,13 +269,11 @@ standard configuration options:
   upload processing before dropping or throttling. Defaults to `20`.
   - Environment variable: `OTEL_INSTRUMENTATION_GENAI_UPLOAD_MAX_QUEUE_SIZE`
 
-Check out [LLM call examples](gen-ai/non-normative/examples-llm-calls.md).
-
 ## How to aggregate token usage
 
 > [!NOTE]
-> Use [inference token metrics](README.md#inference-token-metrics) (or corresponding
-> [embeddings](gen-ai/client-embeddings.md#metrics) or other metrics, depending on the
+> Use [inference token metrics](#inference-token-metrics) (or corresponding
+> [embeddings](/docs/gen-ai/client-embeddings.md#metrics) or other metrics, depending on the
 > operation) whenever possible. They aren't affected by trace sampling. Filter
 > or group by `service.name` if multiple services report the same operations.
 
@@ -300,8 +300,8 @@ sum(gen_ai.usage.input_tokens)
 
 ## Inference token metrics
 
-The conventions described in this section are specific to Generative AI client
-applications and describe how inference token metrics are reported.
+The [inference token metrics](/docs/gen-ai/gen-ai-token-metrics.md) are specific to Generative AI client
+applications. This section describes how they are reported.
 
 Individual systems may include additional system-specific attributes.
 It is recommended to check system-specific documentation, if available.
@@ -323,7 +323,7 @@ Two families of token instruments are defined:
   usage percentiles (e.g. p95/p99) and detect outliers.
 
 Embeddings operations only report the
-[`gen_ai.client.embeddings.operation.input_tokens`](gen-ai/client-embeddings.md#metric-gen_aiclientembeddingsoperationinput_tokens)
+[`gen_ai.client.embeddings.operation.input_tokens`](/docs/gen-ai/client-embeddings.md#metric-gen_aiclientembeddingsoperationinput_tokens)
 histogram, and total token usage can be computed from it.
 
 > [!NOTE]

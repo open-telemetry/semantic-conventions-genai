@@ -21,8 +21,8 @@ linkTitle: Token Metrics
 
 ## Inference token metrics
 
-See [Inference token metrics](../README.md#inference-token-metrics) for how usage counters and
-per-operation histograms relate, and [how to aggregate token usage](../README.md#how-to-aggregate-token-usage).
+See [Inference token metrics](/docs/README.md#inference-token-metrics) for how usage counters and
+per-operation histograms relate, and [how to aggregate token usage](/docs/README.md#how-to-aggregate-token-usage).
 
 ### Metric: `gen_ai.client.inference.usage.input_tokens`
 

@@ -15,7 +15,7 @@ linkTitle: Azure AI Inference
 
 <!-- tocstop -->
 
-The Semantic Conventions for [Azure AI Inference](https://learn.microsoft.com/azure/ai-studio) extend and override the [GenAI Semantic Conventions](../README.md).
+The Semantic Conventions for [Azure AI Inference](https://learn.microsoft.com/azure/ai-studio) extend and override the [GenAI Semantic Conventions](/docs/README.md).
 
 ## Spans
 
