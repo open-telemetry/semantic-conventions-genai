@@ -19,8 +19,8 @@ spans:
   - type: a2a.client
     kind: client
     name:
-      note: |
-        **Span name** SHOULD be `{a2a.method.name}`.
+      templates:
+        - "{a2a.method.name}"
     brief: This span describes an A2A call from the client side.
     note: |
       It covers the time to receive the response for non-streaming
@@ -40,8 +40,8 @@ spans:
   - type: a2a.server
     kind: server
     name:
-      note: |
-        **Span name** SHOULD be `{a2a.method.name}`.
+      templates:
+        - "{a2a.method.name}"
     brief: This span describes processing of an A2A request by the server.
     note: |
       It covers the time to produce the response for non-streaming
@@ -92,8 +92,8 @@ span_refinements:
       the status code, so the A2A error classification is preserved.
     stability: development
     name:
-      note: |
-        **Span name** SHOULD be `{a2a.method.name}`.
+      templates:
+        - "{a2a.method.name}"
     attributes:
       - ref_group: a2a.protocol.attributes
       - ref_group: a2a.agent.attributes
@@ -121,7 +121,7 @@ span_refinements:
     stability: development
     name:
       note: |
-        **Span name** SHOULD follow the gRPC semantic conventions: it already
+        The span name SHOULD follow the gRPC semantic conventions: it already
         identifies the A2A method, so A2A instrumentation SHOULD NOT change it.
     attributes:
       - ref_group: a2a.protocol.attributes

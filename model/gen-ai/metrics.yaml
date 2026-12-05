@@ -99,6 +99,7 @@ metrics:
     stability: development
     annotations:
       code_generation:
+        explicit_bucket_boundaries: [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]
         metric_value_type: double
     attributes:
       - ref_group: metric_attributes.gen_ai
@@ -135,6 +136,7 @@ metrics:
     stability: development
     annotations:
       code_generation:
+        explicit_bucket_boundaries: [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]
         metric_value_type: double
     attributes:
       - ref_group: metric_attributes.gen_ai.inference
@@ -154,6 +156,7 @@ metrics:
     stability: development
     annotations:
       code_generation:
+        explicit_bucket_boundaries: [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]
         metric_value_type: double
     attributes:
       - ref_group: attributes.gen_ai.embeddings
@@ -178,6 +181,7 @@ metrics:
     stability: development
     annotations:
       code_generation:
+        explicit_bucket_boundaries: [0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300, 600, 1800, 3600, 7200, 21600, 43200, 86400]
         metric_value_type: double
     attributes:
       - ref_group: attributes.gen_ai.address_and_port
@@ -207,6 +211,7 @@ metrics:
     stability: development
     annotations:
       code_generation:
+        explicit_bucket_boundaries: [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]
         metric_value_type: double
     attributes:
       - ref_group: metric_attributes.gen_ai.inference.streaming
@@ -227,6 +232,7 @@ metrics:
     stability: development
     annotations:
       code_generation:
+        explicit_bucket_boundaries: [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]
         metric_value_type: double
     attributes:
       - ref_group: metric_attributes.gen_ai.inference.streaming
@@ -242,6 +248,7 @@ metrics:
     stability: development
     annotations:
       code_generation:
+        explicit_bucket_boundaries: [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]
         metric_value_type: double
     attributes:
       - ref_group: metric_attributes.gen_ai
@@ -259,13 +266,17 @@ metrics:
     instrument: histogram
     unit: "s"
     brief: 'Time per output token generated after the first token for successful responses.'
-    note: >
+    note: |
       Applies only to server-side LLM inference operations (`chat`,
       `generate_content`, `text_completion`) and SHOULD NOT be reported for
       other operations.
+
+      Calculated as (request duration - time to first token) / number of output
+      tokens after the first. Reflects decode-phase performance.
     stability: development
     annotations:
       code_generation:
+        explicit_bucket_boundaries: [0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1]
         metric_value_type: double
     attributes:
       - ref_group: metric_attributes.gen_ai
@@ -282,13 +293,16 @@ metrics:
     instrument: histogram
     unit: "s"
     brief: 'Time to generate first token for successful responses.'
-    note: >
+    note: |
       Applies only to server-side LLM inference operations (`chat`,
       `generate_content`, `text_completion`) and SHOULD NOT be reported for
       other operations.
+
+      Includes queue time and the prefill phase.
     stability: development
     annotations:
       code_generation:
+        explicit_bucket_boundaries: [0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10]
         metric_value_type: double
     attributes:
       - ref_group: metric_attributes.gen_ai
@@ -304,6 +318,7 @@ metrics:
     requirement_level: recommended
     annotations:
       code_generation:
+        explicit_bucket_boundaries: [0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300, 600, 1800, 3600, 7200, 21600, 43200, 86400]
         metric_value_type: double
     brief: >
       The end-to-end duration of a single in-process agent, workflow, or
@@ -338,6 +353,9 @@ metrics:
         examples: ["invoke_agent", "invoke_workflow", "invoke_runner"]
         note: >
           SHOULD be `invoke_agent`, `invoke_workflow`, or `invoke_{framework_entrypoint}` (for example, `invoke_runner`), matching the corresponding `gen_ai.invoke_agent.internal` span.
+      - ref: gen_ai.agent.invocation.root
+        requirement_level:
+          conditionally_required: If and only if the invocation is not nested.
       - ref_group: attributes.gen_ai.invoked_agent
       - ref: gen_ai.request.model
         requirement_level:
@@ -345,6 +363,7 @@ metrics:
   - name: gen_ai.invoke_agent.inference_calls
     annotations:
       code_generation:
+        explicit_bucket_boundaries: [1, 2, 4, 8, 16, 32, 64, 128]
         metric_value_type: int
     brief: >
       The number of inference (model) calls a GenAI agent, workflow, or
@@ -356,7 +375,8 @@ metrics:
       transferred-to agents) are recorded against those invocations so that
       each inference call is counted exactly once across the call tree.
 
-      Instrumentations SHOULD NOT report this metric for invocations that never
+      Instrumentations SHOULD NOT report this metric when they can't reliably
+      attribute inference calls to a single invocation, or for invocations that never
       issue inference calls themselves, for example a framework entrypoint that only
       delegates to agents. They SHOULD report `0` when an invocation that can
       issue inference calls issued none.
@@ -375,6 +395,7 @@ metrics:
   - name: gen_ai.invoke_agent.tool_calls
     annotations:
       code_generation:
+        explicit_bucket_boundaries: [1, 2, 4, 8, 16, 32, 64, 128]
         metric_value_type: int
     brief: >
       The number of tool calls a GenAI agent, workflow, or framework
@@ -386,7 +407,8 @@ metrics:
       transferred-to agents) are recorded against those invocations so that
       each tool call is counted exactly once across the call tree.
 
-      Instrumentations SHOULD NOT report this metric for invocations that never
+      Instrumentations SHOULD NOT report this metric when they can't reliably
+      attribute tool calls to a single invocation, or for invocations that never
       issue tool calls themselves, for example a framework entrypoint that only
       delegates to agents. They SHOULD report `0` when an invocation that can
       issue tool calls issued none.
@@ -407,6 +429,7 @@ metrics:
     requirement_level: recommended
     annotations:
       code_generation:
+        explicit_bucket_boundaries: [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]
         metric_value_type: double
     brief: >
       The duration of a single tool execution.
@@ -420,12 +443,13 @@ metrics:
     unit: "s"
     stability: development
     attributes:
-      - ref_group: attributes.gen_ai.error
+      - ref_group: attributes.gen_ai.execute_tool.error
       - ref_group: attributes.gen_ai.execute_tool.common
   - name: gen_ai.retrieval.duration
     requirement_level: recommended
     annotations:
       code_generation:
+        explicit_bucket_boundaries: [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]
         metric_value_type: double
     brief: >
       The duration of a retrieval operation - an execution of a framework retrieval
