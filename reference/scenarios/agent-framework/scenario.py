@@ -83,7 +83,13 @@ async def trace_agent_run(context: AgentContext, call_next):
         attributes["gen_ai.input.messages"] = json.dumps(
             [{"role": message.role, "parts": message_parts(message.contents)} for message in context.messages]
         )
-    options = agent.default_options | (context.options or {})
+    run_options = context.options or {}
+    options = agent.default_options | run_options
+    model = run_options.get("model")
+    if model is None:
+        model = agent.default_options.get("model")
+    if request_model := model or agent.client.model:
+        attributes["gen_ai.request.model"] = request_model
     for option, attribute in (
         ("frequency_penalty", "gen_ai.request.frequency_penalty"),
         ("max_tokens", "gen_ai.request.max_tokens"),

@@ -39,6 +39,8 @@ scenarios:
           count: 7
           instrumentation_scope: &reference_scope
             name: gen_ai.reference
+          attributes:
+            gen_ai.request.model: gpt-4o-mini
       - match:
           type: gen_ai.invoke_agent.internal
           attributes:
