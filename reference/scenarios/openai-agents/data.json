@@ -191,26 +191,6 @@
     },
     {
       "id": "genai_expected_attribute_missing",
-      "message": "Span 'invoke_agent responses-agent' (operation 'invoke_agent') is missing expected attribute 'gen_ai.response.finish_reasons'",
-      "signal_type": "span",
-      "signal_name": "invoke_agent responses-agent",
-      "context": {
-        "missing_attribute": "gen_ai.response.finish_reasons",
-        "operation": "invoke_agent"
-      }
-    },
-    {
-      "id": "genai_expected_attribute_missing",
-      "message": "Span 'invoke_agent streaming-agent' (operation 'invoke_agent') is missing expected attribute 'gen_ai.response.finish_reasons'",
-      "signal_type": "span",
-      "signal_name": "invoke_agent streaming-agent",
-      "context": {
-        "missing_attribute": "gen_ai.response.finish_reasons",
-        "operation": "invoke_agent"
-      }
-    },
-    {
-      "id": "genai_expected_attribute_missing",
       "message": "Span 'invoke_agent turn-limit-agent' (operation 'invoke_agent') is missing expected attribute 'gen_ai.response.finish_reasons'",
       "signal_type": "span",
       "signal_name": "invoke_agent turn-limit-agent",

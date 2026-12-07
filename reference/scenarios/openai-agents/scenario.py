@@ -46,6 +46,22 @@ _reference_meter = reference_meter()
 
 _AGENT_NAME_KEY = otel_context.create_key("gen_ai.agent.name")
 _CLIENT_DURATION_BUCKETS = [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]
+_TOKEN_USAGE_BUCKETS = [
+    1,
+    4,
+    16,
+    64,
+    256,
+    1024,
+    4096,
+    16384,
+    65536,
+    262144,
+    1048576,
+    4194304,
+    16777216,
+    67108864,
+]
 
 _inference_duration = _reference_meter.create_histogram(
     "gen_ai.client.inference.duration",
@@ -69,11 +85,13 @@ _operation_input_tokens = _reference_meter.create_histogram(
     "gen_ai.client.inference.operation.input_tokens",
     unit="{token}",
     description="The number of input (prompt) tokens used per inference operation.",
+    explicit_bucket_boundaries_advisory=_TOKEN_USAGE_BUCKETS,
 )
 _operation_output_tokens = _reference_meter.create_histogram(
     "gen_ai.client.inference.operation.output_tokens",
     unit="{token}",
     description="The number of output (completion) tokens used per inference operation.",
+    explicit_bucket_boundaries_advisory=_TOKEN_USAGE_BUCKETS,
 )
 _input_tokens = _reference_meter.create_counter(
     "gen_ai.client.inference.usage.input_tokens",
@@ -392,8 +410,57 @@ def get_weather(ctx: ToolContext[None], location: str) -> str:
     return "Sunny, 72°F"
 
 
+def _responses_finish_reason(response) -> str | None:
+    """Map a terminal Responses API status to a finish reason."""
+    status = getattr(response, "status", None)
+    if status in (None, "queued", "in_progress"):
+        return None
+    if status == "completed":
+        return "stop"
+    if status == "cancelled":
+        return "interrupted"
+    if status == "incomplete":
+        details = getattr(response, "incomplete_details", None)
+        reason = getattr(details, "reason", None) if details else None
+        if reason == "max_output_tokens":
+            return "length"
+        if reason == "content_filter":
+            return "content_filter"
+        return "incomplete"
+    return "error"
+
+
+class _FinishReasonAsyncStream:
+    """Wrap an async chat completion stream to capture choice finish reasons."""
+
+    def __init__(self, stream, captured_finish_reasons: list[list[str]]):
+        self._stream = stream
+        self._captured_finish_reasons = captured_finish_reasons
+        self._reasons_by_index: dict[int, str] = {}
+
+    def __getattr__(self, name):
+        return getattr(self._stream, name)
+
+    def __aiter__(self):
+        return self
+
+    async def __anext__(self):
+        try:
+            chunk = await self._stream.__anext__()
+        except StopAsyncIteration:
+            if self._reasons_by_index:
+                self._captured_finish_reasons.append(
+                    [self._reasons_by_index[i] for i in sorted(self._reasons_by_index)]
+                )
+            raise
+        for choice in getattr(chunk, "choices", None) or []:
+            if choice.finish_reason is not None:
+                self._reasons_by_index[choice.index] = choice.finish_reason
+        return chunk
+
+
 async def _emit_agent_span(client, agent, input_text, *, stream: bool = False, **run_kwargs):
-    captured_responses = []
+    captured_finish_reasons: list[list[str]] = []
     agent_span_attributes = {
         "gen_ai.operation.name": "invoke_agent",
         "gen_ai.request.model": agent.model.model,
@@ -428,35 +495,46 @@ async def _emit_agent_span(client, agent, input_text, *, stream: bool = False, *
                         if isinstance(t, FunctionTool)
                     ],
                 )
-            if stream:
-                result = Runner.run_streamed(agent, input_text, **run_kwargs)
-                async for _ in result.stream_events():
-                    pass
-            else:
-                original_create = client.chat.completions.create
+            original_chat_create = client.chat.completions.create
+            original_responses_create = client.responses.create
 
-                async def _capture_create(*args, **kwargs):
-                    response = await original_create(*args, **kwargs)
-                    captured_responses.append(response)
-                    return response
+            async def _capture_chat_create(*args, **kwargs):
+                response = await original_chat_create(*args, **kwargs)
+                if kwargs.get("stream"):
+                    return _FinishReasonAsyncStream(response, captured_finish_reasons)
+                finish_reasons = [
+                    getattr(choice, "finish_reason", None) or "error"
+                    for choice in getattr(response, "choices", []) or []
+                ]
+                if finish_reasons:
+                    captured_finish_reasons.append(finish_reasons)
+                return response
 
-                client.chat.completions.create = _capture_create
-                try:
+            async def _capture_responses_create(*args, **kwargs):
+                response = await original_responses_create(*args, **kwargs)
+                finish_reason = _responses_finish_reason(response)
+                if finish_reason is not None:
+                    captured_finish_reasons.append([finish_reason])
+                return response
+
+            client.chat.completions.create = _capture_chat_create
+            client.responses.create = _capture_responses_create
+            try:
+                if stream:
+                    result = Runner.run_streamed(agent, input_text, **run_kwargs)
+                    async for _ in result.stream_events():
+                        pass
+                else:
                     result = await Runner.run(agent, input_text, **run_kwargs)
-                finally:
-                    client.chat.completions.create = original_create
+            finally:
+                client.chat.completions.create = original_chat_create
+                client.responses.create = original_responses_create
             usage = result.context_wrapper.usage
             if usage.total_tokens:
                 agent_span.set_attribute("gen_ai.usage.input_tokens", usage.input_tokens)
                 agent_span.set_attribute("gen_ai.usage.output_tokens", usage.output_tokens)
-            if captured_responses:
-                last_response = captured_responses[-1]
-                finish_reasons = [
-                    getattr(choice, "finish_reason", None) or "error"
-                    for choice in getattr(last_response, "choices", []) or []
-                ]
-                if finish_reasons:
-                    agent_span.set_attribute("gen_ai.response.finish_reasons", finish_reasons)
+            if captured_finish_reasons:
+                agent_span.set_attribute("gen_ai.response.finish_reasons", captured_finish_reasons[-1])
             if result.final_output:
                 agent_span.set_attribute(
                     "gen_ai.output.messages",
