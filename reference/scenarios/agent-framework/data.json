@@ -70,17 +70,6 @@
         "keyed_attr": "gen_ai.tool.name",
         "operation": "execute_tool"
       }
-    },
-    {
-      "id": "genai_span_name_format",
-      "message": "invoke_workflow span name should be 'invoke_workflow', got 'invoke_workflow slogan_review_workflow'",
-      "signal_type": "span",
-      "signal_name": "invoke_workflow slogan_review_workflow",
-      "context": {
-        "expected_form": "invoke_workflow",
-        "keyed_attr": "gen_ai.workflow.name",
-        "operation": "invoke_workflow"
-      }
     }
   ]
 }
