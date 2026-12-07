@@ -104,6 +104,11 @@ async def invoke_a2a_agent(tracer: trace.Tracer, meter: metrics.Meter):
                 "gen_ai.agent.description": self.description,
                 "gen_ai.conversation.id": parent_context.session.id,
             }
+            configured_model = self.model
+            if configured_model:
+                span_attributes["gen_ai.request.model"] = (
+                    configured_model if isinstance(configured_model, str) else configured_model.model
+                )
             calls = InvocationCallCounts()
             start_time = time.time_ns()
             span = tracer.start_span(f"invoke_agent {self.name}", attributes=span_attributes, start_time=start_time)

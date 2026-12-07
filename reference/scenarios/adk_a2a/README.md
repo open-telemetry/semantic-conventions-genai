@@ -8,8 +8,8 @@ Google ADK serves an agent over A2A and delegates model calls to its Gemini clie
 | `chat` | No, model calls belong to the Gemini client | Not emitted |
 
 The scenario suppresses SDK telemetry and wraps `Agent.run_async` in a
-reference span. It reads token counts and the finish reason from the invoked
-agent's own events before ADK converts them to A2A responses.
+reference span. It reads the configured model from the agent and gets token
+counts and the finish reason from ADK events before they become A2A responses.
 
 The scenario records the same invocation duration as the span. It uses ADK's
 callbacks to count model and tool calls for that invocation. The mock response
