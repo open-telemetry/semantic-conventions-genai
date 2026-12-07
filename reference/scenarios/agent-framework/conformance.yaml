@@ -40,6 +40,12 @@ scenarios:
           keyed_attr: gen_ai.tool.name
           operation: execute_tool
         reason: The runner does not recognize the span-name refinements for skill and command tools.
+      - id: genai_span_name_format
+        context:
+          expected_form: invoke_workflow
+          keyed_attr: gen_ai.agent.name
+          operation: invoke_workflow
+        reason: Agent Framework native instrumentation appends the workflow name without setting gen_ai.agent.name.
       - id: missing_attribute
         context:
           attribute_key: agent_framework.function.invocation.duration
