@@ -6,12 +6,13 @@
 
 | Attribute | Supporting Libraries |
 | --- | --- |
-| gen_ai.operation.name | [google-adk] |
+| gen_ai.operation.name | [adk_a2a], [google-adk] |
 
 ## Conditionally Required
 
 | Attribute | Supporting Libraries |
 | --- | --- |
-| gen_ai.agent.name | [google-adk] |
+| gen_ai.agent.name | [adk_a2a], [google-adk] |
 
+[adk_a2a]: ../scenarios/adk_a2a/scenario.py
 [google-adk]: ../scenarios/google-adk/scenario.py

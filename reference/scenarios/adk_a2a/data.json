@@ -12,7 +12,21 @@
     ]
   },
   "events": {},
-  "metrics": {},
+  "metrics": {
+    "gen_ai.invoke_agent.duration": [
+      "gen_ai.agent.invocation.root",
+      "gen_ai.agent.name",
+      "gen_ai.operation.name"
+    ],
+    "gen_ai.invoke_agent.inference_calls": [
+      "gen_ai.agent.name",
+      "gen_ai.operation.name"
+    ],
+    "gen_ai.invoke_agent.tool_calls": [
+      "gen_ai.agent.name",
+      "gen_ai.operation.name"
+    ]
+  },
   "entities": {
     "gen_ai.main_agent": {
       "identity": [
