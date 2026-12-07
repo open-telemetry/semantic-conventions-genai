@@ -22,6 +22,7 @@
     ],
     "gen_ai.invoke_agent.internal": [
       "gen_ai.agent.description",
+      "gen_ai.agent.invocation.root",
       "gen_ai.agent.name",
       "gen_ai.conversation.id",
       "gen_ai.input.messages",
@@ -59,6 +60,7 @@
       "gen_ai.tool.type"
     ],
     "gen_ai.invoke_agent.duration": [
+      "gen_ai.agent.invocation.root",
       "gen_ai.agent.name",
       "gen_ai.operation.name",
       "gen_ai.request.model"
@@ -249,17 +251,6 @@
         "expected_form": "execute_tool run_skill_script",
         "keyed_attr": "gen_ai.tool.name",
         "operation": "execute_tool"
-      }
-    },
-    {
-      "id": "genai_span_name_format",
-      "message": "invoke_workflow span name should be 'invoke_workflow', got 'invoke_workflow weather_workflow'",
-      "signal_type": "span",
-      "signal_name": "invoke_workflow weather_workflow",
-      "context": {
-        "expected_form": "invoke_workflow",
-        "keyed_attr": "gen_ai.workflow.name",
-        "operation": "invoke_workflow"
       }
     }
   ]
