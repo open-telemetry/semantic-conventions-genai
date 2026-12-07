@@ -11,6 +11,10 @@ The scenario suppresses SDK telemetry and wraps `Agent.run_async` in a
 reference span. It reads token counts and the finish reason from the invoked
 agent's own events before ADK converts them to A2A responses.
 
+The scenario records the same invocation duration as the span. It uses ADK's
+callbacks to count model and tool calls for that invocation. The mock response
+completes after one model call without executing a tool.
+
 The span's `gen_ai.main_agent` resource gets its name and description from the
 served AgentCard. The ID comes from `GEN_AI_MAIN_AGENT_ID` when set, or from
 the AgentCard URL otherwise.
