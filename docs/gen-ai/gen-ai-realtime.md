@@ -51,9 +51,12 @@ long-running or non-conversational, such as speech translation or transcription.
 
 The `gen_ai.operation.name` SHOULD be `realtime_inference`.
 
-**Span name** SHOULD be `{gen_ai.operation.name} {gen_ai.request.model}`.
-Semantic conventions for individual GenAI systems and frameworks MAY specify different span name format
-and MUST follow the overall [guidelines for span names](https://github.com/open-telemetry/opentelemetry-specification/blob/v1.56.0/specification/trace/api.md#span).
+**Span name:** MUST follow the overall [guidelines for span names](https://opentelemetry.io/docs/specs/otel/trace/api/#span). It SHOULD be the first of the following for which all attributes are available:
+
+1. `{gen_ai.operation.name} {gen_ai.request.model}`
+2. `{gen_ai.operation.name}`
+
+Semantic conventions for individual GenAI systems and frameworks MAY specify different span name format.
 
 **Span kind** SHOULD be `CLIENT`.
 
@@ -414,8 +417,8 @@ recorded in `gen_ai.input.messages` on the corresponding
 
 The `gen_ai.operation.name` SHOULD be `user_speech`.
 
-**Span name** SHOULD be `{gen_ai.operation.name}`.
-Semantic conventions for individual GenAI systems and frameworks MAY specify a different span name format.
+**Span name:** MUST follow the overall [guidelines for span names](https://opentelemetry.io/docs/specs/otel/trace/api/#span). It SHOULD be `{gen_ai.operation.name}`.
+Semantic conventions for individual GenAI systems and frameworks MAY specify different span name format.
 
 **Span kind** SHOULD be `INTERNAL`.
 
