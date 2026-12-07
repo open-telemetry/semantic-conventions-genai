@@ -1602,7 +1602,9 @@ def run_text_completion():
     `gen_ai.operation.name = "text_completion"`. The shared conformance mock
     server implements `/api/chat` and `/api/embed` only, so this scenario
     serves a canned `/api/generate` response from an in-process HTTP server
-    and makes a real SDK call against it.
+    and makes a real SDK call against it. The endpoint supplies no message
+    roles, so the recorded messages carry parts only, per the message role
+    guidance that instrumentations do not invent roles.
     """
     print("  [generate] text completion (reference implementation, local /api/generate mock)")
     mode = _capture_mode()
@@ -1638,7 +1640,9 @@ def run_text_completion():
         # configuration section of docs/gen-ai/gen-ai-spans.md.
         if _record_span_messages(mode):
             span_attributes["gen_ai.input.messages"] = [
-                {"role": "user", "parts": [{"type": "text", "content": prompt}]}
+                # /api/generate supplies no message roles, so the
+                # recorded messages carry parts only.
+                {"parts": [{"type": "text", "content": prompt}]}
             ]
         input_tokens = None
         output_tokens = None
@@ -1688,7 +1692,7 @@ def run_text_completion():
             if _record_span_messages(mode):
                 span.set_attribute(
                     "gen_ai.output.messages",
-                    [{"role": "assistant", "parts": [{"type": "text", "content": content}]}],
+                    [{"parts": [{"type": "text", "content": content}]}],
                 )
             event_attrs = {
                 "gen_ai.operation.name": "text_completion",
@@ -1697,12 +1701,8 @@ def run_text_completion():
                 "gen_ai.response.finish_reasons": [resp.done_reason] if resp.done_reason else ["error"],
             }
             if _record_event_messages(mode):
-                event_attrs["gen_ai.input.messages"] = [
-                    {"role": "user", "parts": [{"type": "text", "content": prompt}]}
-                ]
                 event_attrs["gen_ai.output.messages"] = [
                     {
-                        "role": "assistant",
                         "parts": [{"type": "text", "content": content}],
                     }
                 ]
