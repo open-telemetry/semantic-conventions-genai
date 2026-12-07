@@ -85,6 +85,7 @@ _tool_calls = _reference_meter.create_histogram(
 class _AgentCalls:
     inference: int = 0
     tool: int = 0
+    can_call_tools: bool = False
 
 
 _agent_calls: ContextVar[_AgentCalls | None] = ContextVar("agent_calls", default=None)
@@ -274,12 +275,15 @@ def _instrument_agent_invocations():
                 span.set_attribute("gen_ai.usage.output_tokens", output_tokens)
             _end_invocation(span, start_time, start, duration_attributes)
             _inference_calls.record(calls.inference, count_attributes)
-            _tool_calls.record(calls.tool, count_attributes)
+            if calls.can_call_tools:
+                _tool_calls.record(calls.tool, count_attributes)
 
     async def measure_generate(model, llm_request, stream=False):
         calls = _agent_calls.get()
         if calls is not None:
             calls.inference += 1
+            if llm_request.tools_dict:
+                calls.can_call_tools = True
         async with contextlib.aclosing(original_generate(model, llm_request, stream=stream)) as responses:
             async for response in responses:
                 yield response
@@ -981,7 +985,7 @@ def _run_and_check_delegation(span_exporter):
         return sorted((attributes["gen_ai.agent.name"], value) for (value, attributes), _ in record.call_args_list)
 
     assert measurements_by_agent(inferences) == [("root_agent", 2), ("weather_specialist", 1)]
-    assert measurements_by_agent(tools) == [("root_agent", 1), ("weather_specialist", 0)]
+    assert measurements_by_agent(tools) == [("root_agent", 1)]
     spans = span_exporter.get_finished_spans()[first_span:]
     assert measurements_by_agent(durations) == sorted(
         (span.attributes["gen_ai.agent.name"], (span.end_time - span.start_time) / 1_000_000_000)
@@ -1007,7 +1011,11 @@ def main():
     with _suppress_adk_native_telemetry(), _instrument_agent_invocations():
         run_agent_reference()
         _run_and_check_delegation(span_exporter)
-        run_multi_agent_handoff_reference()
+        with patch.object(_tool_calls, "record", wraps=_tool_calls.record) as handoff_tool_calls:
+            run_multi_agent_handoff_reference()
+        handoff_tool_calls.assert_called_once_with(
+            1, {"gen_ai.operation.name": "invoke_agent", "gen_ai.agent.name": "root_agent"}
+        )
         run_memory_reference()
         run_skills_reference()
 

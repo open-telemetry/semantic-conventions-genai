@@ -9,8 +9,9 @@ The agent span and duration use the same interval at `BaseAgent.run_async`.
 Runner spans and durations cover `Runner.run_async` separately. Tool duration
 covers the tool's `run_async` method, including failures reported in skill tool results.
 Each agent invocation counts the tool executions and `Gemini.generate_content_async`
-calls it makes. Nested agents have their own counts, and HTTP retries inside
-one model call do not add to the count.
+calls it makes. The tool count is recorded only if ADK made a client-side tool
+available to the agent, including built-in transfer tools. Nested agents have
+their own counts, and HTTP retries inside one model call do not add to the count.
 
 The agent-as-tool scenario records the caller's session ID on the tool span.
 The specialist span wraps ADK's actual agent execution, after tool argument
