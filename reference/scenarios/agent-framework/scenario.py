@@ -321,18 +321,27 @@ async def run_agent_workflow():
         .build()
     )
 
+    prompt = Message(role="user", contents=["Create a slogan for a compact electric van."])
     attributes = {
         "gen_ai.operation.name": "invoke_workflow",
         "gen_ai.agent.name": workflow.name,
         "gen_ai.agent.description": workflow.description,
         "gen_ai.agent.invocation.root": True,
+        "gen_ai.input.messages": [{"role": prompt.role, "parts": message_parts(prompt.contents)}],
     }
     with (
-        TRACER.start_as_current_span(f"invoke_workflow {workflow.name}", attributes=attributes),
+        TRACER.start_as_current_span(f"invoke_workflow {workflow.name}", attributes=attributes) as span,
         invocation_scope(),
     ):
-        result = await workflow.run("Create a slogan for a compact electric van.")
-    outputs = result.get_outputs()
+        result = await workflow.run(prompt)
+        outputs = result.get_outputs()
+        output_messages = [
+            {"role": message.role, "parts": message_parts(message.contents)}
+            for response in outputs
+            for message in response.messages
+        ]
+        if output_messages:
+            span.set_attribute("gen_ai.output.messages", output_messages)
     if outputs:
         print(f"    -> {str(outputs[0])[:60]}")
 

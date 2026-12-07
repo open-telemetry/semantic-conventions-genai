@@ -51,6 +51,13 @@ scenarios:
           attributes:
             gen_ai.agent.name: slogan_review_workflow
             gen_ai.agent.invocation.root: true
+            gen_ai.input.messages:
+              - role: user
+                parts:
+                  - type: text
+                    content: Create a slogan for a compact electric van.
+            gen_ai.output.messages:
+              present: true
       - match:
           type: gen_ai.execute_tool
           attributes:
