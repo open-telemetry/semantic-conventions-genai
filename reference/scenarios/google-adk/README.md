@@ -6,8 +6,8 @@ owns the agent, workflow, tool, and memory operations it runs directly.
 
 The scenario excludes ADK's native spans, metrics, and logs from the reference capture.
 The agent span and duration use the same interval at `BaseAgent.run_async`.
-Runner spans and durations cover `Runner.run_async` separately. Tool duration
-covers the tool's `run_async` method, including failures reported in skill tool results.
+Runner spans and durations cover `Runner.run_async` separately. Each tool duration
+matches its `execute_tool` span, including when a skill tool reports a failure in its result.
 Each agent invocation counts the tool executions and `Gemini.generate_content_async`
 calls it makes. The tool count is recorded only if ADK made a client-side tool
 available to the agent, including built-in transfer tools. Nested agents have

@@ -9,7 +9,6 @@ import tempfile
 import time
 from contextvars import ContextVar
 from dataclasses import dataclass
-from functools import partial
 from unittest.mock import patch
 
 from opentelemetry import trace as _trace
@@ -91,10 +90,10 @@ class _AgentCalls:
 _agent_calls: ContextVar[_AgentCalls | None] = ContextVar("agent_calls", default=None)
 
 
-def _end_invocation(span, start_time, start, attributes):
+def _record_span_duration(span, start_time, start, histogram, attributes):
     elapsed = time.perf_counter_ns() - start
     span.end(end_time=start_time + elapsed)
-    _invoke_duration.record(elapsed / 1_000_000_000, attributes)
+    histogram.record(elapsed / 1_000_000_000, attributes)
 
 
 @contextlib.contextmanager
@@ -114,7 +113,7 @@ def _runner_span():
         span.set_attribute("error.type", error_type)
         raise
     finally:
-        _end_invocation(span, start_time, start, attributes)
+        _record_span_duration(span, start_time, start, _invoke_duration, attributes)
 
 
 @contextlib.contextmanager
@@ -273,7 +272,7 @@ def _instrument_agent_invocations():
                 span.set_attribute("gen_ai.usage.input_tokens", input_tokens)
             if output_tokens is not None:
                 span.set_attribute("gen_ai.usage.output_tokens", output_tokens)
-            _end_invocation(span, start_time, start, duration_attributes)
+            _record_span_duration(span, start_time, start, _invoke_duration, duration_attributes)
             _inference_calls.record(calls.inference, count_attributes)
             if calls.can_call_tools:
                 _tool_calls.record(calls.tool, count_attributes)
@@ -295,26 +294,34 @@ def _instrument_agent_invocations():
         yield
 
 
-async def _measure_tool_call(run, tool, args, tool_context):
-    attributes = {
-        "gen_ai.tool.name": tool.name,
-        "gen_ai.tool.type": "function",
-        "gen_ai.agent.name": tool_context.agent_name,
+@contextlib.contextmanager
+def _tool_span(name, span_attributes):
+    duration_attributes = {
+        key: span_attributes[key] for key in ("gen_ai.tool.name", "gen_ai.tool.type", "gen_ai.agent.name")
     }
     calls = _agent_calls.get()
     if calls is not None:
         calls.tool += 1
-    start = time.perf_counter()
-    try:
-        result = await run(args=args, tool_context=tool_context)
-        if isinstance(result, dict) and result.get("error_code"):
-            attributes["error.type"] = result["error_code"]
-        return result
-    except Exception as error:
-        attributes["error.type"] = f"{type(error).__module__}.{type(error).__qualname__}"
-        raise
-    finally:
-        _tool_execution_duration.record(time.perf_counter() - start, attributes)
+    start_time = time.time_ns()
+    start = time.perf_counter_ns()
+    with _reference_tracer.start_as_current_span(
+        name, attributes=span_attributes, start_time=start_time, record_exception=False, end_on_exit=False
+    ) as span:
+        try:
+            yield span, duration_attributes
+        except Exception as error:
+            error_type = f"{type(error).__module__}.{type(error).__qualname__}"
+            duration_attributes["error.type"] = error_type
+            span.set_attribute("error.type", error_type)
+            span.set_status(StatusCode.ERROR, str(error))
+            reference_event_logger().emit(
+                event_name="gen_ai.execute_tool.exception",
+                severity_number=SeverityNumber.WARN,
+                exception=error,
+            )
+            raise
+        finally:
+            _record_span_duration(span, start_time, start, _tool_execution_duration, duration_attributes)
 
 
 def run_agent_reference():
@@ -352,27 +359,15 @@ def run_agent_reference():
                 "gen_ai.tool.type": "function",
                 "gen_ai.agent.name": tool_context.agent_name,
             }
-            with _reference_tracer.start_as_current_span(
-                f"execute_tool {self.name}", attributes=tool_span_attributes, record_exception=False
-            ) as tool_span:
-                try:
-                    tool_span.set_attribute("gen_ai.conversation.id", tool_context.session.id)
-                    tool_span.set_attribute("gen_ai.tool.description", self.description)
-                    if tool_context.function_call_id:
-                        tool_span.set_attribute("gen_ai.tool.call.id", tool_context.function_call_id)
-                    tool_span.set_attribute("gen_ai.tool.call.arguments", args)
-                    result = await _measure_tool_call(super().run_async, self, args, tool_context)
-                    # TODO: Determine how to represent this string result in the object-only schema.
-                    tool_span.set_attribute("gen_ai.tool.call.result", result)
-                except Exception as e:
-                    tool_span.set_status(StatusCode.ERROR, str(e))
-                    tool_span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
-                    reference_event_logger().emit(
-                        event_name="gen_ai.execute_tool.exception",
-                        severity_number=SeverityNumber.WARN,
-                        exception=e,
-                    )
-                    raise
+            with _tool_span(f"execute_tool {self.name}", tool_span_attributes) as (tool_span, _):
+                tool_span.set_attribute("gen_ai.conversation.id", tool_context.session.id)
+                tool_span.set_attribute("gen_ai.tool.description", self.description)
+                if tool_context.function_call_id:
+                    tool_span.set_attribute("gen_ai.tool.call.id", tool_context.function_call_id)
+                tool_span.set_attribute("gen_ai.tool.call.arguments", args)
+                result = await super().run_async(args=args, tool_context=tool_context)
+                # TODO: Determine how to represent this string result in the object-only schema.
+                tool_span.set_attribute("gen_ai.tool.call.result", result)
             return result
 
     agent = Agent(
@@ -553,25 +548,13 @@ def run_multi_agent_delegation_reference():
             "gen_ai.conversation.id": tool_context.session.id,
             **transfer_attributes,
         }
-        with _reference_tracer.start_as_current_span(
-            f"execute_tool {agent_tool.name}", attributes=tool_span_attributes, record_exception=False
-        ) as tool_span:
-            try:
-                if tool_context.function_call_id:
-                    tool_span.set_attribute("gen_ai.tool.call.id", tool_context.function_call_id)
-                tool_span.set_attribute("gen_ai.tool.call.arguments", args)
-                result = await _measure_tool_call(original_run_async, agent_tool, args, tool_context)
-                # TODO: Determine how to represent this string result in the object-only schema.
-                tool_span.set_attribute("gen_ai.tool.call.result", result)
-            except Exception as e:
-                tool_span.set_status(StatusCode.ERROR, str(e))
-                tool_span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
-                reference_event_logger().emit(
-                    event_name="gen_ai.execute_tool.exception",
-                    severity_number=SeverityNumber.WARN,
-                    exception=e,
-                )
-                raise
+        with _tool_span(f"execute_tool {agent_tool.name}", tool_span_attributes) as (tool_span, _):
+            if tool_context.function_call_id:
+                tool_span.set_attribute("gen_ai.tool.call.id", tool_context.function_call_id)
+            tool_span.set_attribute("gen_ai.tool.call.arguments", args)
+            result = await original_run_async(args=args, tool_context=tool_context)
+            # TODO: Determine how to represent this string result in the object-only schema.
+            tool_span.set_attribute("gen_ai.tool.call.result", result)
         return result
 
     root_agent = Agent(
@@ -638,30 +621,18 @@ def run_multi_agent_handoff_reference():
             "gen_ai.agent.name": tool_context.agent_name,
             "gen_ai.conversation.id": tool_context.session.id,
         }
-        with _reference_tracer.start_as_current_span(
-            f"execute_tool {tool.name}", attributes=attributes, record_exception=False
-        ) as span:
-            try:
-                if tool_context.function_call_id:
-                    span.set_attribute("gen_ai.tool.call.id", tool_context.function_call_id)
-                span.set_attribute("gen_ai.tool.call.arguments", args)
-                result = await _measure_tool_call(partial(original_tool_run, tool), tool, args, tool_context)
-                target_name = tool_context.actions.transfer_to_agent
-                if target_name:
-                    span.set_attribute("gen_ai.transfer.mode", "pass_control")
-                    span.set_attribute("gen_ai.transfer.target.name", target_name)
-                if result is not None:
-                    span.set_attribute("gen_ai.tool.call.result", result)
-                return result
-            except Exception as e:
-                span.set_status(StatusCode.ERROR, str(e))
-                span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
-                reference_event_logger().emit(
-                    event_name="gen_ai.execute_tool.exception",
-                    severity_number=SeverityNumber.WARN,
-                    exception=e,
-                )
-                raise
+        with _tool_span(f"execute_tool {tool.name}", attributes) as (span, _):
+            if tool_context.function_call_id:
+                span.set_attribute("gen_ai.tool.call.id", tool_context.function_call_id)
+            span.set_attribute("gen_ai.tool.call.arguments", args)
+            result = await original_tool_run(tool, args=args, tool_context=tool_context)
+            target_name = tool_context.actions.transfer_to_agent
+            if target_name:
+                span.set_attribute("gen_ai.transfer.mode", "pass_control")
+                span.set_attribute("gen_ai.transfer.target.name", target_name)
+            if result is not None:
+                span.set_attribute("gen_ai.tool.call.result", result)
+            return result
 
     async def run():
         session = await session_service.create_session(app_name=runner.app_name, user_id="test_user")
@@ -742,49 +713,36 @@ def run_skills_reference():
                 "gen_ai.operation.name": "execute_tool",
                 "gen_ai.tool.name": self.name,
                 "gen_ai.tool.type": "function",
+                "gen_ai.agent.name": tool_context.agent_name,
             }
             if skill_name:
                 attributes["gen_ai.skill.name"] = skill_name
             if resource_name:
                 attributes["gen_ai.skill.resource.name"] = resource_name
-            with _reference_tracer.start_as_current_span(
-                self._span_name(skill_name, resource_name),
-                attributes=attributes,
-                record_exception=False,
-            ) as span:
-                try:
-                    span.set_attribute("gen_ai.tool.description", self.description)
-                    span.set_attribute("gen_ai.agent.name", tool_context.agent_name)
-                    if tool_context.function_call_id:
-                        span.set_attribute("gen_ai.tool.call.id", tool_context.function_call_id)
-                    span.set_attribute("gen_ai.tool.call.arguments", args)
-                    # `direct`: the toolset holds the `Skill` the call names, so its
-                    # frontmatter and the location ADK loaded it from are in hand.
-                    skill = skills_by_name.get(skill_name)
-                    if skill is not None:
-                        span.set_attribute("gen_ai.skill.description", skill.description)
-                        if skill._uri is not None:
-                            span.set_attribute("gen_ai.skill.source.uri", skill._uri)
-                    result = await _measure_tool_call(super().run_async, self, args, tool_context)
-                    # `direct`: every skill tool reports a failure as an `error_code` on
-                    # its result, which is the value ADK's own telemetry hook reads too.
-                    error_type = result.get("error_code") if isinstance(result, dict) else None
-                    if error_type:
-                        span.set_attribute("error.type", error_type)
-                        span.set_status(StatusCode.ERROR, result.get("error", ""))
-                    # TODO: Determine how to represent this string result in the object-only schema.
-                    span.set_attribute("gen_ai.tool.call.result", result)
-                    self._record_skill_signals(span, args, result, error_type, tool_context)
-                    return result
-                except Exception as e:
-                    span.set_status(StatusCode.ERROR, str(e))
-                    span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
-                    reference_event_logger().emit(
-                        event_name="gen_ai.execute_tool.exception",
-                        severity_number=SeverityNumber.WARN,
-                        exception=e,
-                    )
-                    raise
+            with _tool_span(self._span_name(skill_name, resource_name), attributes) as (span, duration_attributes):
+                span.set_attribute("gen_ai.tool.description", self.description)
+                if tool_context.function_call_id:
+                    span.set_attribute("gen_ai.tool.call.id", tool_context.function_call_id)
+                span.set_attribute("gen_ai.tool.call.arguments", args)
+                # `direct`: the toolset holds the `Skill` the call names, so its
+                # frontmatter and the location ADK loaded it from are in hand.
+                skill = skills_by_name.get(skill_name)
+                if skill is not None:
+                    span.set_attribute("gen_ai.skill.description", skill.description)
+                    if skill._uri is not None:
+                        span.set_attribute("gen_ai.skill.source.uri", skill._uri)
+                result = await super().run_async(args=args, tool_context=tool_context)
+                # `direct`: every skill tool reports a failure as an `error_code` on
+                # its result, which is the value ADK's own telemetry hook reads too.
+                error_type = result.get("error_code") if isinstance(result, dict) else None
+                if error_type:
+                    duration_attributes["error.type"] = error_type
+                    span.set_attribute("error.type", error_type)
+                    span.set_status(StatusCode.ERROR, result.get("error", ""))
+                # TODO: Determine how to represent this string result in the object-only schema.
+                span.set_attribute("gen_ai.tool.call.result", result)
+                self._record_skill_signals(span, args, result, error_type, tool_context)
+                return result
 
         def _record_skill_signals(self, span, args, result, error_type, tool_context):
             """Hook for the per-tool skill attributes."""
@@ -1008,7 +966,11 @@ def main():
     span_exporter = InMemorySpanExporter()
     tp.add_span_processor(SimpleSpanProcessor(span_exporter))
 
-    with _suppress_adk_native_telemetry(), _instrument_agent_invocations():
+    with (
+        _suppress_adk_native_telemetry(),
+        _instrument_agent_invocations(),
+        patch.object(_tool_execution_duration, "record", wraps=_tool_execution_duration.record) as tool_durations,
+    ):
         run_agent_reference()
         _run_and_check_delegation(span_exporter)
         with patch.object(_tool_calls, "record", wraps=_tool_calls.record) as handoff_tool_calls:
@@ -1020,6 +982,13 @@ def main():
         run_skills_reference()
 
     spans = span_exporter.get_finished_spans()
+    assert sorted(
+        (attributes["gen_ai.tool.name"], value) for (value, attributes), _ in tool_durations.call_args_list
+    ) == sorted(
+        (span.attributes["gen_ai.tool.name"], (span.end_time - span.start_time) / 1_000_000_000)
+        for span in spans
+        if span.attributes.get("gen_ai.operation.name") == "execute_tool"
+    )
     assert {span.instrumentation_scope.name for span in spans} == {GENAI_REFERENCE_INSTRUMENTATION}
     print(f"\n  [diagnostic] Spans generated: {len(spans)}")
 
