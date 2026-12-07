@@ -105,6 +105,9 @@ Disable or suppress the library's native instrumentation, even if its telemetry
 follows the conventions. Record reference telemetry at real library call
 boundaries using arguments, results, exceptions, or library state.
 
+To test whether a library's native instrumentation follows the conventions,
+use the [conformance repository](https://github.com/open-telemetry/semantic-conventions-conformance).
+
 Scenarios can use OpenTelemetry helpers such as `opentelemetry-util-genai`.
 If a convention calls for adding attributes to an existing span, the scenario
 can configure separate instrumentation to create that span.
