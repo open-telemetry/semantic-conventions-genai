@@ -1250,7 +1250,6 @@ The first `realtime_inference` span records the tool request:
 ```json
 [
   {
-    "role": "assistant",
     "parts": [
       {
         "type": "tool_call",
@@ -1290,7 +1289,6 @@ model's answer as output:
 ```json
 [
   {
-    "role": "tool",
     "parts": [
       {
         "type": "tool_call_response",

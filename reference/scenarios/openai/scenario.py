@@ -199,9 +199,13 @@ def response_has_compaction_item(response):
 
 
 def responses_output_messages(response):
-    """Convert Responses API output items into OTel output messages."""
-    output_messages = []
-    pending_parts = []
+    """Convert Responses API output items into OTel output messages.
+
+    Responses returns one generation as a list of items, so all items go into
+    one output message. Role-less items such as `compaction` become parts of it.
+    """
+    role = None
+    parts = []
     for item in getattr(response, "output", []) or []:
         item_type = item.get("type") if isinstance(item, dict) else getattr(item, "type", None)
         if item_type == "compaction":
@@ -209,17 +213,12 @@ def responses_output_messages(response):
             compaction_id = item.get("id") if isinstance(item, dict) else getattr(item, "id", None)
             if compaction_id:
                 compaction_part["id"] = compaction_id
-            if output_messages and output_messages[-1].get("role") == "assistant":
-                output_messages[-1]["parts"].append(compaction_part)
-            else:
-                pending_parts.append(compaction_part)
+            parts.append(compaction_part)
             continue
         if item_type != "message":
             continue
-        role = item.get("role") if isinstance(item, dict) else getattr(item, "role", None)
+        role = role or (item.get("role") if isinstance(item, dict) else getattr(item, "role", None))
         content = item.get("content", []) if isinstance(item, dict) else getattr(item, "content", [])
-        parts = pending_parts
-        pending_parts = []
         for block in content or []:
             block_type = block.get("type") if isinstance(block, dict) else getattr(block, "type", None)
             if block_type != "output_text":
@@ -227,11 +226,12 @@ def responses_output_messages(response):
             text = block.get("text") if isinstance(block, dict) else getattr(block, "text", None)
             if text:
                 parts.append({"type": "text", "content": text})
-        if parts:
-            output_messages.append({"role": role or "assistant", "parts": parts})
-    if pending_parts:
-        output_messages.append({"role": "assistant", "parts": pending_parts})
-    return output_messages
+    if not parts:
+        return []
+    message = {"parts": parts}
+    if role:
+        message["role"] = role
+    return [message]
 
 
 def run_chat_reference(client):
@@ -704,6 +704,82 @@ def run_responses_continuation_reference(client):
         print(f"    -> previous_response_id: {previous_response_id}")
 
 
+def run_responses_roleless_tool_items_reference(client):
+    """Scenario: Responses API function_call and function_call_output input items have no role."""
+    print("  [responses_roleless_tool_items] responses with role-less tool items (reference implementation)")
+    request_model = "gpt-4o-mini"
+    conversation = [
+        {"type": "message", "role": "user", "content": "What's the weather in Seattle?"},
+        {
+            "type": "function_call",
+            "call_id": "call_weather_1",
+            "name": "get_weather",
+            "arguments": json.dumps({"location": "Seattle"}),
+        },
+        {"type": "function_call_output", "call_id": "call_weather_1", "output": "Rainy, 14 C"},
+    ]
+    input_messages = []
+    for item in conversation:
+        if item["type"] == "message":
+            input_messages.append({"role": item["role"], "parts": [{"type": "text", "content": item["content"]}]})
+        elif item["type"] == "function_call":
+            input_messages.append(
+                {
+                    "parts": [
+                        {
+                            "type": "tool_call",
+                            "id": item["call_id"],
+                            "name": item["name"],
+                            "arguments": json.loads(item["arguments"]),
+                        }
+                    ]
+                }
+            )
+        elif item["type"] == "function_call_output":
+            input_messages.append(
+                {"parts": [{"type": "tool_call_response", "id": item["call_id"], "response": item["output"]}]}
+            )
+
+    host, port = mock_server_host_port(MOCK_BASE_URL)
+    span_attributes = {
+        "gen_ai.operation.name": "chat",
+        "gen_ai.provider.name": "openai",
+        "gen_ai.request.model": request_model,
+        "openai.api.type": "responses",
+    }
+    if host:
+        span_attributes["server.address"] = host
+    if port is not None:
+        span_attributes["server.port"] = port
+
+    with _reference_tracer.start_as_current_span(
+        "chat gpt-4o-mini", kind=SpanKind.CLIENT, attributes=span_attributes
+    ) as span:
+        span.set_attribute("gen_ai.input.messages", input_messages)
+        response = client.responses.create(model=request_model, input=conversation)
+
+        span.set_attribute("gen_ai.response.model", response.model)
+        span.set_attribute("gen_ai.response.id", response.id)
+        finish_reason = responses_finish_reason(response)
+        if finish_reason is not None:
+            span.set_attribute("gen_ai.response.finish_reasons", [finish_reason])
+        output_messages = responses_output_messages(response)
+        if output_messages:
+            span.set_attribute("gen_ai.output.messages", output_messages)
+        usage = {}
+        if response.usage:
+            usage["gen_ai.usage.input_tokens"] = response.usage.input_tokens
+            usage["gen_ai.usage.output_tokens"] = response.usage.output_tokens
+        for attr, value in usage.items():
+            span.set_attribute(attr, value)
+        metric_attributes = usage_metric_attributes(request_model, response.model, host, port)
+        if response.service_tier is not None:
+            span.set_attribute("gen_ai.response.service_tier", response.service_tier)
+            metric_attributes["gen_ai.response.service_tier"] = response.service_tier
+        record_inference_usage(usage, metric_attributes)
+        print(f"    -> {response.output_text[:60]}")
+
+
 def run_chat_streaming_reference(client, *, close_early=False):
     """Scenario: streaming chat completion with reference implementation."""
     print("  [chat_streaming] streaming chat completion (reference implementation)")
@@ -744,6 +820,7 @@ def run_chat_streaming_reference(client, *, close_early=False):
         input_tokens = None
         output_tokens = None
         service_tier = None
+        chunk_attributes = None
         previous_output_received_at = None
         try:
             with stream:
@@ -767,10 +844,10 @@ def run_chat_streaming_reference(client, *, close_early=False):
                         for choice in chunk.choices
                     )
                     if has_output:
-                        chunk_attributes = usage_metric_attributes(request_model, model, host, port)
-                        if service_tier is not None:
-                            chunk_attributes["gen_ai.response.service_tier"] = service_tier
-                        if previous_output_received_at is None:
+                        if chunk_attributes is None:
+                            chunk_attributes = usage_metric_attributes(request_model, model, host, port)
+                            if service_tier is not None:
+                                chunk_attributes["gen_ai.response.service_tier"] = service_tier
                             ttfc = received_at - request_started_at
                             span.set_attribute("gen_ai.response.time_to_first_chunk", ttfc)
                             _time_to_first_chunk.record(ttfc, chunk_attributes)
@@ -850,8 +927,8 @@ def run_chat_streaming_timing_checks():
     from opentelemetry.sdk.trace.export import SimpleSpanProcessor
     from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-    def chunk(delta=None, finish_reason=None):
-        return {
+    def chunk(delta=None, finish_reason=None, service_tier=None):
+        event = {
             "id": "chatcmpl-ttfc",
             "object": "chat.completion.chunk",
             "created": 0,
@@ -859,13 +936,17 @@ def run_chat_streaming_timing_checks():
             "choices": [] if delta is None else [{"index": 0, "delta": delta, "finish_reason": finish_reason}],
             "usage": {"prompt_tokens": 1, "completion_tokens": 0, "total_tokens": 1} if delta is None else None,
         }
+        if service_tier is not None:
+            event["service_tier"] = service_tier
+        return event
 
     def check_stream(
-        output_deltas,
+        stream_deltas,
         expected_ttfc,
+        expected_intervals=(),
         *,
-        expected_interval=None,
         retry=False,
+        service_tier_at=None,
         close_early=False,
         finish_reason=None,
         end_reason="stop",
@@ -894,24 +975,33 @@ def run_chat_streaming_timing_checks():
 
         def events():
             # None produces a usage-only event; the other deltas contain only metadata.
-            for delta in (
-                {"role": "assistant", "content": ""},
-                {"tool_calls": [{"index": 0, "id": "call-1", "type": "function"}]},
-                {"audio": {"id": "audio-1"}},
-                {"audio": {"expires_at": 1}},
-                None,
+            for index, delta in enumerate(
+                (
+                    {"role": "assistant", "content": ""},
+                    {"tool_calls": [{"index": 0, "id": "call-1", "type": "function"}]},
+                    {"audio": {"id": "audio-1"}},
+                    {"audio": {"expires_at": 1}},
+                    None,
+                )
             ):
                 if delta is None and not include_initial_usage:
                     continue
                 advance(0.01)
-                event = chunk(delta)
+                tier = "priority" if service_tier_at == "start" and index == 0 else None
+                event = chunk(delta, service_tier=tier)
                 if delta is None:
                     event["usage"]["completion_tokens"] = initial_output_tokens
                     event["usage"]["total_tokens"] = 1 + initial_output_tokens
                 yield f"data: {json.dumps(event)}\n\n".encode()
-            for delta in output_deltas:
+            for index, delta in enumerate(stream_deltas):
                 advance(0.3)
-                yield f"data: {json.dumps(chunk(delta, finish_reason))}\n\n".encode()
+                tier = (
+                    "priority"
+                    if (service_tier_at == "first_chunk" and index == 0) or (service_tier_at == "late" and index == 1)
+                    else None
+                )
+                event = chunk(delta, finish_reason, service_tier=tier)
+                yield f"data: {json.dumps(event)}\n\n".encode()
                 advance(0.1)
                 yield f"data: {json.dumps(chunk({}))}\n\n".encode()
             if stream_error:
@@ -1016,7 +1106,7 @@ def run_chat_streaming_timing_checks():
                 assert spans[0].attributes["gen_ai.response.finish_reasons"] == (finish_reason or "interrupted",)
                 assert "error.type" not in spans[0].attributes
                 assert spans[0].status.status_code.name == "UNSET"
-            elif output_deltas:
+            elif stream_deltas:
                 assert spans[0].attributes["gen_ai.response.finish_reasons"] == (end_reason or "error",)
             metric_attributes = dict(record_usage.call_args.args[1])
             assert "error.type" not in metric_attributes
@@ -1036,11 +1126,11 @@ def run_chat_streaming_timing_checks():
                 if attribute not in expected_usage:
                     assert attribute not in spans[0].attributes
             data = reader.get_metrics_data()
-            metrics = (
+            points = (
                 {}
                 if data is None
                 else {
-                    metric.name: metric.data.data_points
+                    metric.name: list(metric.data.data_points)
                     for resource in data.resource_metrics
                     for scope in resource.scope_metrics
                     for metric in scope.metrics
@@ -1048,27 +1138,51 @@ def run_chat_streaming_timing_checks():
             )
             if expected_ttfc is None:
                 assert "gen_ai.response.time_to_first_chunk" not in spans[0].attributes
-                assert first_chunk_metric not in metrics
+                assert points == {}
             else:
                 ttfc = spans[0].attributes["gen_ai.response.time_to_first_chunk"]
-                assert isclose(ttfc, expected_ttfc, abs_tol=1e-9), (ttfc, expected_ttfc, output_deltas)
-                (point,) = metrics[first_chunk_metric]
-                assert point.count == 1
-                assert point.sum == ttfc
-                assert point.attributes["gen_ai.response.model"] == "gpt-4o-mini"
-            if expected_interval is None:
-                assert chunk_interval_metric not in metrics
+                assert isclose(ttfc, expected_ttfc, abs_tol=1e-9), (ttfc, expected_ttfc, stream_deltas)
+                ttfc_points = points.pop(first_chunk_metric)
+                assert len(ttfc_points) == 1
+                assert ttfc_points[0].count == 1
+                assert ttfc_points[0].sum == ttfc
+                assert ttfc_points[0].attributes["gen_ai.response.model"] == "gpt-4o-mini"
+                expected_tier = "priority" if service_tier_at in ("start", "first_chunk") else None
+                assert ttfc_points[0].attributes.get("gen_ai.response.service_tier") == expected_tier
+                if service_tier_at is not None:
+                    assert spans[0].attributes["gen_ai.response.service_tier"] == "priority"
+            output_chunk_points = points.pop(chunk_interval_metric, [])
+            if expected_intervals:
+                assert len(output_chunk_points) == 1
+                point = output_chunk_points[0]
+                assert point.count == len(expected_intervals)
+                assert isclose(point.sum, sum(expected_intervals), abs_tol=1e-9)
+                assert isclose(point.min, min(expected_intervals), abs_tol=1e-9)
+                assert isclose(point.max, max(expected_intervals), abs_tol=1e-9)
+                assert point.attributes == ttfc_points[0].attributes
+                assert point.attributes.get("gen_ai.response.service_tier") == expected_tier
             else:
-                (point,) = metrics[chunk_interval_metric]
-                assert point.count == 1
-                assert isclose(point.sum, expected_interval, abs_tol=1e-9)
-                assert point.attributes["gen_ai.response.model"] == "gpt-4o-mini"
+                assert output_chunk_points == []
+            assert points == {}
         finally:
             tracer_provider.shutdown()
             logger_provider.shutdown()
             meter_provider.shutdown()
 
-    check_stream([{"content": "Hello"}, {"content": " world"}], 0.5, expected_interval=0.4)
+    check_stream([{"content": "Hello"}, {"content": " world"}], 0.5, [0.4])
+    check_stream(
+        [
+            {"content": "Hello"},
+            {"role": "assistant", "content": ""},
+            None,
+            {"tool_calls": [{"index": 0, "function": {"name": "lookup", "arguments": "{}"}}]},
+            {},
+            {"refusal": "I cannot help with that."},
+            {"audio": {"data": "YQ=="}},
+        ],
+        0.5,
+        [1.2, 0.8, 0.4],
+    )
     for delta in (
         {"refusal": "I cannot help with that."},
         {"audio": {"data": "YQ=="}},
@@ -1079,8 +1193,13 @@ def run_chat_streaming_timing_checks():
     ):
         check_stream([delta], 0.5)
     # Failed attempt: 0.1 s auth + 0.05 s request + 0.2 s SDK backoff.
-    check_stream([{"content": "Hello"}], 0.85, retry=True)
+    check_stream([{"content": "Hello"}, {"content": " world"}], 0.85, [0.4], retry=True)
     check_stream([], None)
+    # A tier known by the first chunk labels every sample; one reported later labels none.
+    three_chunks = [{"content": "Hello"}, {"content": " big"}, {"content": " world"}]
+    check_stream(three_chunks, 0.5, [0.4, 0.4], service_tier_at="start")
+    check_stream(three_chunks, 0.5, [0.4, 0.4], service_tier_at="first_chunk")
+    check_stream(three_chunks, 0.5, [0.4, 0.4], service_tier_at="late")
     check_stream([{"content": "Hello"}, {"content": " world"}], 0.5, close_early=True)
     check_stream([{"content": "Hello"}], 0.5, close_early=True, finish_reason="stop")
     check_stream([{"content": "Hello"}], 0.5, end_reason=None)
@@ -1089,7 +1208,7 @@ def run_chat_streaming_timing_checks():
     check_stream([{"content": "Hello"}], 0.5, stream_error=True, finish_reason="stop")
     check_stream([{"content": "Hello"}], 0.49, close_early=True, include_initial_usage=False)
     check_stream([{"content": "Hello"}], 0.49, stream_error=True, include_initial_usage=False)
-    print("    -> TTFC boundary checks passed")
+    print("    -> Streaming timing boundary checks passed")
 
 
 def run_chat_tool_call_reference(client):
@@ -1989,6 +2108,7 @@ def main(*, caller_close=False):
     run_chat_parse_error_reference()
     run_responses_compaction_reference(client)
     run_responses_continuation_reference(client)
+    run_responses_roleless_tool_items_reference(client)
     run_chat_streaming_reference(client)
     run_chat_tool_call_reference(client)
     run_chat_with_document_input_reference(client)
