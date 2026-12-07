@@ -844,8 +844,10 @@ def run_chat_with_tools(client, base_url, *, capture_mode=None, seed=43):
             if resp.message.content:
                 output_parts.append({"type": "text", "content": resp.message.content})
             for call in resp.message.tool_calls or []:
-                # Ollama tool calls carry no identifier, which the output
-                # message parts permit.
+                # The Ollama API defines an optional tool-call identifier
+                # (ToolCall.ID); the mock omits it and the current SDK release
+                # does not expose the field, so the part is recorded without an
+                # id, which the output message parts permit.
                 output_parts.append(
                     {
                         "type": "tool_call",
