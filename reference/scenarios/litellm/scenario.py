@@ -10,6 +10,8 @@ import time
 from urllib.parse import urlparse
 
 from opentelemetry._logs import SeverityNumber
+from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter, SimpleLogRecordProcessor
+from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 from opentelemetry.trace import SpanKind, StatusCode
 from reference_shared import flush_and_shutdown, reference_event_logger, reference_meter, reference_tracer, setup_otel
 
@@ -393,6 +395,7 @@ def run_chat_cached():
     litellm_model = f"openai/{request_model}"
     provider_name = _provider_name(litellm_model)
     request_messages = [{"role": "user", "content": "Summarize response caching."}]
+    miss_usage = None
     previous_cache = litellm.cache
     litellm.cache = Cache(type="local")
     try:
@@ -458,18 +461,19 @@ def run_chat_cached():
                     if resp.model:
                         metric_attributes["gen_ai.response.model"] = resp.model
                     _inference_duration.record(time.perf_counter() - start_time, metric_attributes)
-                    if resp.usage:
-                        span.set_attribute("gen_ai.usage.input_tokens", resp.usage.prompt_tokens)
-                        span.set_attribute("gen_ai.usage.output_tokens", resp.usage.completion_tokens)
-                        event_attrs["gen_ai.usage.input_tokens"] = resp.usage.prompt_tokens
-                        event_attrs["gen_ai.usage.output_tokens"] = resp.usage.completion_tokens
-                        modality_attrs = {**metric_attributes, "gen_ai.token.modality": "unknown"}
-                        _inference_operation_input_tokens.record(resp.usage.prompt_tokens, metric_attributes)
-                        _inference_operation_output_tokens.record(resp.usage.completion_tokens, metric_attributes)
-                        if resp.usage.prompt_tokens > 0:
-                            _inference_input_tokens.add(resp.usage.prompt_tokens, modality_attrs)
-                        if resp.usage.completion_tokens > 0:
-                            _inference_output_tokens.add(resp.usage.completion_tokens, modality_attrs)
+                    assert resp.usage is not None
+                    assert resp.usage.prompt_tokens > 0
+                    assert resp.usage.completion_tokens > 0
+                    miss_usage = (resp.usage.prompt_tokens, resp.usage.completion_tokens)
+                    span.set_attribute("gen_ai.usage.input_tokens", resp.usage.prompt_tokens)
+                    span.set_attribute("gen_ai.usage.output_tokens", resp.usage.completion_tokens)
+                    event_attrs["gen_ai.usage.input_tokens"] = resp.usage.prompt_tokens
+                    event_attrs["gen_ai.usage.output_tokens"] = resp.usage.completion_tokens
+                    modality_attrs = {**metric_attributes, "gen_ai.token.modality": "unknown"}
+                    _inference_operation_input_tokens.record(resp.usage.prompt_tokens, metric_attributes)
+                    _inference_operation_output_tokens.record(resp.usage.completion_tokens, metric_attributes)
+                    _inference_input_tokens.add(resp.usage.prompt_tokens, modality_attrs)
+                    _inference_output_tokens.add(resp.usage.completion_tokens, modality_attrs)
 
                 reference_event_logger().emit(
                     event_name="gen_ai.client.inference.operation.details",
@@ -479,6 +483,9 @@ def run_chat_cached():
                 print(f"    -> attempt {attempt + 1} cached={is_cached}: {resp.choices[0].message.content[:60]}")
     finally:
         litellm.cache = previous_cache
+
+    assert miss_usage is not None
+    return miss_usage
 
 
 def run_embeddings_cached():
@@ -491,6 +498,7 @@ def run_embeddings_cached():
     litellm_model = f"openai/{request_model}"
     provider_name = _provider_name(litellm_model)
     encoding_format = "float"
+    miss_input_tokens = None
     previous_cache = litellm.cache
     litellm.cache = Cache(type="local")
     try:
@@ -529,26 +537,95 @@ def run_embeddings_cached():
                 if is_cached:
                     span.set_attribute("gen_ai.response.cached", True)
                 else:
-                    input_token_count = 0
-                    if resp.usage:
-                        span.set_attribute("gen_ai.usage.input_tokens", resp.usage.prompt_tokens)
-                        input_token_count = resp.usage.prompt_tokens
+                    assert resp.usage is not None
+                    assert resp.usage.prompt_tokens > 0
+                    miss_input_tokens = resp.usage.prompt_tokens
+                    span.set_attribute("gen_ai.usage.input_tokens", miss_input_tokens)
                     _embeddings_duration.record(time.perf_counter() - start_time, metric_attributes)
-                    _embeddings_input_tokens.record(input_token_count, metric_attributes)
+                    _embeddings_input_tokens.record(miss_input_tokens, metric_attributes)
                 print(f"    -> attempt {attempt + 1} cached={is_cached}: dim={len(resp.data[0]['embedding'])}")
     finally:
         litellm.cache = previous_cache
+
+    assert miss_input_tokens is not None
+    return miss_input_tokens
+
+
+def _assert_cached_telemetry(
+    metric_reader: InMemoryMetricReader,
+    log_exporter: InMemoryLogRecordExporter,
+    chat_input_tokens: int,
+    chat_output_tokens: int,
+    embed_input_tokens: int,
+) -> None:
+    """Assert cache hits do not emit duplicate metrics or usage attributes on events."""
+    metrics_data = metric_reader.get_metrics_data()
+    assert metrics_data is not None, "Expected metrics to be recorded on cache miss"
+    points_by_metric = {
+        metric.name: list(metric.data.data_points)
+        for resource in metrics_data.resource_metrics
+        for scope in resource.scope_metrics
+        for metric in scope.metrics
+    }
+
+    expected_histograms = {
+        "gen_ai.client.inference.duration": None,
+        "gen_ai.client.inference.operation.input_tokens": chat_input_tokens,
+        "gen_ai.client.inference.operation.output_tokens": chat_output_tokens,
+        "gen_ai.client.embeddings.duration": None,
+        "gen_ai.client.embeddings.operation.input_tokens": embed_input_tokens,
+    }
+    for name, expected_sum in expected_histograms.items():
+        points = points_by_metric.get(name, [])
+        assert len(points) == 1, f"{name}: expected 1 data point, got {len(points)}"
+        assert points[0].count == 1, f"{name}: expected 1 observation (miss only), got {points[0].count}"
+        if expected_sum is not None:
+            assert points[0].sum == expected_sum, f"{name}: expected sum {expected_sum}, got {points[0].sum}"
+
+    expected_counters = {
+        "gen_ai.client.inference.usage.input_tokens": chat_input_tokens,
+        "gen_ai.client.inference.usage.output_tokens": chat_output_tokens,
+    }
+    for name, expected_total in expected_counters.items():
+        points = points_by_metric.get(name, [])
+        assert len(points) == 1, f"{name}: expected 1 data point, got {len(points)}"
+        assert points[0].value == expected_total, f"{name}: expected total {expected_total}, got {points[0].value}"
+
+    detail_events = [
+        record.log_record
+        for record in log_exporter.get_finished_logs()
+        if record.log_record.event_name == "gen_ai.client.inference.operation.details"
+    ]
+    assert len(detail_events) == 2, f"Expected 2 operation details events, got {len(detail_events)}"
+    miss_events = [e for e in detail_events if not (e.attributes or {}).get("gen_ai.response.cached")]
+    hit_events = [e for e in detail_events if (e.attributes or {}).get("gen_ai.response.cached") is True]
+    assert len(miss_events) == 1 and len(hit_events) == 1
+    assert miss_events[0].attributes["gen_ai.usage.input_tokens"] == chat_input_tokens
+    assert miss_events[0].attributes["gen_ai.usage.output_tokens"] == chat_output_tokens
+    assert "gen_ai.usage.input_tokens" not in hit_events[0].attributes
+    assert "gen_ai.usage.output_tokens" not in hit_events[0].attributes
 
 
 def main(*, cached: bool = False):
     print("=== Reference Implementation: LiteLLM ===")
 
-    tp, lp, mp = setup_otel()
+    metric_reader = InMemoryMetricReader() if cached else None
+    tp, lp, mp = setup_otel(metric_readers=(metric_reader,) if metric_reader else ())
     # NO instrument() call - reference implementation only
     try:
         if cached:
-            run_chat_cached()
-            run_embeddings_cached()
+            log_exporter = InMemoryLogRecordExporter()
+            lp.add_log_record_processor(SimpleLogRecordProcessor(log_exporter))
+            chat_input_tokens, chat_output_tokens = run_chat_cached()
+            embed_input_tokens = run_embeddings_cached()
+            assert metric_reader is not None
+            _assert_cached_telemetry(
+                metric_reader,
+                log_exporter,
+                chat_input_tokens,
+                chat_output_tokens,
+                embed_input_tokens,
+            )
             return
 
         run_chat()
