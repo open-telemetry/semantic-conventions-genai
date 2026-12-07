@@ -28,3 +28,75 @@ scenarios:
           attributes:
             gen_ai.operation.name: embeddings
           type: gen_ai.client.embeddings
+
+  cached:
+    run: uv run --frozen --python 3.12 --project . python scenario.py --cached
+    spans:
+      - match:
+          attributes:
+            gen_ai.operation.name: chat
+            gen_ai.response.cached: null
+          type: gen_ai.client.inference
+        expect:
+          count: 1
+          attributes:
+            gen_ai.usage.input_tokens:
+              present: true
+            gen_ai.usage.output_tokens:
+              present: true
+      - match:
+          attributes:
+            gen_ai.operation.name: chat
+            gen_ai.response.cached: true
+          type: gen_ai.client.inference
+        expect:
+          count: 1
+          attributes:
+            gen_ai.usage.input_tokens:
+              present: false
+            gen_ai.usage.output_tokens:
+              present: false
+      - match:
+          attributes:
+            gen_ai.operation.name: embeddings
+            gen_ai.response.cached: null
+          type: gen_ai.client.embeddings
+        expect:
+          count: 1
+          attributes:
+            gen_ai.usage.input_tokens:
+              present: true
+      - match:
+          attributes:
+            gen_ai.operation.name: embeddings
+            gen_ai.response.cached: true
+          type: gen_ai.client.embeddings
+        expect:
+          count: 1
+          attributes:
+            gen_ai.usage.input_tokens:
+              present: false
+    metrics:
+      - gen_ai.client.embeddings.duration
+      - gen_ai.client.embeddings.operation.input_tokens
+      - gen_ai.client.inference.duration
+      - gen_ai.client.inference.operation.input_tokens
+      - gen_ai.client.inference.operation.output_tokens
+      - gen_ai.client.inference.usage.input_tokens
+      - gen_ai.client.inference.usage.output_tokens
+    expected_violations:
+      - id: genai_expected_attribute_missing
+        context:
+          missing_attribute: gen_ai.usage.input_tokens
+          operation: chat
+        reason: Cached response span intentionally omits token usage attributes; the conformance policy does not yet skip usage attributes when gen_ai.response.cached is true.
+      - id: genai_expected_attribute_missing
+        context:
+          missing_attribute: gen_ai.usage.output_tokens
+          operation: chat
+        reason: Cached response span intentionally omits token usage attributes; the conformance policy does not yet skip usage attributes when gen_ai.response.cached is true.
+      - id: genai_expected_attribute_missing
+        context:
+          missing_attribute: gen_ai.usage.input_tokens
+          operation: embeddings
+        reason: Cached response span intentionally omits token usage attributes; the conformance policy does not yet skip usage attributes when gen_ai.response.cached is true.

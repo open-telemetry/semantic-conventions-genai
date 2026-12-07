@@ -20,6 +20,11 @@ metrics:
 
       When a contribution's modality cannot reliably be determined,
       instrumentation MUST set `gen_ai.token.modality` to `unknown`.
+
+      Instrumentations SHOULD NOT record this metric when the entire response is
+      served from a response cache (`gen_ai.response.cached` is `true`), whether
+      client-side, framework-level, or remote gateway, because no model tokens were
+      consumed by the cached call.
     stability: development
     annotations:
       code_generation:
@@ -64,6 +69,11 @@ metrics:
 
       When a contribution's modality cannot reliably be determined,
       instrumentation MUST set `gen_ai.token.modality` to `unknown`.
+
+      Instrumentations SHOULD NOT record this metric when the entire response is
+      served from a response cache (`gen_ai.response.cached` is `true`), whether
+      client-side, framework-level, or remote gateway, because no model tokens were
+      consumed by the cached call.
     stability: development
     annotations:
       code_generation:
@@ -90,6 +100,11 @@ metrics:
 
       When a contribution's modality cannot reliably be determined,
       instrumentation MUST set `gen_ai.token.modality` to `unknown`.
+
+      Instrumentations SHOULD NOT record this metric when the entire response is
+      served from a response cache (`gen_ai.response.cached` is `true`), whether
+      client-side, framework-level, or remote gateway, because no model tokens were
+      consumed by the cached call.
     stability: development
     annotations:
       code_generation:
@@ -113,6 +128,9 @@ metrics:
       Instrumentation SHOULD record contributions from successful and failed
       inference operations. Each measurement MUST be a known, strictly positive
       reasoning token count.
+
+      Instrumentations SHOULD NOT record this metric when the entire response is
+      served from a response cache (`gen_ai.response.cached` is `true`).
     stability: development
     annotations:
       code_generation:
@@ -146,6 +164,9 @@ metrics:
       including failed ones. The recorded value SHOULD match the token count
       returned by the provider, or `0` if the response was not received or
       did not contain token usage.
+
+      Instrumentations SHOULD NOT record this metric when the entire response is
+      served from a response cache (`gen_ai.response.cached` is `true`).
     stability: development
     annotations:
       code_generation:
@@ -188,6 +209,9 @@ metrics:
       including failed ones. The recorded value SHOULD match the token count
       returned by the provider, or `0` if the response was not received or
       did not contain token usage.
+
+      Instrumentations SHOULD NOT record this metric when the entire response is
+      served from a response cache (`gen_ai.response.cached` is `true`).
     stability: development
     annotations:
       code_generation:

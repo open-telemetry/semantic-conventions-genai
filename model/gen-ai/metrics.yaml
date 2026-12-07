@@ -83,6 +83,12 @@ metrics:
 
       When this metric is reported alongside a `gen_ai.client.inference`
       span, the metric value SHOULD be the same as the span duration.
+
+      Instrumentations SHOULD NOT record this metric when the response is served
+      from a client-side or framework cache, because no remote inference call took
+      place and local cache hits would skew latency distributions. When a remote
+      gateway or proxy serves a cached response over the network, instrumentations
+      SHOULD still record the client request duration.
     stability: development
     annotations:
       code_generation:
@@ -104,6 +110,12 @@ metrics:
 
       When this metric is reported alongside a `gen_ai.client.embeddings`
       span, the metric value SHOULD be the same as the span duration.
+
+      Instrumentations SHOULD NOT record this metric when the response is served
+      from a client-side or framework cache, because no remote embeddings call took
+      place and local cache hits would skew latency distributions. When a remote
+      gateway or proxy serves a cached response over the network, instrumentations
+      SHOULD still record the client request duration.
     stability: development
     annotations:
       code_generation:
@@ -157,6 +169,8 @@ metrics:
       Instrumentations SHOULD report this metric for streaming calls when the first chunk is received, SHOULD NOT report it for non-streaming calls, and MUST NOT report it if no chunk is received.
 
       The chunk definition and measurement boundaries are the same as for [`gen_ai.response.time_to_first_chunk`](/docs/registry/attributes/gen-ai.md#gen-ai-response-time-to-first-chunk).
+
+      Instrumentations SHOULD NOT record this metric when the response is served from a client-side or framework cache.
     stability: development
     annotations:
       code_generation:
@@ -177,6 +191,8 @@ metrics:
       The chunk definition is the same as for [`gen_ai.response.time_to_first_chunk`](/docs/registry/attributes/gen-ai.md#gen-ai-response-time-to-first-chunk).
 
       Chunk timestamps SHOULD be taken when each chunk is fully received by the client, before application processing.
+
+      Instrumentations SHOULD NOT record this metric when the response is served from a client-side or framework cache.
     stability: development
     annotations:
       code_generation:
