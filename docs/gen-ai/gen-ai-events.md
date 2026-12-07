@@ -89,7 +89,7 @@ The event name MUST be `gen_ai.agent.paused`.
 
 Agent execution paused awaiting an external condition, such as human approval or an external system.
 
-Records the suspension of a long-running or asynchronous agent execution. The pause id identifies this boundary for a later `gen_ai.agent.resumed` record; it is required because a pause recorded without an id can never be resumed from.
+Records the suspension of a long-running or asynchronous agent execution. The pause id identifies this boundary for a later `gen_ai.agent.resumed` record; it is required so that a later `gen_ai.agent.resumed` record can name this pause.
 
 **Requirement level:** [Recommended](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/signal-requirement-level.md).
 
@@ -234,7 +234,7 @@ lifecycle events defined in this document that belong to the same
 logical execution. The value MUST be unique among the executions of the
 producing application.
 
-**[2] `gen_ai.agent.resumed_from.id`:** When the resumed work begins a new active execution segment and the instrumentation can identify the boundary it continues from.
+**[2] `gen_ai.agent.resumed_from.id`:** This attribute is conditionally required when the resumed work begins a new active execution segment and the instrumentation can identify the boundary it continues from.
 
 **[3] `gen_ai.agent.resumed_from.id`:** Carries the prior `gen_ai.agent.checkpoint.id` or `gen_ai.agent.pause.id`,
 as indicated by `gen_ai.agent.resumed_from.type`. Together with a shared
@@ -246,7 +246,7 @@ It names the boundary the segment continued from, not checkpoint
 ancestry or the branch the run continued on. A runtime-owned identifier
 MAY be used when it identifies that boundary.
 
-**[4] `gen_ai.agent.resumed_from.type`:** When the resumed work begins a new active execution segment and the instrumentation can identify the boundary it continues from.
+**[4] `gen_ai.agent.resumed_from.type`:** This attribute is conditionally required when the resumed work begins a new active execution segment and the instrumentation can identify the boundary it continues from.
 
 **[5] `gen_ai.agent.resumed_from.type`:** Carrying the boundary kind at all means a consumer holding only the
 resumed record can tell what it references without resolving the

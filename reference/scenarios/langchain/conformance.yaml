@@ -16,6 +16,10 @@ scenarios:
         context:
           attribute_key: process.exit.code
         reason: Registry validation does not recognize this process attribute referenced by the command-tool refinement.
+    events:
+      - gen_ai.agent.checkpointed
+      - gen_ai.agent.paused
+      - gen_ai.agent.resumed
     spans:
       - match:
           attributes:

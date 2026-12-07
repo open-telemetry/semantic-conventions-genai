@@ -243,8 +243,8 @@ events:
     note: >
       Records the suspension of a long-running or asynchronous agent
       execution. The pause id identifies this boundary for a later
-      `gen_ai.agent.resumed` record; it is required because a pause recorded
-      without an id can never be resumed from.
+      `gen_ai.agent.resumed` record; it is required so that a later
+      `gen_ai.agent.resumed` record can name this pause.
     stability: development
     attributes:
       - ref: gen_ai.agent.execution.id
@@ -309,10 +309,10 @@ events:
         requirement_level: required
       - ref: gen_ai.agent.resumed_from.type
         requirement_level:
-          conditionally_required: When the resumed work begins a new active execution segment and the instrumentation can identify the boundary it continues from.
+          conditionally_required: This attribute is conditionally required when the resumed work begins a new active execution segment and the instrumentation can identify the boundary it continues from.
       - ref: gen_ai.agent.resumed_from.id
         requirement_level:
-          conditionally_required: When the resumed work begins a new active execution segment and the instrumentation can identify the boundary it continues from.
+          conditionally_required: This attribute is conditionally required when the resumed work begins a new active execution segment and the instrumentation can identify the boundary it continues from.
       - ref: gen_ai.agent.pause.id
         requirement_level:
           recommended: When `gen_ai.agent.resumed_from.type` is `checkpoint` and that checkpoint was taken at a pause boundary.

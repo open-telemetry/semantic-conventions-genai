@@ -15,6 +15,7 @@ execution.
 | plan | Yes — Plan-and-Execute planning phase | ✅ Implemented |
 | execute_tool | Yes — `BaseTool.invoke()` runs the tool | ✅ Implemented |
 | execute_tool (command) | Yes — `ShellToolMiddleware`'s `shell` tool runs a general command | ✅ Implemented |
+| agent lifecycle (`paused`, `checkpointed`, `resumed`) | Yes — `interrupt()` pauses the run at a persisted checkpoint and a later call resumes from it | ✅ Implemented |
 
 The `invoke_agent` example assumes content capture is enabled.
 
@@ -27,3 +28,22 @@ The tool execution error handlers record a correlated
 
 The internal agent invocation error handler records a correlated
 `gen_ai.invoke_agent.exception` WARN log. This scenario does not exercise that path.
+
+The lifecycle events come from LangGraph's `GraphCallbackHandler.on_interrupt` and
+`on_resume` callbacks. The resuming call gets a new `run_id`, so
+`gen_ai.agent.execution.id` is the id of the run's `input` checkpoint, which the
+checkpoints of both the paused and the resumed call descend from.
+`gen_ai.agent.pause.id` is the LangGraph `Interrupt.id`, and
+`gen_ai.agent.checkpoint.id` and `gen_ai.agent.resumed_from.id` are the checkpoint
+the run paused at and resumed from. `gen_ai.agent.pause.reason` is not set: the
+`interrupt()` payload is application-defined, so LangGraph cannot tell why the run
+paused.
+
+The execution id needs the `input` checkpoint to be persisted, which LangGraph does
+not do with `durability="exit"`. The resumed checkpoint is the one the run paused at
+only when nothing is written to the thread in between; after `update_state`, LangGraph
+resumes from the update's checkpoint instead. Static breakpoints
+(`interrupt_before`/`interrupt_after`) fire `on_interrupt` with no `Interrupt`, so
+there is no pause id to report. Only the pause checkpoint is reported as
+`gen_ai.agent.checkpointed`, although LangGraph saves one at every step, because it
+is the checkpoint the run resumes from.
