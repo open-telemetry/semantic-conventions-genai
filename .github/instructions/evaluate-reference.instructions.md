@@ -39,6 +39,7 @@ string was emitted.
 
 ## Also flag
 
+- [native telemetry from the library under test](../../reference/CONTRIBUTING.md#reference-telemetry)
 - a standalone test suite for a reference scenario. Keep checks in the
   conformance run as described in the
   [reference authoring instructions](../../reference/AGENTS.md).
