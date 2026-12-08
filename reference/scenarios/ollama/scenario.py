@@ -1701,6 +1701,9 @@ def run_text_completion():
                 "gen_ai.response.finish_reasons": [resp.done_reason] if resp.done_reason else ["error"],
             }
             if _record_event_messages(mode):
+                event_attrs["gen_ai.input.messages"] = [
+                    {"parts": [{"type": "text", "content": prompt}]}
+                ]
                 event_attrs["gen_ai.output.messages"] = [
                     {
                         "parts": [{"type": "text", "content": content}],
