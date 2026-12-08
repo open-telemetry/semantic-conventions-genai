@@ -1,6 +1,6 @@
 # Client Inference Time To First Chunk Metric
 
-> **[Semantic Convention](../../docs/gen-ai/client-inference.md#metric-gen_aiclientinferencetime_to_first_chunk)**
+> **[Semantic Convention](../../docs/gen-ai/registry/metrics/gen_ai.client.inference.time_to_first_chunk.md)**
 
 ## Required
 

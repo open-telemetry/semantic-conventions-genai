@@ -1,6 +1,6 @@
 # A2A Client Span
 
-> **[Semantic Convention](../../docs/gen-ai/a2a.md#client)**
+> **[Semantic Convention](../../docs/a2a/registry/spans/a2a.client.md)**
 
 ## Required
 
