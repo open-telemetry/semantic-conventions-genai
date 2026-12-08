@@ -14,7 +14,7 @@ from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExport
 from opentelemetry.sdk._logs import LoggerProvider
 from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
 from opentelemetry.sdk.metrics import MeterProvider
-from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
+from opentelemetry.sdk.metrics.export import MetricReader, PeriodicExportingMetricReader
 from opentelemetry.sdk.metrics.view import DropAggregation, View
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
@@ -94,7 +94,12 @@ def mock_server_host_port(url: str) -> tuple[str | None, int | None]:
     return parsed.hostname, parsed.port
 
 
-def setup_otel(resource: Resource | None = None, *, metric_views: tuple[View, ...] = ()):
+def setup_otel(
+    resource: Resource | None = None,
+    *,
+    metric_views: tuple[View, ...] = (),
+    metric_readers: tuple[MetricReader, ...] = (),
+):
     """Configure OTel SDK with OTLP exporters.
 
     Returns (TracerProvider, LoggerProvider, MeterProvider).
@@ -116,7 +121,7 @@ def setup_otel(resource: Resource | None = None, *, metric_views: tuple[View, ..
         export_interval_millis=5000,
     )
     mp = MeterProvider(
-        metric_readers=[reader],
+        metric_readers=[reader, *metric_readers],
         resource=resource,
         views=[
             *metric_views,

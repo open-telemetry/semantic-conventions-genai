@@ -6,23 +6,22 @@
 
 | Attribute | Supporting Libraries |
 | --- | --- |
-| gen_ai.operation.name | [ollama], [openai] |
-| gen_ai.provider.name | [ollama], [openai] |
+| gen_ai.operation.name | [openai] |
+| gen_ai.provider.name | [openai] |
 
 ## Conditionally Required
 
 | Attribute | Supporting Libraries |
 | --- | --- |
-| gen_ai.request.model | [ollama], [openai] |
-| server.port | [ollama], [openai] |
+| gen_ai.request.model | [openai] |
+| server.port | [openai] |
 
 ## Recommended
 
 | Attribute | Supporting Libraries |
 | --- | --- |
-| gen_ai.response.model | [ollama], [openai] |
+| gen_ai.response.model | [openai] |
 | gen_ai.response.service_tier | [openai] |
-| server.address | [ollama], [openai] |
+| server.address | [openai] |
 
-[ollama]: ../scenarios/ollama/scenario.py
 [openai]: ../scenarios/openai/scenario.py
