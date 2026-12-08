@@ -1,6 +1,7 @@
 """Reference implementation for LangChain retrieval, planning, tool and workflow (LangGraph) runs."""
 
 import asyncio
+import itertools
 import json
 import os
 import time
@@ -23,10 +24,11 @@ from reference_shared import (
 
 MOCK_BASE_URL = os.environ["MOCK_LLM_URL"] + "/v1"
 _UPLOAD_DIR = Path(mkdtemp())
+_upload_counter = itertools.count(1)
 
 
-def _upload_json(filename: str, payload: object) -> str:
-    path = _UPLOAD_DIR / filename
+def _upload_json(name: str, payload: object) -> str:
+    path = _UPLOAD_DIR / f"{next(_upload_counter):03d}_{name}"
     path.write_text(json.dumps(payload), encoding="utf-8")
     return path.as_uri()
 
