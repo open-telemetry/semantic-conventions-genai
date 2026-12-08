@@ -1,6 +1,6 @@
 """Reference implementation for LiteLLM.
 
-Exercises: chat, chat_cached, chat_streaming, chat_tool_call, embeddings, embeddings_cached
+Exercises: chat, chat_cached, chat_streaming, chat_streaming_cached, chat_tool_call, embeddings, embeddings_cached
 against a mock OpenAI server, with manual OTel spans.
 """
 
@@ -57,6 +57,21 @@ _inference_duration = _reference_meter.create_histogram(
     "gen_ai.client.inference.duration",
     unit="s",
     description="GenAI client inference operation duration.",
+    explicit_bucket_boundaries_advisory=_DURATION_BUCKETS,
+)
+_inference_time_to_first_chunk = _reference_meter.create_histogram(
+    "gen_ai.client.inference.time_to_first_chunk",
+    unit="s",
+    description="Time from the start of a logical inference operation to the first chunk in its streaming response.",
+    explicit_bucket_boundaries_advisory=_DURATION_BUCKETS,
+)
+_inference_time_per_output_chunk = _reference_meter.create_histogram(
+    "gen_ai.client.inference.time_per_output_chunk",
+    unit="s",
+    description=(
+        "Time per output chunk, recorded for each chunk received after the first one, measured as the time "
+        "elapsed from the end of the previous chunk to the end of the current chunk."
+    ),
     explicit_bucket_boundaries_advisory=_DURATION_BUCKETS,
 )
 _inference_input_tokens = _reference_meter.create_counter(
@@ -477,6 +492,7 @@ def run_chat_cached():
 
                 reference_event_logger().emit(
                     event_name="gen_ai.client.inference.operation.details",
+                    severity_number=SeverityNumber.DEBUG,
                     body="Inference operation details",
                     attributes=event_attrs,
                 )
@@ -486,6 +502,135 @@ def run_chat_cached():
 
     assert miss_usage is not None
     return miss_usage
+
+
+def run_chat_streaming_cached():
+    """Scenario: streaming chat cache miss followed by a client-side cache hit."""
+    import litellm
+    from litellm.caching.caching import Cache
+
+    print("  [chat_streaming_cached] cached streaming chat via LiteLLM (reference implementation)")
+    request_model = "gpt-4o-mini"
+    litellm_model = f"openai/{request_model}"
+    provider_name = _provider_name(litellm_model)
+    request_messages = [{"role": "user", "content": "Stream a summary of response caching."}]
+    miss_usage = None
+    miss_output_chunks = 0
+    hit_output_chunks = 0
+    previous_cache = litellm.cache
+    litellm.cache = Cache(type="local")
+    try:
+        for attempt in range(2):
+            metric_attributes = {
+                "gen_ai.operation.name": "chat",
+                "gen_ai.provider.name": provider_name,
+                "gen_ai.request.model": request_model,
+                "server.address": _SERVER_ADDRESS,
+                "server.port": _SERVER_PORT,
+            }
+            span_attributes = {**metric_attributes, "gen_ai.request.stream": True}
+            start_time = time.perf_counter()
+            with _reference_tracer.start_as_current_span(
+                "chat gpt-4o-mini", kind=SpanKind.CLIENT, attributes=span_attributes
+            ) as span:
+                span.set_attribute(
+                    "gen_ai.input.messages",
+                    [
+                        {"role": message["role"], "parts": [{"type": "text", "content": message["content"]}]}
+                        for message in request_messages
+                    ],
+                )
+                resp = litellm.completion(
+                    model=litellm_model,
+                    messages=request_messages,
+                    api_base=MOCK_BASE_URL,
+                    api_key="mock-key",
+                    stream=True,
+                    stream_options={"include_usage": True},
+                )
+                is_cached = getattr(resp, "_hidden_params", {}).get("cache_hit") is True
+                assert is_cached is (attempt == 1), f"expected cache_hit={attempt == 1}, got {is_cached}"
+
+                text = ""
+                seen_choice_indexes = set()
+                finish_reasons_by_index = {}
+                response_id = None
+                response_model = None
+                usage = None
+                chunk_attributes = None
+                previous_output_received_at = None
+                output_chunks = 0
+                for chunk in resp:
+                    received_at = time.perf_counter()
+                    response_id = response_id or chunk.id
+                    response_model = response_model or chunk.model
+                    usage = getattr(chunk, "usage", None) or usage
+                    has_output = any(choice.delta.content for choice in chunk.choices)
+                    if has_output:
+                        output_chunks += 1
+                        if not is_cached:
+                            if chunk_attributes is None:
+                                chunk_attributes = dict(metric_attributes)
+                                if response_model:
+                                    chunk_attributes["gen_ai.response.model"] = response_model
+                                ttfc = received_at - start_time
+                                span.set_attribute("gen_ai.response.time_to_first_chunk", ttfc)
+                                _inference_time_to_first_chunk.record(ttfc, chunk_attributes)
+                            else:
+                                assert previous_output_received_at is not None
+                                _inference_time_per_output_chunk.record(
+                                    received_at - previous_output_received_at, chunk_attributes
+                                )
+                            previous_output_received_at = received_at
+                    for choice in chunk.choices:
+                        seen_choice_indexes.add(choice.index)
+                        if choice.index == 0 and choice.delta.content:
+                            text += choice.delta.content
+                        if choice.finish_reason is not None:
+                            finish_reasons_by_index[choice.index] = choice.finish_reason
+
+                if seen_choice_indexes:
+                    span.set_attribute(
+                        "gen_ai.response.finish_reasons",
+                        [finish_reasons_by_index.get(index, "error") for index in range(max(seen_choice_indexes) + 1)],
+                    )
+                if response_id:
+                    span.set_attribute("gen_ai.response.id", response_id)
+                if response_model:
+                    span.set_attribute("gen_ai.response.model", response_model)
+                span.set_attribute(
+                    "gen_ai.output.messages",
+                    [{"role": "assistant", "parts": [{"type": "text", "content": text}]}],
+                )
+
+                if is_cached:
+                    hit_output_chunks = output_chunks
+                    span.set_attribute("gen_ai.response.cached", True)
+                else:
+                    miss_output_chunks = output_chunks
+                    if response_model:
+                        metric_attributes["gen_ai.response.model"] = response_model
+                    _inference_duration.record(time.perf_counter() - start_time, metric_attributes)
+                    assert usage is not None
+                    assert usage.prompt_tokens > 0
+                    assert usage.completion_tokens > 0
+                    miss_usage = (usage.prompt_tokens, usage.completion_tokens)
+                    span.set_attribute("gen_ai.usage.input_tokens", usage.prompt_tokens)
+                    span.set_attribute("gen_ai.usage.output_tokens", usage.completion_tokens)
+                    modality_attrs = {**metric_attributes, "gen_ai.token.modality": "unknown"}
+                    _inference_operation_input_tokens.record(usage.prompt_tokens, metric_attributes)
+                    _inference_operation_output_tokens.record(usage.completion_tokens, metric_attributes)
+                    _inference_input_tokens.add(usage.prompt_tokens, modality_attrs)
+                    _inference_output_tokens.add(usage.completion_tokens, modality_attrs)
+
+                print(f"    -> attempt {attempt + 1} cached={is_cached} chunks={output_chunks}: {text[:60]}")
+    finally:
+        litellm.cache = previous_cache
+
+    assert miss_usage is not None
+    assert miss_output_chunks >= 2, f"expected >=2 output chunks on miss, got {miss_output_chunks}"
+    assert hit_output_chunks >= 2, f"expected >=2 replayed output chunks on hit, got {hit_output_chunks}"
+    return miss_usage[0], miss_usage[1], miss_output_chunks
 
 
 def run_embeddings_cached():
@@ -556,6 +701,9 @@ def _assert_cached_telemetry(
     log_exporter: InMemoryLogRecordExporter,
     chat_input_tokens: int,
     chat_output_tokens: int,
+    stream_input_tokens: int,
+    stream_output_tokens: int,
+    stream_output_chunks: int,
     embed_input_tokens: int,
 ) -> None:
     """Assert cache hits do not emit duplicate metrics or usage attributes on events."""
@@ -569,22 +717,26 @@ def _assert_cached_telemetry(
     }
 
     expected_histograms = {
-        "gen_ai.client.inference.duration": None,
-        "gen_ai.client.inference.operation.input_tokens": chat_input_tokens,
-        "gen_ai.client.inference.operation.output_tokens": chat_output_tokens,
-        "gen_ai.client.embeddings.duration": None,
-        "gen_ai.client.embeddings.operation.input_tokens": embed_input_tokens,
+        "gen_ai.client.inference.duration": (2, None),
+        "gen_ai.client.inference.operation.input_tokens": (2, chat_input_tokens + stream_input_tokens),
+        "gen_ai.client.inference.operation.output_tokens": (2, chat_output_tokens + stream_output_tokens),
+        "gen_ai.client.inference.time_to_first_chunk": (1, None),
+        "gen_ai.client.inference.time_per_output_chunk": (stream_output_chunks - 1, None),
+        "gen_ai.client.embeddings.duration": (1, None),
+        "gen_ai.client.embeddings.operation.input_tokens": (1, embed_input_tokens),
     }
-    for name, expected_sum in expected_histograms.items():
+    for name, (expected_count, expected_sum) in expected_histograms.items():
         points = points_by_metric.get(name, [])
         assert len(points) == 1, f"{name}: expected 1 data point, got {len(points)}"
-        assert points[0].count == 1, f"{name}: expected 1 observation (miss only), got {points[0].count}"
+        assert points[0].count == expected_count, (
+            f"{name}: expected {expected_count} observation(s) (miss only), got {points[0].count}"
+        )
         if expected_sum is not None:
             assert points[0].sum == expected_sum, f"{name}: expected sum {expected_sum}, got {points[0].sum}"
 
     expected_counters = {
-        "gen_ai.client.inference.usage.input_tokens": chat_input_tokens,
-        "gen_ai.client.inference.usage.output_tokens": chat_output_tokens,
+        "gen_ai.client.inference.usage.input_tokens": chat_input_tokens + stream_input_tokens,
+        "gen_ai.client.inference.usage.output_tokens": chat_output_tokens + stream_output_tokens,
     }
     for name, expected_total in expected_counters.items():
         points = points_by_metric.get(name, [])
@@ -600,6 +752,8 @@ def _assert_cached_telemetry(
     miss_events = [e for e in detail_events if not (e.attributes or {}).get("gen_ai.response.cached")]
     hit_events = [e for e in detail_events if (e.attributes or {}).get("gen_ai.response.cached") is True]
     assert len(miss_events) == 1 and len(hit_events) == 1
+    assert miss_events[0].severity_number == SeverityNumber.DEBUG
+    assert hit_events[0].severity_number == SeverityNumber.DEBUG
     assert miss_events[0].attributes["gen_ai.usage.input_tokens"] == chat_input_tokens
     assert miss_events[0].attributes["gen_ai.usage.output_tokens"] == chat_output_tokens
     assert "gen_ai.usage.input_tokens" not in hit_events[0].attributes
@@ -617,6 +771,7 @@ def main(*, cached: bool = False):
             log_exporter = InMemoryLogRecordExporter()
             lp.add_log_record_processor(SimpleLogRecordProcessor(log_exporter))
             chat_input_tokens, chat_output_tokens = run_chat_cached()
+            stream_input_tokens, stream_output_tokens, stream_output_chunks = run_chat_streaming_cached()
             embed_input_tokens = run_embeddings_cached()
             assert metric_reader is not None
             _assert_cached_telemetry(
@@ -624,6 +779,9 @@ def main(*, cached: bool = False):
                 log_exporter,
                 chat_input_tokens,
                 chat_output_tokens,
+                stream_input_tokens,
+                stream_output_tokens,
+                stream_output_chunks,
                 embed_input_tokens,
             )
             return

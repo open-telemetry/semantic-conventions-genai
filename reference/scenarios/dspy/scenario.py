@@ -11,6 +11,7 @@ from urllib.parse import urlparse
 
 import dspy
 from dspy.clients import execution as dspy_execution
+from opentelemetry._logs import SeverityNumber
 from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter, SimpleLogRecordProcessor
 from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 from opentelemetry.trace import SpanKind, StatusCode
@@ -255,6 +256,7 @@ def run_chat_cached():
 
                 reference_event_logger().emit(
                     event_name="gen_ai.client.inference.operation.details",
+                    severity_number=SeverityNumber.DEBUG,
                     body="Inference operation details",
                     attributes=event_attrs,
                 )
@@ -313,6 +315,8 @@ def _assert_cached_telemetry(
     miss_events = [e for e in detail_events if not (e.attributes or {}).get("gen_ai.response.cached")]
     hit_events = [e for e in detail_events if (e.attributes or {}).get("gen_ai.response.cached") is True]
     assert len(miss_events) == 1 and len(hit_events) == 1
+    assert miss_events[0].severity_number == SeverityNumber.DEBUG
+    assert hit_events[0].severity_number == SeverityNumber.DEBUG
     assert miss_events[0].attributes["gen_ai.usage.input_tokens"] == input_tokens
     assert miss_events[0].attributes["gen_ai.usage.output_tokens"] == output_tokens
     assert "gen_ai.usage.input_tokens" not in hit_events[0].attributes

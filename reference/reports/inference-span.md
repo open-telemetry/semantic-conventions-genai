@@ -21,7 +21,7 @@
 | gen_ai.request.model | [agent-framework], [anthropic], [aws-bedrock], [azure-ai-inference], [azure-openai], [cohere], [dspy], [google-genai], [groq], [litellm], [mistralai], [openai], [vertexai] |
 | gen_ai.request.seed | [openai] |
 | gen_ai.request.service_tier | [anthropic], [groq], [openai] |
-| gen_ai.request.stream | [anthropic], [openai] |
+| gen_ai.request.stream | [anthropic], [litellm], [openai] |
 | gen_ai.request.top_k | (none) |
 | gen_ai.response.service_tier | [azure-openai], [groq], [openai] |
 | server.port | [anthropic], [aws-bedrock], [azure-ai-inference], [azure-openai], [cohere], [dspy], [google-genai], [litellm], [mistralai], [openai] |
@@ -43,7 +43,7 @@
 | gen_ai.response.finish_reasons | [anthropic], [aws-bedrock], [azure-ai-inference], [azure-openai], [claude-agent-sdk], [cohere], [dspy], [google-genai], [groq], [litellm], [mistralai], [openai], [vertexai] |
 | gen_ai.response.id | [agent-framework], [anthropic], [azure-ai-inference], [azure-openai], [claude-agent-sdk], [cohere], [dspy], [google-genai], [groq], [litellm], [mistralai], [openai], [vertexai] |
 | gen_ai.response.model | [agent-framework], [anthropic], [azure-ai-inference], [azure-openai], [claude-agent-sdk], [dspy], [google-genai], [groq], [litellm], [mistralai], [openai], [vertexai] |
-| gen_ai.response.time_to_first_chunk | [anthropic], [openai] |
+| gen_ai.response.time_to_first_chunk | [anthropic], [litellm], [openai] |
 | gen_ai.usage.audio.cache_read.input_tokens | [google-genai], [vertexai] |
 | gen_ai.usage.audio.input_tokens | [google-genai], [openai], [vertexai] |
 | gen_ai.usage.audio.output_tokens | [google-genai], [openai] |
