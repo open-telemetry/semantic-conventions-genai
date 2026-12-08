@@ -80,9 +80,9 @@ async def trace_agent_run(context: AgentContext, call_next):
     if is_root_invocation():
         attributes["gen_ai.agent.invocation.root"] = True
     if context.messages:
-        attributes["gen_ai.input.messages"] = json.dumps(
-            [{"role": message.role, "parts": message_parts(message.contents)} for message in context.messages]
-        )
+        attributes["gen_ai.input.messages"] = [
+            {"role": message.role, "parts": message_parts(message.contents)} for message in context.messages
+        ]
     run_options = context.options or {}
     options = agent.default_options | run_options
     model = run_options.get("model")
@@ -103,19 +103,17 @@ async def trace_agent_run(context: AgentContext, call_next):
         if value is not None:
             attributes[attribute] = value
     if instructions := options.get("instructions"):
-        attributes["gen_ai.system_instructions"] = json.dumps([{"type": "text", "content": instructions}])
+        attributes["gen_ai.system_instructions"] = [{"type": "text", "content": instructions}]
     if tools := context.tools or options.get("tools"):
-        attributes["gen_ai.tool.definitions"] = json.dumps(
-            [
-                {
-                    "type": "function",
-                    "name": function.name,
-                    "description": function.description,
-                    "parameters": function.parameters(),
-                }
-                for function in tools
-            ]
-        )
+        attributes["gen_ai.tool.definitions"] = [
+            {
+                "type": "function",
+                "name": function.name,
+                "description": function.description,
+                "parameters": function.parameters(),
+            }
+            for function in tools
+        ]
 
     with TRACER.start_as_current_span(f"invoke_agent {agent.name}", attributes=attributes) as span, invocation_scope():
         token = AGENT_NAME.set(agent.name)
@@ -127,9 +125,7 @@ async def trace_agent_run(context: AgentContext, call_next):
         if result.messages:
             span.set_attribute(
                 "gen_ai.output.messages",
-                json.dumps(
-                    [{"role": message.role, "parts": message_parts(message.contents)} for message in result.messages]
-                ),
+                [{"role": message.role, "parts": message_parts(message.contents)} for message in result.messages],
             )
         if result.finish_reason:
             span.set_attribute("gen_ai.response.finish_reasons", [result.finish_reason])
@@ -159,7 +155,7 @@ def instrument_tool(function, *, find_skill=None):
             attributes["gen_ai.agent.name"] = agent_name
         parameters = arguments.model_dump(mode="json") if isinstance(arguments, BaseModel) else arguments
         if parameters is not None:
-            attributes["gen_ai.tool.call.arguments"] = json.dumps(parameters)
+            attributes["gen_ai.tool.call.arguments"] = parameters
         span_name = f"execute_tool {function.name}"
         if find_skill is not None and parameters is not None:
             skill_name = parameters.get("skill_name")
@@ -186,7 +182,7 @@ def instrument_tool(function, *, find_skill=None):
                     pass
                 else:
                     if isinstance(decoded, dict):
-                        span.set_attribute("gen_ai.tool.call.result", json.dumps(decoded))
+                        span.set_attribute("gen_ai.tool.call.result", decoded)
             return result
 
     function.invoke = invoke_with_span

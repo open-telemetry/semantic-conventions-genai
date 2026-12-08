@@ -44,6 +44,23 @@ scenarios:
       - match:
           type: gen_ai.invoke_agent.internal
           attributes:
+            gen_ai.operation.name: invoke_agent
+            gen_ai.agent.name: WeatherAgent
+        expect:
+          count: 1
+          instrumentation_scope: *reference_scope
+          attributes:
+            gen_ai.input.messages:
+              - role: user
+                parts:
+                  - type: text
+                    content: What's the weather in Seattle?
+            gen_ai.system_instructions:
+              - type: text
+                content: You are a helpful weather agent.
+      - match:
+          type: gen_ai.invoke_agent.internal
+          attributes:
             gen_ai.operation.name: invoke_workflow
         expect:
           count: 1
