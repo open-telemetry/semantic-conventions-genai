@@ -191,9 +191,9 @@ def instrument_tool(function, *, find_skill=None):
 
 def weather_tool():
     @tool(approval_mode="never_require")
-    def get_weather(location: Annotated[str, "The location to get the weather for."]) -> str:
+    def get_weather(location: Annotated[str, "The location to get the weather for."]) -> dict[str, str]:
         """Get the weather for a given location."""
-        return f"Sunny in {location}"
+        return {"location": location, "forecast": "sunny"}
 
     return instrument_tool(get_weather)
 

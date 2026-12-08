@@ -86,8 +86,8 @@ scenarios:
           attributes:
             gen_ai.tool.call.id:
               present: true
-            gen_ai.tool.call.result: &absent
-              present: false
+            gen_ai.tool.call.result:
+              present: true
       - match:
           type: gen_ai.execute_tool
           attributes:
@@ -100,7 +100,8 @@ scenarios:
             gen_ai.skill.name: code-review
             gen_ai.skill.source.uri:
               present: true
-            gen_ai.tool.call.result: *absent
+            gen_ai.tool.call.result: &absent
+              present: false
       - match:
           type: gen_ai.execute_tool
           attributes:
