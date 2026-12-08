@@ -107,8 +107,9 @@ def record_inference_usage(inv, request_model, server_address, server_port, *, e
     """Record the usage instruments from the same values the span carries.
 
     The Messages API reports no per-modality token breakdown - not even for the
-    document and image scenarios - so every counter point goes to the `unknown`
-    modality. Thinking tokens are part of `output_tokens`, and
+    document and image scenarios - so the modality counters record `unknown`.
+    The spec defines the reasoning counter without a modality attribute, so it
+    records none. Thinking tokens are part of `output_tokens`, and
     `usage.output_tokens_details.thinking_tokens` breaks them out.
     """
     metric_attributes = usage_metric_attributes(inv, request_model, server_address, server_port)
