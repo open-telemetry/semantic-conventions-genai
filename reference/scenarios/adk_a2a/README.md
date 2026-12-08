@@ -12,8 +12,8 @@ reference span. It reads the configured model from the agent and gets token
 counts and the finish reason from ADK events before they become A2A responses.
 
 The duration metric records the same duration and model as the span. The
-scenario uses ADK's callbacks to count model and tool calls for that invocation.
-The mock response completes after one model call without executing a tool.
+scenario uses ADK's `before_model_callback` to count model calls. The agent has
+no tools configured, so the scenario does not record a tool-call count.
 
 The span's `gen_ai.main_agent` resource gets its name and description from the
 served AgentCard. The ID comes from `GEN_AI_MAIN_AGENT_ID` when set, or from

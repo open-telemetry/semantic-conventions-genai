@@ -34,7 +34,6 @@ AGENT_BASE_URL = f"http://{AGENT_HOST}"
 @dataclass
 class InvocationCallCounts:
     inference: int = 0
-    tools: int = 0
 
 
 async def invoke_a2a_agent(tracer: trace.Tracer, meter: metrics.Meter):
@@ -77,18 +76,10 @@ async def invoke_a2a_agent(tracer: trace.Tracer, meter: metrics.Meter):
         unit="{inference_call}",
         explicit_bucket_boundaries_advisory=[1, 2, 4, 8, 16, 32, 64, 128],
     )
-    tool_calls = meter.create_histogram(
-        "gen_ai.invoke_agent.tool_calls",
-        unit="{tool_call}",
-        explicit_bucket_boundaries_advisory=[1, 2, 4, 8, 16, 32, 64, 128],
-    )
     invocation_calls = ContextVar[InvocationCallCounts]("invocation_calls")
 
     def count_inference_call(**kwargs: object) -> None:
         invocation_calls.get().inference += 1
-
-    def count_tool_call(**kwargs: object) -> None:
-        invocation_calls.get().tools += 1
 
     class ReferenceAgent(Agent):
         async def run_async(self, parent_context: InvocationContext) -> AsyncGenerator[Event, None]:
@@ -145,7 +136,6 @@ async def invoke_a2a_agent(tracer: trace.Tracer, meter: metrics.Meter):
                 invocation_calls.reset(token)
             invoke_duration.record((end_time - start_time) / 1e9, duration_attributes)
             inference_calls.record(calls.inference, call_metric_attributes)
-            tool_calls.record(calls.tools, call_metric_attributes)
 
     os.environ.setdefault("GOOGLE_API_KEY", "mock-key")
     agent = ReferenceAgent(
@@ -154,7 +144,6 @@ async def invoke_a2a_agent(tracer: trace.Tracer, meter: metrics.Meter):
         instruction="You are a helpful travel planning assistant.",
         description="Top-level travel planning A2A agent service.",
         before_model_callback=count_inference_call,
-        before_tool_callback=count_tool_call,
     )
     card = await AgentCardBuilder(agent=agent, rpc_url=f"{AGENT_BASE_URL}/").build()
     resource = Resource.create(
@@ -206,7 +195,6 @@ async def invoke_a2a_agent(tracer: trace.Tracer, meter: metrics.Meter):
     for name, value in {
         "gen_ai.invoke_agent.duration": duration,
         "gen_ai.invoke_agent.inference_calls": 1,
-        "gen_ai.invoke_agent.tool_calls": 0,
     }.items():
         histogram = histograms[name]
         assert isinstance(histogram, Histogram)
