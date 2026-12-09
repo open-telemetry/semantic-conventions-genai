@@ -50,17 +50,6 @@
       "context": {
         "attribute_key": "process.exit.code"
       }
-    },
-    {
-      "id": "genai_span_name_format",
-      "message": "invoke_workflow span name should be 'invoke_workflow', got 'invoke_workflow Weather graph'",
-      "signal_type": "span",
-      "signal_name": "invoke_workflow Weather graph",
-      "context": {
-        "expected_form": "invoke_workflow",
-        "keyed_attr": "gen_ai.workflow.name",
-        "operation": "invoke_workflow"
-      }
     }
   ]
 }

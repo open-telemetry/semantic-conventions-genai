@@ -16,12 +16,6 @@ scenarios:
         context:
           attribute_key: process.exit.code
         reason: Registry validation does not recognize this process attribute referenced by the command-tool refinement.
-      - id: genai_span_name_format
-        context:
-          expected_form: invoke_workflow
-          keyed_attr: gen_ai.workflow.name
-          operation: invoke_workflow
-        reason: The runner still keys invoke_workflow span names on gen_ai.workflow.name.
     spans:
       - match:
           attributes:
