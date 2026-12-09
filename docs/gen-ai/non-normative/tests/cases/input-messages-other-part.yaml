@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=../case.schema.json
+description: >
+  Undocumented provider content blocks recorded as `_OTHER` parts, one with the
+  provider's fields and one with `type` and `type_original` only
+schema: gen-ai-input-messages.json
+document: [
+  {
+    "role": "user",
+    "parts": [
+      { "type": "text", "content": "Answer using the attached search results." },
+      {
+        "type": "_OTHER",
+        "type_original": "search_result",
+        "source": "https://example.com/docs/otel",
+        "title": "OpenTelemetry overview",
+        "content": [{ "type": "text", "text": "OpenTelemetry is an observability framework." }]
+      },
+      { "type": "_OTHER", "type_original": "search_result" }
+    ]
+  }
+]
+# Regenerate with `uv run pytest --update-snapshots`, do not edit by hand.
+errors: []
