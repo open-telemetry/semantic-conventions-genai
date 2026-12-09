@@ -1,0 +1,26 @@
+# yaml-language-server: $schema=../case.schema.json
+description: >
+  `_OTHER` parts and server tool call payloads without `type_original` are
+  rejected
+schema: gen-ai-input-messages.json
+document: [
+  {
+    "role": "user",
+    "parts": [
+      { "type": "_OTHER" },
+      { "type": "server_tool_call", "server_tool_call": { "type": "_OTHER" } },
+      { "type": "server_tool_call_response", "server_tool_call_response": { "type": "_OTHER" } }
+    ]
+  }
+]
+# Regenerate with `uv run pytest --update-snapshots`, do not edit by hand.
+errors:
+  - path: $[0].parts[0]
+    keyword: required
+    message: "'type_original' is a required property"
+  - path: $[0].parts[1].server_tool_call
+    keyword: required
+    message: "'type_original' is a required property"
+  - path: $[0].parts[2].server_tool_call_response
+    keyword: required
+    message: "'type_original' is a required property"

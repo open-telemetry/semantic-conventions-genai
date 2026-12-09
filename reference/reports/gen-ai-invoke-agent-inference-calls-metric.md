@@ -6,7 +6,7 @@
 
 | Attribute | Supporting Libraries |
 | --- | --- |
-| gen_ai.operation.name | [google-adk] |
+| gen_ai.operation.name | [adk_a2a], [google-adk] |
 
 ## Conditionally Required
 
