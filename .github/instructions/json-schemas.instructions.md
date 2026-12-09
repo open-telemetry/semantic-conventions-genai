@@ -10,14 +10,22 @@ JSON schemas they generate, and the
 
 ## Schema compatibility
 
-- Only structural union `type` discriminators may be required. Declare every
-  other field as `Optional[...] = Field(default=None, ...)` in `models.py` so
-  producers can redact values or omit fields they no longer use.
-- Never add a required field to an existing type. Newer consumers must still
-  accept data that older producers emitted without it.
+- Only structural union `type` discriminators and `type_original` on `_OTHER`
+  types may be required in `models.py` or the generated JSON schemas.
+- Declare every other field as `Optional[...] = Field(default=None, ...)` in
+  `models.py` so producers can redact values or omit fields they no longer use.
 - Put attribute-level producer rules in the spec docs.
 - Put field- or type-specific producer rules in `models.py` descriptions, not
   in JSON Schema `required`.
+- Never add a required field to an existing type:
+  - **Backward compatibility.** Newer consumers reading older data will reject
+    telemetry from older producers if a later version adds a `required` field to
+    an existing type.
+  - **Forward compatibility.** Older consumers reading newer data will reject
+    payloads that omit a deprecated, replaced, or offloaded field if the earlier
+    schema marked it `required`.
+  - **Redaction.** Requiring payload fields like `content` forces
+    instrumentations to emit dummy `""` values when redacting sensitive content.
 
 ## Reviewing a schema change
 
