@@ -921,7 +921,6 @@ def run_create_agent():
     from google.genai import types
 
     print("  [create_agent] Google GenAI: create agent")
-    request_model = "gemini-2.0-flash"
     agent_name = "reference-agent"
     agent_description = "Reference managed agent."
     agent_system = "You are a helpful assistant."
@@ -937,7 +936,6 @@ def run_create_agent():
     span_attributes = {
         "gen_ai.operation.name": "create_agent",
         "gen_ai.provider.name": "gcp.gemini",
-        "gen_ai.request.model": request_model,
         "gen_ai.agent.name": agent_name,
         "server.address": _SERVER_ADDRESS,
     }

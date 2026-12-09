@@ -71,20 +71,6 @@ def run_agent_reference():
                 )
                 raise
 
-    tool_defs = [
-        {
-            "type": "function",
-            "name": "get_weather",
-            "description": "Get the current weather.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "location": {"type": "string", "description": "City name"},
-                },
-                "required": ["location"],
-            },
-        }
-    ]
     model_client = OpenAIChatCompletionClient(
         model=request_model,
         base_url=MOCK_BASE_URL,
@@ -157,7 +143,6 @@ def run_agent_reference():
                         "gen_ai.input.messages",
                         [{"role": "user", "parts": [{"type": "text", "content": input_text}]}],
                     )
-                    agent_span.set_attribute("gen_ai.tool.definitions", tool_defs)
                     # AutoGen delegates the LLM call to the underlying openai client,
                     # whose own instrumentation owns the inference span and the
                     # inference-operation-details event. This scenario emits only the
