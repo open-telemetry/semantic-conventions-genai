@@ -958,8 +958,8 @@ def _tool_result_block_to_part(block):
                 "mime_type": source["media_type"],
                 "content": base64.b64decode(source["data"]),
             }
-    # Blocks without a defined part type keep their original fields.
-    return {**block, "type": f"anthropic.{block['type']}"}
+    # Blocks that semantic conventions don't document keep their original fields.
+    return {**block, "type": "_OTHER", "type_original": block["type"]}
 
 
 def run_tool_runner(tracer_provider):
@@ -1015,8 +1015,7 @@ def run_tool_runner(tracer_provider):
             tool_result = original_run_tool(runner, tool, tool_use)
             if tool_result.get("is_error"):
                 tool_span.set_status(StatusCode.ERROR)
-                tool_span.set_attribute("error.type", "tool_error")
-                return tool_result
+                tool_span.set_attribute("error.type", "_OTHER")
             content = tool_result["content"]
             if isinstance(content, str):
                 tool_span.set_attribute("gen_ai.tool.call.result", {"value": deserialize_tool_result(content)})
@@ -1055,7 +1054,7 @@ def run_tool_runner(tracer_provider):
     assert results["get_weather_report"] == {
         "parts": [
             {"type": "blob", "modality": "image", "mime_type": "image/png", "content": base64.b64decode(png)},
-            {**search_result, "type": "anthropic.search_result"},
+            {**search_result, "type": "_OTHER", "type_original": "search_result"},
         ]
     }, results
 

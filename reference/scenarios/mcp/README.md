@@ -23,6 +23,6 @@ The `tools/call` spans cover these tool results:
 | `get_weather` | `structuredContent` and a text block that repeats it | `value` and `parts` (text) |
 | `get_weather_map` | `structuredContent`, a text block that repeats it, and an image block | `value` and `parts` (text, image) |
 | `get_weather_summary` | One text block | `parts` (text) |
-| `get_weather_report` | A text block and an embedded `resource` block | `parts` (text, `mcp.resource`); the `resource` block has no matching part type and keeps its original fields |
-| `missing_tool` (not on the server) | `isError` | Nothing; `error.type` = `tool_error` |
+| `get_weather_report` | A text block and an embedded `resource` block | `parts` (text, `_OTHER`); semantic conventions don't document a `resource` part, so the block keeps its original fields |
+| `missing_tool` (not on the server) | `isError` and a text block | `parts` (text); `error.type` = `_OTHER` |
 | `get_weather_alerts` | JSON-RPC error | Nothing; `error.type` and `rpc.status_code` |

@@ -75,8 +75,8 @@ def _to_message_part(block: dict[str, Any]) -> dict[str, Any]:
         if block.get("mimeType"):
             part["mime_type"] = block["mimeType"]
         return part
-    # Blocks without a defined part type (for example `resource`) keep their original fields.
-    return {**block, "type": f"mcp.{block['type']}"}
+    # Blocks that semantic conventions don't document (for example `resource`) keep their original fields.
+    return {**block, "type": "_OTHER", "type_original": block["type"]}
 
 
 def _tool_call_result(structured_content: Any, content: list[dict[str, Any]]) -> dict[str, Any]:
@@ -616,7 +616,8 @@ def main() -> None:
             "parts": [{"type": "text", "content": "72 degrees and sunny in Seattle"}]
         }, results
         assert results["get_weather_report"]["parts"][1] == {
-            "type": "mcp.resource",
+            "type": "_OTHER",
+            "type_original": "resource",
             "resource": {
                 "uri": "file:///weather/seattle.md",
                 "mimeType": "text/markdown",

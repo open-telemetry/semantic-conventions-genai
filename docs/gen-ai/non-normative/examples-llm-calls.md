@@ -710,8 +710,8 @@ blocks. The protocol sends both to the client, so both are recorded.
 ### Unrecognized content blocks
 
 An MCP tool returns a `CallToolResult` with a text block and an embedded
-`resource` block. The `resource` block has no matching part type, so it's
-recorded with its original fields and a prefixed `type` (`"mcp.resource"`).
+`resource` block. Semantic conventions don't document a `resource` part, so it's
+recorded as an `_OTHER` part with its original fields.
 
 ```json
 {
@@ -733,7 +733,8 @@ recorded with its original fields and a prefixed `type` (`"mcp.resource"`).
       "content": "Weather report for Seattle"
     },
     {
-      "type": "mcp.resource",
+      "type": "_OTHER",
+      "type_original": "resource",
       "resource": {
         "uri": "file:///weather/seattle.md",
         "mimeType": "text/markdown",
