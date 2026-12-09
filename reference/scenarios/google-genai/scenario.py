@@ -312,10 +312,13 @@ def run_chat():
         ),
     )
     request_model = "gemini-2.0-flash"
+    # `top_k` is the SDK's `generationConfig.topK`; record it as gen_ai.request.top_k.
+    request_top_k = 40
     span_attributes = {
         "gen_ai.operation.name": "generate_content",
         "gen_ai.provider.name": "gcp.gemini",
         "gen_ai.request.model": request_model,
+        "gen_ai.request.top_k": request_top_k,
         "server.address": _SERVER_ADDRESS,
     }
     with _reference_tracer.start_as_current_span(
@@ -325,6 +328,7 @@ def run_chat():
         response = client.models.generate_content(
             model=request_model,
             contents=prompt_text,
+            config=types.GenerateContentConfig(top_k=request_top_k),
         )
         if response.response_id:
             span.set_attribute("gen_ai.response.id", response.response_id)

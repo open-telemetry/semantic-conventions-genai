@@ -226,9 +226,12 @@ Instrumentations SHOULD set this attribute when the first chunk is received and 
 
 **[28] `gen_ai.usage.image.output_tokens`:** The value SHOULD be included in `gen_ai.usage.output_tokens`.
 
-**[29] `gen_ai.usage.input_tokens`:** Corresponds to `usageMetadata.promptTokenCount` in the response.
+**[29] `gen_ai.usage.input_tokens`:** Corresponds to `usageMetadata.promptTokenCount` plus
+`usageMetadata.toolUsePromptTokenCount` in the response.
 `promptTokenCount` already includes the cached content tokens, so
-`gen_ai.usage.cache_read.input_tokens` MUST NOT be added to it.
+`gen_ai.usage.cache_read.input_tokens` MUST NOT be added to it again;
+`toolUsePromptTokenCount` is reported separately and MUST be added when
+it is non-zero.
 
 The same tokens can be reported on multiple types of spans. See
 [how to aggregate token usage](/docs/gen-ai/gen-ai-token-metrics.md#how-to-aggregate-token-usage).
