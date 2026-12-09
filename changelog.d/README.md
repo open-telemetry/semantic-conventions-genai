@@ -4,15 +4,11 @@ Add one Towncrier fragment for each convention change that consumers should
 notice. Editorial changes, typo fixes, pure rewording, and repo tooling changes
 do not need fragments.
 
-Fragment filenames use this form:
+Name fragments `<pr-number>.<type>.md`. Use `<pr-number>.<type>.<counter>.md`
+for multiple fragments of the same type.
 
-```text
-<pr-number>.<type>.md
-```
-
-Use `<pr-number>.<type>.<counter>.md` when one pull request needs multiple
-fragments of the same type. Use `+.<type>.md` or `+.<type>.<counter>.md` only
-when there is no pull request number yet.
+Without a pull request number, use `+<description>.<type>.md`, for example
+`+span-name-templates.clarification.md`.
 
 Supported types:
 
