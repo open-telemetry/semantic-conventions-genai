@@ -13,9 +13,8 @@ tool execution is instrumentable here.
 | create_agent | Yes — `google.genai.Client.agents` supports remote agent creation | ✅ Implemented |
 | invoke_agent (client) | Yes - `client.interactions.create(agent=...)` invokes a managed agent | ✅ Implemented, including streaming and a [duration histogram](../../../docs/gen-ai/client-invoke-agent.md#metric-gen_aiclientinvoke_agentduration) |
 
-The `create_agent` span leaves `gen_ai.request.model` unset because the
-`client.agents.create` call supplies no model and the scenario reads none from
-the response.
+The `create_agent` span omits `gen_ai.request.model` because this
+`client.agents.create` request does not configure a model.
 
 The embeddings error handler records a correlated
 `gen_ai.client.embeddings.exception` WARN log. This scenario does not exercise that path.

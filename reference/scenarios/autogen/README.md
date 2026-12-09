@@ -13,8 +13,8 @@ it runs directly.
 | execute_tool | Yes — AutoGen runs the tool | ✅ Implemented |
 | invoke_workflow | Yes — team / group chat orchestration (e.g. `RoundRobinGroupChat`) | ❌ Not implemented |
 
-The scenario passes `get_weather` to AutoGen but does not capture its registered
-tool schema, so it leaves `gen_ai.tool.definitions` unset.
+The `invoke_agent` span records `gen_ai.tool.definitions` from the
+`FunctionTool.schema` of the tool registered with `AssistantAgent`.
 
 The tool execution error handler records a correlated
 `gen_ai.execute_tool.exception` WARN log. This scenario does not exercise that path.
