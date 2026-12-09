@@ -241,10 +241,10 @@ class ReferenceMCPServerMiddleware(ServerMiddleware[Any]):
                         else {}
                     )
                     if is_error:
-                        span.set_attribute("error.type", "tool_error")
-                        metric_attrs["error.type"] = "tool_error"
+                        span.set_attribute("error.type", "_OTHER")
+                        metric_attrs["error.type"] = "_OTHER"
                         span.set_status(StatusCode.ERROR)
-                    elif "content" in wire:
+                    if "content" in wire:
                         span.set_attribute(
                             "gen_ai.tool.call.result",
                             _tool_call_result(wire.get("structuredContent"), wire["content"]),
@@ -453,16 +453,13 @@ class ReferenceMCPClientSession(ClientSession):
 
                 if method == "tools/call" and isinstance(result, CallToolResult):
                     if result.is_error:
-                        span.set_attribute("error.type", "tool_error")
-                        metric_attrs["error.type"] = "tool_error"
+                        span.set_attribute("error.type", "_OTHER")
+                        metric_attrs["error.type"] = "_OTHER"
                         span.set_status(StatusCode.ERROR)
-                    else:
-                        content = [
-                            block.model_dump(by_alias=True, mode="json", exclude_none=True) for block in result.content
-                        ]
-                        span.set_attribute(
-                            "gen_ai.tool.call.result", _tool_call_result(result.structured_content, content)
-                        )
+                    content = [
+                        block.model_dump(by_alias=True, mode="json", exclude_none=True) for block in result.content
+                    ]
+                    span.set_attribute("gen_ai.tool.call.result", _tool_call_result(result.structured_content, content))
                 return result
             finally:
                 assert "gen_ai.prompt.variables" not in metric_attrs
@@ -565,7 +562,7 @@ async def run_tool_call_error_reference(session: ReferenceMCPClientSession) -> N
     print("  [tools/call error] MCP unknown tool error")
     result = await session.call_tool("missing_tool", {"location": "Seattle"})
     assert result.is_error
-    print("    -> CallToolResult isError=True (error.type=tool_error)")
+    print("    -> CallToolResult isError=True (error.type=_OTHER)")
 
     try:
         await session.call_tool("get_weather_alerts", {"location": "Seattle"})

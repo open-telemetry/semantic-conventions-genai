@@ -252,7 +252,7 @@ def run_chat():
         input_messages = [{"role": "user", "parts": [{"type": "text", "content": prompt_text}]}]
         output_messages = [
             {
-                "role": "assistant",
+                "role": response.candidates[0].content.role,
                 "parts": [{"type": "text", "content": response.text}],
             }
         ]
@@ -348,7 +348,7 @@ def run_chat_tool_call():
         input_messages = [{"role": "user", "parts": [{"type": "text", "content": "What's the weather in Seattle?"}]}]
         output_messages = [
             {
-                "role": "assistant",
+                "role": response.candidates[0].content.role,
                 "parts": (
                     [{"type": "tool_call", "name": tool_call.name, "arguments": dict(tool_call.args)}]
                     if tool_call
@@ -419,7 +419,9 @@ def run_chat_multimodal():
                 ],
             }
         ]
-        output_messages = [{"role": "assistant", "parts": [{"type": "text", "content": response.text}]}]
+        output_messages = [
+            {"role": response.candidates[0].content.role, "parts": [{"type": "text", "content": response.text}]}
+        ]
         _emit_inference_event(
             request_model, input_messages, output_messages, response_model, finish_reason, usage, response_id
         )

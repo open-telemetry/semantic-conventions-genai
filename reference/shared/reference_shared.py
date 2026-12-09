@@ -4,10 +4,11 @@ import json
 import os
 import re
 from collections.abc import Mapping, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlparse
 
-from opentelemetry import metrics, trace
+from opentelemetry import context, metrics, trace
 from opentelemetry._logs import get_logger_provider, set_logger_provider
 from opentelemetry.exporter.otlp.proto.grpc._log_exporter import OTLPLogExporter
 from opentelemetry.exporter.otlp.proto.grpc.metric_exporter import OTLPMetricExporter
@@ -15,7 +16,7 @@ from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExport
 from opentelemetry.sdk._logs import LoggerProvider
 from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
 from opentelemetry.sdk.metrics import MeterProvider
-from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
+from opentelemetry.sdk.metrics.export import MetricReader, PeriodicExportingMetricReader
 from opentelemetry.sdk.metrics.view import DropAggregation, View
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
@@ -51,6 +52,28 @@ def reference_event_logger(name: str = GENAI_REFERENCE_INSTRUMENTATION):
 def reference_meter(name: str = GENAI_REFERENCE_INSTRUMENTATION) -> metrics.Meter:
     """Return the Meter used by reference scenarios to emit gen_ai.* metrics."""
     return metrics.get_meter(name, schema_url=_SCHEMA_URL)
+
+
+# Active invoke_* invocations, tracked independently of span recording.
+_INVOCATION_KEY = context.create_key("gen_ai.invocation")
+
+
+@contextmanager
+def invocation_scope():
+    """Mark an invoke_* invocation as active for the code it runs."""
+    token = context.attach(context.set_value(_INVOCATION_KEY, True))
+    try:
+        yield
+    finally:
+        context.detach(token)
+
+
+def is_root_invocation() -> bool:
+    """Return whether no tracked invoke_* invocation is active in the current context.
+
+    Callers set ``gen_ai.agent.invocation.root`` inline when this returns ``True``.
+    """
+    return not context.get_value(_INVOCATION_KEY)
 
 
 def inference_duration_view() -> View:
@@ -106,7 +129,12 @@ def mock_server_host_port(url: str) -> tuple[str | None, int | None]:
     return parsed.hostname, parsed.port
 
 
-def setup_otel(resource: Resource | None = None, *, metric_views: tuple[View, ...] = ()):
+def setup_otel(
+    resource: Resource | None = None,
+    *,
+    metric_views: tuple[View, ...] = (),
+    metric_readers: tuple[MetricReader, ...] = (),
+):
     """Configure OTel SDK with OTLP exporters.
 
     Returns (TracerProvider, LoggerProvider, MeterProvider).
@@ -128,7 +156,7 @@ def setup_otel(resource: Resource | None = None, *, metric_views: tuple[View, ..
         export_interval_millis=5000,
     )
     mp = MeterProvider(
-        metric_readers=[reader],
+        metric_readers=[reader, *metric_readers],
         resource=resource,
         views=[
             *metric_views,

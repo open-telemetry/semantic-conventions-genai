@@ -6,6 +6,7 @@
 import base64
 import json
 import os
+from dataclasses import dataclass
 from tempfile import mkdtemp
 from time import perf_counter
 
@@ -19,11 +20,11 @@ from opentelemetry.util.genai.handler import get_telemetry_handler
 from opentelemetry.util.genai.types import (
     Blob,
     FunctionToolDefinition,
-    GenericToolDefinition,
     InputMessage,
     OutputMessage,
     Text,
     ToolCallRequest,
+    ToolCallResponse,
 )
 from reference_shared import (
     ObservedStream,
@@ -226,6 +227,77 @@ def run_chat(handler):
         print(f"    -> tool_call: {first_block.name}")
     else:
         print(f"    -> {first_block.type}")
+
+
+def run_chat_with_tool_result(handler):
+    """Scenario: tool_result block sent in a `user` message, next to user text."""
+    print("  [chat_tool_result] chat with tool_result in a user message (util-genai handler)")
+    request_model = "claude-sonnet-4-20250514"
+    request_max_tokens = 100
+    messages = [
+        {"role": "user", "content": "What's the weather in Seattle?"},
+        {
+            "role": "assistant",
+            "content": [
+                {"type": "tool_use", "id": "toolu_weather_1", "name": "get_weather", "input": {"location": "Seattle"}}
+            ],
+        },
+        {
+            "role": "user",
+            "content": [
+                {"type": "tool_result", "tool_use_id": "toolu_weather_1", "content": "Rainy, 14 C"},
+                {"type": "text", "text": "Should I take an umbrella?"},
+            ],
+        },
+    ]
+    client = anthropic.Anthropic(base_url=MOCK_BASE_URL, api_key="mock-key")
+
+    host, port = mock_server_host_port(MOCK_BASE_URL)
+    with handler.inference(
+        provider="anthropic",
+        request_model=request_model,
+        server_address=host,
+        server_port=port,
+    ) as inv:
+        inv.max_tokens = request_max_tokens  # -> gen_ai.request.max_tokens
+        input_messages = []
+        for message in messages:
+            content = message["content"]
+            if isinstance(content, str):
+                content = [{"type": "text", "text": content}]
+            parts = []
+            for block in content:
+                if block["type"] == "text":
+                    parts.append(Text(content=block["text"]))
+                elif block["type"] == "tool_use":
+                    parts.append(ToolCallRequest(id=block["id"], name=block["name"], arguments=block["input"]))
+                elif block["type"] == "tool_result":
+                    parts.append(ToolCallResponse(id=block["tool_use_id"], response=block["content"]))
+            input_messages.append(InputMessage(role=message["role"], parts=parts))
+        inv.input_messages = input_messages  # -> gen_ai.input.messages
+
+        resp = client.messages.create(
+            model=request_model,
+            max_tokens=request_max_tokens,
+            messages=messages,
+        )
+
+        inv.response_model_name = resp.model  # -> gen_ai.response.model
+        inv.response_id = resp.id  # -> gen_ai.response.id
+        inv.finish_reasons = [resp.stop_reason]  # -> gen_ai.response.finish_reasons
+
+        if resp.usage:
+            inv.input_tokens = resp.usage.input_tokens  # -> gen_ai.usage.input_tokens
+            inv.output_tokens = resp.usage.output_tokens  # -> gen_ai.usage.output_tokens
+
+        output_parts = [Text(content=block.text) for block in resp.content if hasattr(block, "text")]
+        if output_parts:
+            inv.output_messages = [  # -> gen_ai.output.messages
+                OutputMessage(role=resp.role, parts=output_parts)
+            ]
+        record_inference_usage(inv, request_model, host, port)
+
+    print(f"    -> {resp.content[0].type}")
 
 
 def run_chat_streaming_close(handler, client, *, close_early=True):
@@ -727,11 +799,18 @@ def run_chat_with_image_input(handler):
     print(f"    -> {resp.content[0].text[:60]}")
 
 
+@dataclass(kw_only=True)
+class OtherToolDefinition:
+    type: str = "_OTHER"
+    type_original: str
+
+
 def run_chat_with_search_result_input(handler):
     """Scenario: chat with a search result block and a built-in web search tool.
 
-    Search result blocks and built-in tools have no defined semconv type, so
-    both are recorded with `type` prefixed by `gen_ai.provider.name` (`anthropic.`).
+    Search result blocks, built-in tools, and server tool use and result blocks
+    aren't documented by semantic conventions, so they're recorded as `_OTHER`
+    with `type_original`.
     """
     print("  [chat_search_result] chat with search result block (util-genai handler)")
     request_model = "claude-sonnet-4-20250514"
@@ -761,18 +840,18 @@ def run_chat_with_search_result_input(handler):
         server_port=port,
     ) as inv:
         inv.max_tokens = request_max_tokens  # -> gen_ai.request.max_tokens
-        # util-genai has no type for provider-specific parts, so pass a plain dict.
+        # util-genai has no type for `_OTHER` parts, so pass plain dicts.
         inv.input_messages = [  # -> gen_ai.input.messages
             InputMessage(
                 role="user",
                 parts=[
                     Text(content=instruction),
-                    {**search_result, "type": f"anthropic.{search_result['type']}"},
+                    {"type": "_OTHER", "type_original": search_result["type"]},
                 ],
             )
         ]
         inv.tool_definitions = [  # -> gen_ai.tool.definitions
-            GenericToolDefinition(name=t["name"], type=f"anthropic.{t['type']}") for t in tools
+            OtherToolDefinition(type_original=t["type"]) for t in tools
         ]
 
         resp = client.messages.create(
@@ -790,7 +869,27 @@ def run_chat_with_search_result_input(handler):
             inv.input_tokens = resp.usage.input_tokens  # -> gen_ai.usage.input_tokens
             inv.output_tokens = resp.usage.output_tokens  # -> gen_ai.usage.output_tokens
 
-        output_parts = [Text(content=block.text) for block in resp.content if hasattr(block, "text")]
+        output_parts = []
+        for block in resp.content:
+            if block.type == "text":
+                output_parts.append(Text(content=block.text))
+            elif block.type == "server_tool_use":
+                output_parts.append(
+                    {
+                        "type": "server_tool_call",
+                        "id": block.id,
+                        "name": block.name,
+                        "server_tool_call": {"type": "_OTHER", "type_original": block.type},
+                    }
+                )
+            elif block.type == "web_search_tool_result":
+                output_parts.append(
+                    {
+                        "type": "server_tool_call_response",
+                        "id": block.tool_use_id,
+                        "server_tool_call_response": {"type": "_OTHER", "type_original": block.type},
+                    }
+                )
         if output_parts:
             inv.output_messages = [  # -> gen_ai.output.messages
                 OutputMessage(role="assistant", parts=output_parts)
@@ -988,6 +1087,7 @@ def main(*, caller_close=False):
         return
 
     run_chat(handler)
+    run_chat_with_tool_result(handler)
     run_compaction(handler)
     run_chat_with_document_input(handler)
     run_chat_with_image_input(handler)
