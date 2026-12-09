@@ -94,16 +94,20 @@ On operations where `gen_ai.agent.name` identifies the target (`invoke_agent`,
 `create_agent`, or A2A client spans), instrumentations MUST NOT populate it from
 outer context.
 
-Each language ecosystem SHOULD provide a shared API with two operations on
+Each language ecosystem SHOULD provide a shared API with three operations on
 OpenTelemetry Context:
 
 - Given a Context, return the current agent name, if any.
-- Given a Context and an optional agent name, return a Context with that name
-  set or cleared, preserving all other values.
+- Given a Context, return the main agent name, if any.
+- Given a Context and an optional agent name, return a Context with the current
+  agent name set or cleared, preserving all other values. If no main agent name
+  is set yet and the name is non-empty, also set the main agent name to it.
 
 Agent instrumentations SHOULD use this API to set `gen_ai.agent.name` to the
-agent's name, or clear it when the agent has no name, for operations performed
-by that agent.
+agent's name for operations performed by that agent, or clear it (passing no
+name) when the agent has no meaningful, low-cardinality name eligible for
+[`gen_ai.agent.name`](/docs/gen-ai/registry/README.md#gen-ai-agent-name) (for
+example, framework defaults or type names).
 
 Instrumentations SHOULD NOT propagate attributes not listed here.
 Instrumentations SHOULD NOT use these attributes on signals that don't reference them
@@ -111,6 +115,7 @@ explicitly.
 
 * [`gen_ai.agent.name`](/docs/gen-ai/registry/README.md#gen-ai-agent-name)
 * [`gen_ai.conversation.id`](/docs/gen-ai/registry/README.md#gen-ai-conversation-id)
+* [`gen_ai.main_agent.name`](/docs/gen-ai/registry/README.md#gen-ai-main-agent-name)
 
 ## Capturing instructions, inputs, and outputs
 

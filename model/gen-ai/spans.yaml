@@ -252,6 +252,7 @@ spans:
       - ref_group: attributes.gen_ai.content
       - ref_group: attributes.gen_ai.error
       - ref_group: attributes.gen_ai.client.inference.common
+      - ref_group: attributes.gen_ai.main_agent
       - ref: gen_ai.tool.definitions
         brief: The list of tool definitions supplied to the model for this inference operation.
       - ref: gen_ai.provider.name
@@ -263,6 +264,8 @@ spans:
       - ref: server.port
         sampling_relevant: true
       - ref: gen_ai.request.model
+        sampling_relevant: true
+      - ref: gen_ai.main_agent.name
         sampling_relevant: true
 
   - type: gen_ai.realtime_inference.client
@@ -790,6 +793,7 @@ spans:
     attributes:
       - ref_group: attributes.gen_ai.invoke_agent.common
       - ref_group: attributes.gen_ai.invoked_agent
+      - ref_group: attributes.gen_ai.main_agent
       - ref_group: attributes.gen_ai.request.params
       - ref_group: attributes.gen_ai.usage
       - ref_group: attributes.gen_ai.usage.breakdown
@@ -810,6 +814,8 @@ spans:
       - ref: gen_ai.request.model
         sampling_relevant: true
       - ref: gen_ai.agent.name
+        sampling_relevant: true
+      - ref: gen_ai.main_agent.name
         sampling_relevant: true
       - ref: server.address
         sampling_relevant: true
@@ -888,6 +894,7 @@ spans:
     attributes:
       - ref_group: attributes.gen_ai.invoke_agent.common
       - ref_group: attributes.gen_ai.invoked_agent
+      - ref_group: attributes.gen_ai.main_agent
       - ref_group: attributes.gen_ai.request.params
       - ref_group: attributes.gen_ai.usage
       - ref_group: attributes.gen_ai.content
@@ -917,6 +924,8 @@ spans:
           recommended: When `gen_ai.operation.name` is `invoke_agent`, if applicable.
         sampling_relevant: true
       - ref: gen_ai.agent.name
+        sampling_relevant: true
+      - ref: gen_ai.main_agent.name
         sampling_relevant: true
       - ref: gen_ai.agent.invocation.root
         requirement_level:

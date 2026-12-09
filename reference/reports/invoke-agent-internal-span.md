@@ -17,6 +17,7 @@
 | gen_ai.agent.name | [adk_a2a], [agent-framework], [autogen], [crewai], [google-adk], [langchain], [openai-agents], [pydantic-ai] |
 | gen_ai.conversation.id | [adk_a2a], [google-adk] |
 | gen_ai.data_source.id | (none) |
+| gen_ai.main_agent.name | [adk_a2a], [google-adk], [openai-agents] |
 | gen_ai.output.type | (none) |
 | gen_ai.request.choice.count | [crewai], [google-adk] |
 | gen_ai.request.seed | [agent-framework], [autogen], [crewai], [pydantic-ai] |
