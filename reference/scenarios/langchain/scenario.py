@@ -463,19 +463,19 @@ def _emit_lifecycle(emitted, event_name, attributes):
 def report_checkpoints(saver, emitted):
     """Wrap the saver passed to `compile()` so every persisted checkpoint is reported.
 
-    LangGraph writes a checkpoint at every step, and `put` returns the config
-    holding the id it persisted.
+    LangGraph writes a checkpoint at every step. `put` receives the config of the
+    checkpoint being extended and returns the config holding the id it persisted.
     """
     put = saver.put
 
     @functools.wraps(put)
     def traced_put(config, checkpoint, metadata, new_versions):
         saved = put(config, checkpoint, metadata, new_versions)
-        _emit_lifecycle(
-            emitted,
-            "gen_ai.agent.checkpointed",
-            {"gen_ai.agent.checkpoint.id": saved["configurable"]["checkpoint_id"]},
-        )
+        attributes = {"gen_ai.agent.checkpoint.id": saved["configurable"]["checkpoint_id"]}
+        parent_id = config["configurable"].get("checkpoint_id")
+        if parent_id is not None:
+            attributes["gen_ai.agent.checkpoint.parent_id"] = parent_id
+        _emit_lifecycle(emitted, "gen_ai.agent.checkpointed", attributes)
         return saved
 
     saver.put = traced_put
@@ -497,6 +497,7 @@ def run_lifecycle_reference():
 
     config = {"configurable": {"thread_id": "deploy-approval"}, "callbacks": [LifecycleEventHandler(emitted)]}
     paused = graph.invoke({"request": "deploy"}, config)
+    written_before_resume = len(emitted)
     (pending,) = paused["__interrupt__"]
     print(f"    -> paused: {pending.value['question']}")
     resumed = graph.invoke(Command(resume="approved"), config)
@@ -512,6 +513,13 @@ def run_lifecycle_reference():
     assert paused_event["gen_ai.agent.pause.id"] == pending.id
     assert paused_event["gen_ai.agent.checkpoint.id"] in checkpoint_ids
     assert resumed_event["gen_ai.agent.resumed_from.id"] == paused_event["gen_ai.agent.checkpoint.id"]
+    # The first checkpoint written after the resume extends the one resumed from.
+    first_after_resume = next(
+        attributes
+        for event_name, attributes in emitted[written_before_resume:]
+        if event_name == "gen_ai.agent.checkpointed"
+    )
+    assert first_after_resume["gen_ai.agent.checkpoint.parent_id"] == resumed_event["gen_ai.agent.resumed_from.id"]
 
 
 def main():

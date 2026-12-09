@@ -1351,6 +1351,16 @@ attributes:
       with `gen_ai.agent.resumed_from.type` set to `checkpoint`.
     examples: ["ck_001", "chk_8f3a2d"]
     stability: development
+  - key: gen_ai.agent.checkpoint.parent_id
+    type: string
+    brief: Identifier of the checkpoint a persisted checkpoint extends.
+    note: |
+      Carries the prior `gen_ai.agent.checkpoint.id` this checkpoint was
+      written from. When a run replays or resumes from an earlier checkpoint,
+      the new checkpoint names that earlier one, so a consumer can rebuild the
+      branches of an execution. Omitted for a checkpoint that extends none.
+    examples: ["ck_000", "chk_7e2b1c"]
+    stability: development
   - key: gen_ai.agent.resumed_from.type
     type:
       members:

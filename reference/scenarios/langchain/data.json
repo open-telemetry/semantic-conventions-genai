@@ -36,7 +36,8 @@
   },
   "events": {
     "gen_ai.agent.checkpointed": [
-      "gen_ai.agent.checkpoint.id"
+      "gen_ai.agent.checkpoint.id",
+      "gen_ai.agent.checkpoint.parent_id"
     ],
     "gen_ai.agent.paused": [
       "gen_ai.agent.checkpoint.id",

@@ -282,6 +282,9 @@ events:
           conditionally_required: This attribute is conditionally required when the library exposes an identifier for the execution that stays the same across its suspension boundaries.
       - ref: gen_ai.agent.checkpoint.id
         requirement_level: required
+      - ref: gen_ai.agent.checkpoint.parent_id
+        requirement_level:
+          recommended: When the library records the checkpoint this one extends.
       - ref: gen_ai.agent.pause.id
         requirement_level:
           recommended: When the checkpoint is taken at a pause boundary.

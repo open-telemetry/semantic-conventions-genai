@@ -37,7 +37,8 @@ paused at and resumed from, so the two calls are joined through that checkpoint.
 match only when nothing is written to the thread in between: after `update_state`,
 LangGraph resumes from the update's checkpoint instead.
 `gen_ai.agent.checkpointed` is recorded for every checkpoint LangGraph persists, which
-is one per step.
+is one per step. `gen_ai.agent.checkpoint.parent_id` is the checkpoint `put` was given
+to extend, so a replay or a second resume from the same checkpoint shows as a branch.
 
 Not captured:
 
