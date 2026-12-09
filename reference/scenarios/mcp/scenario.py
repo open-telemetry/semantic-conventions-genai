@@ -27,6 +27,8 @@ from mcp.shared.jsonrpc_dispatcher import JSONRPCDispatcher
 from mcp.shared.message import SessionMessage
 from mcp_types import INVALID_PARAMS, CallToolResult
 from opentelemetry import trace
+from opentelemetry.sdk.metrics import MeterProvider
+from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import SpanKind, StatusCode
@@ -621,8 +623,158 @@ async def run_scenarios() -> None:
             await run_tool_call_error_reference(session)
 
 
+async def _run_server_active_disconnect_check() -> None:
+    """Verify `mcp.server.operation.active` drops on POST disconnect while the handler is still blocked."""
+    reader = InMemoryMetricReader()
+    meter_provider = MeterProvider(metric_readers=[reader])
+    meter = meter_provider.get_meter("gen_ai.reference")
+    active_counter = meter.create_up_down_counter(
+        "mcp.server.operation.active",
+        unit="{operation}",
+        description="The number of MCP requests in progress as observed on the receiver.",
+    )
+    duration_histogram = meter.create_histogram(
+        "mcp.server.operation.duration",
+        unit="s",
+        description=(
+            "MCP request or notification duration as observed on the receiver "
+            "from the time it was received until the result or ack is sent."
+        ),
+        explicit_bucket_boundaries_advisory=_MCP_DURATION_BUCKETS,
+    )
+
+    def server_active_count(tool_name: str) -> int:
+        data = reader.get_metrics_data()
+        if data is None:
+            return 0
+        total = 0
+        for resource_metrics in data.resource_metrics:
+            for scope_metrics in resource_metrics.scope_metrics:
+                for metric in scope_metrics.metrics:
+                    if metric.name != "mcp.server.operation.active":
+                        continue
+                    for point in metric.data.data_points:
+                        if point.attributes and point.attributes.get("gen_ai.tool.name") == tool_name:
+                            total += int(point.value)
+        return total
+
+    handler_entered = asyncio.Event()
+    release_handler = asyncio.Event()
+    handler_exited = asyncio.Event()
+
+    mcp_server = _build_mcp_server()
+
+    @mcp_server.tool()
+    async def blocking_weather(location: str) -> dict[str, object]:
+        handler_entered.set()
+        try:
+            await release_handler.wait()
+            return {"location": location, "temperature_f": 72, "conditions": "sunny"}
+        finally:
+            handler_exited.set()
+
+    try:
+        with (
+            patch(f"{__name__}._reference_tracer", trace.NoOpTracer()),
+            patch(f"{__name__}._server_operation_active", active_counter),
+            patch(f"{__name__}._server_operation_duration", duration_histogram),
+        ):
+            async with _serve_mcp(mcp_server) as url:
+                host, port = mock_server_host_port(url)
+                assert host is not None and port is not None
+                headers = {
+                    "Accept": "application/json, text/event-stream",
+                    "Content-Type": "application/json",
+                }
+                async with create_mcp_http_client() as http_client:
+                    init_resp = await http_client.post(
+                        url,
+                        headers=headers,
+                        json={
+                            "jsonrpc": "2.0",
+                            "id": 1,
+                            "method": "initialize",
+                            "params": {
+                                "protocolVersion": "2025-11-25",
+                                "capabilities": {},
+                                "clientInfo": {"name": "disconnect-check", "version": "0.1"},
+                            },
+                        },
+                    )
+                    init_resp.raise_for_status()
+                    session_id = init_resp.headers["mcp-session-id"]
+                    protocol_version = init_resp.json()["result"]["protocolVersion"]
+
+                    notif_resp = await http_client.post(
+                        url,
+                        headers={
+                            **headers,
+                            "mcp-session-id": session_id,
+                            "mcp-protocol-version": protocol_version,
+                        },
+                        json={"jsonrpc": "2.0", "method": "notifications/initialized"},
+                    )
+                    notif_resp.raise_for_status()
+
+                call_body = json.dumps(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 2,
+                        "method": "tools/call",
+                        "params": {"name": "blocking_weather", "arguments": {"location": "Seattle"}},
+                    }
+                ).encode()
+                _, writer = await asyncio.open_connection(host, port)
+                try:
+                    writer.write(
+                        (
+                            f"POST /mcp HTTP/1.1\r\n"
+                            f"Host: {host}:{port}\r\n"
+                            f"Content-Type: application/json\r\n"
+                            f"Accept: application/json, text/event-stream\r\n"
+                            f"Mcp-Session-Id: {session_id}\r\n"
+                            f"Mcp-Protocol-Version: {protocol_version}\r\n"
+                            f"Content-Length: {len(call_body)}\r\n"
+                            f"\r\n"
+                        ).encode()
+                        + call_body
+                    )
+                    await writer.drain()
+                    await asyncio.wait_for(handler_entered.wait(), timeout=5.0)
+                    assert not handler_exited.is_set()
+                    assert server_active_count("blocking_weather") == 1, (
+                        "Expected mcp.server.operation.active == 1 while handler is blocked"
+                    )
+
+                    writer.close()
+                    await writer.wait_closed()
+
+                    deadline = time.monotonic() + 5.0
+                    while server_active_count("blocking_weather") != 0 and time.monotonic() < deadline:
+                        await asyncio.sleep(0.01)
+                    assert not handler_exited.is_set(), "Handler exited before disconnect decrement was observed"
+                    assert server_active_count("blocking_weather") == 0, (
+                        "Expected mcp.server.operation.active == 0 on POST disconnect before handler exits"
+                    )
+                finally:
+                    if not writer.is_closing():
+                        writer.close()
+                        await writer.wait_closed()
+                    release_handler.set()
+
+                await asyncio.wait_for(handler_exited.wait(), timeout=5.0)
+
+            assert server_active_count("blocking_weather") == 0, (
+                "Expected mcp.server.operation.active to stay 0 after handler exits (no double decrement)"
+            )
+    finally:
+        meter_provider.shutdown()
+
+
 def main() -> None:
     print("=== Reference Implementation: MCP Python SDK ===")
+    # Keep disconnect lifecycle check separate from the OTLP-exported reference run.
+    asyncio.run(_run_server_active_disconnect_check())
     tp, lp, mp = setup_otel()
     span_exporter = InMemorySpanExporter()
     tp.add_span_processor(SimpleSpanProcessor(span_exporter))
