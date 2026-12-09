@@ -259,7 +259,7 @@ events:
         requirement_level: required
       - ref: gen_ai.agent.checkpoint.id
         requirement_level:
-          recommended: When the pause is persisted in a checkpoint.
+          recommended: This attribute is recommended when the pause is persisted in a checkpoint.
       - ref: gen_ai.agent.id
         requirement_level: recommended
       - ref: gen_ai.agent.name
@@ -284,10 +284,10 @@ events:
         requirement_level: required
       - ref: gen_ai.agent.checkpoint.parent_id
         requirement_level:
-          recommended: When the library records the checkpoint this one extends.
+          recommended: This attribute is recommended when the library records the checkpoint this one extends.
       - ref: gen_ai.agent.pause.id
         requirement_level:
-          recommended: When the checkpoint is taken at a pause boundary.
+          recommended: This attribute is recommended when the checkpoint is taken at a pause boundary.
       - ref: gen_ai.agent.id
         requirement_level: recommended
       - ref: gen_ai.agent.name
@@ -327,7 +327,7 @@ events:
           conditionally_required: This attribute is conditionally required when the resumed work begins a new active execution segment and the instrumentation can identify the boundary it continues from.
       - ref: gen_ai.agent.pause.id
         requirement_level:
-          recommended: When `gen_ai.agent.resumed_from.type` is `checkpoint` and that checkpoint was taken at a pause boundary.
+          recommended: This attribute is recommended when `gen_ai.agent.resumed_from.type` is `checkpoint` and that checkpoint was taken at a pause boundary.
       - ref: gen_ai.agent.id
         requirement_level: recommended
       - ref: gen_ai.agent.name

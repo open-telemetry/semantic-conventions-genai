@@ -9,6 +9,7 @@ from typing import TypedDict
 from langchain_core.tools import StructuredTool, ToolException, tool
 from langgraph.callbacks import GraphCallbackHandler
 from langgraph.types import Command, interrupt
+from opentelemetry import trace
 from opentelemetry._logs import SeverityNumber
 from opentelemetry.trace import StatusCode
 from reference_shared import (
@@ -456,6 +457,8 @@ class LifecycleEventHandler(GraphCallbackHandler):
 
 
 def _emit_lifecycle(emitted, event_name, attributes):
+    # Each event belongs to the workflow span of the graph call that produced it.
+    assert trace.get_current_span().get_span_context().is_valid, f"{event_name} outside a workflow span"
     reference_event_logger().emit(event_name=event_name, attributes=attributes)
     emitted.append((event_name, attributes))
 
@@ -496,11 +499,23 @@ def run_lifecycle_reference():
     graph = builder.compile(checkpointer=report_checkpoints(InMemorySaver(), emitted), name="Approval graph")
 
     config = {"configurable": {"thread_id": "deploy-approval"}, "callbacks": [LifecycleEventHandler(emitted)]}
-    paused = graph.invoke({"request": "deploy"}, config)
+
+    def invoke_workflow(graph_input):
+        attributes = {"gen_ai.operation.name": "invoke_workflow"}
+        if is_root_invocation():
+            attributes["gen_ai.agent.invocation.root"] = True
+        with (
+            _reference_tracer.start_as_current_span(f"invoke_workflow {graph.name}", attributes=attributes) as span,
+            invocation_scope(),
+        ):
+            span.set_attribute("gen_ai.agent.name", graph.name)
+            return graph.invoke(graph_input, config)
+
+    paused = invoke_workflow({"request": "deploy"})
     written_before_resume = len(emitted)
     (pending,) = paused["__interrupt__"]
     print(f"    -> paused: {pending.value['question']}")
-    resumed = graph.invoke(Command(resume="approved"), config)
+    resumed = invoke_workflow(Command(resume="approved"))
     print(f"    -> resumed: {resumed['decision']}")
 
     # Conformance checks attribute names only, so check the correlation here.

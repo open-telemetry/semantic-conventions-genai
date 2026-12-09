@@ -1324,8 +1324,10 @@ attributes:
     brief: Identifier of a suspension boundary where agent execution paused awaiting an external condition.
     note: |
       Identifies one pause so that a later `gen_ai.agent.resumed` event may
-      name it via `gen_ai.agent.resumed_from.id`. The id only needs to be
-      unique within its `gen_ai.agent.execution.id`.
+      name it via `gen_ai.agent.resumed_from.id`. The id MUST be unique within
+      its `gen_ai.agent.execution.id`. When `gen_ai.agent.execution.id` is not
+      recorded, the id MUST be unique among the pauses of the producing
+      application.
     examples: ["pause_01J9Z3F", "approval-7741"]
     stability: development
   - key: gen_ai.agent.pause.reason

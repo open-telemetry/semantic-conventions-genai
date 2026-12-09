@@ -155,8 +155,10 @@ Semantic conventions for individual Generative AI frameworks SHOULD document
 how `gen_ai.agent.name` is recorded in the context of that framework.
 
 **[7] `gen_ai.agent.pause.id`:** Identifies one pause so that a later `gen_ai.agent.resumed` event may
-name it via `gen_ai.agent.resumed_from.id`. The id only needs to be
-unique within its `gen_ai.agent.execution.id`.
+name it via `gen_ai.agent.resumed_from.id`. The id MUST be unique within
+its `gen_ai.agent.execution.id`. When `gen_ai.agent.execution.id` is not
+recorded, the id MUST be unique among the pauses of the producing
+application.
 
 **[8] `gen_ai.agent.resumed_from.id`:** Carries the prior `gen_ai.agent.checkpoint.id` or `gen_ai.agent.pause.id`,
 as indicated by `gen_ai.agent.resumed_from.type`. Together with a shared
