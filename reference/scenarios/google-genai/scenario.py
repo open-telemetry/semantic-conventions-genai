@@ -919,11 +919,13 @@ def run_create_agent():
     """
     from google import genai
     from google.genai import types
+    from google.genai.agents import AgentConfigParam
 
     print("  [create_agent] Google GenAI: create agent")
     agent_name = "reference-agent"
     agent_description = "Reference managed agent."
     agent_system = "You are a helpful assistant."
+    agent_config: AgentConfigParam = {"type": "antigravity", "model": "gemini-4-carbon"}
 
     client = genai.Client(
         api_key="mock-key",
@@ -936,6 +938,7 @@ def run_create_agent():
     span_attributes = {
         "gen_ai.operation.name": "create_agent",
         "gen_ai.provider.name": "gcp.gemini",
+        "gen_ai.request.model": agent_config["model"],
         "gen_ai.agent.name": agent_name,
         "server.address": _SERVER_ADDRESS,
     }
@@ -947,6 +950,8 @@ def run_create_agent():
         try:
             agent = client.agents.create(
                 id=agent_name,
+                base_agent="antigravity-preview-09-2026",
+                agent_config=agent_config,
                 description=agent_description,
                 system_instruction=agent_system,
             )
