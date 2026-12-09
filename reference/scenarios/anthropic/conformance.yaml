@@ -25,6 +25,22 @@ scenarios:
           attributes:
             gen_ai.operation.name: text_completion
           type: gen_ai.client.inference
+      - match:
+          attributes:
+            gen_ai.operation.name: create_agent
+          type: gen_ai.create_agent.client
+      # chat_named_documents: each document `title` reaches its part's `name`,
+      # and input tokens include the mock's cache-write (5) and cache-read (3) tokens.
+      - match:
+          attributes:
+            gen_ai.operation.name: chat
+            gen_ai.usage.input_tokens: 33
+            gen_ai.usage.cache_write.input_tokens: 5
+            gen_ai.usage.cache_read.input_tokens: 3
+            gen_ai.input.messages: '[{"role":"user","parts":[{"content":"Compare the three attached contracts.","type":"text"},{"type":"blob","modality":"document","mime_type":"application/pdf","content":"JVBERi0xLjQKJW1vY2sgcGRmIGZvciByZWZlcmVuY2Ugc2NlbmFyaW8KJSVFT0YK","name":"Contract 2024"},{"type":"file","modality":"document","file_id":"file_011CNha8iCJcU1wXNR6q4V8w","name":"Contract 2025"},{"type":"uri","modality":"document","uri":"https://example.com/contracts/2026.pdf","name":"Contract 2026"}],"name":null}]'
+          type: gen_ai.client.inference
+        expect:
+          count: 1
   caller_close:
     run: uv run --frozen --python 3.12 --project . python -c 'import scenario; scenario.main(caller_close=True)'
     spans:
