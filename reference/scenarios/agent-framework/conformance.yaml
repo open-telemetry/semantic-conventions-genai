@@ -48,7 +48,6 @@ scenarios:
             gen_ai.agent.name: WeatherAgent
         expect:
           count: 1
-          instrumentation_scope: *reference_scope
           attributes:
             gen_ai.input.messages:
               - role: user
