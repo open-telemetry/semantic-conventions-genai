@@ -5,6 +5,10 @@ Sample documents validated against the committed JSON schemas in
 reports snapshotted alongside. They catch unintended changes to what a schema
 accepts or rejects, and document the intended behaviour by example.
 
+Documents are validated as consumers read them: properties with a `null` value
+are dropped first, since consumers should treat them the same as absent
+properties.
+
 ```bash
 make test-json-schemas                 # from the repo root
 uv run pytest                          # from docs/gen-ai/non-normative
@@ -51,7 +55,7 @@ errors:
 ```
 
 Each error records the JSON path of the offending value, the failing keyword,
-and the validator's message. For `anyOf` unions (nullable fields, message parts,
+and the validator's message. For `anyOf` unions (message parts,
 tool definitions), when a single branch's `type` matches or all branches fail
 the same way, that branch's errors are recorded directly instead of the outer
 `anyOf` failure.
