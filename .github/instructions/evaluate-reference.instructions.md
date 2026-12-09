@@ -31,5 +31,5 @@ examples.
   when checking where telemetry comes from.
 - Apply the [scenario scope rules](../../reference/CONTRIBUTING.md#scenario-scope)
   when deciding which cases need coverage.
-- Apply the [reference authoring instructions](../../reference/AGENTS.md#scenario-checks)
+- Apply the [reference authoring instructions](../../reference/AGENTS.md)
   when checking where scenario assertions live.
