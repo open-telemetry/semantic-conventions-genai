@@ -8,6 +8,17 @@ attribute_groups:
       - ref: gen_ai.response.model
         requirement_level: recommended
 
+  - id: metric_attributes.gen_ai.main_agent
+    visibility: internal
+    attributes:
+      - ref: gen_ai.main_agent.name
+        brief: >
+          The human-readable name of the top-level agent in the process for the
+          active invocation tree. If the top-level agent is unnamed, leave the
+          attribute unset.
+        requirement_level:
+          conditionally_required: If available.
+
   - id: metric_attributes.gen_ai.inference
     visibility: internal
     attributes:
@@ -18,6 +29,7 @@ attribute_groups:
           for that request. If that agent is unnamed, leave the attribute unset.
         requirement_level:
           conditionally_required: If available.
+      - ref_group: metric_attributes.gen_ai.main_agent
       - ref: gen_ai.response.service_tier
         requirement_level: recommended
 
@@ -31,6 +43,7 @@ attribute_groups:
           for that request. If that agent is unnamed, leave the attribute unset.
         requirement_level:
           conditionally_required: If available.
+      - ref_group: metric_attributes.gen_ai.main_agent
       - ref: gen_ai.response.service_tier
         requirement_level: recommended
         note: |
@@ -61,6 +74,7 @@ attribute_groups:
       - ref: gen_ai.agent.name
         requirement_level:
           conditionally_required: When available.
+      - ref_group: metric_attributes.gen_ai.main_agent
 
 metrics:
   - name: gen_ai.client.operation.duration
@@ -152,6 +166,7 @@ metrics:
       - ref_group: attributes.gen_ai.address_and_port
       - ref_group: attributes.gen_ai.error
       - ref_group: attributes.gen_ai.invoked_agent
+      - ref_group: metric_attributes.gen_ai.main_agent
       - ref: gen_ai.provider.name
         requirement_level:
           conditionally_required: If the GenAI provider of the agent service is known to the instrumentation.
@@ -273,6 +288,7 @@ metrics:
         requirement_level:
           conditionally_required: If and only if the invocation is not nested.
       - ref_group: attributes.gen_ai.invoked_agent
+      - ref_group: metric_attributes.gen_ai.main_agent
       - ref: gen_ai.request.model
         requirement_level:
           recommended: When `gen_ai.operation.name` is `invoke_agent`, if applicable.

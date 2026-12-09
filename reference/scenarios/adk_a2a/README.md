@@ -4,17 +4,25 @@ Google ADK serves an agent over A2A and delegates model calls to its Gemini clie
 
 | Operation | Should be instrumented here | Status |
 | --- | --- | --- |
-| `invoke_agent` (internal) | Yes, the served agent runs through ADK's `Agent.run_async` | Implemented |
+| `invoke_agent` (internal) | Yes, the served agent and coordinator run through ADK's `Agent.run_async` | Implemented |
+| `invoke_agent` (client) | Yes, `RemoteA2aAgent.run_async` invokes a remote A2A agent | Implemented |
 | `chat` | No, model calls belong to the Gemini client | Not emitted |
 
 The scenario suppresses SDK telemetry and wraps `Agent.run_async` in a
 reference span. It reads the configured model from the agent and gets token
 counts and the finish reason from ADK events before they become A2A responses.
 
-The duration metric records the same duration and model as the span. The
-scenario uses ADK's `before_model_callback` to count model calls. The agent has
-no tools configured, so the scenario does not record a tool-call count.
+The duration metric records the same duration and model as the span, along with
+`gen_ai.main_agent.name` propagated through the shared single-setter Context
+API. The scenario uses ADK's `before_model_callback` to count model calls. The
+agent has no tools configured, so the scenario does not record a tool-call
+count.
 
 The span's `gen_ai.main_agent` resource gets its name and description from the
 served AgentCard. The ID comes from `GEN_AI_MAIN_AGENT_ID` when set, or from
 the AgentCard URL otherwise.
+
+The `remote_delegation` scenario also runs a local ADK coordinator agent
+(`travel_coordinator`) that delegates to the served `travel_assistant` via
+`RemoteA2aAgent`, exercising `gen_ai.main_agent.name` propagation onto
+`gen_ai.client.invoke_agent.duration`.

@@ -31,7 +31,7 @@ Run `uv run update-reports` to regenerate.
 | [MCP Client](reports/mcp-client-span.md) | mcp |
 | [MCP Server](reports/mcp-server-span.md) | mcp |
 | [Create Agent](reports/create-agent-span.md) | anthropic, aws-bedrock-agent, azure-ai-foundry, google-genai, mistralai, openai-assistants |
-| [Invoke Agent Client](reports/invoke-agent-client-span.md) | aws-bedrock-agent, azure-ai-foundry, google-genai, openai-assistants |
+| [Invoke Agent Client](reports/invoke-agent-client-span.md) | adk_a2a, aws-bedrock-agent, azure-ai-foundry, google-genai, openai-assistants |
 | [Invoke Agent Internal](reports/invoke-agent-internal-span.md) | adk_a2a, agent-framework, autogen, crewai, google-adk, langchain, openai-agents, pydantic-ai |
 | [Plan](reports/plan-span.md) | crewai, langchain |
 | [Inference](reports/inference-span.md) | agent-framework, anthropic, aws-bedrock, azure-ai-inference, azure-openai, claude-agent-sdk, cohere, google-genai, groq, litellm, mistralai, openai, vertexai |
@@ -86,7 +86,7 @@ Run `uv run update-reports` to regenerate.
 | [Server Time Per Output Token](reports/gen-ai-server-time-per-output-token-metric.md) | transformers |
 | [Execute Tool Duration](reports/gen-ai-execute-tool-duration-metric.md) | google-adk |
 | [Retrieval Duration](reports/gen-ai-retrieval-duration-metric.md) | haystack, langchain, llamaindex |
-| [Client Invoke Agent Duration](reports/gen-ai-client-invoke-agent-duration-metric.md) | aws-bedrock-agent, azure-ai-foundry, google-genai, openai-assistants |
+| [Client Invoke Agent Duration](reports/gen-ai-client-invoke-agent-duration-metric.md) | adk_a2a, aws-bedrock-agent, azure-ai-foundry, google-genai, openai-assistants |
 | [Invoke Agent Inference Calls](reports/gen-ai-invoke-agent-inference-calls-metric.md) | adk_a2a, google-adk |
 | [Invoke Agent Tool Calls](reports/gen-ai-invoke-agent-tool-calls-metric.md) | google-adk |
 | [MCP Client Operation Duration](reports/mcp-client-operation-duration-metric.md) | mcp |

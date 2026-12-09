@@ -616,7 +616,11 @@ attributes:
   - key: gen_ai.main_agent.name
     type: string
     brief: The human-readable name of the top-level Generative AI agent in the process.
-    note: >
+    note: |
+      This attribute MUST have low cardinality. It is NOT RECOMMENDED to use
+      instrumentation-time constants, framework defaults, or type names such as "StateGraph". When no meaningful,
+      low-cardinality name is available, this attribute MUST NOT be captured by default.
+
       In Agent-to-Agent (A2A) communication, this maps to the `name` property declared
       in the Agent Card.
     examples: ["Math Tutor", "Fiction Writer"]

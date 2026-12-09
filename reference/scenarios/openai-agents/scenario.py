@@ -2,15 +2,15 @@
 
 Exercises: agent run with tool calling, agent-as-tool delegation, sandboxed
 command execution, a multi-agent run with handoffs wrapped in an invoke_runner
-span, and two-layer context propagation of gen_ai.agent.name onto openai
-client inference metrics (including Responses usage and streaming).
+span, and two-layer context propagation of gen_ai.agent.name and
+gen_ai.main_agent.name onto openai client inference metrics (including Responses
+usage and streaming).
 """
 
 import asyncio
 import json
 import os
 import posixpath
-from contextlib import contextmanager
 from contextvars import ContextVar
 from time import perf_counter
 from unittest.mock import patch
@@ -22,12 +22,14 @@ from agents.models.openai_chatcompletions import OpenAIChatCompletionsModel
 from agents.models.openai_responses import OpenAIResponsesModel
 from agents.run import AgentRunner
 from agents.tool import FunctionTool, ToolContext
-from opentelemetry import context as otel_context
 from opentelemetry import trace
 from opentelemetry._logs import SeverityNumber
 from opentelemetry.trace import StatusCode
 from reference_shared import (
+    agent_context,
     flush_and_shutdown,
+    get_agent_name,
+    get_main_agent_name,
     invocation_scope,
     is_root_invocation,
     mock_server_host_port,
@@ -44,7 +46,6 @@ SANDBOX_SHELL = "/bin/bash"
 _reference_tracer = reference_tracer()
 _reference_meter = reference_meter()
 
-_AGENT_NAME_KEY = otel_context.create_key("gen_ai.agent.name")
 _CLIENT_DURATION_BUCKETS = [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]
 _TOKEN_USAGE_BUCKETS = [
     1,
@@ -120,16 +121,6 @@ _reasoning_output_tokens = _reference_meter.create_counter(
 )
 
 
-@contextmanager
-def _agent_context(agent_name: str | None):
-    """Propagate the name of the agent performing the operation in OTel context."""
-    token = otel_context.attach(otel_context.set_value(_AGENT_NAME_KEY, agent_name or None))
-    try:
-        yield
-    finally:
-        otel_context.detach(token)
-
-
 def _inference_metric_attributes(
     request_model: str,
     response_model: str | None,
@@ -138,6 +129,7 @@ def _inference_metric_attributes(
     *,
     service_tier: str | None = None,
     agent_name: str | None = None,
+    main_agent_name: str | None = None,
 ) -> dict:
     attributes = {
         "gen_ai.operation.name": "chat",
@@ -150,6 +142,8 @@ def _inference_metric_attributes(
         attributes["gen_ai.response.service_tier"] = service_tier
     if agent_name:
         attributes["gen_ai.agent.name"] = agent_name
+    if main_agent_name:
+        attributes["gen_ai.main_agent.name"] = main_agent_name
     if host:
         attributes["server.address"] = host
     if port is not None:
@@ -220,7 +214,7 @@ def _extract_responses_usage(usage) -> dict[str, int]:
 
 
 class _ObservedAsyncChatStream:
-    """Client-layer wrapper recording streaming inference metrics with the agent name from context."""
+    """Client-layer wrapper recording streaming inference metrics with agent names from context."""
 
     def __init__(
         self,
@@ -230,14 +224,16 @@ class _ObservedAsyncChatStream:
         host: str | None,
         port: int | None,
         agent_name: str | None,
+        main_agent_name: str | None,
         started_at: float,
-        recorded_agents: list[str | None],
+        recorded_agents: list[tuple[str | None, str | None]],
     ):
         self._stream = stream
         self._request_model = request_model
         self._host = host
         self._port = port
         self._agent_name = agent_name
+        self._main_agent_name = main_agent_name
         self._started_at = started_at
         self._recorded_agents = recorded_agents
         self._response_model: str | None = None
@@ -278,8 +274,10 @@ class _ObservedAsyncChatStream:
                 self._port,
                 service_tier=self._service_tier,
                 agent_name=self._agent_name,
+                main_agent_name=self._main_agent_name,
             )
             assert chunk_attributes.get("gen_ai.agent.name") == self._agent_name
+            assert chunk_attributes.get("gen_ai.main_agent.name") == self._main_agent_name
             if self._previous_output_at is None:
                 _time_to_first_chunk.record(received_at - self._started_at, chunk_attributes)
             else:
@@ -300,20 +298,24 @@ class _ObservedAsyncChatStream:
             self._port,
             service_tier=self._service_tier,
             agent_name=self._agent_name,
+            main_agent_name=self._main_agent_name,
         )
-        self._recorded_agents.append(metric_attributes.get("gen_ai.agent.name"))
+        self._recorded_agents.append(
+            (metric_attributes.get("gen_ai.agent.name"), metric_attributes.get("gen_ai.main_agent.name"))
+        )
         _record_inference_metrics(perf_counter() - self._started_at, self._usage, metric_attributes)
 
 
-def _instrument_openai_client(client: openai.AsyncOpenAI) -> list[str | None]:
-    """Simulate in-process openai client metric instrumentation reading gen_ai.agent.name from context."""
+def _instrument_openai_client(client: openai.AsyncOpenAI) -> list[tuple[str | None, str | None]]:
+    """Simulate in-process openai client metric instrumentation reading agent names from context."""
     host, port = mock_server_host_port(str(client.base_url))
-    recorded_agents: list[str | None] = []
+    recorded_agents: list[tuple[str | None, str | None]] = []
 
     original_chat_create = client.chat.completions.create
 
     async def _metered_chat_create(*args, **kwargs):
-        agent_name = otel_context.get_value(_AGENT_NAME_KEY)
+        agent_name = get_agent_name()
+        main_agent_name = get_main_agent_name()
         request_model = kwargs["model"]
         started_at = perf_counter()
         response = await original_chat_create(*args, **kwargs)
@@ -324,6 +326,7 @@ def _instrument_openai_client(client: openai.AsyncOpenAI) -> list[str | None]:
                 host=host,
                 port=port,
                 agent_name=agent_name,
+                main_agent_name=main_agent_name,
                 started_at=started_at,
                 recorded_agents=recorded_agents,
             )
@@ -334,8 +337,11 @@ def _instrument_openai_client(client: openai.AsyncOpenAI) -> list[str | None]:
             port,
             service_tier=response.service_tier,
             agent_name=agent_name,
+            main_agent_name=main_agent_name,
         )
-        recorded_agents.append(metric_attributes.get("gen_ai.agent.name"))
+        recorded_agents.append(
+            (metric_attributes.get("gen_ai.agent.name"), metric_attributes.get("gen_ai.main_agent.name"))
+        )
         _record_inference_metrics(perf_counter() - started_at, _extract_chat_usage(response.usage), metric_attributes)
         return response
 
@@ -344,7 +350,8 @@ def _instrument_openai_client(client: openai.AsyncOpenAI) -> list[str | None]:
     original_responses_create = client.responses.create
 
     async def _metered_responses_create(*args, **kwargs):
-        agent_name = otel_context.get_value(_AGENT_NAME_KEY)
+        agent_name = get_agent_name()
+        main_agent_name = get_main_agent_name()
         request_model = kwargs["model"]
         started_at = perf_counter()
         response = await original_responses_create(*args, **kwargs)
@@ -355,8 +362,11 @@ def _instrument_openai_client(client: openai.AsyncOpenAI) -> list[str | None]:
             port,
             service_tier=response.service_tier,
             agent_name=agent_name,
+            main_agent_name=main_agent_name,
         )
-        recorded_agents.append(metric_attributes.get("gen_ai.agent.name"))
+        recorded_agents.append(
+            (metric_attributes.get("gen_ai.agent.name"), metric_attributes.get("gen_ai.main_agent.name"))
+        )
         _record_inference_metrics(
             perf_counter() - started_at, _extract_responses_usage(response.usage), metric_attributes
         )
@@ -470,7 +480,7 @@ async def _emit_agent_span(client, agent, input_text, *, stream: bool = False, *
         _reference_tracer.start_as_current_span(
             f"invoke_agent {agent.name}", attributes=agent_span_attributes, record_exception=False
         ) as agent_span,
-        _agent_context(agent.name),
+        agent_context(agent.name),
     ):
         try:
             if agent.instructions:
@@ -576,7 +586,7 @@ async def run_agent():
 
     print("  [agent_run] agent with tool calling (reference implementation)")
     await _emit_agent_span(client, agent, input_text)
-    assert recorded_agents and set(recorded_agents) == {"test-agent"}, recorded_agents
+    assert recorded_agents and set(recorded_agents) == {("test-agent", "test-agent")}, recorded_agents
 
 
 async def run_tool_error_reference():
@@ -704,7 +714,7 @@ async def run_agent_as_tool_delegation():
             _reference_tracer.start_as_current_span(
                 f"invoke_agent {starting_agent.name}", attributes=agent_span_attributes, record_exception=False
             ) as agent_span,
-            _agent_context(starting_agent.name),
+            agent_context(starting_agent.name),
         ):
             try:
                 agent_span.set_attribute(
@@ -773,7 +783,11 @@ async def run_agent_as_tool_delegation():
         patch.object(client.chat.completions, "create", _capture_create),
     ):
         result = await Runner.run(caller, input_text)
-    assert recorded_agents == ["assistant", "weather-specialist", "assistant"], recorded_agents
+    assert recorded_agents == [
+        ("assistant", "assistant"),
+        ("weather-specialist", "assistant"),
+        ("assistant", "assistant"),
+    ], recorded_agents
     print(f"    -> {str(result.final_output)[:60]}")
 
 
@@ -874,14 +888,14 @@ async def run_command_execution():
     try:
         for input_text, command in runs:
             allowed_command = command
-            with _agent_context(agent.name):
+            with agent_context(agent.name):
                 result = await Runner.run(
                     agent,
                     input_text,
                     run_config=RunConfig(sandbox=SandboxRunConfig(session=session)),
                 )
             print(f"    -> {str(result.final_output)[:60]}")
-        assert recorded_agents and set(recorded_agents) == {"command-agent"}, recorded_agents
+        assert recorded_agents and set(recorded_agents) == {("command-agent", "command-agent")}, recorded_agents
     finally:
         await session.shutdown()
 
@@ -913,8 +927,10 @@ async def run_runner():
     original_execute_handoffs = turn_resolution.execute_handoffs
     original_run_single_turn = agent_run.run_single_turn
     original_create = client.chat.completions.create
+    # Preserve gen_ai.main_agent.name across pass_control handoffs where the source turn's context ends first.
+    handoff_main_agents: dict[tuple[int, int], str] = {}
 
-    async def traced_execute_handoffs(*, public_agent, run_handoffs, **kwargs):
+    async def traced_execute_handoffs(*, public_agent, run_handoffs, context_wrapper, **kwargs):
         # The SDK executes only the first handoff when a model requests several.
         selected = run_handoffs[0]
         original_invoke = selected.handoff.on_invoke_handoff
@@ -935,6 +951,8 @@ async def run_runner():
                     target = await original_invoke(context, arguments)
                     span.set_attribute("gen_ai.transfer.mode", "pass_control")
                     span.set_attribute("gen_ai.transfer.target.name", target.name)
+                    if main_agent := get_main_agent_name():
+                        handoff_main_agents[(id(context_wrapper), id(target))] = main_agent
                     span.set_attribute(
                         "gen_ai.tool.call.result", json.loads(selected.handoff.get_transfer_message(target))
                     )
@@ -950,9 +968,11 @@ async def run_runner():
                     raise
 
         with patch.object(selected.handoff, "on_invoke_handoff", traced_invoke):
-            return await original_execute_handoffs(public_agent=public_agent, run_handoffs=run_handoffs, **kwargs)
+            return await original_execute_handoffs(
+                public_agent=public_agent, run_handoffs=run_handoffs, context_wrapper=context_wrapper, **kwargs
+            )
 
-    async def traced_run_single_turn(*, bindings, **kwargs):
+    async def traced_run_single_turn(*, bindings, context_wrapper, **kwargs):
         agent = bindings.public_agent
         attributes = {
             "gen_ai.operation.name": "invoke_agent",
@@ -961,14 +981,15 @@ async def run_runner():
         }
         if is_root_invocation():
             attributes["gen_ai.agent.invocation.root"] = True
+        inherited_main = handoff_main_agents.pop((id(context_wrapper), id(agent)), None)
         with (
             _reference_tracer.start_as_current_span(
                 f"invoke_agent {agent.name}", attributes=attributes, record_exception=False
             ) as span,
-            _agent_context(agent.name),
+            agent_context(agent.name, inherited_main_agent=inherited_main),
         ):
             try:
-                result = await original_run_single_turn(bindings=bindings, **kwargs)
+                result = await original_run_single_turn(bindings=bindings, context_wrapper=context_wrapper, **kwargs)
                 span.set_attribute("gen_ai.usage.input_tokens", result.model_response.usage.input_tokens)
                 span.set_attribute("gen_ai.usage.output_tokens", result.model_response.usage.output_tokens)
                 parts = []
@@ -1029,7 +1050,7 @@ async def run_runner():
             patch.object(client.chat.completions, "create", capture_create),
         ):
             result = await Runner.run(agent_a, input_text)
-        assert recorded_agents == ["agent-a", "agent-b"], recorded_agents
+        assert recorded_agents == [("agent-a", "agent-a"), ("agent-b", "agent-a")], recorded_agents
 
         if result.final_output:
             output_messages = [
@@ -1064,7 +1085,10 @@ async def run_agent_responses_and_streaming():
     )
     print("  [streaming] streamed agent run (reference implementation)")
     await _emit_agent_span(client, streaming_agent, "Say hello in a short sentence.", stream=True)
-    assert recorded_agents == ["responses-agent", "streaming-agent"], recorded_agents
+    assert recorded_agents == [
+        ("responses-agent", "responses-agent"),
+        ("streaming-agent", "streaming-agent"),
+    ], recorded_agents
 
 
 def main():

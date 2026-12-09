@@ -15,6 +15,7 @@
 | Attribute | Supporting Libraries |
 | --- | --- |
 | gen_ai.agent.name | [openai-agents] |
+| gen_ai.main_agent.name | [openai-agents] |
 | gen_ai.request.model | [anthropic], [openai], [openai-agents] |
 | server.port | [anthropic], [openai], [openai-agents] |
 

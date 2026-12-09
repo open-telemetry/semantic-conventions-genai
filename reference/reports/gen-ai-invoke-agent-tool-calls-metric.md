@@ -13,5 +13,6 @@
 | Attribute | Supporting Libraries |
 | --- | --- |
 | gen_ai.agent.name | [google-adk] |
+| gen_ai.main_agent.name | [google-adk] |
 
 [google-adk]: ../scenarios/google-adk/scenario.py

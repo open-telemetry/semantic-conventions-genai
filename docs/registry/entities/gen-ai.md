@@ -29,5 +29,10 @@ Instrumentation MUST NOT generate `gen_ai.main_agent.id` from an in-memory or pr
 
 **[2] `gen_ai.main_agent.description`:** In Agent-to-Agent (A2A) communication, this maps to the `description` property declared in the Agent Card.
 
-**[3] `gen_ai.main_agent.name`:** In Agent-to-Agent (A2A) communication, this maps to the `name` property declared in the Agent Card.
+**[3] `gen_ai.main_agent.name`:** This attribute MUST have low cardinality. It is NOT RECOMMENDED to use
+instrumentation-time constants, framework defaults, or type names such as "StateGraph". When no meaningful,
+low-cardinality name is available, this attribute MUST NOT be captured by default.
+
+In Agent-to-Agent (A2A) communication, this maps to the `name` property declared
+in the Agent Card.
 

@@ -6,6 +6,11 @@ owns the agent, workflow, tool, and memory operations it runs directly.
 
 The scenario excludes ADK's native spans, metrics, and logs from the reference capture.
 The agent span and duration use the same interval at `BaseAgent.run_async`.
+Agent invocations propagate `gen_ai.agent.name` and `gen_ai.main_agent.name`
+via the shared single-setter OpenTelemetry Context API (including across
+`AgentTool` delegation and `TransferToAgentTool` `pass_control` handoffs) and
+record `gen_ai.main_agent.name` on `gen_ai.invoke_agent.duration`,
+`gen_ai.invoke_agent.inference_calls`, and `gen_ai.invoke_agent.tool_calls`.
 Runner spans and durations cover `Runner.run_async` separately. Each tool duration
 matches its `execute_tool` span, including when a skill tool reports a failure in its result.
 Each agent invocation counts the tool executions and `Gemini.generate_content_async`

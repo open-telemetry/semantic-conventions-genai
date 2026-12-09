@@ -46,16 +46,30 @@ On operations where `gen_ai.agent.name` identifies the target (`invoke_agent`,
 `create_agent`, or A2A client spans), instrumentations MUST NOT populate it from
 outer context.
 
-Each language ecosystem SHOULD provide a shared API with two operations on
+Each language ecosystem SHOULD provide a shared API with three operations on
 OpenTelemetry Context:
 
 - Given a Context, return the current agent name, if any.
-- Given a Context and an optional agent name, return a Context with that name
-  set or cleared, preserving all other values.
+- Given a Context, return the main agent name, if any.
+- Given a Context and an optional agent name, return a Context with the current
+  agent name set or cleared, preserving all other values. When the Context does
+  not already have a main agent name set and a non-empty agent name is provided,
+  this operation also sets the main agent name to that name; once set, the main
+  agent name is preserved across nested operations (including when the current
+  agent name is cleared for an unnamed nested agent).
 
 Agent instrumentations SHOULD use this API to set `gen_ai.agent.name` to the
 agent's name, or clear it when the agent has no name, for operations performed
-by that agent.
+by that agent. Because the setter records `gen_ai.main_agent.name` once on the
+first named agent in the Context, outermost named invocations populate both
+attributes, nested invocations preserve the outermost `gen_ai.main_agent.name`,
+and unnamed outermost invocations (for example, `invoke_runner` or an unnamed
+agent) leave `gen_ai.main_agent.name` unset until a named agent runs. For
+`pass_control` handoffs where the source agent's Context ends before the target
+agent starts, agent instrumentations SHOULD preserve the source agent's
+`gen_ai.main_agent.name` into the target agent's Context (for example, by
+seeding the target Context with the source's main agent name before setting the
+target's own agent name).
 
 Instrumentations SHOULD NOT propagate attributes not listed here.
 Instrumentations SHOULD NOT use these attributes on signals that don't reference them
@@ -63,5 +77,6 @@ explicitly.
 
 * [`gen_ai.agent.name`](/docs/registry/attributes/gen-ai.md#gen-ai-agent-name)
 * [`gen_ai.conversation.id`](/docs/registry/attributes/gen-ai.md#gen-ai-conversation-id)
+* [`gen_ai.main_agent.name`](/docs/registry/attributes/gen-ai.md#gen-ai-main-agent-name)
 
 [DocumentStatus]: https://opentelemetry.io/docs/specs/otel/document-status
