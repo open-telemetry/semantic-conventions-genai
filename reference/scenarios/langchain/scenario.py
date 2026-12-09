@@ -1,6 +1,7 @@
 """Reference implementation for LangChain retrieval, planning, tool and workflow (LangGraph) runs."""
 
 import asyncio
+import functools
 import os
 import time
 from typing import TypedDict
@@ -418,104 +419,99 @@ def approval_node(state: ApprovalState) -> ApprovalState:
 class LifecycleEventHandler(GraphCallbackHandler):
     """Reports LangGraph's interrupt and resume callbacks as agent lifecycle events.
 
-    LangGraph fires `on_interrupt` with the checkpoint whose pending writes hold
-    the interrupt, and `on_resume` when a later run re-runs the node from that
-    checkpoint. The resuming call gets a new `run_id`, so the run id cannot tie the
-    two together. Only the pause checkpoint is reported: it is the one a later run
-    resumes from, and the one the pause id joins.
+    Only values carried by the callback events are recorded. LangGraph has no id
+    that spans the interrupted call and the call that resumes it, so
+    `gen_ai.agent.execution.id` is not set.
     """
 
     # LangChain logs and swallows handler errors by default, which would hide
     # missing events instead of failing the scenario.
     raise_error = True
 
-    def __init__(self, graph, config):
-        self._graph = graph
-        self._config = config
-        self.emitted = {}
-
-    def _emit(self, event_name, attributes):
-        reference_event_logger().emit(event_name=event_name, attributes=attributes)
-        assert event_name not in self.emitted, f"{event_name} emitted twice"
-        self.emitted[event_name] = attributes
-
-    def _snapshot(self, checkpoint_id):
-        return self._graph.get_state({"configurable": {**self._config["configurable"], "checkpoint_id": checkpoint_id}})
-
-    def _execution_id(self, snapshot):
-        # Each run starts by writing one checkpoint with `source == "input"`. The
-        # checkpoints of an interrupted run, and of the run that resumes it, descend
-        # from that checkpoint, so its id identifies the execution across both calls.
-        while snapshot.metadata["source"] != "input":
-            snapshot = self._graph.get_state(snapshot.parent_config)
-        return snapshot.config["configurable"]["checkpoint_id"]
+    def __init__(self, emitted):
+        self._emitted = emitted
 
     def on_interrupt(self, event):
-        (pending,) = event.interrupts
-        execution_id = self._execution_id(self._snapshot(event.checkpoint_id))
         # The interrupt payload is application-defined, so the library cannot tell
         # why the run paused and `gen_ai.agent.pause.reason` is left unset.
-        self._emit(
-            "gen_ai.agent.checkpointed",
+        for pending in event.interrupts:
+            _emit_lifecycle(
+                self._emitted,
+                "gen_ai.agent.paused",
+                {
+                    "gen_ai.agent.pause.id": pending.id,
+                    "gen_ai.agent.checkpoint.id": event.checkpoint_id,
+                },
+            )
+
+    def on_resume(self, event):
+        _emit_lifecycle(
+            self._emitted,
+            "gen_ai.agent.resumed",
             {
-                "gen_ai.agent.execution.id": execution_id,
-                "gen_ai.agent.checkpoint.id": event.checkpoint_id,
-                "gen_ai.agent.pause.id": pending.id,
-                "gen_ai.agent.name": self._graph.name,
-            },
-        )
-        self._emit(
-            "gen_ai.agent.paused",
-            {
-                "gen_ai.agent.execution.id": execution_id,
-                "gen_ai.agent.pause.id": pending.id,
-                "gen_ai.agent.name": self._graph.name,
+                "gen_ai.agent.resumed_from.type": "checkpoint",
+                "gen_ai.agent.resumed_from.id": event.checkpoint_id,
             },
         )
 
-    def on_resume(self, event):
-        snapshot = self._snapshot(event.checkpoint_id)
-        # The checkpoint still holds the interrupt the run paused on.
-        (pending,) = snapshot.interrupts
-        self._emit(
-            "gen_ai.agent.resumed",
-            {
-                "gen_ai.agent.execution.id": self._execution_id(snapshot),
-                "gen_ai.agent.resumed_from.type": "checkpoint",
-                "gen_ai.agent.resumed_from.id": event.checkpoint_id,
-                "gen_ai.agent.pause.id": pending.id,
-                "gen_ai.agent.name": self._graph.name,
-            },
+
+def _emit_lifecycle(emitted, event_name, attributes):
+    reference_event_logger().emit(event_name=event_name, attributes=attributes)
+    emitted.append((event_name, attributes))
+
+
+def report_checkpoints(saver, emitted):
+    """Wrap the saver passed to `compile()` so every persisted checkpoint is reported.
+
+    LangGraph writes a checkpoint at every step, and `put` returns the config
+    holding the id it persisted.
+    """
+    put = saver.put
+
+    @functools.wraps(put)
+    def traced_put(config, checkpoint, metadata, new_versions):
+        saved = put(config, checkpoint, metadata, new_versions)
+        _emit_lifecycle(
+            emitted,
+            "gen_ai.agent.checkpointed",
+            {"gen_ai.agent.checkpoint.id": saved["configurable"]["checkpoint_id"]},
         )
+        return saved
+
+    saver.put = traced_put
+    return saver
 
 
 def run_lifecycle_reference():
     """Scenario: a LangGraph run that pauses on `interrupt()` and is resumed by a second call."""
-    print("  [lifecycle] LangGraph interrupt and resume (reference implementation)")
+    print("  [lifecycle] LangGraph interrupt() and Command(resume=...) (reference implementation)")
     from langgraph.checkpoint.memory import InMemorySaver
     from langgraph.graph import END, START, StateGraph
 
+    emitted = []
     builder = StateGraph(ApprovalState)
     builder.add_node("approval", approval_node)
     builder.add_edge(START, "approval")
     builder.add_edge("approval", END)
-    graph = builder.compile(checkpointer=InMemorySaver(), name="Approval graph")
+    graph = builder.compile(checkpointer=report_checkpoints(InMemorySaver(), emitted), name="Approval graph")
 
-    thread = {"configurable": {"thread_id": "deploy-approval"}}
-    handler = LifecycleEventHandler(graph, thread)
-    paused = graph.invoke({"request": "deploy"}, {**thread, "callbacks": [handler]})
-    print(f"    -> paused: {paused['__interrupt__'][0].value['question']}")
-    resumed = graph.invoke(Command(resume="approved"), {**thread, "callbacks": [handler]})
+    config = {"configurable": {"thread_id": "deploy-approval"}, "callbacks": [LifecycleEventHandler(emitted)]}
+    paused = graph.invoke({"request": "deploy"}, config)
+    (pending,) = paused["__interrupt__"]
+    print(f"    -> paused: {pending.value['question']}")
+    resumed = graph.invoke(Command(resume="approved"), config)
     print(f"    -> resumed: {resumed['decision']}")
 
     # Conformance checks attribute names only, so check the correlation here.
-    checkpointed, paused_event, resumed_event = (
-        handler.emitted[name] for name in ("gen_ai.agent.checkpointed", "gen_ai.agent.paused", "gen_ai.agent.resumed")
-    )
-    execution_ids = {e["gen_ai.agent.execution.id"] for e in (checkpointed, paused_event, resumed_event)}
-    assert len(execution_ids) == 1, execution_ids
-    assert resumed_event["gen_ai.agent.resumed_from.id"] == checkpointed["gen_ai.agent.checkpoint.id"]
-    assert resumed_event["gen_ai.agent.pause.id"] == paused_event["gen_ai.agent.pause.id"]
+    def of(name):
+        return [attributes for event_name, attributes in emitted if event_name == name]
+
+    (paused_event,) = of("gen_ai.agent.paused")
+    (resumed_event,) = of("gen_ai.agent.resumed")
+    checkpoint_ids = [e["gen_ai.agent.checkpoint.id"] for e in of("gen_ai.agent.checkpointed")]
+    assert paused_event["gen_ai.agent.pause.id"] == pending.id
+    assert paused_event["gen_ai.agent.checkpoint.id"] in checkpoint_ids
+    assert resumed_event["gen_ai.agent.resumed_from.id"] == paused_event["gen_ai.agent.checkpoint.id"]
 
 
 def main():

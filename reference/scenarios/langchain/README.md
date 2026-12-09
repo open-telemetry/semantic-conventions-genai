@@ -30,20 +30,22 @@ The internal agent invocation error handler records a correlated
 `gen_ai.invoke_agent.exception` WARN log. This scenario does not exercise that path.
 
 The lifecycle events come from LangGraph's `GraphCallbackHandler.on_interrupt` and
-`on_resume` callbacks. The resuming call gets a new `run_id`, so
-`gen_ai.agent.execution.id` is the id of the run's `input` checkpoint, which the
-checkpoints of both the paused and the resumed call descend from.
-`gen_ai.agent.pause.id` is the LangGraph `Interrupt.id`, and
-`gen_ai.agent.checkpoint.id` and `gen_ai.agent.resumed_from.id` are the checkpoint
-the run paused at and resumed from. `gen_ai.agent.pause.reason` is not set: the
-`interrupt()` payload is application-defined, so LangGraph cannot tell why the run
-paused.
+`on_resume` callbacks and from wrapping the checkpointer passed to `compile()`.
+`gen_ai.agent.pause.id` is the LangGraph `Interrupt.id`. `gen_ai.agent.checkpoint.id`
+on `gen_ai.agent.paused` and `gen_ai.agent.resumed_from.id` are the checkpoint the run
+paused at and resumed from, so the two calls are joined through that checkpoint. They
+match only when nothing is written to the thread in between: after `update_state`,
+LangGraph resumes from the update's checkpoint instead.
+`gen_ai.agent.checkpointed` is recorded for every checkpoint LangGraph persists, which
+is one per step.
 
-The execution id needs the `input` checkpoint to be persisted, which LangGraph does
-not do with `durability="exit"`. The resumed checkpoint is the one the run paused at
-only when nothing is written to the thread in between; after `update_state`, LangGraph
-resumes from the update's checkpoint instead. Static breakpoints
-(`interrupt_before`/`interrupt_after`) fire `on_interrupt` with no `Interrupt`, so
-there is no pause id to report. Only the pause checkpoint is reported as
-`gen_ai.agent.checkpointed`, although LangGraph saves one at every step, because it
-is the checkpoint the run resumes from.
+Not captured:
+
+- `gen_ai.agent.execution.id`: LangGraph has no id that spans the interrupted call and
+  the call that resumes it. `thread_id` is reused across runs and the callback
+  `run_id` changes on resume.
+- `gen_ai.agent.pause.reason`: the `interrupt()` payload is application-defined.
+- `gen_ai.agent.pause.id` on `gen_ai.agent.checkpointed` and `gen_ai.agent.resumed`:
+  the checkpointer and the resume callback do not carry the interrupt.
+- Static breakpoints (`interrupt_before`/`interrupt_after`) fire `on_interrupt` with no
+  `Interrupt`, so there is no pause id to report.

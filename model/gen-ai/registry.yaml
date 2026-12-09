@@ -1308,10 +1308,15 @@ attributes:
       agent may produce many executions over time. This id ties together the
       active execution segments of one logical run even when they are separated
       by a suspend/resume boundary, a process restart, or export into different
-      traces. Instrumentations MUST record the same value on all agent
-      lifecycle events defined in this document that belong to the same
-      logical execution. The value MUST be unique among the executions of the
-      producing application.
+      traces. When recorded, instrumentations MUST record the same value on
+      all agent lifecycle events defined in this document that belong to the
+      same logical execution. The value MUST be unique among the executions of
+      the producing application.
+
+      Instrumentations MUST NOT synthesize this id or substitute a session,
+      thread, or conversation id for it. When the library exposes no such id,
+      it is omitted, and segments are joined through
+      `gen_ai.agent.resumed_from.id` and the checkpoint or pause it names.
     examples: ["exec_01J9Z2K7Qn", "run-2026-08-09-reconciliation"]
     stability: development
   - key: gen_ai.agent.pause.id

@@ -89,7 +89,7 @@ The event name MUST be `gen_ai.agent.paused`.
 
 Agent execution paused awaiting an external condition, such as human approval or an external system.
 
-Records the suspension of a long-running or asynchronous agent execution. The pause id identifies this boundary for a later `gen_ai.agent.resumed` record; it is required so that a later `gen_ai.agent.resumed` record can name this pause.
+Records the suspension of a long-running or asynchronous agent execution. The pause id identifies this boundary for a later `gen_ai.agent.resumed` record; it is required so that a later `gen_ai.agent.resumed` record can name this pause. When the pause is persisted in a checkpoint, recording the checkpoint id joins the pause to that checkpoint, so a consumer holding a `gen_ai.agent.resumed` record that names the checkpoint can identify the pause.
 
 **Requirement level:** [Recommended](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/signal-requirement-level.md).
 
@@ -97,29 +97,41 @@ Records the suspension of a long-running or asynchronous agent execution. The pa
 
 | Key | Stability | [Requirement Level](https://opentelemetry.io/docs/specs/semconv/general/attribute-requirement-level/) | Value Type | Description | Example Values |
 | --- | --- | --- | --- | --- | --- |
-| [`gen_ai.agent.execution.id`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Required` | string | Unique identifier for a single end-to-end execution run of an agent. [1] | `exec_01J9Z2K7Qn`; `run-2026-08-09-reconciliation` |
-| [`gen_ai.agent.pause.id`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Required` | string | Identifier of a suspension boundary where agent execution paused awaiting an external condition. [2] | `pause_01J9Z3F`; `approval-7741` |
-| [`gen_ai.agent.id`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string | The unique and stable identifier of the GenAI hosted agent resource. [3] | `asst_5j66UpCpwteGg4YSxUnt7lPY`; `arn:aws:bedrock:us-east-1:123:agent/42`; `urn:agent:projects-123:projects:123:locations:us-east1:aiplatform:reasoningEngines:456` |
-| [`gen_ai.agent.name`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string | Human-readable name of the GenAI agent or workflow provided by the application. [4] | `Math Tutor`; `Fiction Writer` |
+| [`gen_ai.agent.pause.id`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Required` | string | Identifier of a suspension boundary where agent execution paused awaiting an external condition. [1] | `pause_01J9Z3F`; `approval-7741` |
+| [`gen_ai.agent.execution.id`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` [2] | string | Unique identifier for a single end-to-end execution run of an agent. [3] | `exec_01J9Z2K7Qn`; `run-2026-08-09-reconciliation` |
+| [`gen_ai.agent.checkpoint.id`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` When the pause is persisted in a checkpoint. | string | Identifier of a persisted agent state checkpoint. [4] | `ck_001`; `chk_8f3a2d` |
+| [`gen_ai.agent.id`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string | The unique and stable identifier of the GenAI hosted agent resource. [5] | `asst_5j66UpCpwteGg4YSxUnt7lPY`; `arn:aws:bedrock:us-east-1:123:agent/42`; `urn:agent:projects-123:projects:123:locations:us-east1:aiplatform:reasoningEngines:456` |
+| [`gen_ai.agent.name`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string | Human-readable name of the GenAI agent or workflow provided by the application. [6] | `Math Tutor`; `Fiction Writer` |
 | [`gen_ai.agent.pause.reason`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string | The reason agent execution paused. | `human_input`; `external_system` |
 
-**[1] `gen_ai.agent.execution.id`:** Distinct from `gen_ai.agent.id` (the agent's stable identity): the same
-agent may produce many executions over time. This id ties together the
-active execution segments of one logical run even when they are separated
-by a suspend/resume boundary, a process restart, or export into different
-traces. Instrumentations MUST record the same value on all agent
-lifecycle events defined in this document that belong to the same
-logical execution. The value MUST be unique among the executions of the
-producing application.
-
-**[2] `gen_ai.agent.pause.id`:** Identifies one pause so that a later `gen_ai.agent.resumed` event may
+**[1] `gen_ai.agent.pause.id`:** Identifies one pause so that a later `gen_ai.agent.resumed` event may
 name it via `gen_ai.agent.resumed_from.id`. The id only needs to be
 unique within its `gen_ai.agent.execution.id`.
 
-**[3] `gen_ai.agent.id`:** For hosted agents, this SHOULD be the provider-assigned stable identifier of the agent resource such as [AWS Bedrock agent ARN](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_agent_Agent.html) or [GCP Agent Registry identifier](https://docs.cloud.google.com/agent-registry/concepts#agent-identifier).
+**[2] `gen_ai.agent.execution.id`:** This attribute is conditionally required when the library exposes an identifier for the execution that stays the same across its suspension boundaries.
+
+**[3] `gen_ai.agent.execution.id`:** Distinct from `gen_ai.agent.id` (the agent's stable identity): the same
+agent may produce many executions over time. This id ties together the
+active execution segments of one logical run even when they are separated
+by a suspend/resume boundary, a process restart, or export into different
+traces. When recorded, instrumentations MUST record the same value on
+all agent lifecycle events defined in this document that belong to the
+same logical execution. The value MUST be unique among the executions of
+the producing application.
+
+Instrumentations MUST NOT synthesize this id or substitute a session,
+thread, or conversation id for it. When the library exposes no such id,
+it is omitted, and segments are joined through
+`gen_ai.agent.resumed_from.id` and the checkpoint or pause it names.
+
+**[4] `gen_ai.agent.checkpoint.id`:** Used for durable-recovery correlation. When resumed work continues from a
+checkpoint, this is the value carried in `gen_ai.agent.resumed_from.id`
+with `gen_ai.agent.resumed_from.type` set to `checkpoint`.
+
+**[5] `gen_ai.agent.id`:** For hosted agents, this SHOULD be the provider-assigned stable identifier of the agent resource such as [AWS Bedrock agent ARN](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_agent_Agent.html) or [GCP Agent Registry identifier](https://docs.cloud.google.com/agent-registry/concepts#agent-identifier).
 It's NOT RECOMMENDED to record in-memory agent instance ids on this attribute due to their transient nature.
 
-**[4] `gen_ai.agent.name`:** This attribute MUST have low cardinality. It is NOT RECOMMENDED to use
+**[6] `gen_ai.agent.name`:** This attribute MUST have low cardinality. It is NOT RECOMMENDED to use
 instrumentation-time constants, framework defaults, or type names such as "StateGraph". When no meaningful,
 low-cardinality name is available, this attribute MUST NOT be captured by default.
 
@@ -161,35 +173,42 @@ Records the persistence of agent state such that execution can later continue fr
 | Key | Stability | [Requirement Level](https://opentelemetry.io/docs/specs/semconv/general/attribute-requirement-level/) | Value Type | Description | Example Values |
 | --- | --- | --- | --- | --- | --- |
 | [`gen_ai.agent.checkpoint.id`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Required` | string | Identifier of a persisted agent state checkpoint. [1] | `ck_001`; `chk_8f3a2d` |
-| [`gen_ai.agent.execution.id`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Required` | string | Unique identifier for a single end-to-end execution run of an agent. [2] | `exec_01J9Z2K7Qn`; `run-2026-08-09-reconciliation` |
-| [`gen_ai.agent.id`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string | The unique and stable identifier of the GenAI hosted agent resource. [3] | `asst_5j66UpCpwteGg4YSxUnt7lPY`; `arn:aws:bedrock:us-east-1:123:agent/42`; `urn:agent:projects-123:projects:123:locations:us-east1:aiplatform:reasoningEngines:456` |
-| [`gen_ai.agent.name`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string | Human-readable name of the GenAI agent or workflow provided by the application. [4] | `Math Tutor`; `Fiction Writer` |
-| [`gen_ai.agent.pause.id`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` When the checkpoint is taken at a pause boundary. | string | Identifier of a suspension boundary where agent execution paused awaiting an external condition. [5] | `pause_01J9Z3F`; `approval-7741` |
+| [`gen_ai.agent.execution.id`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` [2] | string | Unique identifier for a single end-to-end execution run of an agent. [3] | `exec_01J9Z2K7Qn`; `run-2026-08-09-reconciliation` |
+| [`gen_ai.agent.id`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string | The unique and stable identifier of the GenAI hosted agent resource. [4] | `asst_5j66UpCpwteGg4YSxUnt7lPY`; `arn:aws:bedrock:us-east-1:123:agent/42`; `urn:agent:projects-123:projects:123:locations:us-east1:aiplatform:reasoningEngines:456` |
+| [`gen_ai.agent.name`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string | Human-readable name of the GenAI agent or workflow provided by the application. [5] | `Math Tutor`; `Fiction Writer` |
+| [`gen_ai.agent.pause.id`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` When the checkpoint is taken at a pause boundary. | string | Identifier of a suspension boundary where agent execution paused awaiting an external condition. [6] | `pause_01J9Z3F`; `approval-7741` |
 
 **[1] `gen_ai.agent.checkpoint.id`:** Used for durable-recovery correlation. When resumed work continues from a
 checkpoint, this is the value carried in `gen_ai.agent.resumed_from.id`
 with `gen_ai.agent.resumed_from.type` set to `checkpoint`.
 
-**[2] `gen_ai.agent.execution.id`:** Distinct from `gen_ai.agent.id` (the agent's stable identity): the same
+**[2] `gen_ai.agent.execution.id`:** This attribute is conditionally required when the library exposes an identifier for the execution that stays the same across its suspension boundaries.
+
+**[3] `gen_ai.agent.execution.id`:** Distinct from `gen_ai.agent.id` (the agent's stable identity): the same
 agent may produce many executions over time. This id ties together the
 active execution segments of one logical run even when they are separated
 by a suspend/resume boundary, a process restart, or export into different
-traces. Instrumentations MUST record the same value on all agent
-lifecycle events defined in this document that belong to the same
-logical execution. The value MUST be unique among the executions of the
-producing application.
+traces. When recorded, instrumentations MUST record the same value on
+all agent lifecycle events defined in this document that belong to the
+same logical execution. The value MUST be unique among the executions of
+the producing application.
 
-**[3] `gen_ai.agent.id`:** For hosted agents, this SHOULD be the provider-assigned stable identifier of the agent resource such as [AWS Bedrock agent ARN](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_agent_Agent.html) or [GCP Agent Registry identifier](https://docs.cloud.google.com/agent-registry/concepts#agent-identifier).
+Instrumentations MUST NOT synthesize this id or substitute a session,
+thread, or conversation id for it. When the library exposes no such id,
+it is omitted, and segments are joined through
+`gen_ai.agent.resumed_from.id` and the checkpoint or pause it names.
+
+**[4] `gen_ai.agent.id`:** For hosted agents, this SHOULD be the provider-assigned stable identifier of the agent resource such as [AWS Bedrock agent ARN](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_agent_Agent.html) or [GCP Agent Registry identifier](https://docs.cloud.google.com/agent-registry/concepts#agent-identifier).
 It's NOT RECOMMENDED to record in-memory agent instance ids on this attribute due to their transient nature.
 
-**[4] `gen_ai.agent.name`:** This attribute MUST have low cardinality. It is NOT RECOMMENDED to use
+**[5] `gen_ai.agent.name`:** This attribute MUST have low cardinality. It is NOT RECOMMENDED to use
 instrumentation-time constants, framework defaults, or type names such as "StateGraph". When no meaningful,
 low-cardinality name is available, this attribute MUST NOT be captured by default.
 
 Semantic conventions for individual Generative AI frameworks SHOULD document
 how `gen_ai.agent.name` is recorded in the context of that framework.
 
-**[5] `gen_ai.agent.pause.id`:** Identifies one pause so that a later `gen_ai.agent.resumed` event may
+**[6] `gen_ai.agent.pause.id`:** Identifies one pause so that a later `gen_ai.agent.resumed` event may
 name it via `gen_ai.agent.resumed_from.id`. The id only needs to be
 unique within its `gen_ai.agent.execution.id`.
 
@@ -210,7 +229,7 @@ The event name MUST be `gen_ai.agent.resumed`.
 
 Agent execution resumed after a suspended boundary.
 
-When the resumed work begins a new active execution segment (after a process restart, durable recovery, resumption in a different worker, or when the prior segment was exported in a different trace), instrumentations MUST record the same `gen_ai.agent.execution.id` as the suspended segment. When the instrumentation can identify the boundary the segment continues from, it MUST also record `gen_ai.agent.resumed_from.type` and `gen_ai.agent.resumed_from.id`. Otherwise both are omitted and the event carries the execution id alone: instrumentations MUST NOT synthesize a boundary id or substitute a session or workflow id for one. Without the id, resumptions of the same execution from different boundaries cannot be told apart. When resumption continues within the same still-open span, instrumentations SHOULD NOT record the `resumed_from` pair. The two attributes MUST be recorded together or not at all. When the segment continues from a checkpoint taken at a pause boundary, recording the pause id lets a consumer identify the pause without retrieving the `gen_ai.agent.checkpointed` record.
+When the resumed work begins a new active execution segment (after a process restart, durable recovery, resumption in a different worker, or when the prior segment was exported in a different trace) and `gen_ai.agent.execution.id` is recorded, instrumentations MUST record the same value as the suspended segment. When the instrumentation can identify the boundary the segment continues from, it MUST also record `gen_ai.agent.resumed_from.type` and `gen_ai.agent.resumed_from.id`. Otherwise both are omitted: instrumentations MUST NOT synthesize a boundary id or substitute a session or workflow id for one. Without the id, resumptions of the same execution from different boundaries cannot be told apart. When resumption continues within the same still-open span, instrumentations SHOULD NOT record the `resumed_from` pair. The two attributes MUST be recorded together or not at all. When the segment continues from a checkpoint taken at a pause boundary, recording the pause id lets a consumer identify the pause without retrieving the `gen_ai.agent.checkpointed` record.
 
 **Requirement level:** [Recommended](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/signal-requirement-level.md).
 
@@ -218,25 +237,32 @@ When the resumed work begins a new active execution segment (after a process res
 
 | Key | Stability | [Requirement Level](https://opentelemetry.io/docs/specs/semconv/general/attribute-requirement-level/) | Value Type | Description | Example Values |
 | --- | --- | --- | --- | --- | --- |
-| [`gen_ai.agent.execution.id`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Required` | string | Unique identifier for a single end-to-end execution run of an agent. [1] | `exec_01J9Z2K7Qn`; `run-2026-08-09-reconciliation` |
-| [`gen_ai.agent.resumed_from.id`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` [2] | string | Identifier of the suspended boundary this resumed segment continues from. [3] | `ck_001`; `pause_01J9Z3F` |
-| [`gen_ai.agent.resumed_from.type`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` [4] | string | The kind of suspended boundary this resumed segment continues from. [5] | `checkpoint`; `pause` |
-| [`gen_ai.agent.id`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string | The unique and stable identifier of the GenAI hosted agent resource. [6] | `asst_5j66UpCpwteGg4YSxUnt7lPY`; `arn:aws:bedrock:us-east-1:123:agent/42`; `urn:agent:projects-123:projects:123:locations:us-east1:aiplatform:reasoningEngines:456` |
-| [`gen_ai.agent.name`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string | Human-readable name of the GenAI agent or workflow provided by the application. [7] | `Math Tutor`; `Fiction Writer` |
-| [`gen_ai.agent.pause.id`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` [8] | string | Identifier of a suspension boundary where agent execution paused awaiting an external condition. [9] | `pause_01J9Z3F`; `approval-7741` |
+| [`gen_ai.agent.execution.id`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` [1] | string | Unique identifier for a single end-to-end execution run of an agent. [2] | `exec_01J9Z2K7Qn`; `run-2026-08-09-reconciliation` |
+| [`gen_ai.agent.resumed_from.id`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` [3] | string | Identifier of the suspended boundary this resumed segment continues from. [4] | `ck_001`; `pause_01J9Z3F` |
+| [`gen_ai.agent.resumed_from.type`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` [5] | string | The kind of suspended boundary this resumed segment continues from. [6] | `checkpoint`; `pause` |
+| [`gen_ai.agent.id`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string | The unique and stable identifier of the GenAI hosted agent resource. [7] | `asst_5j66UpCpwteGg4YSxUnt7lPY`; `arn:aws:bedrock:us-east-1:123:agent/42`; `urn:agent:projects-123:projects:123:locations:us-east1:aiplatform:reasoningEngines:456` |
+| [`gen_ai.agent.name`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string | Human-readable name of the GenAI agent or workflow provided by the application. [8] | `Math Tutor`; `Fiction Writer` |
+| [`gen_ai.agent.pause.id`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` [9] | string | Identifier of a suspension boundary where agent execution paused awaiting an external condition. [10] | `pause_01J9Z3F`; `approval-7741` |
 
-**[1] `gen_ai.agent.execution.id`:** Distinct from `gen_ai.agent.id` (the agent's stable identity): the same
+**[1] `gen_ai.agent.execution.id`:** This attribute is conditionally required when the library exposes an identifier for the execution that stays the same across its suspension boundaries.
+
+**[2] `gen_ai.agent.execution.id`:** Distinct from `gen_ai.agent.id` (the agent's stable identity): the same
 agent may produce many executions over time. This id ties together the
 active execution segments of one logical run even when they are separated
 by a suspend/resume boundary, a process restart, or export into different
-traces. Instrumentations MUST record the same value on all agent
-lifecycle events defined in this document that belong to the same
-logical execution. The value MUST be unique among the executions of the
-producing application.
+traces. When recorded, instrumentations MUST record the same value on
+all agent lifecycle events defined in this document that belong to the
+same logical execution. The value MUST be unique among the executions of
+the producing application.
 
-**[2] `gen_ai.agent.resumed_from.id`:** This attribute is conditionally required when the resumed work begins a new active execution segment and the instrumentation can identify the boundary it continues from.
+Instrumentations MUST NOT synthesize this id or substitute a session,
+thread, or conversation id for it. When the library exposes no such id,
+it is omitted, and segments are joined through
+`gen_ai.agent.resumed_from.id` and the checkpoint or pause it names.
 
-**[3] `gen_ai.agent.resumed_from.id`:** Carries the prior `gen_ai.agent.checkpoint.id` or `gen_ai.agent.pause.id`,
+**[3] `gen_ai.agent.resumed_from.id`:** This attribute is conditionally required when the resumed work begins a new active execution segment and the instrumentation can identify the boundary it continues from.
+
+**[4] `gen_ai.agent.resumed_from.id`:** Carries the prior `gen_ai.agent.checkpoint.id` or `gen_ai.agent.pause.id`,
 as indicated by `gen_ai.agent.resumed_from.type`. Together with a shared
 `gen_ai.agent.execution.id`, this lets a backend reconstruct the
 suspend/resume chain even when the original record is closed, sampled
@@ -246,9 +272,9 @@ It names the boundary the segment continued from, not checkpoint
 ancestry or the branch the run continued on. A runtime-owned identifier
 MAY be used when it identifies that boundary.
 
-**[4] `gen_ai.agent.resumed_from.type`:** This attribute is conditionally required when the resumed work begins a new active execution segment and the instrumentation can identify the boundary it continues from.
+**[5] `gen_ai.agent.resumed_from.type`:** This attribute is conditionally required when the resumed work begins a new active execution segment and the instrumentation can identify the boundary it continues from.
 
-**[5] `gen_ai.agent.resumed_from.type`:** Carrying the boundary kind at all means a consumer holding only the
+**[6] `gen_ai.agent.resumed_from.type`:** Carrying the boundary kind at all means a consumer holding only the
 resumed record can tell what it references without resolving the
 counterpart event, which may be closed, sampled out, or exported in a
 different trace. It is carried as a flat attribute alongside
@@ -257,19 +283,19 @@ different trace. It is carried as a flat attribute alongside
 `gen_ai.agent.resumed_from.type` and `gen_ai.agent.resumed_from.id`
 together or not at all.
 
-**[6] `gen_ai.agent.id`:** For hosted agents, this SHOULD be the provider-assigned stable identifier of the agent resource such as [AWS Bedrock agent ARN](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_agent_Agent.html) or [GCP Agent Registry identifier](https://docs.cloud.google.com/agent-registry/concepts#agent-identifier).
+**[7] `gen_ai.agent.id`:** For hosted agents, this SHOULD be the provider-assigned stable identifier of the agent resource such as [AWS Bedrock agent ARN](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_agent_Agent.html) or [GCP Agent Registry identifier](https://docs.cloud.google.com/agent-registry/concepts#agent-identifier).
 It's NOT RECOMMENDED to record in-memory agent instance ids on this attribute due to their transient nature.
 
-**[7] `gen_ai.agent.name`:** This attribute MUST have low cardinality. It is NOT RECOMMENDED to use
+**[8] `gen_ai.agent.name`:** This attribute MUST have low cardinality. It is NOT RECOMMENDED to use
 instrumentation-time constants, framework defaults, or type names such as "StateGraph". When no meaningful,
 low-cardinality name is available, this attribute MUST NOT be captured by default.
 
 Semantic conventions for individual Generative AI frameworks SHOULD document
 how `gen_ai.agent.name` is recorded in the context of that framework.
 
-**[8] `gen_ai.agent.pause.id`:** When `gen_ai.agent.resumed_from.type` is `checkpoint` and that checkpoint was taken at a pause boundary.
+**[9] `gen_ai.agent.pause.id`:** When `gen_ai.agent.resumed_from.type` is `checkpoint` and that checkpoint was taken at a pause boundary.
 
-**[9] `gen_ai.agent.pause.id`:** Identifies one pause so that a later `gen_ai.agent.resumed` event may
+**[10] `gen_ai.agent.pause.id`:** Identifies one pause so that a later `gen_ai.agent.resumed` event may
 name it via `gen_ai.agent.resumed_from.id`. The id only needs to be
 unique within its `gen_ai.agent.execution.id`.
 

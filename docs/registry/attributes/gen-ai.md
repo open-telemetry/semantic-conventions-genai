@@ -111,10 +111,15 @@ with `gen_ai.agent.resumed_from.type` set to `checkpoint`.
 agent may produce many executions over time. This id ties together the
 active execution segments of one logical run even when they are separated
 by a suspend/resume boundary, a process restart, or export into different
-traces. Instrumentations MUST record the same value on all agent
-lifecycle events defined in this document that belong to the same
-logical execution. The value MUST be unique among the executions of the
-producing application.
+traces. When recorded, instrumentations MUST record the same value on
+all agent lifecycle events defined in this document that belong to the
+same logical execution. The value MUST be unique among the executions of
+the producing application.
+
+Instrumentations MUST NOT synthesize this id or substitute a session,
+thread, or conversation id for it. When the library exposes no such id,
+it is omitted, and segments are joined through
+`gen_ai.agent.resumed_from.id` and the checkpoint or pause it names.
 
 **[3] `gen_ai.agent.id`:** For hosted agents, this SHOULD be the provider-assigned stable identifier of the agent resource such as [AWS Bedrock agent ARN](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_agent_Agent.html) or [GCP Agent Registry identifier](https://docs.cloud.google.com/agent-registry/concepts#agent-identifier).
 It's NOT RECOMMENDED to record in-memory agent instance ids on this attribute due to their transient nature.

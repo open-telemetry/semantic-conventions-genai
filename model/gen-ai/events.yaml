@@ -244,15 +244,22 @@ events:
       Records the suspension of a long-running or asynchronous agent
       execution. The pause id identifies this boundary for a later
       `gen_ai.agent.resumed` record; it is required so that a later
-      `gen_ai.agent.resumed` record can name this pause.
+      `gen_ai.agent.resumed` record can name this pause. When the pause is
+      persisted in a checkpoint, recording the checkpoint id joins the pause
+      to that checkpoint, so a consumer holding a `gen_ai.agent.resumed`
+      record that names the checkpoint can identify the pause.
     stability: development
     attributes:
       - ref: gen_ai.agent.execution.id
-        requirement_level: required
+        requirement_level:
+          conditionally_required: This attribute is conditionally required when the library exposes an identifier for the execution that stays the same across its suspension boundaries.
       - ref: gen_ai.agent.pause.reason
         requirement_level: recommended
       - ref: gen_ai.agent.pause.id
         requirement_level: required
+      - ref: gen_ai.agent.checkpoint.id
+        requirement_level:
+          recommended: When the pause is persisted in a checkpoint.
       - ref: gen_ai.agent.id
         requirement_level: recommended
       - ref: gen_ai.agent.name
@@ -271,7 +278,8 @@ events:
     stability: development
     attributes:
       - ref: gen_ai.agent.execution.id
-        requirement_level: required
+        requirement_level:
+          conditionally_required: This attribute is conditionally required when the library exposes an identifier for the execution that stays the same across its suspension boundaries.
       - ref: gen_ai.agent.checkpoint.id
         requirement_level: required
       - ref: gen_ai.agent.pause.id
@@ -288,14 +296,14 @@ events:
     note: >
       When the resumed work begins a new active execution segment (after a
       process restart, durable recovery, resumption in a different worker, or
-      when the prior segment was exported in a different trace),
-      instrumentations MUST record the same `gen_ai.agent.execution.id` as the
-      suspended segment. When the instrumentation can identify the boundary
-      the segment continues from, it MUST also record
+      when the prior segment was exported in a different trace) and
+      `gen_ai.agent.execution.id` is recorded, instrumentations MUST record the
+      same value as the suspended segment. When the instrumentation can
+      identify the boundary the segment continues from, it MUST also record
       `gen_ai.agent.resumed_from.type` and `gen_ai.agent.resumed_from.id`.
-      Otherwise both are omitted and the event carries the execution id alone:
-      instrumentations MUST NOT synthesize a boundary id or substitute a
-      session or workflow id for one. Without the id, resumptions of the same
+      Otherwise both are omitted: instrumentations MUST NOT synthesize a
+      boundary id or substitute a session or workflow id for one. Without the
+      id, resumptions of the same
       execution from different boundaries cannot be told apart. When
       resumption continues within the same still-open span, instrumentations
       SHOULD NOT record the `resumed_from` pair. The two attributes MUST be
@@ -306,7 +314,8 @@ events:
     stability: development
     attributes:
       - ref: gen_ai.agent.execution.id
-        requirement_level: required
+        requirement_level:
+          conditionally_required: This attribute is conditionally required when the library exposes an identifier for the execution that stays the same across its suspension boundaries.
       - ref: gen_ai.agent.resumed_from.type
         requirement_level:
           conditionally_required: This attribute is conditionally required when the resumed work begins a new active execution segment and the instrumentation can identify the boundary it continues from.
