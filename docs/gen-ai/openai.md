@@ -476,6 +476,7 @@ reported following their own conventions.
 ### Embeddings
 
 See [common embeddings span definition](./client-embeddings.md#span-gen_aiclientembeddings).
+`gen_ai.provider.name` MUST be set to `"openai"`.
 
 ### Fetch response
 
