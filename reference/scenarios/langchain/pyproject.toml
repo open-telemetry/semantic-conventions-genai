@@ -6,6 +6,7 @@ dependencies = [
     "langchain==1.5.3",
     "langchain-experimental==0.4.2",
     "langchain-openai==1.8.8",
+    "langgraph==1.2.24",
     "openai==3.66.0",
     "genai-reference-shared",
 ]

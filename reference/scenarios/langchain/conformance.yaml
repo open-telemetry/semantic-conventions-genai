@@ -16,6 +16,10 @@ scenarios:
         context:
           attribute_key: process.exit.code
         reason: Registry validation does not recognize this process attribute referenced by the command-tool refinement.
+    events:
+      - gen_ai.agent.checkpointed
+      - gen_ai.agent.paused
+      - gen_ai.agent.resumed
     spans:
       - match:
           attributes:
@@ -32,9 +36,20 @@ scenarios:
       - match:
           attributes:
             gen_ai.operation.name: invoke_workflow
+            gen_ai.agent.name: Weather graph
           type: gen_ai.invoke_agent.internal
         expect:
           count: 1
+          attributes:
+            gen_ai.agent.invocation.root: true
+      # One workflow span per graph call: the call that pauses and the call that resumes.
+      - match:
+          attributes:
+            gen_ai.operation.name: invoke_workflow
+            gen_ai.agent.name: Approval graph
+          type: gen_ai.invoke_agent.internal
+        expect:
+          count: 2
           attributes:
             gen_ai.agent.invocation.root: true
       - match:

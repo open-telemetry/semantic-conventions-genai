@@ -1,11 +1,15 @@
 """Reference implementation for LangChain retrieval, planning, tool and workflow (LangGraph) runs."""
 
 import asyncio
+import functools
 import os
 import time
 from typing import TypedDict
 
 from langchain_core.tools import StructuredTool, ToolException, tool
+from langgraph.callbacks import GraphCallbackHandler
+from langgraph.types import Command, interrupt
+from opentelemetry import trace
 from opentelemetry._logs import SeverityNumber
 from opentelemetry.trace import StatusCode
 from reference_shared import (
@@ -402,6 +406,137 @@ async def run_workflow_reference():
         print(f"    -> {final_output[:60]}")
 
 
+class ApprovalState(TypedDict, total=False):
+    request: str
+    decision: str
+
+
+def approval_node(state: ApprovalState) -> ApprovalState:
+    """Graph node that pauses the run until a decision is supplied on resume."""
+    decision = interrupt({"question": f"Approve {state['request']}?"})
+    return {"decision": decision}
+
+
+class LifecycleEventHandler(GraphCallbackHandler):
+    """Reports LangGraph's interrupt and resume callbacks as agent lifecycle events.
+
+    Only values carried by the callback events are recorded. LangGraph has no id
+    that spans the interrupted call and the call that resumes it, so
+    `gen_ai.agent.execution.id` is not set.
+    """
+
+    # LangChain logs and swallows handler errors by default, which would hide
+    # missing events instead of failing the scenario.
+    raise_error = True
+
+    def __init__(self, emitted):
+        self._emitted = emitted
+
+    def on_interrupt(self, event):
+        # The interrupt payload is application-defined, so the library cannot tell
+        # why the run paused and `gen_ai.agent.pause.reason` is left unset.
+        for pending in event.interrupts:
+            _emit_lifecycle(
+                self._emitted,
+                "gen_ai.agent.paused",
+                {
+                    "gen_ai.agent.pause.id": pending.id,
+                    "gen_ai.agent.checkpoint.id": event.checkpoint_id,
+                },
+            )
+
+    def on_resume(self, event):
+        _emit_lifecycle(
+            self._emitted,
+            "gen_ai.agent.resumed",
+            {
+                "gen_ai.agent.resumed_from.type": "checkpoint",
+                "gen_ai.agent.resumed_from.id": event.checkpoint_id,
+            },
+        )
+
+
+def _emit_lifecycle(emitted, event_name, attributes):
+    # Each event belongs to the workflow span of the graph call that produced it.
+    assert trace.get_current_span().get_span_context().is_valid, f"{event_name} outside a workflow span"
+    reference_event_logger().emit(event_name=event_name, attributes=attributes)
+    emitted.append((event_name, attributes))
+
+
+def report_checkpoints(saver, emitted):
+    """Wrap the saver passed to `compile()` so every persisted checkpoint is reported.
+
+    LangGraph writes a checkpoint at every step. `put` receives the config of the
+    checkpoint being extended and returns the config holding the id it persisted.
+    """
+    put = saver.put
+
+    @functools.wraps(put)
+    def traced_put(config, checkpoint, metadata, new_versions):
+        saved = put(config, checkpoint, metadata, new_versions)
+        attributes = {"gen_ai.agent.checkpoint.id": saved["configurable"]["checkpoint_id"]}
+        parent_id = config["configurable"].get("checkpoint_id")
+        if parent_id is not None:
+            attributes["gen_ai.agent.checkpoint.parent_id"] = parent_id
+        _emit_lifecycle(emitted, "gen_ai.agent.checkpointed", attributes)
+        return saved
+
+    saver.put = traced_put
+    return saver
+
+
+def run_lifecycle_reference():
+    """Scenario: a LangGraph run that pauses on `interrupt()` and is resumed by a second call."""
+    print("  [lifecycle] LangGraph interrupt() and Command(resume=...) (reference implementation)")
+    from langgraph.checkpoint.memory import InMemorySaver
+    from langgraph.graph import END, START, StateGraph
+
+    emitted = []
+    builder = StateGraph(ApprovalState)
+    builder.add_node("approval", approval_node)
+    builder.add_edge(START, "approval")
+    builder.add_edge("approval", END)
+    graph = builder.compile(checkpointer=report_checkpoints(InMemorySaver(), emitted), name="Approval graph")
+
+    config = {"configurable": {"thread_id": "deploy-approval"}, "callbacks": [LifecycleEventHandler(emitted)]}
+
+    def invoke_workflow(graph_input):
+        attributes = {"gen_ai.operation.name": "invoke_workflow"}
+        if is_root_invocation():
+            attributes["gen_ai.agent.invocation.root"] = True
+        with (
+            _reference_tracer.start_as_current_span(f"invoke_workflow {graph.name}", attributes=attributes) as span,
+            invocation_scope(),
+        ):
+            span.set_attribute("gen_ai.agent.name", graph.name)
+            return graph.invoke(graph_input, config)
+
+    paused = invoke_workflow({"request": "deploy"})
+    written_before_resume = len(emitted)
+    (pending,) = paused["__interrupt__"]
+    print(f"    -> paused: {pending.value['question']}")
+    resumed = invoke_workflow(Command(resume="approved"))
+    print(f"    -> resumed: {resumed['decision']}")
+
+    # Conformance checks attribute names only, so check the correlation here.
+    def of(name):
+        return [attributes for event_name, attributes in emitted if event_name == name]
+
+    (paused_event,) = of("gen_ai.agent.paused")
+    (resumed_event,) = of("gen_ai.agent.resumed")
+    checkpoint_ids = [e["gen_ai.agent.checkpoint.id"] for e in of("gen_ai.agent.checkpointed")]
+    assert paused_event["gen_ai.agent.pause.id"] == pending.id
+    assert paused_event["gen_ai.agent.checkpoint.id"] in checkpoint_ids
+    assert resumed_event["gen_ai.agent.resumed_from.id"] == paused_event["gen_ai.agent.checkpoint.id"]
+    # The first checkpoint written after the resume extends the one resumed from.
+    first_after_resume = next(
+        attributes
+        for event_name, attributes in emitted[written_before_resume:]
+        if event_name == "gen_ai.agent.checkpointed"
+    )
+    assert first_after_resume["gen_ai.agent.checkpoint.parent_id"] == resumed_event["gen_ai.agent.resumed_from.id"]
+
+
 def main():
     print("=== Reference Implementation: LangChain Reference ===")
 
@@ -412,6 +547,7 @@ def main():
     run_execute_tool_reference(get_forecast)
     run_command_execution_reference()
     asyncio.run(run_workflow_reference())
+    run_lifecycle_reference()
 
     flush_and_shutdown(tp, lp, mp)
 

@@ -860,6 +860,7 @@ dependencies = [
     { name = "langchain" },
     { name = "langchain-experimental" },
     { name = "langchain-openai" },
+    { name = "langgraph" },
     { name = "openai" },
 ]
 
@@ -869,6 +870,7 @@ requires-dist = [
     { name = "langchain", specifier = "==1.5.3" },
     { name = "langchain-experimental", specifier = "==0.4.2" },
     { name = "langchain-openai", specifier = "==1.8.8" },
+    { name = "langgraph", specifier = "==1.2.24" },
     { name = "openai", specifier = "==3.66.0" },
 ]
 
