@@ -28,6 +28,9 @@ and the target comes from `ToolContext.actions.transfer_to_agent` after the
 tool executes. The transfer records `pass_control`; the target's separate
 `BaseAgent.run_async` span starts after the transfer tool returns.
 
+The skill scenario calls ADK's script tool with a bundled script path and reads
+`process.exit.code` from the tool result when the script ran.
+
 | Operation | Should be instrumented here | Status |
 | --- | --- | --- |
 | inference (`chat`) | No — delegates to the model client (`google-genai`) | ✅ Correctly not emitted |
