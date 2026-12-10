@@ -115,6 +115,7 @@ When systems report both used tokens and billable tokens, instrumentation MUST r
 See `gen_ai.token.modality` attribute for how to split tokens by modality.
 Instrumentation SHOULD record contributions from successful and failed inference operations. Each measurement MUST be a known, strictly positive modality contribution.
 When a contribution's modality cannot reliably be determined, instrumentation MUST set `gen_ai.token.modality` to `unknown`.
+Instrumentations SHOULD NOT record this metric when the entire response is served from a response cache (`gen_ai.response.cached` is `true`), whether client-side, framework-level, or remote gateway, because no model tokens were consumed by the cached call.
 
 **Requirement level:** [Recommended](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/signal-requirement-level.md).
 
@@ -290,6 +291,7 @@ When systems report both used tokens and billable tokens, instrumentation MUST r
 See `gen_ai.token.modality` attribute for how to split tokens by modality.
 Instrumentation SHOULD record contributions from successful and failed inference operations. Each measurement MUST be a known, strictly positive modality contribution.
 When a contribution's modality cannot reliably be determined, instrumentation MUST set `gen_ai.token.modality` to `unknown`.
+Instrumentations SHOULD NOT record this metric when the entire response is served from a response cache (`gen_ai.response.cached` is `true`), whether client-side, framework-level, or remote gateway, because no model tokens were consumed by the cached call.
 
 **Requirement level:** [Recommended](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/signal-requirement-level.md).
 
@@ -463,6 +465,7 @@ reported following their own conventions.
 **[1]:** This value is a subset of `gen_ai.client.inference.usage.input_tokens`.
 Instrumentation SHOULD record contributions from successful and failed inference operations. Each measurement MUST be a known, strictly positive modality contribution.
 When a contribution's modality cannot reliably be determined, instrumentation MUST set `gen_ai.token.modality` to `unknown`.
+Instrumentations SHOULD NOT record this metric when the entire response is served from a response cache (`gen_ai.response.cached` is `true`), whether client-side, framework-level, or remote gateway, because no model tokens were consumed by the cached call.
 
 **Requirement level:** [Recommended](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/signal-requirement-level.md).
 
@@ -636,6 +639,7 @@ reported following their own conventions.
 **[1]:** This value is a subset of `gen_ai.client.inference.usage.input_tokens`.
 Instrumentation SHOULD record contributions from successful and failed inference operations. Each measurement MUST be a known, strictly positive modality contribution.
 When a contribution's modality cannot reliably be determined, instrumentation MUST set `gen_ai.token.modality` to `unknown`.
+Instrumentations SHOULD NOT record this metric when the entire response is served from a response cache (`gen_ai.response.cached` is `true`), whether client-side, framework-level, or remote gateway, because no model tokens were consumed by the cached call.
 
 **Requirement level:** [Recommended](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/signal-requirement-level.md).
 
@@ -808,6 +812,7 @@ reported following their own conventions.
 
 **[1]:** This value is a subset of `gen_ai.client.inference.usage.output_tokens`.
 Instrumentation SHOULD record contributions from successful and failed inference operations. Each measurement MUST be a known, strictly positive reasoning token count.
+Instrumentations SHOULD NOT record this metric when the entire response is served from a response cache (`gen_ai.response.cached` is `true`).
 
 **Requirement level:** [Recommended](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/signal-requirement-level.md).
 
@@ -961,6 +966,7 @@ For example, if GenAI system returns usage information in the streaming response
 If instrumentation cannot efficiently obtain number of input and/or output tokens, it MAY allow users to enable offline token counting. Otherwise it MUST NOT report usage metrics.
 When systems report both used tokens and billable tokens, instrumentation MUST report billable tokens.
 Instrumentations SHOULD record this metric for each inference operation, including failed ones. The recorded value SHOULD match the token count returned by the provider, or `0` if the response was not received or did not contain token usage.
+Instrumentations SHOULD NOT record this metric when the entire response is served from a response cache (`gen_ai.response.cached` is `true`).
 
 This metric SHOULD be specified with [ExplicitBucketBoundaries](https://github.com/open-telemetry/opentelemetry-specification/blob/v1.55.0/specification/metrics/api.md#instrument-advisory-parameters) of `[1, 4, 16, 64, 256, 1024, 4096, 16384, 65536, 262144, 1048576, 4194304, 16777216, 67108864]`.
 
@@ -1116,6 +1122,7 @@ For example, if GenAI system returns usage information in the streaming response
 If instrumentation cannot efficiently obtain number of input and/or output tokens, it MAY allow users to enable offline token counting. Otherwise it MUST NOT report usage metrics.
 When systems report both used tokens and billable tokens, instrumentation MUST report billable tokens.
 Instrumentations SHOULD record this metric for each inference operation, including failed ones. The recorded value SHOULD match the token count returned by the provider, or `0` if the response was not received or did not contain token usage.
+Instrumentations SHOULD NOT record this metric when the entire response is served from a response cache (`gen_ai.response.cached` is `true`).
 
 This metric SHOULD be specified with [ExplicitBucketBoundaries](https://github.com/open-telemetry/opentelemetry-specification/blob/v1.55.0/specification/metrics/api.md#instrument-advisory-parameters) of `[1, 4, 16, 64, 256, 1024, 4096, 16384, 65536, 262144, 1048576, 4194304, 16777216, 67108864]`.
 
@@ -1272,6 +1279,7 @@ For example, if GenAI system returns usage information in the streaming response
 If instrumentation cannot efficiently obtain number of input and/or output tokens, it MAY allow users to enable offline token counting. Otherwise it MUST NOT report usage metrics.
 When systems report both used tokens and billable tokens, instrumentation MUST report billable tokens.
 Instrumentations SHOULD record this metric for each inference operation, including failed ones. The recorded value SHOULD match the token count returned by the provider, or `0` if the response was not received or did not contain token usage.
+Instrumentations SHOULD NOT record this metric when the entire response is served from a response cache (`gen_ai.response.cached` is `true`).
 
 This metric SHOULD be specified with [ExplicitBucketBoundaries](https://github.com/open-telemetry/opentelemetry-specification/blob/v1.55.0/specification/metrics/api.md#instrument-advisory-parameters) of `[1, 4, 16, 64, 256, 1024, 4096, 16384, 65536, 262144, 1048576, 4194304, 16777216, 67108864]`.
 

@@ -4,6 +4,10 @@ version = "0.0.0"
 requires-python = ">=3.12"
 dependencies = [
     "litellm==1.113.1",
+    # litellm's response cache hit path transitively imports these optional extras.
+    "fastapi>=0.136.3,<1.0",
+    "orjson>=3.11.6,<4.0",
+    "soundfile>=0.12.1,<1.0",
     "genai-reference-shared",
 ]
 

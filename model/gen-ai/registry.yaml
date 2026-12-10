@@ -309,6 +309,27 @@ attributes:
       Instrumentations SHOULD set this attribute when the first chunk is received and MUST NOT set it if no chunk is received.
     examples: [0.5, 1.2]
     stability: development
+  - key: gen_ai.response.cached
+    type: boolean
+    brief: Indicates whether the entire response was served from a response cache without invoking the model.
+    note: |
+      This attribute is a positive indicator of a full-response cache hit, exact or
+      semantic, served by a client-side cache, framework cache, or remote caching
+      gateway or proxy. Instrumentations SHOULD set it to `true` only when they can
+      reliably determine that the response came from a cache. Instrumentations SHOULD
+      NOT set it to `false`; leave it unset otherwise.
+
+      This attribute does not apply to partial cache hits where the model is still
+      invoked, including batch operations such as embeddings where only some inputs
+      hit a cache, or provider-managed prompt or prefix caching. For prompt or prefix
+      caching, record cached token counts with `gen_ai.usage.cache_read.input_tokens`
+      and `gen_ai.usage.cache_write.input_tokens` instead.
+
+      When `gen_ai.response.cached` is `true`, instrumentations SHOULD NOT record
+      `gen_ai.usage.*` token attributes on the span or event so cached responses do
+      not double-count tokens from the original model call.
+    examples: [true]
+    stability: development
   - key: gen_ai.usage.input_tokens
     type: int
     brief: The total number of input (prompt) tokens across all modalities.
