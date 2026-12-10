@@ -39,10 +39,10 @@ Closing a stream without an error does not emit this log.
 `gen_ai.operation.name=fetch_response`. It includes stream consumption for
 streaming fetches, but not the original inference that created the response.
 
-Fetch spans record the built-in `web_search` tool with type `openai.web_search`
-and name `web_search`. They record `gen_ai.tool.definitions` as `[]` when the
-stored response includes an empty tool list and omit the attribute when the
-response doesn't provide a list.
+Fetch spans record the built-in `web_search` tool with type `_OTHER` and
+`type_original` `web_search`. They record `gen_ai.tool.definitions` as `[]`
+when the stored response includes an empty tool list and omit the attribute
+when the response doesn't provide a list.
 
 Fetch response exercises the SDK's `NotFoundError` from
 `client.responses.retrieve` using a mock HTTP 404 response. The error handler
