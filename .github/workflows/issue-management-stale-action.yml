@@ -49,8 +49,6 @@ jobs:
       # that are waiting on the author, 14 days after its reminder comment. That comment
       # counts as activity here, so the dashboard closes those PRs first. This step closes
       # the rest: PRs waiting on review, and drafts.
-      # For this to hold, keep the dashboard's close_stale_after_days below 21
-      # (.github/scripts/pull-request-dashboard/repositories.json in shared-workflows).
       - uses: actions/stale@4391f3da665fdf50b6810c1a66712fb9ba21aa93 # v11.0.0
         with:
           days-before-issue-stale: -1
