@@ -5,6 +5,8 @@ through its model layer (e.g. `google-genai`), so it **delegates inference**. It
 owns the agent, workflow, tool, and memory operations it runs directly.
 
 The scenario excludes ADK's native spans, metrics, and logs from the reference capture.
+The disabled tracer passes the current reference span context into ADK's tracing
+scopes without giving ADK the recording span.
 The agent span and duration use the same interval at `BaseAgent.run_async`.
 Runner spans and durations cover `Runner.run_async` separately. Each tool duration
 matches its `execute_tool` span, including when a skill tool reports a failure in its result.
