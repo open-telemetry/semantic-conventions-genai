@@ -11,41 +11,21 @@
                     "type": "string"
                 },
                 "name": {
-                    "anyOf": [
-                        {
-                            "type": "string"
-                        },
-                        {
-                            "type": "null"
-                        }
-                    ],
-                    "default": null,
                     "description": "The name of the tool.",
-                    "title": "Name"
+                    "title": "Name",
+                    "type": "string"
                 },
                 "description": {
-                    "anyOf": [
-                        {
-                            "type": "string"
-                        },
-                        {
-                            "type": "null"
-                        }
-                    ],
-                    "default": null,
                     "description": "The description of the tool.",
-                    "title": "Description"
+                    "title": "Description",
+                    "type": "string"
                 },
                 "parameters": {
                     "anyOf": [
                         {
                             "$ref": "http://json-schema.org/draft-07/schema#"
-                        },
-                        {
-                            "type": "null"
                         }
                     ],
-                    "default": null,
                     "description": "JSON Schema document describing the parameters accepted by the tool. The value MUST conform to JSON Schema draft-07.",
                     "title": "Parameters"
                 }
@@ -58,36 +38,52 @@
         },
         "GenericToolDefinition": {
             "additionalProperties": true,
-            "description": "Fallback for consumers when a tool definition has a `type` not defined by\nthis version of semantic conventions (such as a provider-specific built-in\ntool or a tool type added in a newer version).",
+            "description": "Fallback for consumers when a tool definition has a `type` not defined by\nthis version of semantic conventions, such as a custom tool type documented\nby provider semantic conventions or a tool type added in a newer version.",
             "properties": {
                 "type": {
-                    "description": "The type of the tool. When recording a provider-specific tool definition, it is RECOMMENDED to prefix the value with `gen_ai.provider.name` (for example `anthropic.web_search_20250305`) to avoid name collisions with current or future tool types defined by semantic conventions.",
+                    "description": "The type of the tool. Custom tool types documented by provider semantic conventions SHOULD prefix the value with `gen_ai.provider.name` (for example `anthropic.web_search_20250305`).",
                     "not": {
                         "enum": [
-                            "function"
+                            "function",
+                            "_OTHER"
                         ]
                     },
                     "title": "Type",
                     "type": "string"
                 },
                 "name": {
-                    "anyOf": [
-                        {
-                            "type": "string"
-                        },
-                        {
-                            "type": "null"
-                        }
-                    ],
-                    "default": null,
                     "description": "The name of the tool.",
-                    "title": "Name"
+                    "title": "Name",
+                    "type": "string"
                 }
             },
             "required": [
                 "type"
             ],
             "title": "GenericToolDefinition",
+            "type": "object"
+        },
+        "OtherToolDefinition": {
+            "additionalProperties": true,
+            "description": "Represents a tool definition with a type that semantic conventions don't\ndocument. See\n[Undocumented types](/docs/gen-ai/gen-ai-spans.md#undocumented-types).",
+            "properties": {
+                "type": {
+                    "const": "_OTHER",
+                    "description": "Set to `_OTHER` for a tool type that semantic conventions don't document.",
+                    "title": "Type",
+                    "type": "string"
+                },
+                "type_original": {
+                    "description": "The value the provider uses on the wire to discriminate the tool, for example `web_search_20250305`, or the fully qualified name of the object's type when no such value is available.",
+                    "title": "Type Original",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "type",
+                "type_original"
+            ],
+            "title": "OtherToolDefinition",
             "type": "object"
         }
     },
@@ -96,6 +92,9 @@
         "anyOf": [
             {
                 "$ref": "#/$defs/FunctionToolDefinition"
+            },
+            {
+                "$ref": "#/$defs/OtherToolDefinition"
             },
             {
                 "$ref": "#/$defs/GenericToolDefinition"

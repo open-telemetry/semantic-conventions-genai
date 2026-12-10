@@ -676,6 +676,9 @@ attributes:
       It's expected to be an object - in case a serialized string is available
       to the instrumentation, the instrumentation SHOULD do the best effort to
       deserialize it to an object.
+
+      See [Recording content on attributes](/docs/gen-ai/gen-ai-spans.md#recording-content-on-attributes)
+      section for more details.
     examples:
       - |
         {
@@ -714,6 +717,9 @@ attributes:
       It's expected to be an object - in case a serialized string is available
       to the instrumentation, the instrumentation SHOULD do the best effort to
       deserialize it to an object.
+
+      See [Recording content on attributes](/docs/gen-ai/gen-ai-spans.md#recording-content-on-attributes)
+      section for more details.
     examples:
       - |
         {
@@ -949,6 +955,9 @@ attributes:
     note: |
       Each document object SHOULD contain the following properties when available:
       `id` (string): A unique identifier for the document, `score` (double): The relevance score of the document
+
+      See [Recording content on attributes](/docs/gen-ai/gen-ai-spans.md#recording-content-on-attributes)
+      section for more details.
     examples:
       - |
         [
@@ -1088,6 +1097,9 @@ attributes:
 
       > [!Warning]
       > This attribute may contain sensitive information including user/PII data.
+
+      See [Recording content on attributes](/docs/gen-ai/gen-ai-spans.md#recording-content-on-attributes)
+      section for more details.
     examples:
       - |
         [
@@ -1395,6 +1407,9 @@ attributes:
       Prompt templates are parameterized with variables that are filled in
       at runtime. This attribute records the map of variable names to their
       values passed to the template.
+
+      See [Recording content on attributes](/docs/gen-ai/gen-ai-spans.md#recording-content-on-attributes)
+      section for more details.
     examples:
       - |
         {
