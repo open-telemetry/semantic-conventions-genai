@@ -7,14 +7,21 @@ import pathlib
 import shutil
 import tempfile
 import time
+from contextvars import ContextVar
+from dataclasses import dataclass
 from unittest.mock import patch
 
 from opentelemetry import trace as _trace
-from opentelemetry._logs import SeverityNumber
-from opentelemetry.sdk.trace import SpanProcessor
+from opentelemetry._logs import NoOpLogger, SeverityNumber
+from opentelemetry.sdk.metrics.view import DropAggregation, View
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import StatusCode
 from reference_shared import (
+    GENAI_REFERENCE_INSTRUMENTATION,
     flush_and_shutdown,
+    invocation_scope,
+    is_root_invocation,
     reference_event_logger,
     reference_meter,
     reference_tracer,
@@ -23,6 +30,7 @@ from reference_shared import (
 
 MOCK_BASE_URL = os.environ["MOCK_LLM_URL"]
 SKILLS_DIR = pathlib.Path(__file__).parent / "skills"
+_ADK_SCOPE = "gcp.vertex.agent"
 
 _reference_tracer = reference_tracer()
 _reference_meter = reference_meter()
@@ -62,88 +70,258 @@ _inference_calls = _reference_meter.create_histogram(
     "gen_ai.invoke_agent.inference_calls",
     unit="{inference_call}",
     description="The number of inference (model) calls a GenAI agent makes during a single invocation.",
+    explicit_bucket_boundaries_advisory=[1, 2, 4, 8, 16, 32, 64, 128],
 )
 _tool_calls = _reference_meter.create_histogram(
     "gen_ai.invoke_agent.tool_calls",
     unit="{tool_call}",
     description="The number of tool calls a GenAI agent makes during a single invocation.",
+    explicit_bucket_boundaries_advisory=[1, 2, 4, 8, 16, 32, 64, 128],
 )
 
 
-class SpanCounter(SpanProcessor):
-    """Lightweight span counter for diagnosing whether instrumentation fires."""
+@dataclass
+class _AgentCalls:
+    inference: int = 0
+    tool: int = 0
+    can_call_tools: bool = False
 
-    def __init__(self):
-        self.count = 0
 
-    def on_start(self, span, parent_context=None):
-        pass
+_agent_calls: ContextVar[_AgentCalls | None] = ContextVar("agent_calls", default=None)
 
-    def on_end(self, span):
-        self.count += 1
 
-    def shutdown(self):
-        pass
+def _record_span_duration(span, start_time, start, histogram, attributes):
+    elapsed = time.perf_counter_ns() - start
+    span.end(end_time=start_time + elapsed)
+    histogram.record(elapsed / 1_000_000_000, attributes)
 
-    def force_flush(self, timeout_millis=None):
-        return True
+
+@contextlib.contextmanager
+def _runner_span():
+    attributes = {"gen_ai.operation.name": "invoke_runner"}
+    if is_root_invocation():
+        attributes["gen_ai.agent.invocation.root"] = True
+    start_time = time.time_ns()
+    start = time.perf_counter_ns()
+    span = _reference_tracer.start_span("invoke_runner", attributes=attributes, start_time=start_time)
+    try:
+        with _trace.use_span(span), invocation_scope():
+            yield span
+    except Exception as error:
+        error_type = f"{type(error).__module__}.{type(error).__qualname__}"
+        attributes["error.type"] = error_type
+        span.set_attribute("error.type", error_type)
+        raise
+    finally:
+        _record_span_duration(span, start_time, start, _invoke_duration, attributes)
 
 
 @contextlib.contextmanager
 def _suppress_adk_native_telemetry():
-    from google.adk import runners as adk_runners
-    from google.adk.agents import base_agent as adk_base_agent
-    from google.adk.flows.llm_flows import base_llm_flow as adk_base_llm_flow
-    from google.adk.flows.llm_flows import functions as adk_functions
-    from google.adk.telemetry import _metrics as adk_metrics
-    from google.adk.telemetry import tracing as adk_tracing
-
     class _DisabledTracer:
         @contextlib.contextmanager
         def start_as_current_span(self, *_args, **_kwargs):
-            yield _trace.NonRecordingSpan(_trace.INVALID_SPAN_CONTEXT)
+            # The reference parent must stay current while ADK runs.
+            yield _trace.INVALID_SPAN
 
-    class _DisabledInstrument:
-        def record(self, *_args, **_kwargs):
+        def start_span(self, *_args, **_kwargs):
+            return _trace.INVALID_SPAN
+
+    original_get_tracer = _trace.get_tracer
+
+    def get_tracer(instrumenting_module_name, *args, **kwargs):
+        if instrumenting_module_name == _ADK_SCOPE:
+            return _DisabledTracer()
+        return original_get_tracer(instrumenting_module_name, *args, **kwargs)
+
+    # ADK's modules copy this tracer at import time.
+    with patch.object(_trace, "get_tracer", get_tracer):
+        from google.adk.flows.llm_flows.tools import _batch_executor
+        from google.adk.telemetry import tracing as adk_tracing
+
+        def ignore_native_attributes(*args, **kwargs):
             pass
 
-    disabled_tracer = _DisabledTracer()
-    disabled_instrument = _DisabledInstrument()
-    patched_modules = (
-        adk_tracing,
-        adk_base_agent,
-        adk_runners,
-        adk_base_llm_flow,
-        adk_functions,
-    )
-    previous_attributes = []
+        # These hooks write to the current span, so a disabled ADK tracer alone
+        # would leave them writing to the reference parent.
+        with (
+            patch.object(adk_tracing, "otel_logger", NoOpLogger(_ADK_SCOPE)),
+            patch.object(adk_tracing, "trace_tool_call", ignore_native_attributes),
+            patch.object(_batch_executor, "trace_merged_tool_calls", ignore_native_attributes),
+        ):
+            yield
 
-    def patch_attribute(owner, name, value):
-        if hasattr(owner, name):
-            previous_attributes.append((owner, name, getattr(owner, name)))
-            setattr(owner, name, value)
 
-    try:
-        for module in patched_modules:
-            patch_attribute(module, "tracer", disabled_tracer)
-        patch_attribute(adk_tracing.otel_logger, "emit", lambda *_args, **_kwargs: None)
-        patch_attribute(adk_tracing, "trace_call_llm", lambda *_args, **_kwargs: None)
-        patch_attribute(adk_tracing, "trace_tool_call", lambda *_args, **_kwargs: None)
-        patch_attribute(adk_tracing, "trace_merged_tool_calls", lambda *_args, **_kwargs: None)
-        patch_attribute(adk_base_llm_flow, "trace_call_llm", lambda *_args, **_kwargs: None)
-        patch_attribute(adk_functions, "trace_tool_call", lambda *_args, **_kwargs: None)
-        patch_attribute(adk_functions, "trace_merged_tool_calls", lambda *_args, **_kwargs: None)
-        # ADK records gen_ai.client.token.usage and gen_ai.client.operation.duration for the model
-        # call it hands to google-genai, but only as a fallback for when no model-client
-        # instrumentation is loaded (see tracing._should_emit_native_telemetry). That call belongs
-        # to google-genai, so drop those two instruments. Every other ADK instrument is left alone,
-        # including the invoke_agent inference/tool call counts, which describe ADK's own work.
-        patch_attribute(adk_metrics, "_client_operation_duration", disabled_instrument)
-        patch_attribute(adk_metrics, "_client_token_usage", disabled_instrument)
+@contextlib.contextmanager
+def _instrument_agent_invocations():
+    from google.adk.agents import BaseAgent
+    from google.adk.models.google_llm import Gemini
+    from google.adk.tools.function_tool import FunctionTool
+
+    original_agent_run = BaseAgent.run_async
+    original_generate = Gemini.generate_content_async
+
+    async def trace_agent_run(agent, parent_context):
+        count_attributes = {"gen_ai.operation.name": "invoke_agent", "gen_ai.agent.name": agent.name}
+        duration_attributes = {**count_attributes, "gen_ai.request.model": agent.model.model}
+        if is_root_invocation() and _agent_calls.get() is None:
+            duration_attributes["gen_ai.agent.invocation.root"] = True
+        span_attributes = {**duration_attributes, "gen_ai.conversation.id": parent_context.session.id}
+        if agent.description:
+            span_attributes["gen_ai.agent.description"] = agent.description
+        if isinstance(agent.instruction, str) and agent.instruction:
+            span_attributes["gen_ai.system_instructions"] = [{"type": "text", "content": agent.instruction}]
+        user_content = parent_context.user_content
+        if user_content and user_content.parts:
+            parts = [{"type": "text", "content": part.text} for part in user_content.parts if part.text]
+            if parts:
+                span_attributes["gen_ai.input.messages"] = [{"role": user_content.role, "parts": parts}]
+
+        config = agent.generate_content_config
+        if config is not None:
+            span_attributes.update(
+                {
+                    "gen_ai.request.choice.count": config.candidate_count,
+                    "gen_ai.request.max_tokens": config.max_output_tokens,
+                    "gen_ai.request.temperature": config.temperature,
+                    "gen_ai.request.top_p": config.top_p,
+                    "gen_ai.request.frequency_penalty": config.frequency_penalty,
+                    "gen_ai.request.presence_penalty": config.presence_penalty,
+                    "gen_ai.request.stop_sequences": config.stop_sequences,
+                }
+            )
+            if config.top_k is not None and config.top_k.is_integer():
+                span_attributes["gen_ai.request.top_k"] = int(config.top_k)
+        tool_definitions = []
+        for tool in agent.tools:
+            if isinstance(tool, FunctionTool):
+                declaration = tool._get_declaration()
+                if declaration and declaration.parameters_json_schema:
+                    tool_definitions.append(
+                        {
+                            "type": "function",
+                            "name": declaration.name,
+                            "description": declaration.description,
+                            "parameters": declaration.parameters_json_schema,
+                        }
+                    )
+        if tool_definitions:
+            span_attributes["gen_ai.tool.definitions"] = tool_definitions
+
+        calls = _AgentCalls()
+        start_time = time.time_ns()
+        start = time.perf_counter_ns()
+        span = _reference_tracer.start_span(
+            f"invoke_agent {agent.name}", attributes=span_attributes, start_time=start_time
+        )
+        input_tokens = None
+        output_tokens = None
+        events = original_agent_run(agent, parent_context)
+
+        @contextlib.contextmanager
+        def agent_step():
+            # ADK restores the caller's context between yielded events.
+            token = _agent_calls.set(calls)
+            try:
+                with _trace.use_span(span, record_exception=False):
+                    yield
+            finally:
+                _agent_calls.reset(token)
+
+        try:
+            try:
+                while True:
+                    with agent_step():
+                        event = await anext(events, None)
+                    if event is None:
+                        break
+                    if event.author == agent.name:
+                        usage = event.usage_metadata
+                        if usage is not None:
+                            if usage.prompt_token_count is not None:
+                                input_tokens = (input_tokens or 0) + usage.prompt_token_count
+                            if usage.candidates_token_count is not None:
+                                output_tokens = (output_tokens or 0) + usage.candidates_token_count
+                        if event.finish_reason is not None:
+                            span.set_attribute("gen_ai.response.finish_reasons", [event.finish_reason.value.lower()])
+                        if event.content and event.content.parts:
+                            text = "".join(part.text for part in event.content.parts if part.text)
+                            if text:
+                                message = {"role": "assistant", "parts": [{"type": "text", "content": text}]}
+                                if event.finish_reason is not None:
+                                    message["finish_reason"] = event.finish_reason.value.lower()
+                                span.set_attribute("gen_ai.output.messages", [message])
+                    yield event
+            finally:
+                with agent_step():
+                    await events.aclose()
+        except Exception as error:
+            error_type = f"{type(error).__module__}.{type(error).__qualname__}"
+            duration_attributes["error.type"] = error_type
+            span.set_attribute("error.type", error_type)
+            span.set_status(StatusCode.ERROR, str(error))
+            with agent_step():
+                reference_event_logger().emit(
+                    event_name="gen_ai.invoke_agent.exception",
+                    severity_number=SeverityNumber.WARN,
+                    exception=error,
+                )
+            raise
+        finally:
+            if input_tokens is not None:
+                span.set_attribute("gen_ai.usage.input_tokens", input_tokens)
+            if output_tokens is not None:
+                span.set_attribute("gen_ai.usage.output_tokens", output_tokens)
+            _record_span_duration(span, start_time, start, _invoke_duration, duration_attributes)
+            _inference_calls.record(calls.inference, count_attributes)
+            if calls.can_call_tools:
+                _tool_calls.record(calls.tool, count_attributes)
+
+    async def measure_generate(model, llm_request, stream=False):
+        calls = _agent_calls.get()
+        if calls is not None:
+            calls.inference += 1
+            if llm_request.tools_dict:
+                calls.can_call_tools = True
+        async with contextlib.aclosing(original_generate(model, llm_request, stream=stream)) as responses:
+            async for response in responses:
+                yield response
+
+    with (
+        patch.object(BaseAgent, "run_async", trace_agent_run),
+        patch.object(Gemini, "generate_content_async", measure_generate),
+    ):
         yield
-    finally:
-        for owner, name, value in reversed(previous_attributes):
-            setattr(owner, name, value)
+
+
+@contextlib.contextmanager
+def _tool_span(name, span_attributes):
+    duration_attributes = {
+        key: span_attributes[key] for key in ("gen_ai.tool.name", "gen_ai.tool.type", "gen_ai.agent.name")
+    }
+    calls = _agent_calls.get()
+    if calls is not None:
+        calls.tool += 1
+    start_time = time.time_ns()
+    start = time.perf_counter_ns()
+    with _reference_tracer.start_as_current_span(
+        name, attributes=span_attributes, start_time=start_time, record_exception=False, end_on_exit=False
+    ) as span:
+        try:
+            yield span, duration_attributes
+        except Exception as error:
+            error_type = f"{type(error).__module__}.{type(error).__qualname__}"
+            duration_attributes["error.type"] = error_type
+            span.set_attribute("error.type", error_type)
+            span.set_status(StatusCode.ERROR, str(error))
+            reference_event_logger().emit(
+                event_name="gen_ai.execute_tool.exception",
+                severity_number=SeverityNumber.WARN,
+                exception=error,
+            )
+            raise
+        finally:
+            _record_span_duration(span, start_time, start, _tool_execution_duration, duration_attributes)
 
 
 def run_agent_reference():
@@ -152,7 +330,7 @@ def run_agent_reference():
     from google.adk.models.google_llm import Gemini
     from google.adk.runners import Runner
     from google.adk.sessions import InMemorySessionService
-    from google.adk.tools.tool_context import ToolContext
+    from google.adk.tools.function_tool import FunctionTool
     from google.genai import types
 
     print("  [agent_run] basic ADK agent execution (reference implementation)")
@@ -169,195 +347,75 @@ def run_agent_reference():
     request_presence_penalty = 0.4
     request_frequency_penalty = 0.2
 
-    # Per-invocation call counts, scoped to the single agent invocation below.
-    # ADK can attribute each inference/tool call to the agent that issued it,
-    # which is exactly the criteria the invoke_agent call-count metrics require.
-    call_counts = {"inference": 0, "tool": 0}
-
-    def get_weather(location: str, tool_context: ToolContext) -> str:
+    def get_weather(location: str) -> str:
         """Get the current weather."""
-        call_counts["tool"] += 1
-        tool_span_attributes = {
-            "gen_ai.operation.name": "execute_tool",
-            "gen_ai.tool.name": "get_weather",
-            "gen_ai.tool.type": "function",
-            "gen_ai.agent.name": tool_context.agent_name,
-        }
-        with _reference_tracer.start_as_current_span(
-            "execute_tool get_weather", attributes=tool_span_attributes, record_exception=False
-        ) as tool_span:
-            try:
+        return f"Sunny in {location}"
+
+    class TracedWeatherTool(FunctionTool):
+        async def run_async(self, *, args, tool_context):
+            tool_span_attributes = {
+                "gen_ai.operation.name": "execute_tool",
+                "gen_ai.tool.name": self.name,
+                "gen_ai.tool.type": "function",
+                "gen_ai.agent.name": tool_context.agent_name,
+            }
+            with _tool_span(f"execute_tool {self.name}", tool_span_attributes) as (tool_span, _):
                 tool_span.set_attribute("gen_ai.conversation.id", tool_context.session.id)
-                tool_span.set_attribute("gen_ai.tool.description", "Get the current weather.")
+                tool_span.set_attribute("gen_ai.tool.description", self.description)
                 if tool_context.function_call_id:
                     tool_span.set_attribute("gen_ai.tool.call.id", tool_context.function_call_id)
-                tool_span.set_attribute("gen_ai.tool.call.arguments", {"location": location})
-                result = f"Sunny in {location}"
+                tool_span.set_attribute("gen_ai.tool.call.arguments", args)
+                result = await super().run_async(args=args, tool_context=tool_context)
                 # TODO: Determine how to represent this string result in the object-only schema.
                 tool_span.set_attribute("gen_ai.tool.call.result", result)
-            except Exception as e:
-                tool_span.set_status(StatusCode.ERROR, str(e))
-                tool_span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
-                reference_event_logger().emit(
-                    event_name="gen_ai.execute_tool.exception",
-                    severity_number=SeverityNumber.WARN,
-                    exception=e,
-                )
-                raise
-        return result
+            return result
 
-    tool_defs = [
-        {
-            "type": "function",
-            "name": "get_weather",
-            "description": "Get the current weather.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "location": {"type": "string", "description": "City name"},
-                },
-                "required": ["location"],
-            },
-        }
-    ]
+    agent = Agent(
+        name="test_agent",
+        model=Gemini(model=request_model, base_url=MOCK_BASE_URL),
+        instruction="You are a helpful assistant.",
+        tools=[TracedWeatherTool(get_weather)],
+        generate_content_config=types.GenerateContentConfig(
+            candidate_count=request_choice_count,
+            temperature=request_temperature,
+            top_p=request_top_p,
+            top_k=request_top_k,
+            max_output_tokens=request_max_tokens,
+            stop_sequences=request_stop_sequences,
+            presence_penalty=request_presence_penalty,
+            frequency_penalty=request_frequency_penalty,
+        ),
+    )
 
-    with _suppress_adk_native_telemetry():
-        agent = Agent(
-            name="test_agent",
-            model=Gemini(model=request_model, base_url=MOCK_BASE_URL),
-            instruction="You are a helpful assistant.",
-            tools=[get_weather],
-            generate_content_config=types.GenerateContentConfig(
-                candidate_count=request_choice_count,
-                temperature=request_temperature,
-                top_p=request_top_p,
-                top_k=request_top_k,
-                max_output_tokens=request_max_tokens,
-                stop_sequences=request_stop_sequences,
-                presence_penalty=request_presence_penalty,
-                frequency_penalty=request_frequency_penalty,
-            ),
+    session_service = InMemorySessionService()
+    runner = Runner(agent=agent, app_name="test_app", session_service=session_service)
+
+    async def _run():
+        session = await session_service.create_session(
+            app_name="test_app",
+            user_id="test_user",
         )
-
-        session_service = InMemorySessionService()
-        runner = Runner(agent=agent, app_name="test_app", session_service=session_service)
-
-        async def _run():
-            session = await session_service.create_session(
-                app_name="test_app",
-                user_id="test_user",
+        with _runner_span() as runner_span:
+            runner_span.set_attribute("gen_ai.conversation.id", session.id)
+            runner_span.set_attribute(
+                "gen_ai.input.messages",
+                [{"role": "user", "parts": [{"type": "text", "content": input_text}]}],
             )
-            # `Runner` is not itself an agent or a workflow, so its invocation is `invoke_runner`.
-            runner_span_attributes = {
-                "gen_ai.operation.name": "invoke_runner",
-            }
-            runner_start = time.perf_counter()
-            with _reference_tracer.start_as_current_span(
-                "invoke_runner", attributes=runner_span_attributes
-            ) as runner_span:
-                runner_span.set_attribute("gen_ai.conversation.id", session.id)
-                runner_span.set_attribute(
-                    "gen_ai.input.messages",
-                    [{"role": "user", "parts": [{"type": "text", "content": input_text}]}],
-                )
-                agent_span_attributes = {
-                    "gen_ai.operation.name": "invoke_agent",
-                    "gen_ai.request.model": request_model,
-                    "gen_ai.agent.name": agent.name,
-                }
-                agent_start = time.perf_counter()
-                with _reference_tracer.start_as_current_span(
-                    "invoke_agent test_agent", attributes=agent_span_attributes, record_exception=False
-                ) as agent_span:
-                    try:
-                        agent_span.set_attribute("gen_ai.request.choice.count", request_choice_count)
-                        agent_span.set_attribute("gen_ai.request.max_tokens", request_max_tokens)
-                        agent_span.set_attribute("gen_ai.request.temperature", request_temperature)
-                        agent_span.set_attribute("gen_ai.request.top_p", request_top_p)
-                        agent_span.set_attribute("gen_ai.request.top_k", request_top_k)
-                        agent_span.set_attribute("gen_ai.request.frequency_penalty", request_frequency_penalty)
-                        agent_span.set_attribute("gen_ai.request.presence_penalty", request_presence_penalty)
-                        agent_span.set_attribute("gen_ai.request.stop_sequences", request_stop_sequences)
-                        agent_span.set_attribute("gen_ai.conversation.id", session.id)
-                        agent_span.set_attribute(
-                            "gen_ai.system_instructions",
-                            [{"type": "text", "content": agent.instruction}],
+            async for event in runner.run_async(
+                user_id=session.user_id,
+                session_id=session.id,
+                new_message=types.Content(role="user", parts=[types.Part(text=input_text)]),
+            ):
+                if event.content and event.content.parts:
+                    text = "".join(part.text for part in event.content.parts if part.text)
+                    if text:
+                        runner_span.set_attribute(
+                            "gen_ai.output.messages",
+                            [{"role": "assistant", "parts": [{"type": "text", "content": text}]}],
                         )
-                        agent_span.set_attribute(
-                            "gen_ai.input.messages",
-                            [{"role": "user", "parts": [{"type": "text", "content": input_text}]}],
-                        )
-                        agent_span.set_attribute("gen_ai.tool.definitions", tool_defs)
-                        usage_metadata = None
-                        finish_reason = None
-                        last_text = ""
-                        async for event in runner.run_async(
-                            user_id="test_user",
-                            session_id=session.id,
-                            new_message=types.Content(
-                                role="user",
-                                parts=[types.Part(text=input_text)],
-                            ),
-                        ):
-                            if getattr(event, "usage_metadata", None) is not None:
-                                # Only model-response events carry usage, so this counts
-                                # one inference call per LLM round-trip.
-                                call_counts["inference"] += 1
-                                usage_metadata = event.usage_metadata
-                            event_finish_reason = getattr(event, "finish_reason", None)
-                            if isinstance(event, dict):
-                                event_finish_reason = event.get("finish_reason")
-                            if event_finish_reason is not None:
-                                finish_reason = getattr(event_finish_reason, "value", event_finish_reason)
-                            if event.content and event.content.parts:
-                                text = event.content.parts[0].text
-                                if text:
-                                    last_text = text
-                                    print(f"    -> {text[:60]}")
-                        if usage_metadata is not None:
-                            prompt_token_count = getattr(usage_metadata, "prompt_token_count", None)
-                            candidate_token_count = getattr(usage_metadata, "candidates_token_count", None)
-                            if isinstance(usage_metadata, dict):
-                                prompt_token_count = usage_metadata.get("prompt_token_count")
-                                candidate_token_count = usage_metadata.get("candidates_token_count")
-                            if prompt_token_count is not None:
-                                agent_span.set_attribute("gen_ai.usage.input_tokens", prompt_token_count)
-                            if candidate_token_count is not None:
-                                agent_span.set_attribute("gen_ai.usage.output_tokens", candidate_token_count)
-                        if finish_reason is not None:
-                            agent_span.set_attribute(
-                                "gen_ai.response.finish_reasons",
-                                [str(finish_reason).lower()],
-                            )
-                        if last_text:
-                            output_messages = [
-                                {
-                                    "role": "assistant",
-                                    "parts": [{"type": "text", "content": last_text}],
-                                }
-                            ]
-                            agent_span.set_attribute("gen_ai.output.messages", output_messages)
-                            runner_span.set_attribute("gen_ai.output.messages", output_messages)
-                    except Exception as e:
-                        agent_span.set_status(StatusCode.ERROR, str(e))
-                        agent_span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
-                        reference_event_logger().emit(
-                            event_name="gen_ai.invoke_agent.exception",
-                            severity_number=SeverityNumber.WARN,
-                            exception=e,
-                        )
-                        raise
-                # Each duration matches its span; the runner has no name, so only the operation is set.
-                _invoke_duration.record(time.perf_counter() - agent_start, agent_span_attributes)
-            _invoke_duration.record(time.perf_counter() - runner_start, runner_span_attributes)
+                        print(f"    -> {text[:60]}")
 
-        asyncio.run(_run())
-
-        # Both metrics are scoped to the agent invocation and emitted alongside
-        # its invoke_agent span, dimensioned by the operation and agent name.
-        metric_attributes = {"gen_ai.operation.name": "invoke_agent", "gen_ai.agent.name": agent.name}
-        _inference_calls.record(call_counts["inference"], metric_attributes)
-        _tool_calls.record(call_counts["tool"], metric_attributes)
+    asyncio.run(_run())
 
 
 def run_memory_reference():
@@ -461,196 +519,73 @@ def run_multi_agent_delegation_reference():
     request_model = "gemini-2.0-flash"
     input_text = "What's the weather in Seattle?"
 
-    with _suppress_adk_native_telemetry():
-        # The target sub-agent has no tools, so its mock model call returns text.
-        specialist = Agent(
-            name="weather_specialist",
-            description="Answers weather questions for a given location.",
-            model=Gemini(model=request_model, base_url=MOCK_BASE_URL),
-            instruction="You report the weather.",
-        )
-        agent_tool = AgentTool(agent=specialist)
+    # The target sub-agent has no tools, so its mock model call returns text.
+    specialist = Agent(
+        name="weather_specialist",
+        description="Answers weather questions for a given location.",
+        model=Gemini(model=request_model, base_url=MOCK_BASE_URL),
+        instruction="You report the weather.",
+    )
+    agent_tool = AgentTool(agent=specialist)
 
-        original_run_async = agent_tool.run_async
-        original_runner_run_async = Runner.run_async
+    original_run_async = agent_tool.run_async
 
-        async def _traced_run_async(*, args, tool_context):
-            transfer_attributes = {
-                "gen_ai.agent.name": tool_context.agent_name,
-                "gen_ai.transfer.mode": "return_to_caller",
-                "gen_ai.transfer.target.name": agent_tool.agent.name,
-            }
-            assert transfer_attributes == {
-                "gen_ai.agent.name": "root_agent",
-                "gen_ai.transfer.mode": "return_to_caller",
-                "gen_ai.transfer.target.name": "weather_specialist",
-            }
-            tool_span_attributes = {
-                "gen_ai.operation.name": "execute_tool",
-                "gen_ai.tool.name": agent_tool.name,
-                "gen_ai.tool.type": "function",
-                "gen_ai.conversation.id": tool_context.session.id,
-                **transfer_attributes,
-            }
-            with _reference_tracer.start_as_current_span(
-                f"execute_tool {agent_tool.name}", attributes=tool_span_attributes, record_exception=False
-            ) as tool_span:
-                try:
-                    if tool_context.function_call_id:
-                        tool_span.set_attribute("gen_ai.tool.call.id", tool_context.function_call_id)
-                    tool_span.set_attribute("gen_ai.tool.call.arguments", args)
-                    result = await original_run_async(args=args, tool_context=tool_context)
-                    # TODO: Determine how to represent this string result in the object-only schema.
-                    tool_span.set_attribute("gen_ai.tool.call.result", result)
-                except Exception as e:
-                    tool_span.set_status(StatusCode.ERROR, str(e))
-                    tool_span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
-                    reference_event_logger().emit(
-                        event_name="gen_ai.execute_tool.exception",
-                        severity_number=SeverityNumber.WARN,
-                        exception=e,
-                    )
-                    raise
-            return result
+    async def _traced_run_async(*, args, tool_context):
+        transfer_attributes = {
+            "gen_ai.agent.name": tool_context.agent_name,
+            "gen_ai.transfer.mode": "return_to_caller",
+            "gen_ai.transfer.target.name": agent_tool.agent.name,
+        }
+        assert transfer_attributes == {
+            "gen_ai.agent.name": "root_agent",
+            "gen_ai.transfer.mode": "return_to_caller",
+            "gen_ai.transfer.target.name": "weather_specialist",
+        }
+        tool_span_attributes = {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": agent_tool.name,
+            "gen_ai.tool.type": "function",
+            "gen_ai.conversation.id": tool_context.session.id,
+            **transfer_attributes,
+        }
+        with _tool_span(f"execute_tool {agent_tool.name}", tool_span_attributes) as (tool_span, _):
+            if tool_context.function_call_id:
+                tool_span.set_attribute("gen_ai.tool.call.id", tool_context.function_call_id)
+            tool_span.set_attribute("gen_ai.tool.call.arguments", args)
+            result = await original_run_async(args=args, tool_context=tool_context)
+            # TODO: Determine how to represent this string result in the object-only schema.
+            tool_span.set_attribute("gen_ai.tool.call.result", result)
+        return result
 
-        async def _traced_specialist_run_async(active_runner, *, session_id, **kwargs):
-            agent = active_runner.agent
-            if agent is not agent_tool.agent:
-                async for event in original_runner_run_async(active_runner, session_id=session_id, **kwargs):
-                    yield event
-                return
-            sub_agent_span_attributes = {
-                "gen_ai.operation.name": "invoke_agent",
-                "gen_ai.request.model": agent.model.model,
-                "gen_ai.agent.name": agent.name,
-                "gen_ai.agent.description": agent.description,
-                "gen_ai.conversation.id": session_id,
-            }
-            with _reference_tracer.start_as_current_span(
-                f"invoke_agent {agent.name}", attributes=sub_agent_span_attributes, record_exception=False
-            ) as sub_agent_span:
-                try:
-                    input_tokens = None
-                    output_tokens = None
-                    last_text = ""
-                    async for event in original_runner_run_async(active_runner, session_id=session_id, **kwargs):
-                        if event.author == agent.name:
-                            usage = event.usage_metadata
-                            if usage is not None:
-                                if usage.prompt_token_count is not None:
-                                    input_tokens = (input_tokens or 0) + usage.prompt_token_count
-                                if usage.candidates_token_count is not None:
-                                    output_tokens = (output_tokens or 0) + usage.candidates_token_count
-                            if event.finish_reason is not None:
-                                finish_reason = getattr(event.finish_reason, "value", event.finish_reason)
-                                sub_agent_span.set_attribute(
-                                    "gen_ai.response.finish_reasons", [str(finish_reason).lower()]
-                                )
-                            if event.content and event.content.parts:
-                                for part in event.content.parts:
-                                    if part.text:
-                                        last_text = part.text
-                        yield event
-                    if input_tokens is not None:
-                        sub_agent_span.set_attribute("gen_ai.usage.input_tokens", input_tokens)
-                    if output_tokens is not None:
-                        sub_agent_span.set_attribute("gen_ai.usage.output_tokens", output_tokens)
-                    if last_text:
-                        sub_agent_span.set_attribute(
-                            "gen_ai.output.messages",
-                            [{"role": "assistant", "parts": [{"type": "text", "content": last_text}]}],
-                        )
-                except Exception as e:
-                    sub_agent_span.set_status(StatusCode.ERROR, str(e))
-                    sub_agent_span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
-                    reference_event_logger().emit(
-                        event_name="gen_ai.invoke_agent.exception",
-                        severity_number=SeverityNumber.WARN,
-                        exception=e,
-                    )
-                    raise
+    root_agent = Agent(
+        name="root_agent",
+        description="Routes questions to specialist agents.",
+        model=Gemini(model=request_model, base_url=MOCK_BASE_URL),
+        instruction="Delegate weather questions to the weather_specialist tool.",
+        tools=[agent_tool],
+    )
+    session_service = InMemorySessionService()
+    runner = Runner(agent=root_agent, app_name="delegation_app", session_service=session_service)
 
-        root_agent = Agent(
-            name="root_agent",
-            description="Routes questions to specialist agents.",
-            model=Gemini(model=request_model, base_url=MOCK_BASE_URL),
-            instruction="Delegate weather questions to the weather_specialist tool.",
-            tools=[agent_tool],
-        )
-        session_service = InMemorySessionService()
-        runner = Runner(agent=root_agent, app_name="delegation_app", session_service=session_service)
-
-        async def _run():
-            session = await session_service.create_session(app_name="delegation_app", user_id="test_user")
-            agent_span_attributes = {
-                "gen_ai.operation.name": "invoke_agent",
-                "gen_ai.request.model": request_model,
-                "gen_ai.agent.name": root_agent.name,
-                "gen_ai.agent.description": root_agent.description,
-            }
-            with _reference_tracer.start_as_current_span(
-                "invoke_agent root_agent", attributes=agent_span_attributes, record_exception=False
-            ) as agent_span:
-                try:
-                    agent_span.set_attribute("gen_ai.conversation.id", session.id)
-                    agent_span.set_attribute(
-                        "gen_ai.input.messages",
-                        [{"role": "user", "parts": [{"type": "text", "content": input_text}]}],
-                    )
-                    last_text = ""
-                    finish_reason = None
-                    input_tokens = None
-                    output_tokens = None
-                    async for event in runner.run_async(
-                        user_id="test_user",
-                        session_id=session.id,
-                        new_message=types.Content(role="user", parts=[types.Part(text=input_text)]),
-                    ):
-                        if event.author == root_agent.name:
-                            usage = event.usage_metadata
-                            if usage is not None:
-                                if usage.prompt_token_count is not None:
-                                    input_tokens = (input_tokens or 0) + usage.prompt_token_count
-                                if usage.candidates_token_count is not None:
-                                    output_tokens = (output_tokens or 0) + usage.candidates_token_count
-                            if event.finish_reason is not None:
-                                finish_reason = getattr(event.finish_reason, "value", event.finish_reason)
-                            if event.content and event.content.parts:
-                                for part in event.content.parts:
-                                    if part.text:
-                                        last_text = part.text
-                    if input_tokens is not None:
-                        agent_span.set_attribute("gen_ai.usage.input_tokens", input_tokens)
-                    if output_tokens is not None:
-                        agent_span.set_attribute("gen_ai.usage.output_tokens", output_tokens)
-                    if finish_reason is not None:
-                        agent_span.set_attribute("gen_ai.response.finish_reasons", [str(finish_reason).lower()])
-                    if last_text:
-                        agent_span.set_attribute(
-                            "gen_ai.output.messages",
-                            [{"role": "assistant", "parts": [{"type": "text", "content": last_text}]}],
-                        )
-                        print(f"    -> {last_text[:60]}")
-                except Exception as e:
-                    agent_span.set_status(StatusCode.ERROR, str(e))
-                    agent_span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
-                    reference_event_logger().emit(
-                        event_name="gen_ai.invoke_agent.exception",
-                        severity_number=SeverityNumber.WARN,
-                        exception=e,
-                    )
-                    raise
-
-        with (
-            patch.object(agent_tool, "run_async", _traced_run_async),
-            patch.object(Runner, "run_async", _traced_specialist_run_async),
+    async def _run():
+        session = await session_service.create_session(app_name="delegation_app", user_id="test_user")
+        async for event in runner.run_async(
+            user_id=session.user_id,
+            session_id=session.id,
+            new_message=types.Content(role="user", parts=[types.Part(text=input_text)]),
         ):
-            asyncio.run(_run())
+            if event.author == root_agent.name and event.content and event.content.parts:
+                text = "".join(part.text for part in event.content.parts if part.text)
+                if text:
+                    print(f"    -> {text[:60]}")
+
+    with patch.object(agent_tool, "run_async", _traced_run_async):
+        asyncio.run(_run())
 
 
 def run_multi_agent_handoff_reference():
     """Pass control with ADK's built-in transfer tool and sub-agent runner."""
-    from google.adk.agents import Agent, BaseAgent
+    from google.adk.agents import Agent
     from google.adk.models.google_llm import Gemini
     from google.adk.runners import Runner
     from google.adk.sessions import InMemorySessionService
@@ -677,7 +612,6 @@ def run_multi_agent_handoff_reference():
     session_service = InMemorySessionService()
     runner = Runner(agent=root_agent, app_name="handoff_app", session_service=session_service)
     original_tool_run = TransferToAgentTool.run_async
-    original_agent_run = BaseAgent.run_async
 
     async def traced_tool_run(tool, *, args, tool_context):
         attributes = {
@@ -687,93 +621,22 @@ def run_multi_agent_handoff_reference():
             "gen_ai.agent.name": tool_context.agent_name,
             "gen_ai.conversation.id": tool_context.session.id,
         }
-        with _reference_tracer.start_as_current_span(
-            f"execute_tool {tool.name}", attributes=attributes, record_exception=False
-        ) as span:
-            try:
-                if tool_context.function_call_id:
-                    span.set_attribute("gen_ai.tool.call.id", tool_context.function_call_id)
-                span.set_attribute("gen_ai.tool.call.arguments", args)
-                result = await original_tool_run(tool, args=args, tool_context=tool_context)
-                target_name = tool_context.actions.transfer_to_agent
-                if target_name:
-                    span.set_attribute("gen_ai.transfer.mode", "pass_control")
-                    span.set_attribute("gen_ai.transfer.target.name", target_name)
-                if result is not None:
-                    span.set_attribute("gen_ai.tool.call.result", result)
-                return result
-            except Exception as e:
-                span.set_status(StatusCode.ERROR, str(e))
-                span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
-                reference_event_logger().emit(
-                    event_name="gen_ai.execute_tool.exception",
-                    severity_number=SeverityNumber.WARN,
-                    exception=e,
-                )
-                raise
-
-    async def traced_agent_run(agent, parent_context):
-        attributes = {
-            "gen_ai.operation.name": "invoke_agent",
-            "gen_ai.agent.name": agent.name,
-            "gen_ai.request.model": agent.model.model,
-            "gen_ai.conversation.id": parent_context.session.id,
-        }
-        span = _reference_tracer.start_span(f"invoke_agent {agent.name}", attributes=attributes)
-        input_tokens = None
-        output_tokens = None
-        try:
-            try:
-                async with contextlib.aclosing(original_agent_run(agent, parent_context)) as events:
-                    while True:
-                        # Restore agent context for each SDK step, not across a yield
-                        # where Runner restores the caller's context.
-                        with _trace.use_span(span, end_on_exit=False, record_exception=False):
-                            event = await anext(events, None)
-                        if event is None:
-                            break
-                        if event.author == agent.name:
-                            if event.usage_metadata is not None:
-                                if event.usage_metadata.prompt_token_count is not None:
-                                    input_tokens = (input_tokens or 0) + event.usage_metadata.prompt_token_count
-                                if event.usage_metadata.candidates_token_count is not None:
-                                    output_tokens = (output_tokens or 0) + event.usage_metadata.candidates_token_count
-                            if event.finish_reason is not None:
-                                span.set_attribute(
-                                    "gen_ai.response.finish_reasons", [event.finish_reason.value.lower()]
-                                )
-                            if event.content and event.content.parts:
-                                text = "".join(part.text for part in event.content.parts if part.text)
-                                if text:
-                                    span.set_attribute(
-                                        "gen_ai.output.messages",
-                                        [{"role": "assistant", "parts": [{"type": "text", "content": text}]}],
-                                    )
-                        yield event
-            finally:
-                if input_tokens is not None:
-                    span.set_attribute("gen_ai.usage.input_tokens", input_tokens)
-                if output_tokens is not None:
-                    span.set_attribute("gen_ai.usage.output_tokens", output_tokens)
-        except Exception as e:
-            span.set_status(StatusCode.ERROR, str(e))
-            span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
-            with _trace.use_span(span, end_on_exit=False, record_exception=False):
-                reference_event_logger().emit(
-                    event_name="gen_ai.invoke_agent.exception",
-                    severity_number=SeverityNumber.WARN,
-                    exception=e,
-                )
-            raise
-        finally:
-            span.end()
+        with _tool_span(f"execute_tool {tool.name}", attributes) as (span, _):
+            if tool_context.function_call_id:
+                span.set_attribute("gen_ai.tool.call.id", tool_context.function_call_id)
+            span.set_attribute("gen_ai.tool.call.arguments", args)
+            result = await original_tool_run(tool, args=args, tool_context=tool_context)
+            target_name = tool_context.actions.transfer_to_agent
+            if target_name:
+                span.set_attribute("gen_ai.transfer.mode", "pass_control")
+                span.set_attribute("gen_ai.transfer.target.name", target_name)
+            if result is not None:
+                span.set_attribute("gen_ai.tool.call.result", result)
+            return result
 
     async def run():
         session = await session_service.create_session(app_name=runner.app_name, user_id="test_user")
-        # `Runner` is not itself an agent or a workflow, so its invocation is `invoke_runner`.
-        with _reference_tracer.start_as_current_span(
-            "invoke_runner", attributes={"gen_ai.operation.name": "invoke_runner"}
-        ):
+        with _runner_span():
             async for event in runner.run_async(
                 user_id=session.user_id,
                 session_id=session.id,
@@ -784,11 +647,7 @@ def run_multi_agent_handoff_reference():
                         if part.text:
                             print(f"    -> {part.text[:60]}")
 
-    with (
-        _suppress_adk_native_telemetry(),
-        patch.object(TransferToAgentTool, "run_async", traced_tool_run),
-        patch.object(BaseAgent, "run_async", traced_agent_run),
-    ):
+    with patch.object(TransferToAgentTool, "run_async", traced_tool_run):
         asyncio.run(run())
 
 
@@ -854,50 +713,36 @@ def run_skills_reference():
                 "gen_ai.operation.name": "execute_tool",
                 "gen_ai.tool.name": self.name,
                 "gen_ai.tool.type": "function",
+                "gen_ai.agent.name": tool_context.agent_name,
             }
             if skill_name:
                 attributes["gen_ai.skill.name"] = skill_name
             if resource_name:
                 attributes["gen_ai.skill.resource.name"] = resource_name
-            with _reference_tracer.start_as_current_span(
-                self._span_name(skill_name, resource_name),
-                attributes=attributes,
-                record_exception=False,
-            ) as span:
-                try:
-                    span.set_attribute("gen_ai.tool.description", self.description)
-                    span.set_attribute("gen_ai.agent.name", tool_context.agent_name)
-                    if tool_context.function_call_id:
-                        span.set_attribute("gen_ai.tool.call.id", tool_context.function_call_id)
-                    span.set_attribute("gen_ai.tool.call.arguments", args)
-                    # `direct`: the toolset holds the `Skill` the call names, so its
-                    # frontmatter and the location ADK loaded it from are in hand.
-                    skill = skills_by_name.get(skill_name)
-                    if skill is not None:
-                        span.set_attribute("gen_ai.skill.description", skill.description)
-                        if skill._uri is not None:
-                            span.set_attribute("gen_ai.skill.source.uri", skill._uri)
-                    result = await super().run_async(args=args, tool_context=tool_context)
-                    # `direct`: every skill tool reports a failure as an `error_code` on
-                    # its result, which is the value ADK's own telemetry hook reads too.
-                    error_type = result.get("error_code") if isinstance(result, dict) else None
-                    if error_type:
-                        span.set_attribute("error.type", error_type)
-                        span.set_status(StatusCode.ERROR, result.get("error", ""))
-                    else:
-                        # TODO: Determine how to represent this string result in the object-only schema.
-                        span.set_attribute("gen_ai.tool.call.result", result)
-                    self._record_skill_signals(span, args, result, error_type, tool_context)
-                    return result
-                except Exception as e:
-                    span.set_status(StatusCode.ERROR, str(e))
-                    span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
-                    reference_event_logger().emit(
-                        event_name="gen_ai.execute_tool.exception",
-                        severity_number=SeverityNumber.WARN,
-                        exception=e,
-                    )
-                    raise
+            with _tool_span(self._span_name(skill_name, resource_name), attributes) as (span, duration_attributes):
+                span.set_attribute("gen_ai.tool.description", self.description)
+                if tool_context.function_call_id:
+                    span.set_attribute("gen_ai.tool.call.id", tool_context.function_call_id)
+                span.set_attribute("gen_ai.tool.call.arguments", args)
+                # `direct`: the toolset holds the `Skill` the call names, so its
+                # frontmatter and the location ADK loaded it from are in hand.
+                skill = skills_by_name.get(skill_name)
+                if skill is not None:
+                    span.set_attribute("gen_ai.skill.description", skill.description)
+                    if skill._uri is not None:
+                        span.set_attribute("gen_ai.skill.source.uri", skill._uri)
+                result = await super().run_async(args=args, tool_context=tool_context)
+                # `direct`: every skill tool reports a failure as an `error_code` on
+                # its result, which is the value ADK's own telemetry hook reads too.
+                error_type = result.get("error_code") if isinstance(result, dict) else None
+                if error_type:
+                    duration_attributes["error.type"] = error_type
+                    span.set_attribute("error.type", error_type)
+                    span.set_status(StatusCode.ERROR, result.get("error", ""))
+                # TODO: Determine how to represent this string result in the object-only schema.
+                span.set_attribute("gen_ai.tool.call.result", result)
+                self._record_skill_signals(span, args, result, error_type, tool_context)
+                return result
 
         def _record_skill_signals(self, span, args, result, error_type, tool_context):
             """Hook for the per-tool skill attributes."""
@@ -990,175 +835,162 @@ def run_skills_reference():
             # model's command string to a shell, so the library never resolves a
             # single executable of its own.
 
-    with _suppress_adk_native_telemetry():
-        # An explicit workspace, so the path the skills are materialized under is
-        # known before the first call rather than only once a script has run.
-        working_dir = pathlib.Path(tempfile.mkdtemp(prefix="adk_skills_"))
-        environment = LocalEnvironment(working_dir=working_dir)
-        toolset = SkillToolset(skills, environment=environment)
-        script_path = "scripts/run_checks.py"
-        # The environment materializes the skill's files under the toolset's
-        # `skills_folder`, and the toolset's system instruction tells the model to
-        # build the command from that path, so this is the command a model call
-        # carries.
-        script_command = f"python3 {toolset.skills_folder / 'code-review' / script_path}"
-        load_skill_tool = _LoadSkillTool(toolset, ["code-review"])
-        run_script_tool = _RunSkillScriptTool(toolset, ["code-review"], [script_path], [script_command])
-        toolset._tools = [
-            _ListSkillsTool(toolset),
-            load_skill_tool,
-            _LoadSkillResourceTool(toolset, ["code-review"], ["references/review_policy.md"]),
-            run_script_tool,
-        ]
+    # An explicit workspace, so the path the skills are materialized under is
+    # known before the first call rather than only once a script has run.
+    working_dir = pathlib.Path(tempfile.mkdtemp(prefix="adk_skills_"))
+    environment = LocalEnvironment(working_dir=working_dir)
+    toolset = SkillToolset(skills, environment=environment)
+    script_path = "scripts/run_checks.py"
+    # The environment materializes the skill's files under the toolset's
+    # `skills_folder`, and the toolset's system instruction tells the model to
+    # build the command from that path, so this is the command a model call
+    # carries.
+    script_command = f"python3 {toolset.skills_folder / 'code-review' / script_path}"
+    load_skill_tool = _LoadSkillTool(toolset, ["code-review"])
+    run_script_tool = _RunSkillScriptTool(toolset, ["code-review"], [script_path], [script_command])
+    toolset._tools = [
+        _ListSkillsTool(toolset),
+        load_skill_tool,
+        _LoadSkillResourceTool(toolset, ["code-review"], ["references/review_policy.md"]),
+        run_script_tool,
+    ]
 
-        agent = Agent(
-            name=agent_name,
-            model=Gemini(model=request_model, base_url=MOCK_BASE_URL),
-            instruction="You review code changes.",
-            tools=[toolset],
+    agent = Agent(
+        name=agent_name,
+        model=Gemini(model=request_model, base_url=MOCK_BASE_URL),
+        instruction="You review code changes.",
+        tools=[toolset],
+    )
+    session_service = InMemorySessionService()
+
+    def build_runner():
+        return Runner(
+            app=App(name="test_app", root_agent=agent),
+            session_service=session_service,
         )
-        session_service = InMemorySessionService()
 
-        def build_runner():
-            return Runner(
-                app=App(name="test_app", root_agent=agent),
-                session_service=session_service,
-            )
+    async def invoke(runner, session_id, prompt, tool_name=None):
+        """Run one turn with the selected skill tool.
 
-        async def invoke(runner, session_id, prompt, tool_name=None):
-            """One agent invocation, wrapped in its `invoke_agent` span.
+        Exposing a single skill tool for the turn is what makes the model's
+        choice deterministic; the call itself, its arguments and its
+        execution are all ADK's. A turn that names no tool exposes none, so
+        the model answers with text. The filter is a predicate rather than an
+        empty list, which ADK reads as *no filter* and would expose all four.
+        """
+        toolset.tool_filter = [tool_name] if tool_name else lambda tool, readonly_context=None: False
+        async for _ in runner.run_async(
+            user_id=user_id,
+            session_id=session_id,
+            new_message=types.Content(role="user", parts=[types.Part(text=prompt)]),
+        ):
+            pass
 
-            Exposing a single skill tool for the turn is what makes the model's
-            choice deterministic; the call itself, its arguments and its
-            execution are all ADK's. A turn that names no tool exposes none, so
-            the model answers with text. The filter is a predicate rather than an
-            empty list, which ADK reads as *no filter* and would expose all four.
-            """
-            toolset.tool_filter = [tool_name] if tool_name else lambda tool, readonly_context=None: False
-            agent_span_attributes = {
-                "gen_ai.operation.name": "invoke_agent",
-                "gen_ai.request.model": request_model,
-                "gen_ai.agent.name": agent_name,
-            }
-            with _reference_tracer.start_as_current_span(
-                f"invoke_agent {agent_name}", attributes=agent_span_attributes, record_exception=False
-            ) as agent_span:
-                try:
-                    agent_span.set_attribute("gen_ai.conversation.id", session_id)
-                    agent_span.set_attribute(
-                        "gen_ai.system_instructions",
-                        [{"type": "text", "content": agent.instruction}],
-                    )
-                    agent_span.set_attribute(
-                        "gen_ai.input.messages",
-                        [{"role": "user", "parts": [{"type": "text", "content": prompt}]}],
-                    )
-                    usage_metadata = None
-                    finish_reason = None
-                    last_text = ""
-                    async for event in runner.run_async(
-                        user_id=user_id,
-                        session_id=session_id,
-                        new_message=types.Content(role="user", parts=[types.Part(text=prompt)]),
-                    ):
-                        if getattr(event, "usage_metadata", None) is not None:
-                            usage_metadata = event.usage_metadata
-                        if getattr(event, "finish_reason", None) is not None:
-                            finish_reason = getattr(event.finish_reason, "value", event.finish_reason)
-                        if event.content and event.content.parts and event.content.parts[0].text:
-                            last_text = event.content.parts[0].text
-                    if usage_metadata is not None:
-                        if getattr(usage_metadata, "prompt_token_count", None) is not None:
-                            agent_span.set_attribute("gen_ai.usage.input_tokens", usage_metadata.prompt_token_count)
-                        if getattr(usage_metadata, "candidates_token_count", None) is not None:
-                            agent_span.set_attribute(
-                                "gen_ai.usage.output_tokens", usage_metadata.candidates_token_count
-                            )
-                    if finish_reason is not None:
-                        agent_span.set_attribute("gen_ai.response.finish_reasons", [str(finish_reason).lower()])
-                    if last_text:
-                        agent_span.set_attribute(
-                            "gen_ai.output.messages",
-                            [
-                                {
-                                    "role": "assistant",
-                                    "parts": [{"type": "text", "content": last_text}],
-                                    "finish_reason": str(finish_reason or "stop").lower(),
-                                }
-                            ],
-                        )
-                except Exception as e:
-                    agent_span.set_status(StatusCode.ERROR, str(e))
-                    agent_span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
-                    reference_event_logger().emit(
-                        event_name="gen_ai.invoke_agent.exception",
-                        severity_number=SeverityNumber.WARN,
-                        exception=e,
-                    )
-                    raise
-
-        async def _phases():
-            # The skill lifecycle. Each stage is its own conversation, so each
-            # turn is a first turn and the model reaches for the stage's tool.
-            lifecycle_runner = build_runner()
-            stages = [
-                ("What can you help me with?", "list_skills"),
-                ("Review the pending change.", "load_skill"),
-                ("What does the review policy require?", "load_skill_resource"),
-                ("Run the bundled checks.", "run_skill_script"),
-            ]
-            for prompt, tool_name in stages:
-                session = await session_service.create_session(app_name="test_app", user_id=user_id)
-                await invoke(lifecycle_runner, session.id, prompt, tool_name)
-
-            # A model can also name a skill that does not exist. No skill resolves,
-            # so the span carries the name the call asked for and the failure, and
-            # nothing else about a skill.
-            load_skill_tool.skill_names = ["ocr-tables"]
+    async def _phases():
+        # The skill lifecycle. Each stage is its own conversation, so each
+        # turn is a first turn and the model reaches for the stage's tool.
+        lifecycle_runner = build_runner()
+        stages = [
+            ("What can you help me with?", "list_skills"),
+            ("Review the pending change.", "load_skill"),
+            ("What does the review policy require?", "load_skill_resource"),
+            ("Run the bundled checks.", "run_skill_script"),
+        ]
+        for prompt, tool_name in stages:
             session = await session_service.create_session(app_name="test_app", user_id=user_id)
-            await invoke(lifecycle_runner, session.id, "Extract the tables from this PDF.", "load_skill")
+            await invoke(lifecycle_runner, session.id, prompt, tool_name)
 
-            # A script the skill does not bundle fails before anything runs, so the
-            # execution carries `error.type` and no exit code — the two describe
-            # different outcomes and neither substitutes for the other.
-            run_script_tool.script_paths = ["scripts/lint.sh"]
-            run_script_tool.commands = [f"bash {toolset.skills_folder / 'code-review' / 'scripts/lint.sh'}"]
-            session = await session_service.create_session(app_name="test_app", user_id=user_id)
-            await invoke(lifecycle_runner, session.id, "Lint it too.", "run_skill_script")
+        # A model can also name a skill that does not exist. No skill resolves,
+        # so the span carries the name the call asked for and the failure, and
+        # nothing else about a skill.
+        load_skill_tool.skill_names = ["ocr-tables"]
+        session = await session_service.create_session(app_name="test_app", user_id=user_id)
+        await invoke(lifecycle_runner, session.id, "Extract the tables from this PDF.", "load_skill")
 
-        async def _run():
-            try:
-                await _phases()
-            finally:
-                # Releases the environment the scripts ran in. `close()` removes
-                # only a workspace it created itself, so the explicit one above is
-                # the scenario's to remove.
-                await toolset.close()
+        # A script the skill does not bundle fails before anything runs, so the
+        # execution carries `error.type` and no exit code — the two describe
+        # different outcomes and neither substitutes for the other.
+        run_script_tool.script_paths = ["scripts/lint.sh"]
+        run_script_tool.commands = [f"bash {toolset.skills_folder / 'code-review' / 'scripts/lint.sh'}"]
+        session = await session_service.create_session(app_name="test_app", user_id=user_id)
+        await invoke(lifecycle_runner, session.id, "Lint it too.", "run_skill_script")
 
+    async def _run():
         try:
-            asyncio.run(_run())
+            await _phases()
         finally:
-            shutil.rmtree(working_dir, ignore_errors=True)
+            # Releases the environment the scripts ran in. `close()` removes
+            # only a workspace it created itself, so the explicit one above is
+            # the scenario's to remove.
+            await toolset.close()
+
+    try:
+        asyncio.run(_run())
+    finally:
+        shutil.rmtree(working_dir, ignore_errors=True)
+
+
+def _run_and_check_delegation(span_exporter):
+    first_span = len(span_exporter.get_finished_spans())
+    with (
+        patch.object(_invoke_duration, "record", wraps=_invoke_duration.record) as durations,
+        patch.object(_inference_calls, "record", wraps=_inference_calls.record) as inferences,
+        patch.object(_tool_calls, "record", wraps=_tool_calls.record) as tools,
+    ):
+        run_multi_agent_delegation_reference()
+
+    def measurements_by_agent(record):
+        return sorted((attributes["gen_ai.agent.name"], value) for (value, attributes), _ in record.call_args_list)
+
+    assert measurements_by_agent(inferences) == [("root_agent", 2), ("weather_specialist", 1)]
+    assert measurements_by_agent(tools) == [("root_agent", 1)]
+    spans = span_exporter.get_finished_spans()[first_span:]
+    assert measurements_by_agent(durations) == sorted(
+        (span.attributes["gen_ai.agent.name"], (span.end_time - span.start_time) / 1_000_000_000)
+        for span in spans
+        if span.attributes.get("gen_ai.operation.name") == "invoke_agent"
+    )
+    root, tool, specialist = (
+        next(span for span in spans if span.name == name)
+        for name in ("invoke_agent root_agent", "execute_tool weather_specialist", "invoke_agent weather_specialist")
+    )
+    assert tool.parent.span_id == root.context.span_id
+    assert specialist.parent.span_id == tool.context.span_id
 
 
 def main():
     print("=== Reference Implementation: Google ADK Reference Implementation ===")
 
-    tp, lp, mp = setup_otel()
+    tp, lp, mp = setup_otel(metric_views=(View(meter_name=_ADK_SCOPE, aggregation=DropAggregation()),))
 
-    from google.adk.telemetry import _metrics as adk_metrics
+    span_exporter = InMemorySpanExporter()
+    tp.add_span_processor(SimpleSpanProcessor(span_exporter))
 
-    span_counter = SpanCounter()
-    tp.add_span_processor(span_counter)
-
-    with patch.object(adk_metrics, "_tool_execution_duration", _tool_execution_duration):
+    with (
+        _suppress_adk_native_telemetry(),
+        _instrument_agent_invocations(),
+        patch.object(_tool_execution_duration, "record", wraps=_tool_execution_duration.record) as tool_durations,
+    ):
         run_agent_reference()
-        run_multi_agent_delegation_reference()
-        run_multi_agent_handoff_reference()
+        _run_and_check_delegation(span_exporter)
+        with patch.object(_tool_calls, "record", wraps=_tool_calls.record) as handoff_tool_calls:
+            run_multi_agent_handoff_reference()
+        handoff_tool_calls.assert_called_once_with(
+            1, {"gen_ai.operation.name": "invoke_agent", "gen_ai.agent.name": "root_agent"}
+        )
         run_memory_reference()
         run_skills_reference()
 
-    print(f"\n  [diagnostic] Spans generated: {span_counter.count}")
+    spans = span_exporter.get_finished_spans()
+    assert sorted(
+        (attributes["gen_ai.tool.name"], value) for (value, attributes), _ in tool_durations.call_args_list
+    ) == sorted(
+        (span.attributes["gen_ai.tool.name"], (span.end_time - span.start_time) / 1_000_000_000)
+        for span in spans
+        if span.attributes.get("gen_ai.operation.name") == "execute_tool"
+    )
+    assert {span.instrumentation_scope.name for span in spans} == {GENAI_REFERENCE_INSTRUMENTATION}
+    print(f"\n  [diagnostic] Spans generated: {len(spans)}")
 
     time.sleep(2)
 

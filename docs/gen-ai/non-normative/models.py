@@ -34,6 +34,7 @@ from pydantic import (
     GetJsonSchemaHandler,
     RootModel,
 )
+from pydantic.json_schema import GenerateJsonSchema, JsonSchemaValue
 from pydantic_core import core_schema
 
 
@@ -91,34 +92,97 @@ class ToolCallResponsePart(BaseModel):
     model_config = ConfigDict(extra="allow")
 
 
-class GenericServerToolCall(BaseModel):
+def _not_known_types(known: Any) -> dict[str, Any]:
+    """Build a `{"not": {"enum": [...]}}` schema constraint from Literal `type` fields in `known`."""
+    models = get_args(known) or (known,)
+    return {
+        "not": {
+            "enum": [
+                get_args(m.model_fields["type"].annotation)[0] for m in models
+            ]
+        }
+    }
+
+
+class OtherServerToolCall(BaseModel):
     """
-    Represents an arbitrary server tool call with any type and properties.
-    This allows for extensibility with custom server tool types.
+    Represents a server tool call with a type that semantic conventions don't
+    document. See
+    [Undocumented types](/docs/gen-ai/gen-ai-spans.md#undocumented-types).
     """
 
-    type: str = Field(description="Type identifier for the server tool call.")
+    type: Literal["_OTHER"] = Field(
+        description="Set to `_OTHER` for a server tool type that semantic conventions don't document."
+    )
+    type_original: str = Field(
+        description="The value the provider uses on the wire to discriminate the call block, for example `server_tool_use`, or the fully qualified name of the object's type when no such value is available.",
+    )
+
+    model_config = ConfigDict(extra="allow")
+
+
+class OtherServerToolCallResponse(BaseModel):
+    """
+    Represents a server tool call response with a type that semantic
+    conventions don't document. See
+    [Undocumented types](/docs/gen-ai/gen-ai-spans.md#undocumented-types).
+    """
+
+    type: Literal["_OTHER"] = Field(
+        description="Set to `_OTHER` for a server tool type that semantic conventions don't document."
+    )
+    type_original: str = Field(
+        description="The value the provider uses on the wire to discriminate the result block, for example `web_search_tool_result`, or the fully qualified name of the object's type when no such value is available.",
+    )
+
+    model_config = ConfigDict(extra="allow")
+
+
+class GenericServerToolCall(BaseModel):
+    """
+    Fallback for consumers when a server tool call has a `type` not defined by
+    this version of semantic conventions, such as a custom server tool type
+    documented by provider semantic conventions or a type added in a newer
+    version.
+    """
+
+    type: str = Field(
+        description=(
+            "Type identifier for the server tool call. "
+            "Custom server tool types documented by provider semantic conventions SHOULD prefix "
+            "the value with `gen_ai.provider.name` (for example `openai.code_interpreter`)."
+        ),
+        json_schema_extra=_not_known_types(OtherServerToolCall),
+    )
 
     model_config = ConfigDict(extra="allow")
 
 
 class GenericServerToolCallResponse(BaseModel):
     """
-    Represents an arbitrary server tool call response with any type and properties.
-    This allows for extensibility with custom server tool response types.
+    Fallback for consumers when a server tool call response has a `type` not
+    defined by this version of semantic conventions, such as a custom server
+    tool type documented by provider semantic conventions or a type added in a
+    newer version.
     """
 
-    type: str = Field(description="Type identifier for the server tool call response.")
+    type: str = Field(
+        description=(
+            "Type identifier for the server tool call response. "
+            "Custom server tool types documented by provider semantic conventions SHOULD prefix "
+            "the value with `gen_ai.provider.name` (for example `openai.code_interpreter`)."
+        ),
+        json_schema_extra=_not_known_types(OtherServerToolCallResponse),
+    )
 
     model_config = ConfigDict(extra="allow")
 
 
-# Polymorphic server tool call / response unions. The catch-all Generic*
-# variants are the only members today; add concrete provider-specific types
-# (e.g. web search, code interpreter) here as they are modeled.
-ServerToolCall = Union[GenericServerToolCall,]
+# Polymorphic server tool call / response unions. Add concrete server tool
+# types (e.g. web search, code interpreter) here as they are modeled.
+ServerToolCall = Union[OtherServerToolCall, GenericServerToolCall]
 
-ServerToolCallResponse = Union[GenericServerToolCallResponse,]
+ServerToolCallResponse = Union[OtherServerToolCallResponse, GenericServerToolCallResponse]
 
 
 class ServerToolCallPart(BaseModel):
@@ -280,16 +344,20 @@ class UriPart(BaseModel):
     model_config = ConfigDict(extra="allow")
 
 
-def _not_known_types(known: Any) -> dict[str, Any]:
-    """Build a `{"not": {"enum": [...]}}` schema constraint from Literal `type` fields in `known`."""
-    models = get_args(known) or (known,)
-    return {
-        "not": {
-            "enum": [
-                get_args(m.model_fields["type"].annotation)[0] for m in models
-            ]
-        }
-    }
+class OtherPart(BaseModel):
+    """
+    Represents a message part that semantic conventions don't document. See
+    [Undocumented types](/docs/gen-ai/gen-ai-spans.md#undocumented-types).
+    """
+
+    type: Literal["_OTHER"] = Field(
+        description="Set to `_OTHER` for a part type that semantic conventions don't document."
+    )
+    type_original: str = Field(
+        description="The value the provider uses on the wire to discriminate the part, for example `search_result`, or the fully qualified name of the object's type when no such value is available.",
+    )
+
+    model_config = ConfigDict(extra="allow")
 
 
 KnownMessagePart = Union[
@@ -304,6 +372,7 @@ KnownMessagePart = Union[
     TranscriptionPart,
     ReasoningPart,
     CompactionPart,
+    OtherPart,
     # Add other message part types here as needed,
     # e.g. structured output, hosted tool call, etc.
 ]
@@ -312,19 +381,16 @@ KnownMessagePart = Union[
 class GenericPart(BaseModel):
     """
     Fallback for consumers when a message part has a `type` not defined by this
-    version of semantic conventions. When the instrumented API sends or returns
-    content that none of the defined part types fit, record the part keeping
-    the provider's fields. Consumers SHOULD expect parts with `type` values
-    they don't recognize, including provider-specific parts and part types
-    added in newer versions of semantic conventions.
+    version of semantic conventions, such as a custom part documented by
+    provider semantic conventions or a part type added in a newer version.
+    Consumers SHOULD expect parts with `type` values they don't recognize.
     """
 
     type: str = Field(
         description=(
             "The type of the content captured in this part. "
-            "When recording a provider-specific part, it is RECOMMENDED to prefix "
-            "the value with `gen_ai.provider.name` (for example `anthropic.search_result`) "
-            "to avoid name collisions with current or future part types defined by semantic conventions."
+            "Custom parts documented by provider semantic conventions SHOULD prefix "
+            "the value with `gen_ai.provider.name` (for example `anthropic.search_result`)."
         ),
         json_schema_extra=_not_known_types(KnownMessagePart),
     )
@@ -343,23 +409,17 @@ MessagePart = Union[
 # add other system instruction part types once there is an existing
 # provider with non-text system instructions.
 class GenericSystemInstructionPart(GenericPart):
-    """
-    Fallback for consumers when a message part has a `type` not defined by this
-    version of semantic conventions. When the instrumented API sends or returns
-    content that none of the defined part types fit, record the part keeping
-    the provider's fields. Consumers SHOULD expect parts with `type` values
-    they don't recognize, including provider-specific parts and part types
-    added in newer versions of semantic conventions.
-    """
+    __doc__ = GenericPart.__doc__
 
     type: str = Field(
         description=GenericPart.model_fields["type"].description,
-        json_schema_extra=_not_known_types(TextPart),
+        json_schema_extra=_not_known_types(Union[TextPart, OtherPart]),
     )
 
 
 SystemInstructionPart = Union[
     TextPart,
+    OtherPart,
     GenericSystemInstructionPart,  # Catch-all for any other type
     # Add other message part types here as needed
 ]
@@ -374,7 +434,13 @@ class Role(StrEnum):
 
 class ChatMessage(BaseModel):
     role: Union[Role, str, None] = Field(
-        default=None, description="Role of the entity that created the message."
+        default=None,
+        description=(
+            "Role of the entity that created the message. "
+            "Instrumentations SHOULD record the role supplied by the application or provider API, "
+            "including on messages that contain tool call responses, "
+            "and SHOULD NOT set a role when the API does not supply one."
+        ),
     )
     parts: Optional[List[MessagePart]] = Field(
         default=None,
@@ -503,8 +569,26 @@ class FunctionToolDefinition(BaseModel):
     model_config = ConfigDict(extra="allow")
 
 
+class OtherToolDefinition(BaseModel):
+    """
+    Represents a tool definition with a type that semantic conventions don't
+    document. See
+    [Undocumented types](/docs/gen-ai/gen-ai-spans.md#undocumented-types).
+    """
+
+    type: Literal["_OTHER"] = Field(
+        description="Set to `_OTHER` for a tool type that semantic conventions don't document."
+    )
+    type_original: str = Field(
+        description="The value the provider uses on the wire to discriminate the tool, for example `web_search_20250305`, or the fully qualified name of the object's type when no such value is available.",
+    )
+
+    model_config = ConfigDict(extra="allow")
+
+
 KnownToolDefinition = Union[
     FunctionToolDefinition,
+    OtherToolDefinition,
     # Add other tool definition types here as needed,
     # e.g. file search, code interpreter, etc
 ]
@@ -513,16 +597,15 @@ KnownToolDefinition = Union[
 class GenericToolDefinition(BaseModel):
     """
     Fallback for consumers when a tool definition has a `type` not defined by
-    this version of semantic conventions (such as a provider-specific built-in
-    tool or a tool type added in a newer version).
+    this version of semantic conventions, such as a custom tool type documented
+    by provider semantic conventions or a tool type added in a newer version.
     """
 
     type: str = Field(
         description=(
             "The type of the tool. "
-            "When recording a provider-specific tool definition, it is RECOMMENDED to prefix "
-            "the value with `gen_ai.provider.name` (for example `anthropic.web_search_20250305`) "
-            "to avoid name collisions with current or future tool types defined by semantic conventions."
+            "Custom tool types documented by provider semantic conventions SHOULD prefix "
+            "the value with `gen_ai.provider.name` (for example `anthropic.web_search_20250305`)."
         ),
         json_schema_extra=_not_known_types(KnownToolDefinition),
     )
@@ -663,6 +746,24 @@ SCHEMAS: dict[str, type[BaseModel]] = {
 }
 
 
+class NonNullableOptionalJsonSchema(GenerateJsonSchema):
+    """
+    Emits `Optional[...] = Field(default=None)` fields as non-required and
+    non-nullable.
+    """
+
+    def nullable_schema(self, schema: core_schema.NullableSchema) -> JsonSchemaValue:
+        return self.generate_inner(schema["schema"])
+
+    def default_schema(
+        self, schema: core_schema.WithDefaultSchema
+    ) -> JsonSchemaValue:
+        json_schema = super().default_schema(schema)
+        if "default" in json_schema and json_schema["default"] is None:
+            del json_schema["default"]
+        return json_schema
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Regenerate the JSON schemas from the pydantic models."
@@ -683,7 +784,11 @@ def main() -> None:
     for filename, model in SCHEMAS.items():
         target = output_dir / filename
         with target.open("w", encoding="utf-8", newline="\n") as f:
-            json.dump(model.model_json_schema(), f, indent=4)
+            json.dump(
+                model.model_json_schema(schema_generator=NonNullableOptionalJsonSchema),
+                f,
+                indent=4,
+            )
             f.write("\n")
         try:
             print(f"wrote {target.relative_to(repo_root)}")

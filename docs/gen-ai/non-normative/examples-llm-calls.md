@@ -16,6 +16,8 @@
 - [Chat completion with reasoning (content enabled)](#chat-completion-with-reasoning-content-enabled)
 - [Tool calls (built-in)](#tool-calls-built-in)
 - [Content without a matching part type](#content-without-a-matching-part-type)
+  - [Undocumented part](#undocumented-part)
+  - [Part documented by provider conventions](#part-documented-by-provider-conventions)
 - [Chat completion with multiple choices](#chat-completion-with-multiple-choices)
   - [GenAI client span when content capturing is enabled on span attributes](#genai-client-span-when-content-capturing-is-enabled-on-span-attributes-1)
 - [Realtime inference without tool calls](#realtime-inference-without-tool-calls)
@@ -741,7 +743,8 @@ Span:
 This is an example of telemetry generated for OpenAI Responses API call with `code_interpreter` tool that results in
 a model provider executing a tool and returning response along with tool call details. Built-in tools use
 `server_tool_call` and `server_tool_call_response` part types with polymorphic content to separate them from
-client-side function tool calls.
+client-side function tool calls. Semantic conventions don't document `code_interpreter`, so the example assumes
+the user opted in to recording undocumented content and records it as `_OTHER`.
 
 ```py
 response = client.responses.create(
@@ -829,7 +832,8 @@ sequenceDiagram
         "id": "call_VSPygqKTWdrhaFErNvMV18Yl",
         "name": "code_interpreter",
         "server_tool_call": {
-          "type": "code_interpreter",
+          "type": "_OTHER",
+          "type_original": "code_interpreter_call",
           "code": "import random\n\n# Generate a random number\nrandom_number = random.randint(1, 100)\n\n# Execute some operation with the random number (e.g., squaring it)\nresult = random_number ** 2\n\nrandom_number, result",
           "container_id": "cntr_690bdbfed8688190884efd4c7ae6435b0db1f006442e8941"
         }
@@ -838,7 +842,8 @@ sequenceDiagram
         "type": "server_tool_call_response",
         "id": "call_VSPygqKTWdrhaFErNvMV18Yl",
         "server_tool_call_response": {
-          "type": "code_interpreter",
+          "type": "_OTHER",
+          "type_original": "code_interpreter_call",
           "outputs": [
             {
               "type": "logs",
@@ -858,9 +863,13 @@ sequenceDiagram
 
 ## Content without a matching part type
 
-This example is an Anthropic Messages API call with a `search_result` content
-block recorded with `type` prefixed by `gen_ai.provider.name`
-(`"anthropic.search_result"`):
+These examples are an Anthropic Messages API call with a `search_result`
+content block, which general semantic conventions don't define a part type for.
+
+### Undocumented part
+
+Assuming Anthropic semantic conventions don't document a `search_result` part,
+the block is recorded as an `_OTHER` part with its original fields:
 
 ```jsonc
 [
@@ -873,7 +882,8 @@ block recorded with `type` prefixed by `gen_ai.provider.name`
       },
       // Anthropic search_result block, recorded with its original fields
       {
-        "type": "anthropic.search_result",
+        "type": "_OTHER",
+        "type_original": "search_result",
         "source": "https://example.com/docs/otel",
         "title": "OpenTelemetry overview",
         "content": [
@@ -885,6 +895,33 @@ block recorded with `type` prefixed by `gen_ai.provider.name`
         "citations": {
           "enabled": true
         }
+      }
+    ]
+  }
+]
+```
+
+### Part documented by provider conventions
+
+Assuming Anthropic semantic conventions document a hypothetical
+`anthropic.search_result` part with `source`, `title`, and `content` fields,
+the block is recorded with that type and the documented fields:
+
+```jsonc
+[
+  {
+    "role": "user",
+    "parts": [
+      {
+        "type": "text",
+        "content": "Answer using the attached search result."
+      },
+      // Hypothetical part documented by Anthropic semantic conventions
+      {
+        "type": "anthropic.search_result",
+        "source": "https://example.com/docs/otel",
+        "title": "OpenTelemetry overview",
+        "content": "OpenTelemetry is an observability framework."
       }
     ]
   }
@@ -1250,7 +1287,6 @@ The first `realtime_inference` span records the tool request:
 ```json
 [
   {
-    "role": "assistant",
     "parts": [
       {
         "type": "tool_call",
@@ -1290,7 +1326,6 @@ model's answer as output:
 ```json
 [
   {
-    "role": "tool",
     "parts": [
       {
         "type": "tool_call_response",
