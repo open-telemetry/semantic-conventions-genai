@@ -6,7 +6,6 @@
 import base64
 import json
 import os
-from dataclasses import dataclass
 from tempfile import mkdtemp
 from time import perf_counter
 
@@ -794,12 +793,6 @@ def run_chat_with_image_input(handler):
     print(f"    -> {resp.content[0].text[:60]}")
 
 
-@dataclass(kw_only=True)
-class OtherToolDefinition:
-    type: str = "_OTHER"
-    type_original: str
-
-
 def run_chat_with_search_result_input(handler):
     """Scenario: chat with a search result block and a built-in web search tool.
 
@@ -846,7 +839,7 @@ def run_chat_with_search_result_input(handler):
             )
         ]
         inv.tool_definitions = [  # -> gen_ai.tool.definitions
-            OtherToolDefinition(type_original=t["type"]) for t in tools
+            {"type": "_OTHER", "type_original": t["type"]} for t in tools
         ]
 
         resp = client.messages.create(
