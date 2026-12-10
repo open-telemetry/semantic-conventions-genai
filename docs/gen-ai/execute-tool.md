@@ -215,7 +215,7 @@ and SHOULD be provided **at span creation time** (if provided at all):
 <!-- see templates/registry/markdown/snippet.md.j2 -->
 <!-- prettier-ignore-start -->
 
-**Extends and overrides:** `gen_ai.execute_tool`
+**Extends and overrides:** `gen_ai.execute_tool` span
 
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)
 
@@ -406,7 +406,7 @@ and SHOULD be provided **at span creation time** (if provided at all):
 <!-- see templates/registry/markdown/snippet.md.j2 -->
 <!-- prettier-ignore-start -->
 
-**Extends and overrides:** `gen_ai.execute_tool`
+**Extends and overrides:** `gen_ai.execute_tool` span
 
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)
 
@@ -596,7 +596,7 @@ and SHOULD be provided **at span creation time** (if provided at all):
 <!-- see templates/registry/markdown/snippet.md.j2 -->
 <!-- prettier-ignore-start -->
 
-**Extends and overrides:** `gen_ai.execute_tool`
+**Extends and overrides:** `gen_ai.execute_tool` span
 
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)
 
@@ -791,7 +791,7 @@ and SHOULD be provided **at span creation time** (if provided at all):
 <!-- see templates/registry/markdown/snippet.md.j2 -->
 <!-- prettier-ignore-start -->
 
-**Extends and overrides:** `gen_ai.execute_tool`
+**Extends and overrides:** `gen_ai.execute_tool` span
 
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)
 

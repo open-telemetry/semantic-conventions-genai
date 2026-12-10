@@ -16,7 +16,7 @@ for [Gen AI Spans](gen-ai-spans.md).
 <!-- see templates/registry/markdown/snippet.md.j2 -->
 <!-- prettier-ignore-start -->
 
-**Extends and overrides:** `gen_ai.client.inference`
+**Extends and overrides:** `gen_ai.client.inference` span
 
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)
 

@@ -26,7 +26,7 @@ The Semantic Conventions for [Anthropic](https://www.anthropic.com/) extend and 
 <!-- see templates/registry/markdown/snippet.md.j2 -->
 <!-- prettier-ignore-start -->
 
-**Extends and overrides:** `gen_ai.client.inference`
+**Extends and overrides:** `gen_ai.client.inference` span
 
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)
 
