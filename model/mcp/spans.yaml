@@ -65,6 +65,7 @@ spans:
     stability: development
     attributes:
       - ref_group: mcp.common.attributes
+      - ref_group: mcp.error.attributes
       - ref_group: mcp.network.protocol.attributes
       - ref_group: trace.mcp.common.attributes
       - ref_group: mcp.client.address_and_port.attributes
@@ -93,6 +94,7 @@ spans:
     stability: development
     attributes:
       - ref_group: mcp.common.attributes
+      - ref_group: mcp.error.attributes
       - ref_group: mcp.network.protocol.attributes
       - ref_group: trace.mcp.common.attributes
       - ref_group: mcp.server.status.attributes
