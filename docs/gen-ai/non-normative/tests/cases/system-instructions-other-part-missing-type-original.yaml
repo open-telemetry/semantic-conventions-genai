@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=../case.schema.json
+description: >
+  An `_OTHER` system instruction part without `type_original` is rejected
+schema: gen-ai-system-instructions.json
+document: [
+  { "type": "text", "content": "You are a helpful bot" },
+  { "type": "_OTHER" }
+]
+# Regenerate with `uv run pytest --update-snapshots`, do not edit by hand.
+errors:
+  - path: $[1]
+    keyword: required
+    message: "'type_original' is a required property"
