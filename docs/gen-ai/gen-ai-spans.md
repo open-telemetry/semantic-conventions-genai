@@ -26,15 +26,6 @@ linkTitle: Spans
 
 ## Spans
 
-GenAI spans represent logical operations as observed by the caller.
-They SHOULD cover the duration of the operation, starting when it is
-initiated and ending when the response is fully received or the operation
-is terminated due to an error or cancellation.
-
-If a transient issue happened and the request was retried automatically, the
-corresponding span SHOULD cover the duration of the logical operation with all
-retries.
-
 ### Inference
 
 Inference span and metric conventions are defined in [Client Inference](client-inference.md).
@@ -59,11 +50,14 @@ are defined in [Retrieval](retrieval.md).
 
 Describes a request to a Generative AI provider that fetches a previously generated model response by its identifier.
 
+The span SHOULD cover the logical operation as observed by the caller, including
+automatic retries, until the response is fully received or the operation fails
+or is cancelled.
+
 The `gen_ai.operation.name` SHOULD be `fetch_response`.
 
-**Span name** SHOULD be `{gen_ai.operation.name}`. The response identifier is high
-cardinality, so it is not included in the span name. Semantic conventions for individual
-GenAI providers MAY specify a different span name format.
+**Span name:** MUST follow the overall [guidelines for span names](https://opentelemetry.io/docs/specs/otel/trace/api/#span). It SHOULD be `{gen_ai.operation.name}`.
+Semantic conventions for individual GenAI providers MAY specify a different span name format.
 
 **Span kind** SHOULD be `CLIENT`.
 
@@ -294,6 +288,10 @@ classify the failure.
 
 Describes a memory operation, including memory store lifecycle operations and memory record operations.
 
+The span SHOULD cover the logical operation as observed by the caller, including
+automatic retries, until the response is fully received or the operation fails
+or is cancelled.
+
 The `gen_ai.operation.name` SHOULD be one of `create_memory_store`, `search_memory`, `create_memory`,
 `update_memory`, `upsert_memory`, `delete_memory`, or `delete_memory_store`.
 
@@ -314,7 +312,7 @@ client or when the memory call happens over instrumented protocol such as HTTP.
 For `delete_memory`, lack of `gen_ai.memory.record.id` may indicate that
 the operation intends to delete all memory records in the specified store.
 
-**Span name** SHOULD be `{gen_ai.operation.name}`.
+**Span name:** MUST follow the overall [guidelines for span names](https://opentelemetry.io/docs/specs/otel/trace/api/#span). It SHOULD be `{gen_ai.operation.name}`.
 
 **Span status** SHOULD follow the [Recording Errors](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/recording-errors.md) document.
 
@@ -387,6 +385,9 @@ unless the field description says otherwise.
 
 > [!Warning]
 > This attribute may contain sensitive information including user/PII data.
+
+See [Recording content on attributes](/docs/gen-ai/gen-ai-spans.md#recording-content-on-attributes)
+section for more details.
 
 This attribute MUST be recorded as an [AnyValue](https://opentelemetry.io/docs/specs/otel/common/#anyvalue) conforming to its [JSON schema](/model/gen-ai/gen-ai-memory-records.json).
 
@@ -511,7 +512,9 @@ application needs and maturity:
 #### Recording content on attributes
 
 The content captured in `gen_ai.system_instructions`, `gen_ai.input.messages`,
-`gen_ai.output.messages`, and `gen_ai.tool.definitions` attributes is likely to be large.
+`gen_ai.output.messages`, `gen_ai.tool.definitions`, `gen_ai.tool.call.arguments`,
+`gen_ai.tool.call.result`, `gen_ai.retrieval.documents`, `gen_ai.memory.records`,
+and `gen_ai.prompt.variables` attributes is likely to be large.
 
 It may contain media, and even in the text form, it may be larger than
 observability backend limits for telemetry envelopes or attribute values.
@@ -527,13 +530,44 @@ conforming to their JSON schemas. Instrumentations SHOULD populate fields when
 values are available, unless the field description says otherwise.
 
 The JSON schemas describe the structure of these attribute values in the
-OpenTelemetry data model, not an export format or encoding. Producers SHOULD
-use them as a reference for modeling values with language-specific `AnyValue`
-types. For example, a property with `"format": "binary"` SHOULD be recorded as
-a byte array, not a string.
+OpenTelemetry data model, not an export format or encoding. Instrumentations
+SHOULD NOT serialize these values to JSON strings. Instrumentations SHOULD use
+the JSON schemas as a reference for modeling values with language-specific
+[AnyValue](https://opentelemetry.io/docs/specs/otel/common/#anyvalue) types,
+which OTLP exporters translate to the
+[`AnyValue` proto](https://github.com/open-telemetry/opentelemetry-proto/blob/v1.11.1/opentelemetry/proto/common/v1/common.proto#L25-L53),
+and map JSON Schema types as follows:
+
+| JSON Schema | AnyValue |
+|---|---|
+| `object` | map |
+| `array` | array |
+| `string` | string, or byte array for `"format": "binary"` |
+| `integer`, `number`, `boolean` | int, double, bool |
+| `null` (not recommended for known properties, see below) | empty value |
+
+Instrumentations SHOULD omit properties that have no value instead of setting
+them to `null`. Instrumentations MAY preserve `null` property values in
+user-provided objects such as tool call arguments when they consider them
+meaningful. Instrumentations SHOULD preserve `null` array elements.
+
+Consumers SHOULD NOT rely on `null` and absent properties being distinguished.
 
 Instrumentation MAY provide a configuration option allowing to truncate properties
 such as individual message contents, preserving JSON structure.
+
+##### Undocumented types
+
+Semantic conventions for individual providers SHOULD document custom message
+parts, tool definitions, and server tool calls and responses the provider
+supports, with `type` prefixed by `gen_ai.provider.name` (for example
+`anthropic.search_result`).
+
+Message parts, tool definitions, and server tool calls and responses that
+semantic conventions don't document SHOULD be recorded with `type` set to
+`_OTHER` and `type_original` set to the value the provider uses on the wire to
+discriminate the part or, when no such value is available, the fully qualified
+name of the object's type. Their other fields have no stability guarantees.
 
 ##### Content capture configuration
 

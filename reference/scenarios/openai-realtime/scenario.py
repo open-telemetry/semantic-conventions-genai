@@ -317,7 +317,6 @@ class _RealtimeDriver:
         function_call = self._function_call
         output_messages = [
             {
-                "role": "assistant",
                 "parts": [
                     {
                         "type": "tool_call",
@@ -429,7 +428,6 @@ def _tool_result_message(function_call, result):
     """The tool result as the input message for the answer generation."""
     return [
         {
-            "role": "tool",
             "parts": [
                 {
                     "type": "tool_call_response",

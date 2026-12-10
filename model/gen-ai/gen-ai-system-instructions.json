@@ -2,13 +2,14 @@
     "$defs": {
         "GenericSystemInstructionPart": {
             "additionalProperties": true,
-            "description": "Fallback for consumers when a message part has a `type` not defined by this\nversion of semantic conventions. When the instrumented API sends or returns\ncontent that none of the defined part types fit, record the part keeping\nthe provider's fields. Consumers SHOULD expect parts with `type` values\nthey don't recognize, including provider-specific parts and part types\nadded in newer versions of semantic conventions.",
+            "description": "Fallback for consumers when a message part has a `type` not defined by this\nversion of semantic conventions, such as a custom part documented by\nprovider semantic conventions or a part type added in a newer version.\nConsumers SHOULD expect parts with `type` values they don't recognize.",
             "properties": {
                 "type": {
-                    "description": "The type of the content captured in this part. When recording a provider-specific part, it is RECOMMENDED to prefix the value with `gen_ai.provider.name` (for example `anthropic.search_result`) to avoid name collisions with current or future part types defined by semantic conventions.",
+                    "description": "The type of the content captured in this part. Custom parts documented by provider semantic conventions SHOULD prefix the value with `gen_ai.provider.name` (for example `anthropic.search_result`).",
                     "not": {
                         "enum": [
-                            "text"
+                            "text",
+                            "_OTHER"
                         ]
                     },
                     "title": "Type",
@@ -19,6 +20,29 @@
                 "type"
             ],
             "title": "GenericSystemInstructionPart",
+            "type": "object"
+        },
+        "OtherPart": {
+            "additionalProperties": true,
+            "description": "Represents a message part that semantic conventions don't document. See\n[Undocumented types](/docs/gen-ai/gen-ai-spans.md#undocumented-types).",
+            "properties": {
+                "type": {
+                    "const": "_OTHER",
+                    "description": "Set to `_OTHER` for a part type that semantic conventions don't document.",
+                    "title": "Type",
+                    "type": "string"
+                },
+                "type_original": {
+                    "description": "The value the provider uses on the wire to discriminate the part, for example `search_result`, or the fully qualified name of the object's type when no such value is available.",
+                    "title": "Type Original",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "type",
+                "type_original"
+            ],
+            "title": "OtherPart",
             "type": "object"
         },
         "TextPart": {
@@ -32,17 +56,9 @@
                     "type": "string"
                 },
                 "content": {
-                    "anyOf": [
-                        {
-                            "type": "string"
-                        },
-                        {
-                            "type": "null"
-                        }
-                    ],
-                    "default": null,
                     "description": "Text content sent to or received from the model.",
-                    "title": "Content"
+                    "title": "Content",
+                    "type": "string"
                 }
             },
             "required": [
@@ -57,6 +73,9 @@
         "anyOf": [
             {
                 "$ref": "#/$defs/TextPart"
+            },
+            {
+                "$ref": "#/$defs/OtherPart"
             },
             {
                 "$ref": "#/$defs/GenericSystemInstructionPart"

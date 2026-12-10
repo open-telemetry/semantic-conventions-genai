@@ -198,10 +198,10 @@ attribute_groups:
           The value SHOULD be included in `gen_ai.usage.output_tokens`.
       - ref: gen_ai.prompt.name
         requirement_level:
-          conditionally_required: when a named prompt template is used
+          conditionally_required: When a named prompt template is used.
       - ref: gen_ai.prompt.version
         requirement_level:
-          conditionally_required: when `gen_ai.prompt.name` is set and a version is available
+          conditionally_required: When `gen_ai.prompt.name` is set and a version is available.
       - ref: gen_ai.prompt.variables
         requirement_level: opt_in
       - ref: gen_ai.conversation.id
@@ -209,29 +209,29 @@ attribute_groups:
           conditionally_required: If and only if the instrumented library has one readily available, or the user application provides one through OpenTelemetry context or library-specific mechanisms.
       - ref: gen_ai.conversation.compacted
         requirement_level:
-          recommended: when available
+          recommended: When available.
 
 spans:
   - type: gen_ai.client.inference
     requirement_level: recommended
     kind: client
     name:
+      templates:
+        - "{gen_ai.operation.name} {gen_ai.request.model}"
+        - "{gen_ai.operation.name}"
       note: |
-        **Span name** SHOULD be `{gen_ai.operation.name} {gen_ai.request.model}`.
-        Semantic conventions for individual GenAI systems and frameworks MAY specify different span name format
-        and MUST follow the overall [guidelines for span names](https://github.com/open-telemetry/opentelemetry-specification/blob/v1.56.0/specification/trace/api.md#span).
+        Semantic conventions for individual GenAI systems and frameworks MAY specify different span name format.
     brief: >
       This span represents a logical client call to Generative AI model or
       service that generates a response or requests a tool call based on the input prompt.
     note: |
-      **Span kind** SHOULD be `CLIENT` and MAY be set to `INTERNAL` on spans representing
-      call to models running in the same process. It's RECOMMENDED to use `CLIENT` kind
-      when the GenAI system being instrumented usually runs in a different process than its
-      client or when the GenAI call happens over instrumented protocol such as HTTP.
+      The span SHOULD cover the logical operation as observed by the caller, including
+      automatic retries, until the response is fully received or the operation fails
+      or is cancelled.
 
-      One client request may involve multiple server-side inference operations.
-      The model provider or server, when instrumented, may record those operations
-      as nested inference spans.
+      One client call may involve multiple inference operations. The model provider,
+      when instrumented, may record them as nested client inference spans or other
+      spans describing its internal processing.
 
       Telemetry consumers should group inference spans by [`service.name`](https://opentelemetry.io/docs/specs/semconv/registry/entities/service/)
       when counting operations or tokens.
@@ -260,10 +260,11 @@ spans:
     requirement_level: recommended
     kind: client
     name:
+      templates:
+        - "{gen_ai.operation.name} {gen_ai.request.model}"
+        - "{gen_ai.operation.name}"
       note: |
-        **Span name** SHOULD be `{gen_ai.operation.name} {gen_ai.request.model}`.
-        Semantic conventions for individual GenAI systems and frameworks MAY specify different span name format
-        and MUST follow the overall [guidelines for span names](https://github.com/open-telemetry/opentelemetry-specification/blob/v1.56.0/specification/trace/api.md#span).
+        Semantic conventions for individual GenAI systems and frameworks MAY specify different span name format.
     brief: >
       This span represents one server-side model generation within a realtime, bidirectional
       streaming session (such as OpenAI Realtime or Gemini Live).
@@ -369,9 +370,10 @@ spans:
     requirement_level: opt_in
     kind: internal
     name:
+      templates:
+        - "{gen_ai.operation.name}"
       note: |
-        **Span name** SHOULD be `{gen_ai.operation.name}`.
-        Semantic conventions for individual GenAI systems and frameworks MAY specify a different span name format.
+        Semantic conventions for individual GenAI systems and frameworks MAY specify different span name format.
     brief: >
       This span represents the capture of a user speech utterance.
     note: |
@@ -405,11 +407,16 @@ spans:
     requirement_level: recommended
     kind: client
     name:
-      note: >
-        **Span name** SHOULD be `{gen_ai.operation.name} {gen_ai.request.model}`.
+      templates:
+        - "{gen_ai.operation.name} {gen_ai.request.model}"
+        - "{gen_ai.operation.name}"
     brief: >
       Describes a GenAI embeddings operation - a client call to a model or service
       that returns embeddings for one or more inputs.
+    note: |
+      The span SHOULD cover the logical operation as observed by the caller, including
+      automatic retries, until the response is fully received or the operation fails
+      or is cancelled.
     stability: development
     attributes:
       - ref_group: attributes.gen_ai.embeddings
@@ -484,11 +491,15 @@ spans:
     requirement_level: recommended
     kind: internal
     name:
-      note: |
-        **Span name** SHOULD be `{gen_ai.operation.name}`.
+      templates:
+        - "{gen_ai.operation.name}"
     brief: >
       Describes a retrieval operation - an execution of a framework retrieval pipeline
       that returns documents relevant to a query.
+    note: |
+      The span SHOULD cover the logical operation as observed by the caller, including
+      automatic retries, until the response is fully received or the operation fails
+      or is cancelled.
     stability: development
     entity_associations:
       - "gen_ai.main_agent"
@@ -507,14 +518,18 @@ spans:
   - type: gen_ai.fetch_response.client
     kind: client
     name:
+      templates:
+        - "{gen_ai.operation.name}"
       note: |
-        **Span name** SHOULD be `{gen_ai.operation.name}`. The response identifier is high
-        cardinality, so it is not included in the span name. Semantic conventions for individual
-        GenAI providers MAY specify a different span name format.
+        Semantic conventions for individual GenAI providers MAY specify a different span name format.
     brief: >
       Describes a request to a Generative AI provider that fetches a
       previously generated model response by its identifier.
     note: |
+      The span SHOULD cover the logical operation as observed by the caller, including
+      automatic retries, until the response is fully received or the operation fails
+      or is cancelled.
+
       The `gen_ai.operation.name` SHOULD be `fetch_response`.
 
     stability: development
@@ -582,11 +597,15 @@ spans:
     requirement_level: recommended
     kind: client
     name:
-      note: |
-        **Span name** SHOULD be `{gen_ai.operation.name}`.
+      templates:
+        - "{gen_ai.operation.name}"
     brief: >
       Describes a memory operation, including memory store lifecycle operations and memory record operations.
     note: |
+      The span SHOULD cover the logical operation as observed by the caller, including
+      automatic retries, until the response is fully received or the operation fails
+      or is cancelled.
+
       The `gen_ai.operation.name` SHOULD be one of `create_memory_store`, `search_memory`, `create_memory`,
       `update_memory`, `upsert_memory`, `delete_memory`, or `delete_memory_store`.
 
@@ -633,13 +652,19 @@ spans:
     requirement_level: recommended
     kind: client
     name:
+      templates:
+        - "{gen_ai.operation.name} {gen_ai.agent.name}"
+        - "{gen_ai.operation.name}"
       note: |
-        **Span name** SHOULD be `create_agent {gen_ai.agent.name}`.
         Semantic conventions for individual GenAI systems and frameworks MAY specify different span name format.
     brief: >
       Describes GenAI agent creation and is usually applicable when working
       with remote agent services.
     note: |
+      The span SHOULD cover the logical operation as observed by the caller, including
+      automatic retries, until the response is fully received or the operation fails
+      or is cancelled.
+
       The `gen_ai.operation.name` SHOULD be `create_agent`.
     stability: development
     attributes:
@@ -685,13 +710,18 @@ spans:
     requirement_level: recommended
     kind: client
     name:
+      templates:
+        - "{gen_ai.operation.name} {gen_ai.agent.name}"
+        - "{gen_ai.operation.name}"
       note: |
-        **Span name** SHOULD be `invoke_agent {gen_ai.agent.name}` if `gen_ai.agent.name` is readily available.
-        When `gen_ai.agent.name` is not available, it SHOULD be `invoke_agent`.
         Semantic conventions for individual GenAI systems and frameworks MAY specify different span name format.
     brief: >
       Describes GenAI agent invocation over a remote service.
     note: |
+      The span SHOULD cover the logical operation as observed by the caller, including
+      automatic retries, until the response is fully received or the operation fails
+      or is cancelled.
+
       The `gen_ai.operation.name` SHOULD be `invoke_agent`.
 
       This span SHOULD be emitted when the instrumented API represents the target as
@@ -756,15 +786,18 @@ spans:
     requirement_level: recommended
     kind: internal
     name:
+      templates:
+        - "{gen_ai.operation.name} {gen_ai.agent.name}"
+        - "{gen_ai.operation.name}"
       note: |
-        **Span name** SHOULD be `{gen_ai.operation.name} {gen_ai.agent.name}` if `gen_ai.agent.name`
-        is readily available. When `gen_ai.agent.name` is not available, it SHOULD be
-        `{gen_ai.operation.name}`.
-        Semantic conventions for individual GenAI systems and frameworks MAY specify a different
-        span name format.
+        Semantic conventions for individual GenAI systems and frameworks MAY specify different span name format.
     brief: >
       Describes an in-process GenAI agent, workflow, or framework entrypoint invocation.
     note: |
+      The span SHOULD cover the logical operation as observed by the caller, including
+      automatic retries, until the response is fully received or the operation fails
+      or is cancelled.
+
       This span SHOULD be emitted for an agent, workflow, or framework entrypoint invocation
       executed within the instrumented process. Instrumentation SHOULD use information available
       from the API type or configuration.
@@ -834,6 +867,10 @@ spans:
         sampling_relevant: true
       - ref: gen_ai.agent.name
         sampling_relevant: true
+      - ref: gen_ai.agent.invocation.root
+        requirement_level:
+          conditionally_required: If and only if the invocation is not nested.
+        sampling_relevant: true
       - ref: gen_ai.request.max_tokens
         requirement_level:
           recommended: When `gen_ai.operation.name` is `invoke_agent`.
@@ -875,10 +912,16 @@ spans:
     requirement_level: recommended
     kind: internal
     name:
-      note: >
-        **Span name** SHOULD be `execute_tool {gen_ai.tool.name}`.
+      templates:
+        - "{gen_ai.operation.name} {gen_ai.tool.name}"
+      note: |
+        Semantic conventions for individual frameworks MAY specify different span name format.
     brief: Describes tool execution span.
     note: |
+      The span SHOULD cover the logical operation as observed by the caller, including
+      automatic retries, until the response is fully received or the operation fails
+      or is cancelled.
+
       `gen_ai.operation.name` SHOULD be `execute_tool`.
 
       GenAI instrumentations that can instrument tool execution calls SHOULD do so,
@@ -895,13 +938,14 @@ spans:
       instrumentation SHOULD apply the corresponding
       [refinement](/docs/gen-ai/execute-tool.md#specialized-tool-call-spans) to the execute-tool
       span. Available refinements include
-      [agents exposed as tools](/docs/gen-ai/execute-tool.md#agent-as-a-tool) and
-      [Agent Skills](/docs/gen-ai/execute-tool.md#agent-skills).
+      [agents exposed as tools](/docs/gen-ai/execute-tool.md#agent-as-a-tool),
+      [Agent Skills](/docs/gen-ai/execute-tool.md#agent-skills), and
+      [command execution](/docs/gen-ai/execute-tool.md#command-execution-span).
     stability: development
     entity_associations:
       - "gen_ai.main_agent"
     attributes:
-      - ref_group: attributes.gen_ai.error
+      - ref_group: attributes.gen_ai.execute_tool.error
       - ref_group: attributes.gen_ai.execute_tool.common
       - ref: gen_ai.operation.name
         annotations:
@@ -933,12 +977,16 @@ spans:
     requirement_level: recommended
     kind: internal
     name:
-      note: >
-        **Span name** SHOULD be `plan {gen_ai.agent.name}` if `gen_ai.agent.name` is readily available.
-        When `gen_ai.agent.name` is not available, it SHOULD be `plan`.
+      templates:
+        - "{gen_ai.operation.name} {gen_ai.agent.name}"
+        - "{gen_ai.operation.name}"
     brief: >
       Represents an agent planning or task decomposition phase.
     note: |
+      The span SHOULD cover the logical operation as observed by the caller, including
+      automatic retries, until the response is fully received or the operation fails
+      or is cancelled.
+
       The `gen_ai.operation.name` SHOULD be `plan`.
 
       A plan span represents the decision phase where an agent formulates
@@ -1130,10 +1178,6 @@ span_refinements:
 
   - id: gen_ai.execute_tool.transfer
     ref: gen_ai.execute_tool
-    name:
-      note: |
-        **Span name** SHOULD be `execute_tool {gen_ai.tool.name}`.
-        Semantic conventions for individual frameworks MAY specify different span name format.
     brief: >
       Describes a tool call that transfers work or control to another agent.
     note: |
@@ -1163,10 +1207,9 @@ span_refinements:
     ref: gen_ai.execute_tool
     brief: Describes a tool call that loads a skill into an agent's context.
     name:
-      note: |
-        **Span name** SHOULD be `execute_tool {gen_ai.tool.name} {gen_ai.skill.name}`
-        when `gen_ai.skill.name` is available and `execute_tool {gen_ai.tool.name}`
-        otherwise.
+      templates:
+        - "{gen_ai.operation.name} {gen_ai.tool.name} {gen_ai.skill.name}"
+        - "{gen_ai.operation.name} {gen_ai.tool.name}"
     note: |
       This refinement applies when a dedicated tool loads a skill.
       Examples include:
@@ -1195,16 +1238,15 @@ span_refinements:
     ref: gen_ai.execute_tool
     brief: Describes a tool call that reads a resource belonging to a skill.
     name:
+      templates:
+        - "{gen_ai.operation.name} {gen_ai.tool.name} {gen_ai.skill.name} {gen_ai.skill.resource.name}"
+        - "{gen_ai.operation.name} {gen_ai.tool.name} {gen_ai.skill.resource.name}"
+        - "{gen_ai.operation.name} {gen_ai.tool.name}"
       note: |
-        **Span name** SHOULD be
-        `execute_tool {gen_ai.tool.name} {gen_ai.skill.name} {gen_ai.skill.resource.name}`
-        when the skill and resource names are available,
-        `execute_tool {gen_ai.tool.name} {gen_ai.skill.resource.name}` when only the
-        resource name is available, and `execute_tool {gen_ai.tool.name}` otherwise.
-
         The skill name SHOULD NOT be appended by itself.
     note: |
-      This refinement applies when a dedicated tool reads a skill resource.
+      This refinement applies when a dedicated tool reads an
+      [Agent Skill](https://agentskills.io) resource.
       Examples include:
 
       - [Google ADK](https://adk.dev/skills/) `load_skill_resource`;
@@ -1234,17 +1276,12 @@ span_refinements:
     ref: gen_ai.execute_tool
     brief: Describes a tool call that executes one or more commands.
     name:
+      templates:
+        - "{gen_ai.operation.name} {gen_ai.tool.name} {gen_ai.skill.name} {gen_ai.skill.resource.name}"
+        - "{gen_ai.operation.name} {gen_ai.tool.name} {gen_ai.skill.resource.name}"
+        - "{gen_ai.operation.name} {gen_ai.tool.name} {process.executable.name}"
+        - "{gen_ai.operation.name} {gen_ai.tool.name}"
       note: |
-        **Span name** SHOULD be:
-
-        - `execute_tool {gen_ai.tool.name} {gen_ai.skill.name} {gen_ai.skill.resource.name}`
-          when the skill and resource names are both available;
-        - `execute_tool {gen_ai.tool.name} {gen_ai.skill.resource.name}` when only the
-          skill resource name is available;
-        - `execute_tool {gen_ai.tool.name} {process.executable.name}` when only the
-          executable name is available;
-        - `execute_tool {gen_ai.tool.name}` otherwise.
-
         The skill name SHOULD NOT be appended without the resource name.
     note: |
       This refinement applies when a tool represents command execution,
