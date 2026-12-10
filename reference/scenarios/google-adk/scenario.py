@@ -118,20 +118,11 @@ def _runner_span():
 
 @contextlib.contextmanager
 def _suppress_adk_native_telemetry():
-    class _DisabledTracer:
-        @contextlib.contextmanager
-        def start_as_current_span(self, *args, **kwargs):
-            yield self.start_span(*args, **kwargs)
-
-        def start_span(self, name, context=None, *_args, **_kwargs):
-            # ADK installs this span in its async scopes without recording native telemetry.
-            return _trace.NonRecordingSpan(_trace.get_current_span(context).get_span_context())
-
     original_get_tracer = _trace.get_tracer
 
     def get_tracer(instrumenting_module_name, *args, **kwargs):
         if instrumenting_module_name == _ADK_SCOPE:
-            return _DisabledTracer()
+            return _trace.NoOpTracer()
         return original_get_tracer(instrumenting_module_name, *args, **kwargs)
 
     # ADK's modules copy this tracer at import time.
