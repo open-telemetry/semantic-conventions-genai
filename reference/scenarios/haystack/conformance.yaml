@@ -16,3 +16,12 @@ scenarios:
           attributes:
             gen_ai.operation.name: retrieval
           type: gen_ai.retrieval
+      - match:
+          type: gen_ai.invoke_agent.internal
+          kind: internal
+          attributes:
+            gen_ai.operation.name: invoke_workflow
+        expect:
+          count: 1
+          attributes:
+            gen_ai.agent.invocation.root: true

@@ -8,4 +8,4 @@ the retrieval and pipeline (workflow) operations it runs directly.
 | --- | --- | --- |
 | inference (`chat`) | No — delegates to the model provider (e.g. `openai`) | ✅ Correctly not emitted |
 | retrieval | Yes — retriever component | ✅ Implemented with a [duration histogram](../../../docs/gen-ai/retrieval.md#metric-gen_airetrievalduration) |
-| invoke_workflow | Yes — pipeline (graph) execution | ❌ Not implemented |
+| invoke_workflow | Yes — graph execution via `Pipeline.run()` | ✅ Implemented with a retrieval-to-prompt pipeline |

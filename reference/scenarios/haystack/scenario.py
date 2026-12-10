@@ -1,9 +1,22 @@
-"""Reference implementation for Haystack retrieval."""
+"""Reference implementation for Haystack retrieval and workflow execution."""
 
 import time
 
+from haystack import Document, Pipeline
+from haystack.components.builders import PromptBuilder
+from haystack.components.retrievers.in_memory import InMemoryBM25Retriever
+from haystack.document_stores.in_memory import InMemoryDocumentStore
 from opentelemetry.trace import StatusCode
-from reference_shared import flush_and_shutdown, reference_meter, reference_tracer, setup_otel
+from reference_shared import (
+    flush_and_shutdown,
+    invocation_scope,
+    is_root_invocation,
+    reference_meter,
+    reference_tracer,
+    setup_otel,
+)
+
+SEATTLE_DOCUMENT = "Seattle weather is rainy and cool."
 
 _reference_tracer = reference_tracer()
 _reference_meter = reference_meter()
@@ -28,22 +41,9 @@ _retrieval_duration = _reference_meter.create_histogram(
 )
 
 
-def run_retrieval():
+def run_retrieval(document_store: InMemoryDocumentStore, query_text: str) -> None:
     """Scenario: in-memory document retrieval via Haystack with reference implementation."""
     print("  [retrieval] in-memory document retrieval (reference implementation)")
-    from haystack import Document
-    from haystack.components.retrievers.in_memory import InMemoryBM25Retriever
-    from haystack.document_stores.in_memory import InMemoryDocumentStore
-
-    query_text = "Seattle weather"
-    document_store = InMemoryDocumentStore()
-    document_store.write_documents(
-        [
-            Document(content="Seattle weather is rainy and cool."),
-            Document(content="Paris weather is mild and breezy."),
-            Document(content="London weather is cloudy and damp."),
-        ]
-    )
     retriever = InMemoryBM25Retriever(document_store=document_store, top_k=2)
     # run() accepts a per-call top_k that overrides the component setting.
     top_k = 1
@@ -72,17 +72,45 @@ def run_retrieval():
             _retrieval_duration.record(time.perf_counter() - start_time, metric_attributes)
 
 
+def run_workflow(document_store: InMemoryDocumentStore, query_text: str) -> None:
+    """Scenario: pipeline execution with a retrieval-to-prompt graph."""
+    print("  [workflow] Haystack retrieval-to-prompt pipeline (reference implementation)")
+    pipeline = Pipeline()
+    pipeline.add_component("retriever", InMemoryBM25Retriever(document_store=document_store))
+    pipeline.add_component(
+        "prompt_builder",
+        PromptBuilder(
+            template="Context: {% for document in documents %}{{ document.content }}{% endfor %}",
+            required_variables=["documents"],
+        ),
+    )
+    pipeline.connect("retriever.documents", "prompt_builder.documents")
+
+    span_attributes: dict[str, str | bool] = {"gen_ai.operation.name": "invoke_workflow"}
+    if is_root_invocation():
+        span_attributes["gen_ai.agent.invocation.root"] = True
+    with _reference_tracer.start_as_current_span("invoke_workflow", attributes=span_attributes), invocation_scope():
+        result = pipeline.run({"retriever": {"query": query_text, "top_k": 1}})
+
+    prompt = result["prompt_builder"]["prompt"]
+    assert prompt == f"Context: {SEATTLE_DOCUMENT}", prompt
+    print(f"    -> {prompt}")
+
+
 def main():
-    print("=== Reference Implementation: Haystack Retrieval Reference ===")
-
-    # Pre-load slow haystack modules before connecting OTel to weaver,
-    # otherwise weaver's inactivity timeout fires during the long import.
-    import haystack  # noqa: F401
-
+    print("=== Reference Implementation: Haystack ===")
+    document_store = InMemoryDocumentStore()
+    document_store.write_documents(
+        [
+            Document(content=SEATTLE_DOCUMENT),
+            Document(content="Paris weather is mild and breezy."),
+            Document(content="London weather is cloudy and damp."),
+        ]
+    )
+    query_text = "Seattle weather"
     tp, lp, mp = setup_otel()
-    # NO instrument() call - reference implementation only
-
-    run_retrieval()
+    run_retrieval(document_store, query_text)
+    run_workflow(document_store, query_text)
 
     flush_and_shutdown(tp, lp, mp)
 
