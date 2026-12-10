@@ -7,6 +7,7 @@ server:
 
 env:
   MOCK_LLM_URL: ${MOCK_SERVER_URL}
+  OPENAI_AGENTS_DISABLE_TRACING: "true"
 
 scenarios:
   reference:
@@ -30,9 +31,35 @@ scenarios:
           keyed_attr: gen_ai.tool.name
           operation: execute_tool
         reason: The runner does not recognize the span-name refinements for skill and command tools.
+      - id: genai_expected_attribute_missing
+        context:
+          missing_attribute: gen_ai.response.finish_reasons
+          operation: invoke_agent
+        reason: The zero-turn agent run raises MaxTurnsExceeded before making a model call.
+      - id: genai_expected_attribute_missing
+        context:
+          missing_attribute: gen_ai.usage.input_tokens
+          operation: invoke_agent
+        reason: The zero-turn agent run raises MaxTurnsExceeded before making a model call.
+      - id: genai_expected_attribute_missing
+        context:
+          missing_attribute: gen_ai.usage.output_tokens
+          operation: invoke_agent
+        reason: The zero-turn agent run raises MaxTurnsExceeded before making a model call.
     events:
       - gen_ai.execute_tool.exception
       - gen_ai.invoke_agent.exception
+    metrics:
+      - gen_ai.client.inference.duration
+      - gen_ai.client.inference.operation.input_tokens
+      - gen_ai.client.inference.operation.output_tokens
+      - gen_ai.client.inference.time_per_output_chunk
+      - gen_ai.client.inference.time_to_first_chunk
+      - gen_ai.client.inference.usage.cache_read.input_tokens
+      - gen_ai.client.inference.usage.cache_write.input_tokens
+      - gen_ai.client.inference.usage.input_tokens
+      - gen_ai.client.inference.usage.output_tokens
+      - gen_ai.client.inference.usage.reasoning.output_tokens
     spans:
       - match:
           attributes:

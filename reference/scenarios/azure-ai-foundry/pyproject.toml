@@ -4,7 +4,7 @@ version = "0.0.0"
 requires-python = ">=3.12"
 dependencies = [
     "azure-ai-projects==2.11.0",
-    "azure-identity==1.27.0",
+    "azure-identity==1.27.1",
     # azure-ai-projects imports httpx without declaring it; openai 3.x no longer pulls it in
     "httpx",
     "genai-reference-shared",

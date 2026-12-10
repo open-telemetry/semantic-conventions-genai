@@ -18,10 +18,7 @@ def handle_line(line: str) -> None:
     if not line:
         return
 
-    try:
-        msg = json.loads(line)
-    except json.JSONDecodeError:
-        return
+    msg = json.loads(line)
 
     if msg.get("type") == "control_request":
         resp = {

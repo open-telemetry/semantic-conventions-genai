@@ -11,12 +11,26 @@ attribute_groups:
   - id: metric_attributes.gen_ai.inference
     visibility: internal
     attributes:
+      - ref: gen_ai.agent.name
+        brief: >
+          The human-readable name of the agent that makes the inference request.
+          When agents are nested, this is the name of the innermost agent active
+          for that request. If that agent is unnamed, leave the attribute unset.
+        requirement_level:
+          conditionally_required: If available.
       - ref: gen_ai.response.service_tier
         requirement_level: recommended
 
   - id: metric_attributes.gen_ai.inference.streaming
     visibility: internal
     attributes:
+      - ref: gen_ai.agent.name
+        brief: >
+          The human-readable name of the agent that makes the inference request.
+          When agents are nested, this is the name of the innermost agent active
+          for that request. If that agent is unnamed, leave the attribute unset.
+        requirement_level:
+          conditionally_required: If available.
       - ref: gen_ai.response.service_tier
         requirement_level: recommended
         note: |
@@ -255,6 +269,9 @@ metrics:
       - ref_group: attributes.gen_ai.error
       - ref: gen_ai.operation.name
         requirement_level: required
+      - ref: gen_ai.agent.invocation.root
+        requirement_level:
+          conditionally_required: If and only if the invocation is not nested.
       - ref_group: attributes.gen_ai.invoked_agent
       - ref: gen_ai.request.model
         requirement_level:

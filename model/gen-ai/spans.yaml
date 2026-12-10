@@ -198,10 +198,10 @@ attribute_groups:
           The value SHOULD be included in `gen_ai.usage.output_tokens`.
       - ref: gen_ai.prompt.name
         requirement_level:
-          conditionally_required: when a named prompt template is used
+          conditionally_required: When a named prompt template is used.
       - ref: gen_ai.prompt.version
         requirement_level:
-          conditionally_required: when `gen_ai.prompt.name` is set and a version is available
+          conditionally_required: When `gen_ai.prompt.name` is set and a version is available.
       - ref: gen_ai.prompt.variables
         requirement_level: opt_in
       - ref: gen_ai.conversation.id
@@ -209,7 +209,7 @@ attribute_groups:
           conditionally_required: If and only if the instrumented library has one readily available, or the user application provides one through OpenTelemetry context or library-specific mechanisms.
       - ref: gen_ai.conversation.compacted
         requirement_level:
-          recommended: when available
+          recommended: When available.
 
 spans:
   - type: gen_ai.client.inference
@@ -880,6 +880,10 @@ spans:
           recommended: When `gen_ai.operation.name` is `invoke_agent`, if applicable.
         sampling_relevant: true
       - ref: gen_ai.agent.name
+        sampling_relevant: true
+      - ref: gen_ai.agent.invocation.root
+        requirement_level:
+          conditionally_required: If and only if the invocation is not nested.
         sampling_relevant: true
       - ref: gen_ai.request.max_tokens
         requirement_level:
