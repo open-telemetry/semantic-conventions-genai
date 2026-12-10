@@ -22,28 +22,26 @@ jobs:
       pull-requests: write  # for actions/stale to close stale PRs
     runs-on: ubuntu-latest
     steps:
-      # Handle issues/PRs awaiting author feedback
+      # Handle issues awaiting author feedback
       # - After 14 days inactive: Adds stale label + comment
       # - After 14 more days inactive: Closes
       - uses: actions/stale@4391f3da665fdf50b6810c1a66712fb9ba21aa93 # v11.0.0
         with:
           only-labels: "needs author feedback"
-          days-before-stale: 14
-          days-before-close: 14
+          days-before-issue-stale: 14
+          days-before-issue-close: 14
+          days-before-pr-stale: -1
+          days-before-pr-close: -1
           stale-issue-label: stale
           stale-issue-message: >
             This issue has been labeled as stale due to lack of activity and needing author feedback.
-            It will be automatically closed if there is no further activity over the next 14 days.
-          stale-pr-label: stale
-          stale-pr-message: >
-            This PR has been labeled as stale due to lack of activity and needing author feedback.
             It will be automatically closed if there is no further activity over the next 14 days.
           operations-per-run: 1000
 
       # Close inactive PRs
       # - After 21 days without activity: add the stale label and post a warning
       # - After 7 more days without activity: close
-      # - Skip "needs author feedback" (handled above) and "dependencies" (Renovate/Dependabot)
+      # - Skip "dependencies" (Renovate/Dependabot)
       #
       # The PR dashboard in open-telemetry/shared-workflows already closes non-draft PRs
       # that are waiting on the author, 14 days after its reminder comment. That comment
@@ -55,7 +53,7 @@ jobs:
           days-before-issue-close: -1
           days-before-pr-stale: 21
           days-before-pr-close: 7
-          exempt-pr-labels: "needs author feedback,dependencies"
+          exempt-pr-labels: "dependencies"
           stale-pr-label: stale
           stale-pr-message: |
             This PR has had no activity for 21 days and will close in 7 days.
