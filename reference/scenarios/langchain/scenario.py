@@ -1,8 +1,12 @@
 """Reference implementation for LangChain retrieval, planning, tool and workflow (LangGraph) runs."""
 
 import asyncio
+import itertools
+import json
 import os
 import time
+from pathlib import Path
+from tempfile import mkdtemp
 from typing import TypedDict
 
 from langchain_core.tools import StructuredTool, ToolException, tool
@@ -19,6 +23,15 @@ from reference_shared import (
 )
 
 MOCK_BASE_URL = os.environ["MOCK_LLM_URL"] + "/v1"
+_UPLOAD_DIR = Path(mkdtemp())
+_upload_counter = itertools.count(1)
+
+
+def _upload_json(name: str, payload: object) -> str:
+    path = _UPLOAD_DIR / f"{next(_upload_counter):03d}_{name}"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    return path.as_uri()
+
 
 AGENT_MODEL = "gpt-4o-mini"
 AGENT_NAME = "weather-agent"
@@ -160,10 +173,16 @@ def run_retrieval_reference():
         try:
             span.set_attribute("gen_ai.retrieval.top_k", retriever.search_kwargs["k"])
             span.set_attribute("gen_ai.retrieval.query.text", query_text)
-            documents = retriever.invoke(query_text)
             span.set_attribute(
-                "gen_ai.retrieval.documents",
-                [{"id": document.id} for document in documents],
+                "gen_ai.retrieval.query.text_ref",
+                _upload_json("retrieval.query.text.json", query_text),
+            )
+            documents = retriever.invoke(query_text)
+            retrieved_documents = [{"id": document.id} for document in documents]
+            span.set_attribute("gen_ai.retrieval.documents", retrieved_documents)
+            span.set_attribute(
+                "gen_ai.retrieval.documents_ref",
+                _upload_json("retrieval.documents.json", retrieved_documents),
             )
             print(f"    -> {documents[0].page_content[:60]}")
         except Exception as e:
@@ -263,9 +282,17 @@ def run_execute_tool_reference(lc_tool):
         try:
             tool_span.set_attribute("gen_ai.tool.call.id", tool_call["id"])
             tool_span.set_attribute("gen_ai.tool.call.arguments", tool_call["args"])
+            tool_span.set_attribute(
+                "gen_ai.tool.call.arguments_ref",
+                _upload_json(f"{tool_call['id']}_tool.call.arguments.json", tool_call["args"]),
+            )
             tool_message = lc_tool.invoke(tool_call)
             # TODO: Determine how to represent this string result in the object-only schema.
             tool_span.set_attribute("gen_ai.tool.call.result", tool_message.content)
+            tool_span.set_attribute(
+                "gen_ai.tool.call.result_ref",
+                _upload_json(f"{tool_call['id']}_tool.call.result.json", tool_message.content),
+            )
             if tool_message.status == "error":
                 # ToolMessage has no error code.
                 tool_span.set_attribute("error.type", "_OTHER")
