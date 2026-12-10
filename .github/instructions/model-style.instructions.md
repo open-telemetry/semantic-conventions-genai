@@ -4,6 +4,6 @@ applyTo: "model/**/*.yaml"
 
 # Requirement-level condition notes
 
-- Write inline condition notes on `conditionally_required:` and `recommended:`
-  as complete sentences. Start each sentence with a capital letter and end it
-  with a period.
+- Start inline condition notes on `conditionally_required:` and `recommended:`
+  with a capital letter and end them with a period. Prefer a short condition
+  phrase (for example, "When available.") to restating the requirement level.
