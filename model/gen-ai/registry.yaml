@@ -558,6 +558,28 @@ attributes:
     brief: The version of the GenAI agent.
     examples: ["1.0.0", "2025-05-01"]
     stability: development
+  - key: gen_ai.agent.invocation.root
+    type: boolean
+    brief: Whether this is the outermost agent invocation.
+    note: |
+      `true` when the invocation does not run within another invocation in the same
+      process (described by `gen_ai.invoke_agent.internal`, whether or not its span is
+      recorded).
+
+      Each language ecosystem SHOULD provide a shared API with two operations
+      on OpenTelemetry Context:
+
+      - Given a Context, return whether it reports an active invocation.
+      - Given a Context, return a Context that reports an active invocation
+        and preserves all other values.
+
+      Instrumentations SHOULD use this API to track active invocations.
+
+      Instrumentations SHOULD NOT set the attribute to `false`. They SHOULD
+      leave it unset when the invocation is nested or when they cannot reliably
+      determine whether it is nested.
+    examples: [true]
+    stability: development
   - key: gen_ai.transfer.mode
     type:
       members:
@@ -654,6 +676,9 @@ attributes:
       It's expected to be an object - in case a serialized string is available
       to the instrumentation, the instrumentation SHOULD do the best effort to
       deserialize it to an object.
+
+      See [Recording content on attributes](/docs/gen-ai/gen-ai-spans.md#recording-content-on-attributes)
+      section for more details.
     examples:
       - |
         {
@@ -663,7 +688,7 @@ attributes:
     stability: development
   - key: gen_ai.tool.call.result
     type: any
-    brief: The result returned by the tool call (if any and if execution was successful).
+    brief: The result returned by the tool call, if any, including results that indicate an error.
     annotations:
       type:
         json_schema: model/gen-ai/gen-ai-tool-call-result.json
@@ -676,6 +701,9 @@ attributes:
       It's expected to be an object - in case a serialized string is available
       to the instrumentation, the instrumentation SHOULD do the best effort to
       deserialize it to an object.
+
+      See [Recording content on attributes](/docs/gen-ai/gen-ai-spans.md#recording-content-on-attributes)
+      section for more details.
     examples:
       - |
         {
@@ -895,6 +923,9 @@ attributes:
     note: |
       Each document object SHOULD contain the following properties when available:
       `id` (string): A unique identifier for the document, `score` (double): The relevance score of the document
+
+      See [Recording content on attributes](/docs/gen-ai/gen-ai-spans.md#recording-content-on-attributes)
+      section for more details.
     examples:
       - |
         [
@@ -980,6 +1011,9 @@ attributes:
 
       > [!Warning]
       > This attribute may contain sensitive information including user/PII data.
+
+      See [Recording content on attributes](/docs/gen-ai/gen-ai-spans.md#recording-content-on-attributes)
+      section for more details.
     examples:
       - |
         [
@@ -1271,6 +1305,9 @@ attributes:
       Prompt templates are parameterized with variables that are filled in
       at runtime. This attribute records the map of variable names to their
       values passed to the template.
+
+      See [Recording content on attributes](/docs/gen-ai/gen-ai-spans.md#recording-content-on-attributes)
+      section for more details.
     examples:
       - |
         {

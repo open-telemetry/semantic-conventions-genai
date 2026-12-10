@@ -65,7 +65,7 @@ _invoke_agent_duration = _reference_meter.create_histogram(
         1800,
         3600,
         7200,
-        18000,
+        21600,
         43200,
         86400,
     ],
@@ -145,10 +145,12 @@ def _patch_automatic_function_calling():
                     single.candidates[0].content.parts = [part]
                     result_parts = original(single, function_map)
                     for result_part in result_parts:
-                        tool_span.set_attribute(
-                            "gen_ai.tool.call.result",
-                            {"output": result_part.function_response.response},
-                        )
+                        func_response = result_part.function_response.response
+                        tool_span.set_attribute("gen_ai.tool.call.result", {"output": func_response})
+                        # The SDK catches tool exceptions and returns them as {"error": str(e)}.
+                        if isinstance(func_response, dict) and "error" in func_response:
+                            tool_span.set_attribute("error.type", "_OTHER")
+                            tool_span.set_status(StatusCode.ERROR)
                     parts.extend(result_parts)
                 except Exception as e:
                     tool_span.set_status(StatusCode.ERROR, str(e))
@@ -340,11 +342,77 @@ def run_chat():
         input_messages = [{"role": "user", "parts": [{"type": "text", "content": prompt_text}]}]
         output_messages = [
             {
-                "role": "assistant",
+                "role": response.candidates[0].content.role,
                 "parts": [{"type": "text", "content": response.text}],
             }
         ]
         _emit_inference_event(request_model, input_messages, output_messages, response, usage)
+
+        print(f"    -> {response.text[:60]}")
+
+
+def run_chat_system_instruction_parts():
+    """Scenario: chat with a system instruction that has a part semantic conventions don't document.
+
+    The Gemini API accepts only text system instructions, but the SDK type takes any
+    `Content`. Non-text parts are recorded as `_OTHER` with their wire field name as
+    `type_original`. An empty part, which is also what the SDK returns for part types
+    it doesn't know, has no wire field, so its fully qualified type name is recorded.
+    """
+    from google import genai
+    from google.genai import types
+
+    print("  [chat_system_instruction_parts] system instruction with an undocumented part")
+    client = genai.Client(
+        api_key="mock-key",
+        http_options=types.HttpOptions(
+            base_url=MOCK_BASE_URL,
+            api_version="v1beta",
+        ),
+    )
+    request_model = "gemini-2.0-flash"
+    system_instruction = types.Content(
+        parts=[
+            types.Part(text="You are a helpful bot."),
+            types.Part(executable_code=types.ExecutableCode(language="PYTHON", code="print('hello')")),
+            types.Part(),
+        ]
+    )
+    span_attributes = {
+        "gen_ai.operation.name": "generate_content",
+        "gen_ai.provider.name": "gcp.gemini",
+        "gen_ai.request.model": request_model,
+        "server.address": _SERVER_ADDRESS,
+    }
+    with _reference_tracer.start_as_current_span(
+        "generate_content gemini-2.0-flash", kind=SpanKind.CLIENT, attributes=span_attributes
+    ) as span:
+        system_instructions = []
+        for part in system_instruction.parts:
+            if part.text is not None:
+                system_instructions.append({"type": "text", "content": part.text})
+            else:
+                fields = part.model_dump(exclude_none=True, by_alias=True)
+                type_original = next(iter(fields), None) or f"{type(part).__module__}.{type(part).__qualname__}"
+                system_instructions.append({"type": "_OTHER", "type_original": type_original})
+        span.set_attribute("gen_ai.system_instructions", system_instructions)
+
+        response = client.models.generate_content(
+            model=request_model,
+            contents="Say hello.",
+            config=types.GenerateContentConfig(system_instruction=system_instruction),
+        )
+        if response.response_id:
+            span.set_attribute("gen_ai.response.id", response.response_id)
+        if response.model_version:
+            span.set_attribute("gen_ai.response.model", response.model_version)
+        if response.candidates and response.candidates[0].finish_reason:
+            span.set_attribute("gen_ai.response.finish_reasons", [str(response.candidates[0].finish_reason)])
+        if response.usage_metadata:
+            usage = _usage_attributes(response.usage_metadata)
+            for attr, value in usage.items():
+                span.set_attribute(attr, value)
+            _record_inference_usage(usage, _usage_metric_attributes(request_model, response))
 
         print(f"    -> {response.text[:60]}")
 
@@ -421,7 +489,6 @@ def run_interactions_continuation():
         if interaction.output_text is not None:
             event_attrs["gen_ai.output.messages"] = [
                 {
-                    "role": "assistant",
                     "parts": [{"type": "text", "content": interaction.output_text}],
                 }
             ]
@@ -514,12 +581,16 @@ def run_agent_interaction(stream=False):
             _invoke_agent_duration.record(time.perf_counter() - start_time, metric_attributes)
 
 
-def run_chat_tool_call():
-    """Scenario: chat with tool calling with reference implementation."""
+def run_chat_tool_call(fail=False):
+    """Scenario: chat with tool calling with reference implementation.
+
+    With `fail=True` the tool raises; automatic function calling catches the
+    exception and returns it as `{"error": ...}` in the function response.
+    """
     from google import genai
     from google.genai import types
 
-    print("  [chat_tool_call] chat with tool calling via Google GenAI (reference implementation)")
+    print(f"  [chat_tool_call] chat with tool calling via Google GenAI (fail={fail}) (reference implementation)")
     client = genai.Client(
         api_key="mock-key",
         http_options=types.HttpOptions(
@@ -537,7 +608,16 @@ def run_chat_tool_call():
         """
         return f"Sunny in {location}"
 
-    tools = [get_weather]
+    def get_forecast(location: str) -> str:
+        """Get the weather forecast.
+
+        Args:
+            location: City name
+        """
+        raise ValueError(f"Forecast is not available for {location}")
+
+    tool = get_forecast if fail else get_weather
+    tools = [tool]
     span_attributes_2 = {
         "gen_ai.operation.name": "generate_content",
         "gen_ai.provider.name": "gcp.gemini",
@@ -555,8 +635,8 @@ def run_chat_tool_call():
             [
                 {
                     "type": "function",
-                    "name": "get_weather",
-                    "description": "Get the current weather",
+                    "name": tool.__name__,
+                    "description": tool.__doc__.strip().splitlines()[0].rstrip("."),
                     "parameters": {
                         "type": "object",
                         "properties": {"location": {"type": "string", "description": "City name"}},
@@ -591,7 +671,7 @@ def run_chat_tool_call():
         input_messages = [{"role": "user", "parts": [{"type": "text", "content": "What's the weather in Seattle?"}]}]
         output_messages = [
             {
-                "role": "assistant",
+                "role": response.candidates[0].content.role,
                 "parts": (
                     [{"type": "tool_call", "name": tool_call.name, "arguments": dict(tool_call.args)}]
                     if tool_call
@@ -658,7 +738,7 @@ def run_chat_multimodal():
         ]
         output_messages = [
             {
-                "role": "assistant",
+                "role": response.candidates[0].content.role,
                 "parts": [{"type": "text", "content": response.text}],
             }
         ]
@@ -724,7 +804,7 @@ def run_generate_media():
                     )
             output_messages = [
                 {
-                    "role": "assistant",
+                    "role": response.candidates[0].content.role,
                     "parts": output_parts,
                 }
             ]
@@ -776,16 +856,7 @@ def run_chat_streaming():
         if last_chunk and last_chunk.candidates and last_chunk.candidates[0].finish_reason:
             span.set_attribute("gen_ai.response.finish_reasons", [str(last_chunk.candidates[0].finish_reason)])
         if last_chunk and hasattr(last_chunk, "usage_metadata") and last_chunk.usage_metadata:
-            if (
-                hasattr(last_chunk.usage_metadata, "prompt_token_count")
-                and last_chunk.usage_metadata.prompt_token_count
-            ):
-                span.set_attribute("gen_ai.usage.input_tokens", last_chunk.usage_metadata.prompt_token_count)
-            if (
-                hasattr(last_chunk.usage_metadata, "candidates_token_count")
-                and last_chunk.usage_metadata.candidates_token_count
-            ):
-                span.set_attribute("gen_ai.usage.output_tokens", last_chunk.usage_metadata.candidates_token_count)
+            span.set_attributes(_usage_attributes(last_chunk.usage_metadata))
         print(f"    -> {text[:60]}")
 
 
@@ -848,12 +919,13 @@ def run_create_agent():
     """
     from google import genai
     from google.genai import types
+    from google.genai.agents import AgentConfig
 
     print("  [create_agent] Google GenAI: create agent")
-    request_model = "gemini-2.0-flash"
     agent_name = "reference-agent"
     agent_description = "Reference managed agent."
     agent_system = "You are a helpful assistant."
+    agent_config = AgentConfig(model="gemini-4-carbon")
 
     client = genai.Client(
         api_key="mock-key",
@@ -866,7 +938,7 @@ def run_create_agent():
     span_attributes = {
         "gen_ai.operation.name": "create_agent",
         "gen_ai.provider.name": "gcp.gemini",
-        "gen_ai.request.model": request_model,
+        "gen_ai.request.model": agent_config.model,
         "gen_ai.agent.name": agent_name,
         "server.address": _SERVER_ADDRESS,
     }
@@ -878,6 +950,8 @@ def run_create_agent():
         try:
             agent = client.agents.create(
                 id=agent_name,
+                base_agent="antigravity-preview-09-2026",
+                agent_config=agent_config,
                 description=agent_description,
                 system_instruction=agent_system,
             )
@@ -896,9 +970,11 @@ def main():
     # NO instrument() call - reference implementation only
 
     run_chat()
+    run_chat_system_instruction_parts()
     run_interactions_continuation()
     run_agent_interaction(stream=True)
     run_chat_tool_call()
+    run_chat_tool_call(fail=True)
     run_chat_multimodal()
     run_generate_media()
     run_chat_streaming()
