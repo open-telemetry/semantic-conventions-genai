@@ -11,6 +11,16 @@ attribute_groups:
   - id: metric_attributes.gen_ai.inference
     visibility: internal
     attributes:
+      - ref_group: attributes.gen_ai.address_and_port
+      - ref_group: attributes.gen_ai.common
+      - ref: gen_ai.operation.name
+        annotations:
+          markdown:
+            omit_enum_table: true
+        requirement_level: required
+        examples: ["chat", "generate_content", "text_completion"]
+        note: >
+          SHOULD be one of `chat`, `generate_content`, or `text_completion`.
       - ref: gen_ai.agent.name
         brief: >
           The human-readable name of the agent that makes the inference request.
@@ -18,12 +28,24 @@ attribute_groups:
           for that request. If that agent is unnamed, leave the attribute unset.
         requirement_level:
           conditionally_required: If available.
+      - ref: gen_ai.response.model
+        requirement_level: recommended
       - ref: gen_ai.response.service_tier
         requirement_level: recommended
 
   - id: metric_attributes.gen_ai.inference.streaming
     visibility: internal
     attributes:
+      - ref_group: attributes.gen_ai.address_and_port
+      - ref_group: attributes.gen_ai.common
+      - ref: gen_ai.operation.name
+        annotations:
+          markdown:
+            omit_enum_table: true
+        requirement_level: required
+        examples: ["chat", "generate_content", "text_completion"]
+        note: >
+          SHOULD be one of `chat`, `generate_content`, or `text_completion`.
       - ref: gen_ai.agent.name
         brief: >
           The human-readable name of the agent that makes the inference request.
@@ -31,6 +53,8 @@ attribute_groups:
           for that request. If that agent is unnamed, leave the attribute unset.
         requirement_level:
           conditionally_required: If available.
+      - ref: gen_ai.response.model
+        requirement_level: recommended
       - ref: gen_ai.response.service_tier
         requirement_level: recommended
         note: |
@@ -57,7 +81,13 @@ attribute_groups:
     visibility: internal
     attributes:
       - ref: gen_ai.operation.name
+        annotations:
+          markdown:
+            omit_enum_table: true
         requirement_level: required
+        examples: ["invoke_agent", "invoke_workflow", "invoke_runner"]
+        note: >
+          SHOULD be `invoke_agent`, `invoke_workflow`, or `invoke_{framework_entrypoint}` (for example, `invoke_runner`), matching the corresponding `gen_ai.invoke_agent.internal` span.
       - ref: gen_ai.agent.name
         requirement_level:
           conditionally_required: When available.
@@ -103,7 +133,6 @@ metrics:
         explicit_bucket_boundaries: [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]
         metric_value_type: double
     attributes:
-      - ref_group: metric_attributes.gen_ai
       - ref_group: metric_attributes.gen_ai.inference
       - ref_group: attributes.gen_ai.error
   - name: gen_ai.client.embeddings.duration
@@ -177,7 +206,6 @@ metrics:
         explicit_bucket_boundaries: [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]
         metric_value_type: double
     attributes:
-      - ref_group: metric_attributes.gen_ai
       - ref_group: metric_attributes.gen_ai.inference.streaming
   - name: gen_ai.client.inference.time_per_output_chunk
     requirement_level: recommended
@@ -197,7 +225,6 @@ metrics:
         explicit_bucket_boundaries: [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]
         metric_value_type: double
     attributes:
-      - ref_group: metric_attributes.gen_ai
       - ref_group: metric_attributes.gen_ai.inference.streaming
   - name: gen_ai.server.request.duration
     requirement_level: recommended
@@ -212,6 +239,14 @@ metrics:
     attributes:
       - ref_group: metric_attributes.gen_ai
       - ref_group: attributes.gen_ai.error
+      - ref: gen_ai.operation.name
+        annotations:
+          markdown:
+            omit_enum_table: true
+        requirement_level: required
+        examples: ["chat", "generate_content", "text_completion", "embeddings"]
+        note: >
+          SHOULD be one of `chat`, `generate_content`, `text_completion`, or `embeddings`.
   - name: gen_ai.server.time_per_output_token
     requirement_level: recommended
     instrument: histogram
@@ -227,6 +262,14 @@ metrics:
         metric_value_type: double
     attributes:
       - ref_group: metric_attributes.gen_ai
+      - ref: gen_ai.operation.name
+        annotations:
+          markdown:
+            omit_enum_table: true
+        requirement_level: required
+        examples: ["chat", "generate_content", "text_completion"]
+        note: >
+          SHOULD be one of `chat`, `generate_content`, or `text_completion`.
   - name: gen_ai.server.time_to_first_token
     requirement_level: recommended
     instrument: histogram
@@ -241,6 +284,14 @@ metrics:
         metric_value_type: double
     attributes:
       - ref_group: metric_attributes.gen_ai
+      - ref: gen_ai.operation.name
+        annotations:
+          markdown:
+            omit_enum_table: true
+        requirement_level: required
+        examples: ["chat", "generate_content", "text_completion"]
+        note: >
+          SHOULD be one of `chat`, `generate_content`, or `text_completion`.
   - name: gen_ai.invoke_agent.duration
     requirement_level: recommended
     annotations:
@@ -268,7 +319,13 @@ metrics:
     attributes:
       - ref_group: attributes.gen_ai.error
       - ref: gen_ai.operation.name
+        annotations:
+          markdown:
+            omit_enum_table: true
         requirement_level: required
+        examples: ["invoke_agent", "invoke_workflow", "invoke_runner"]
+        note: >
+          SHOULD be `invoke_agent`, `invoke_workflow`, or `invoke_{framework_entrypoint}` (for example, `invoke_runner`), matching the corresponding `gen_ai.invoke_agent.internal` span.
       - ref: gen_ai.agent.invocation.root
         requirement_level:
           conditionally_required: If and only if the invocation is not nested.
