@@ -32,13 +32,15 @@ Flag the field when:
   exception, or library state behind it
 
 Each of these means the field is not demonstrated, however many attribute reads
-sit between the literal and the emission. Ask for the emission to be dropped.
+sit between the literal and the emission. Ask to use a library source available
+in the demonstrated operation, or to drop the emission if none exists.
 
 Finding the attribute name in a scenario or in `data.json` proves only that a
 string was emitted.
 
 ## Also flag
 
+- [native telemetry from the library under test](../../reference/CONTRIBUTING.md#reference-telemetry)
 - a standalone test suite for a reference scenario. Keep checks in the
   conformance run as described in the
   [reference authoring instructions](../../reference/AGENTS.md).

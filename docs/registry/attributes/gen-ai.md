@@ -203,6 +203,9 @@ unless the field description says otherwise.
 > [!Warning]
 > This attribute may contain sensitive information including user/PII data.
 
+See [Recording content on attributes](/docs/README.md#recording-content-on-attributes)
+section for more details.
+
 This attribute MUST be recorded as an [AnyValue](https://opentelemetry.io/docs/specs/otel/common/#anyvalue) conforming to its [JSON schema](/model/gen-ai/gen-ai-memory-records.json).
 
 **[16] `gen_ai.memory.store.id`:** Semantic conventions for individual components SHOULD document what `gen_ai.memory.store.id` maps to within the implementation.
@@ -258,6 +261,9 @@ Additional output format details may be recorded in the future in the `gen_ai.ou
 Prompt templates are parameterized with variables that are filled in
 at runtime. This attribute records the map of variable names to their
 values passed to the template.
+
+See [Recording content on attributes](/docs/README.md#recording-content-on-attributes)
+section for more details.
 
 This attribute MUST be recorded as an [AnyValue](https://opentelemetry.io/docs/specs/otel/common/#anyvalue) conforming to its [JSON schema](/model/gen-ai/gen-ai-prompt-variables.json).
 
@@ -354,6 +360,9 @@ Instrumentations SHOULD set this attribute when the first chunk is received and 
 **[35] `gen_ai.retrieval.documents`:** Each document object SHOULD contain the following properties when available:
 `id` (string): A unique identifier for the document, `score` (double): The relevance score of the document
 
+See [Recording content on attributes](/docs/README.md#recording-content-on-attributes)
+section for more details.
+
 This attribute MUST be recorded as an [AnyValue](https://opentelemetry.io/docs/specs/otel/common/#anyvalue) conforming to its [JSON schema](/model/gen-ai/gen-ai-retrieval-documents.json).
 
 **[36] `gen_ai.retrieval.query.text`:**
@@ -426,6 +435,9 @@ It's expected to be an object - in case a serialized string is available
 to the instrumentation, the instrumentation SHOULD do the best effort to
 deserialize it to an object.
 
+See [Recording content on attributes](/docs/README.md#recording-content-on-attributes)
+section for more details.
+
 This attribute MUST be recorded as an [AnyValue](https://opentelemetry.io/docs/specs/otel/common/#anyvalue) conforming to its [JSON schema](/model/gen-ai/gen-ai-tool-call-arguments.json).
 
 **[43] `gen_ai.tool.call.id`:** This attribute SHOULD be set to the identifier received from the model or provider
@@ -439,6 +451,9 @@ if and only if one was supplied.
 It's expected to be an object - in case a serialized string is available
 to the instrumentation, the instrumentation SHOULD do the best effort to
 deserialize it to an object.
+
+See [Recording content on attributes](/docs/README.md#recording-content-on-attributes)
+section for more details.
 
 This attribute MUST be recorded as an [AnyValue](https://opentelemetry.io/docs/specs/otel/common/#anyvalue) conforming to its [JSON schema](/model/gen-ai/gen-ai-tool-call-result.json).
 

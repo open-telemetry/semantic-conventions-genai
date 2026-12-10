@@ -10,17 +10,9 @@
                     "type": "string"
                 },
                 "mime_type": {
-                    "anyOf": [
-                        {
-                            "type": "string"
-                        },
-                        {
-                            "type": "null"
-                        }
-                    ],
-                    "default": null,
                     "description": "The IANA MIME type of the attached data.",
-                    "title": "Mime Type"
+                    "title": "Mime Type",
+                    "type": "string"
                 },
                 "modality": {
                     "anyOf": [
@@ -29,28 +21,16 @@
                         },
                         {
                             "type": "string"
-                        },
-                        {
-                            "type": "null"
                         }
                     ],
-                    "default": null,
                     "description": "The general modality of the data if it is known. Instrumentations SHOULD also set the `mime_type` field if the specific type is known.",
                     "title": "Modality"
                 },
                 "content": {
-                    "anyOf": [
-                        {
-                            "format": "binary",
-                            "type": "string"
-                        },
-                        {
-                            "type": "null"
-                        }
-                    ],
-                    "default": null,
                     "description": "Raw bytes of the attached data. Instrumentations MAY omit it, for example to avoid recording large binary payloads inline.",
-                    "title": "Content"
+                    "format": "binary",
+                    "title": "Content",
+                    "type": "string"
                 }
             },
             "required": [
@@ -69,80 +49,63 @@
                         },
                         {
                             "type": "string"
-                        },
-                        {
-                            "type": "null"
                         }
                     ],
-                    "default": null,
                     "description": "Role of the entity that created the message. Instrumentations SHOULD record the role supplied by the application or provider API, including on messages that contain tool call responses, and SHOULD NOT set a role when the API does not supply one.",
                     "title": "Role"
                 },
                 "parts": {
-                    "anyOf": [
-                        {
-                            "items": {
-                                "anyOf": [
-                                    {
-                                        "$ref": "#/$defs/TextPart"
-                                    },
-                                    {
-                                        "$ref": "#/$defs/ToolCallRequestPart"
-                                    },
-                                    {
-                                        "$ref": "#/$defs/ToolCallResponsePart"
-                                    },
-                                    {
-                                        "$ref": "#/$defs/ServerToolCallPart"
-                                    },
-                                    {
-                                        "$ref": "#/$defs/ServerToolCallResponsePart"
-                                    },
-                                    {
-                                        "$ref": "#/$defs/BlobPart"
-                                    },
-                                    {
-                                        "$ref": "#/$defs/FilePart"
-                                    },
-                                    {
-                                        "$ref": "#/$defs/UriPart"
-                                    },
-                                    {
-                                        "$ref": "#/$defs/TranscriptionPart"
-                                    },
-                                    {
-                                        "$ref": "#/$defs/ReasoningPart"
-                                    },
-                                    {
-                                        "$ref": "#/$defs/CompactionPart"
-                                    },
-                                    {
-                                        "$ref": "#/$defs/GenericPart"
-                                    }
-                                ]
-                            },
-                            "type": "array"
-                        },
-                        {
-                            "type": "null"
-                        }
-                    ],
-                    "default": null,
                     "description": "List of message parts that make up the message content.",
-                    "title": "Parts"
+                    "items": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/$defs/TextPart"
+                            },
+                            {
+                                "$ref": "#/$defs/ToolCallRequestPart"
+                            },
+                            {
+                                "$ref": "#/$defs/ToolCallResponsePart"
+                            },
+                            {
+                                "$ref": "#/$defs/ServerToolCallPart"
+                            },
+                            {
+                                "$ref": "#/$defs/ServerToolCallResponsePart"
+                            },
+                            {
+                                "$ref": "#/$defs/BlobPart"
+                            },
+                            {
+                                "$ref": "#/$defs/FilePart"
+                            },
+                            {
+                                "$ref": "#/$defs/UriPart"
+                            },
+                            {
+                                "$ref": "#/$defs/TranscriptionPart"
+                            },
+                            {
+                                "$ref": "#/$defs/ReasoningPart"
+                            },
+                            {
+                                "$ref": "#/$defs/CompactionPart"
+                            },
+                            {
+                                "$ref": "#/$defs/OtherPart"
+                            },
+                            {
+                                "$ref": "#/$defs/GenericPart"
+                            }
+                        ]
+                    },
+                    "title": "Parts",
+                    "type": "array"
                 },
                 "name": {
-                    "anyOf": [
-                        {
-                            "type": "string"
-                        },
-                        {
-                            "type": "null"
-                        }
-                    ],
-                    "default": null,
                     "description": "The name of the participant.",
-                    "title": "Name"
+                    "title": "Name",
+                    "type": "string"
                 }
             },
             "title": "ChatMessage",
@@ -159,30 +122,14 @@
                     "type": "string"
                 },
                 "id": {
-                    "anyOf": [
-                        {
-                            "type": "string"
-                        },
-                        {
-                            "type": "null"
-                        }
-                    ],
-                    "default": null,
                     "description": "Provider-assigned identifier for the compaction item or block.",
-                    "title": "Id"
+                    "title": "Id",
+                    "type": "string"
                 },
                 "content": {
-                    "anyOf": [
-                        {
-                            "type": "string"
-                        },
-                        {
-                            "type": "null"
-                        }
-                    ],
-                    "default": null,
                     "description": "The unencrypted compacted conversation summary, when available.",
-                    "title": "Content"
+                    "title": "Content",
+                    "type": "string"
                 }
             },
             "required": [
@@ -202,17 +149,9 @@
                     "type": "string"
                 },
                 "mime_type": {
-                    "anyOf": [
-                        {
-                            "type": "string"
-                        },
-                        {
-                            "type": "null"
-                        }
-                    ],
-                    "default": null,
                     "description": "The IANA MIME type of the attached data.",
-                    "title": "Mime Type"
+                    "title": "Mime Type",
+                    "type": "string"
                 },
                 "modality": {
                     "anyOf": [
@@ -221,27 +160,15 @@
                         },
                         {
                             "type": "string"
-                        },
-                        {
-                            "type": "null"
                         }
                     ],
-                    "default": null,
                     "description": "The general modality of the data if it is known. Instrumentations SHOULD also set the `mime_type` field if the specific type is known.",
                     "title": "Modality"
                 },
                 "file_id": {
-                    "anyOf": [
-                        {
-                            "type": "string"
-                        },
-                        {
-                            "type": "null"
-                        }
-                    ],
-                    "default": null,
                     "description": "An identifier referencing a file that was pre-uploaded to the provider.",
-                    "title": "File Id"
+                    "title": "File Id",
+                    "type": "string"
                 }
             },
             "required": [
@@ -252,10 +179,10 @@
         },
         "GenericPart": {
             "additionalProperties": true,
-            "description": "Fallback for consumers when a message part has a `type` not defined by this\nversion of semantic conventions. When the instrumented API sends or returns\ncontent that none of the defined part types fit, record the part keeping\nthe provider's fields. Consumers SHOULD expect parts with `type` values\nthey don't recognize, including provider-specific parts and part types\nadded in newer versions of semantic conventions.",
+            "description": "Fallback for consumers when a message part has a `type` not defined by this\nversion of semantic conventions, such as a custom part documented by\nprovider semantic conventions or a part type added in a newer version.\nConsumers SHOULD expect parts with `type` values they don't recognize.",
             "properties": {
                 "type": {
-                    "description": "The type of the content captured in this part. When recording a provider-specific part, it is RECOMMENDED to prefix the value with `gen_ai.provider.name` (for example `anthropic.search_result`) to avoid name collisions with current or future part types defined by semantic conventions.",
+                    "description": "The type of the content captured in this part. Custom parts documented by provider semantic conventions SHOULD prefix the value with `gen_ai.provider.name` (for example `anthropic.search_result`).",
                     "not": {
                         "enum": [
                             "text",
@@ -268,7 +195,8 @@
                             "uri",
                             "transcription",
                             "reasoning",
-                            "compaction"
+                            "compaction",
+                            "_OTHER"
                         ]
                     },
                     "title": "Type",
@@ -283,10 +211,15 @@
         },
         "GenericServerToolCall": {
             "additionalProperties": true,
-            "description": "Represents an arbitrary server tool call with any type and properties.\nThis allows for extensibility with custom server tool types.",
+            "description": "Fallback for consumers when a server tool call has a `type` not defined by\nthis version of semantic conventions, such as a custom server tool type\ndocumented by provider semantic conventions or a type added in a newer\nversion.",
             "properties": {
                 "type": {
-                    "description": "Type identifier for the server tool call.",
+                    "description": "Type identifier for the server tool call. Custom server tool types documented by provider semantic conventions SHOULD prefix the value with `gen_ai.provider.name` (for example `openai.code_interpreter`).",
+                    "not": {
+                        "enum": [
+                            "_OTHER"
+                        ]
+                    },
                     "title": "Type",
                     "type": "string"
                 }
@@ -299,10 +232,15 @@
         },
         "GenericServerToolCallResponse": {
             "additionalProperties": true,
-            "description": "Represents an arbitrary server tool call response with any type and properties.\nThis allows for extensibility with custom server tool response types.",
+            "description": "Fallback for consumers when a server tool call response has a `type` not\ndefined by this version of semantic conventions, such as a custom server\ntool type documented by provider semantic conventions or a type added in a\nnewer version.",
             "properties": {
                 "type": {
-                    "description": "Type identifier for the server tool call response.",
+                    "description": "Type identifier for the server tool call response. Custom server tool types documented by provider semantic conventions SHOULD prefix the value with `gen_ai.provider.name` (for example `openai.code_interpreter`).",
+                    "not": {
+                        "enum": [
+                            "_OTHER"
+                        ]
+                    },
                     "title": "Type",
                     "type": "string"
                 }
@@ -323,6 +261,75 @@
             "title": "Modality",
             "type": "string"
         },
+        "OtherPart": {
+            "additionalProperties": true,
+            "description": "Represents a message part that semantic conventions don't document. See\n[Undocumented types](/docs/README.md#undocumented-types).",
+            "properties": {
+                "type": {
+                    "const": "_OTHER",
+                    "description": "Set to `_OTHER` for a part type that semantic conventions don't document.",
+                    "title": "Type",
+                    "type": "string"
+                },
+                "type_original": {
+                    "description": "The value the provider uses on the wire to discriminate the part, for example `search_result`, or the fully qualified name of the object's type when no such value is available.",
+                    "title": "Type Original",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "type",
+                "type_original"
+            ],
+            "title": "OtherPart",
+            "type": "object"
+        },
+        "OtherServerToolCall": {
+            "additionalProperties": true,
+            "description": "Represents a server tool call with a type that semantic conventions don't\ndocument. See\n[Undocumented types](/docs/README.md#undocumented-types).",
+            "properties": {
+                "type": {
+                    "const": "_OTHER",
+                    "description": "Set to `_OTHER` for a server tool type that semantic conventions don't document.",
+                    "title": "Type",
+                    "type": "string"
+                },
+                "type_original": {
+                    "description": "The value the provider uses on the wire to discriminate the call block, for example `server_tool_use`, or the fully qualified name of the object's type when no such value is available.",
+                    "title": "Type Original",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "type",
+                "type_original"
+            ],
+            "title": "OtherServerToolCall",
+            "type": "object"
+        },
+        "OtherServerToolCallResponse": {
+            "additionalProperties": true,
+            "description": "Represents a server tool call response with a type that semantic\nconventions don't document. See\n[Undocumented types](/docs/README.md#undocumented-types).",
+            "properties": {
+                "type": {
+                    "const": "_OTHER",
+                    "description": "Set to `_OTHER` for a server tool type that semantic conventions don't document.",
+                    "title": "Type",
+                    "type": "string"
+                },
+                "type_original": {
+                    "description": "The value the provider uses on the wire to discriminate the result block, for example `web_search_tool_result`, or the fully qualified name of the object's type when no such value is available.",
+                    "title": "Type Original",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "type",
+                "type_original"
+            ],
+            "title": "OtherServerToolCallResponse",
+            "type": "object"
+        },
         "ReasoningPart": {
             "additionalProperties": true,
             "description": "Represents reasoning/thinking content received from the model.",
@@ -334,17 +341,9 @@
                     "type": "string"
                 },
                 "content": {
-                    "anyOf": [
-                        {
-                            "type": "string"
-                        },
-                        {
-                            "type": "null"
-                        }
-                    ],
-                    "default": null,
                     "description": "Reasoning/thinking content received from the model.",
-                    "title": "Content"
+                    "title": "Content",
+                    "type": "string"
                 }
             },
             "required": [
@@ -374,42 +373,26 @@
                     "type": "string"
                 },
                 "id": {
-                    "anyOf": [
-                        {
-                            "type": "string"
-                        },
-                        {
-                            "type": "null"
-                        }
-                    ],
-                    "default": null,
                     "description": "Unique identifier for the server tool call.",
-                    "title": "Id"
+                    "title": "Id",
+                    "type": "string"
                 },
                 "name": {
-                    "anyOf": [
-                        {
-                            "type": "string"
-                        },
-                        {
-                            "type": "null"
-                        }
-                    ],
-                    "default": null,
                     "description": "Name of the server tool.",
-                    "title": "Name"
+                    "title": "Name",
+                    "type": "string"
                 },
                 "server_tool_call": {
                     "anyOf": [
                         {
-                            "$ref": "#/$defs/GenericServerToolCall"
+                            "$ref": "#/$defs/OtherServerToolCall"
                         },
                         {
-                            "type": "null"
+                            "$ref": "#/$defs/GenericServerToolCall"
                         }
                     ],
-                    "default": null,
-                    "description": "Polymorphic server tool call details with type discriminator. The structure varies based on the tool type."
+                    "description": "Polymorphic server tool call details with type discriminator. The structure varies based on the tool type.",
+                    "title": "Server Tool Call"
                 }
             },
             "required": [
@@ -429,29 +412,21 @@
                     "type": "string"
                 },
                 "id": {
-                    "anyOf": [
-                        {
-                            "type": "string"
-                        },
-                        {
-                            "type": "null"
-                        }
-                    ],
-                    "default": null,
                     "description": "Unique server tool call identifier matching the original call.",
-                    "title": "Id"
+                    "title": "Id",
+                    "type": "string"
                 },
                 "server_tool_call_response": {
                     "anyOf": [
                         {
-                            "$ref": "#/$defs/GenericServerToolCallResponse"
+                            "$ref": "#/$defs/OtherServerToolCallResponse"
                         },
                         {
-                            "type": "null"
+                            "$ref": "#/$defs/GenericServerToolCallResponse"
                         }
                     ],
-                    "default": null,
-                    "description": "Polymorphic server tool call response with type discriminator. The structure varies based on the tool type."
+                    "description": "Polymorphic server tool call response with type discriminator. The structure varies based on the tool type.",
+                    "title": "Server Tool Call Response"
                 }
             },
             "required": [
@@ -471,17 +446,9 @@
                     "type": "string"
                 },
                 "content": {
-                    "anyOf": [
-                        {
-                            "type": "string"
-                        },
-                        {
-                            "type": "null"
-                        }
-                    ],
-                    "default": null,
                     "description": "Text content sent to or received from the model.",
-                    "title": "Content"
+                    "title": "Content",
+                    "type": "string"
                 }
             },
             "required": [
@@ -501,33 +468,16 @@
                     "type": "string"
                 },
                 "id": {
-                    "anyOf": [
-                        {
-                            "type": "string"
-                        },
-                        {
-                            "type": "null"
-                        }
-                    ],
-                    "default": null,
                     "description": "Unique identifier for the tool call.",
-                    "title": "Id"
+                    "title": "Id",
+                    "type": "string"
                 },
                 "name": {
-                    "anyOf": [
-                        {
-                            "type": "string"
-                        },
-                        {
-                            "type": "null"
-                        }
-                    ],
-                    "default": null,
                     "description": "Name of the tool.",
-                    "title": "Name"
+                    "title": "Name",
+                    "type": "string"
                 },
                 "arguments": {
-                    "default": null,
                     "description": "Arguments for the tool call.",
                     "title": "Arguments"
                 }
@@ -549,20 +499,11 @@
                     "type": "string"
                 },
                 "id": {
-                    "anyOf": [
-                        {
-                            "type": "string"
-                        },
-                        {
-                            "type": "null"
-                        }
-                    ],
-                    "default": null,
                     "description": "Unique tool call identifier.",
-                    "title": "Id"
+                    "title": "Id",
+                    "type": "string"
                 },
                 "response": {
-                    "default": null,
                     "description": "Tool call response.",
                     "title": "Response"
                 }
@@ -584,17 +525,9 @@
                     "type": "string"
                 },
                 "content": {
-                    "anyOf": [
-                        {
-                            "type": "string"
-                        },
-                        {
-                            "type": "null"
-                        }
-                    ],
-                    "default": null,
                     "description": "The text transcript of spoken audio. For input audio this is the transcription of the user's speech; for output audio it is the transcript of the model's spoken response.",
-                    "title": "Content"
+                    "title": "Content",
+                    "type": "string"
                 }
             },
             "required": [
@@ -614,17 +547,9 @@
                     "type": "string"
                 },
                 "mime_type": {
-                    "anyOf": [
-                        {
-                            "type": "string"
-                        },
-                        {
-                            "type": "null"
-                        }
-                    ],
-                    "default": null,
                     "description": "The IANA MIME type of the attached data.",
-                    "title": "Mime Type"
+                    "title": "Mime Type",
+                    "type": "string"
                 },
                 "modality": {
                     "anyOf": [
@@ -633,27 +558,15 @@
                         },
                         {
                             "type": "string"
-                        },
-                        {
-                            "type": "null"
                         }
                     ],
-                    "default": null,
                     "description": "The general modality of the data if it is known. Instrumentations SHOULD also set the `mime_type` field if the specific type is known.",
                     "title": "Modality"
                 },
                 "uri": {
-                    "anyOf": [
-                        {
-                            "type": "string"
-                        },
-                        {
-                            "type": "null"
-                        }
-                    ],
-                    "default": null,
                     "description": "A URI referencing attached data. It should not be a base64 data URL, which should use the `blob` part instead. The URI may use a scheme known to the provider api (e.g. `gs://bucket/object.png`), or be a publicly accessible location.",
-                    "title": "Uri"
+                    "title": "Uri",
+                    "type": "string"
                 }
             },
             "required": [

@@ -83,15 +83,31 @@ See [Evaluation](/docs/gen-ai/gen-ai-events.md) for Generative AI evaluation res
 
 Instrumentations MAY propagate context containing attributes listed below to nested
 instrumentations within the same process. This allows queries to select related
-spans without traversing the hierarchy.
+telemetry without traversing the hierarchy.
 
 When an attribute is available both from the instrumented library and from outer
 context, instrumentation SHOULD prefer the library's value.
+
+On operations where `gen_ai.agent.name` identifies the target (`invoke_agent`,
+`create_agent`, or A2A client spans), instrumentations MUST NOT populate it from
+outer context.
+
+Each language ecosystem SHOULD provide a shared API with two operations on
+OpenTelemetry Context:
+
+- Given a Context, return the current agent name, if any.
+- Given a Context and an optional agent name, return a Context with that name
+  set or cleared, preserving all other values.
+
+Agent instrumentations SHOULD use this API to set `gen_ai.agent.name` to the
+agent's name, or clear it when the agent has no name, for operations performed
+by that agent.
 
 Instrumentations SHOULD NOT propagate attributes not listed here.
 Instrumentations SHOULD NOT use these attributes on signals that don't reference them
 explicitly.
 
+* [`gen_ai.agent.name`](/docs/registry/attributes/gen-ai.md#gen-ai-agent-name)
 * [`gen_ai.conversation.id`](/docs/registry/attributes/gen-ai.md#gen-ai-conversation-id)
 
 ## Capturing instructions, inputs, and outputs
@@ -134,7 +150,9 @@ application needs and maturity:
 #### Recording content on attributes
 
 The content captured in `gen_ai.system_instructions`, `gen_ai.input.messages`,
-`gen_ai.output.messages`, and `gen_ai.tool.definitions` attributes is likely to be large.
+`gen_ai.output.messages`, `gen_ai.tool.definitions`, `gen_ai.tool.call.arguments`,
+`gen_ai.tool.call.result`, `gen_ai.retrieval.documents`, `gen_ai.memory.records`,
+and `gen_ai.prompt.variables` attributes is likely to be large.
 
 It may contain media, and even in the text form, it may be larger than
 observability backend limits for telemetry envelopes or attribute values.
@@ -150,13 +168,44 @@ conforming to their JSON schemas. Instrumentations SHOULD populate fields when
 values are available, unless the field description says otherwise.
 
 The JSON schemas describe the structure of these attribute values in the
-OpenTelemetry data model, not an export format or encoding. Producers SHOULD
-use them as a reference for modeling values with language-specific `AnyValue`
-types. For example, a property with `"format": "binary"` SHOULD be recorded as
-a byte array, not a string.
+OpenTelemetry data model, not an export format or encoding. Instrumentations
+SHOULD NOT serialize these values to JSON strings. Instrumentations SHOULD use
+the JSON schemas as a reference for modeling values with language-specific
+[AnyValue](https://opentelemetry.io/docs/specs/otel/common/#anyvalue) types,
+which OTLP exporters translate to the
+[`AnyValue` proto](https://github.com/open-telemetry/opentelemetry-proto/blob/v1.11.1/opentelemetry/proto/common/v1/common.proto#L25-L53),
+and map JSON Schema types as follows:
+
+| JSON Schema | AnyValue |
+|---|---|
+| `object` | map |
+| `array` | array |
+| `string` | string, or byte array for `"format": "binary"` |
+| `integer`, `number`, `boolean` | int, double, bool |
+| `null` (not recommended for known properties, see below) | empty value |
+
+Instrumentations SHOULD omit properties that have no value instead of setting
+them to `null`. Instrumentations MAY preserve `null` property values in
+user-provided objects such as tool call arguments when they consider them
+meaningful. Instrumentations SHOULD preserve `null` array elements.
+
+Consumers SHOULD NOT rely on `null` and absent properties being distinguished.
 
 Instrumentation MAY provide a configuration option allowing to truncate properties
 such as individual message contents, preserving JSON structure.
+
+##### Undocumented types
+
+Semantic conventions for individual providers SHOULD document custom message
+parts, tool definitions, and server tool calls and responses the provider
+supports, with `type` prefixed by `gen_ai.provider.name` (for example
+`anthropic.search_result`).
+
+Message parts, tool definitions, and server tool calls and responses that
+semantic conventions don't document SHOULD be recorded with `type` set to
+`_OTHER` and `type_original` set to the value the provider uses on the wire to
+discriminate the part or, when no such value is available, the fully qualified
+name of the object's type. Their other fields have no stability guarantees.
 
 ##### Content capture configuration
 

@@ -381,6 +381,9 @@ unless the field description says otherwise.
 > [!Warning]
 > This attribute may contain sensitive information including user/PII data.
 
+See [Recording content on attributes](/docs/README.md#recording-content-on-attributes)
+section for more details.
+
 This attribute MUST be recorded as an [AnyValue](https://opentelemetry.io/docs/specs/otel/common/#anyvalue) conforming to its [JSON schema](/model/gen-ai/gen-ai-memory-records.json).
 
 ---
