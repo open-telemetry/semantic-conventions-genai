@@ -39,3 +39,27 @@ jobs:
             This PR has been labeled as stale due to lack of activity and needing author feedback.
             It will be automatically closed if there is no further activity over the next 14 days.
           operations-per-run: 1000
+
+      # Handle inactive PRs
+      # - After 21 days inactive: Adds stale label + comment
+      # - After 7 more days inactive: Closes
+      # - Skips "needs author feedback" (handled by the step above) and "dependencies" (Renovate/Dependabot)
+      - uses: actions/stale@4391f3da665fdf50b6810c1a66712fb9ba21aa93 # v11.0.0
+        with:
+          days-before-issue-stale: -1
+          days-before-issue-close: -1
+          days-before-pr-stale: 21
+          days-before-pr-close: 7
+          exempt-pr-labels: "needs author feedback,dependencies"
+          stale-pr-label: stale
+          stale-pr-message: |
+            This PR has had no activity for 21 days and will close in 7 days unless there is new activity. Closing it is not a decision on the proposal.
+
+            If you'd like to pursue the proposal, share it in [#otel-genai-instrumentation](https://cloud-native.slack.com/archives/C06KR7ARS3X) with a short summary of the problem it solves, or add it to the [GenAI SIG agenda](https://docs.google.com/document/d/1EKIeDgBGXQPGehUigIRLwAUpRGa7-1kXB736EaYuJ2M/edit).
+          close-pr-message: |
+            Closed because of inactivity. This is not a decision on the proposal.
+
+            If you'd like to pursue the proposal, share this PR in [#otel-genai-instrumentation](https://cloud-native.slack.com/archives/C06KR7ARS3X) with a short summary of the problem it solves, and ask if others have a similar need. You can also add it to the [GenAI SIG agenda](https://docs.google.com/document/d/1EKIeDgBGXQPGehUigIRLwAUpRGa7-1kXB736EaYuJ2M/edit) and join a [meeting](https://github.com/open-telemetry/community/blob/main/sigs.md#semantic-conventions-and-instrumentation-genai) to discuss it.
+
+            If there's interest in the proposal and agreement on how to proceed, an approver can reopen this PR, or you can open a new PR that reflects the discussion and links back to this one.
+          operations-per-run: 1000
