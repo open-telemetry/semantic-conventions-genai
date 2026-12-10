@@ -73,9 +73,7 @@ class ToolCallRequestPart(BaseModel):
     name: Optional[str] = Field(
         default=None, description="Name of the tool."
     )
-    arguments: Optional[Any] = Field(
-        default=None, description="Arguments for the tool call."
-    )
+    arguments: Any = Field(default=None, description="Arguments for the tool call.")
 
     model_config = ConfigDict(extra="allow")
 
@@ -89,7 +87,7 @@ class ToolCallResponsePart(BaseModel):
         description="The type of the content captured in this part."
     )
     id: Optional[str] = Field(default=None, description="Unique tool call identifier.")
-    response: Optional[Any] = Field(default=None, description="Tool call response.")
+    response: Any = Field(default=None, description="Tool call response.")
 
     model_config = ConfigDict(extra="allow")
 
@@ -291,7 +289,7 @@ class BlobPart(BaseModel):
     mime_type: Optional[str] = Field(
         default=None, description="The IANA MIME type of the attached data."
     )
-    modality: Optional[Union[Modality, str]] = Field(
+    modality: Union[Modality, str, None] = Field(
         default=None,
         description="The general modality of the data if it is known. Instrumentations SHOULD also set the `mime_type` field if the specific type is known.",
     )
@@ -309,7 +307,7 @@ class FilePart(BaseModel):
     mime_type: Optional[str] = Field(
         default=None, description="The IANA MIME type of the attached data."
     )
-    modality: Optional[Union[Modality, str]] = Field(
+    modality: Union[Modality, str, None] = Field(
         default=None,
         description="The general modality of the data if it is known. Instrumentations SHOULD also set the `mime_type` field if the specific type is known.",
     )
@@ -330,7 +328,7 @@ class UriPart(BaseModel):
     mime_type: Optional[str] = Field(
         default=None, description="The IANA MIME type of the attached data."
     )
-    modality: Optional[Union[Modality, str]] = Field(
+    modality: Union[Modality, str, None] = Field(
         default=None,
         description="The general modality of the data if it is known. Instrumentations SHOULD also set the `mime_type` field if the specific type is known.",
     )
@@ -435,7 +433,7 @@ class Role(StrEnum):
 
 
 class ChatMessage(BaseModel):
-    role: Optional[Union[Role, str]] = Field(
+    role: Union[Role, str, None] = Field(
         default=None,
         description=(
             "Role of the entity that created the message. "
@@ -640,10 +638,10 @@ class RetrievalDocument(BaseModel):
     Represents a single document retrieved from a vector database or search system.
     """
 
-    id: Optional[str] = Field(
+    id: str | None = Field(
         default=None, description="A unique identifier for the document."
     )
-    score: Optional[float] = Field(
+    score: float | None = Field(
         default=None, description="The relevance score of the document."
     )
 
@@ -670,7 +668,7 @@ class MemoryRecord(BaseModel):
     Represents a single memory record stored in or retrieved from a memory store.
     """
 
-    content: Optional[Any] = Field(
+    content: Any = Field(
         default=None, description="The content of the memory record."
     )
     id: Optional[str] = Field(
