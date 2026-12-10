@@ -12,7 +12,8 @@ JSON schemas they generate, and the
 
 - Only structural union `type` discriminators and `type_original` on `_OTHER`
   types may be required in `models.py` or the generated JSON schemas.
-- In `models.py`, give every other field a type that accepts `None` and use
+- In `models.py`, all fields except union `type` discriminators and
+  `type_original` on `_OTHER` types must accept `None` and use
   `Field(default=None, ...)` so producers can redact values or omit fields they
   no longer use.
 - Put attribute-level producer rules in the spec docs.
