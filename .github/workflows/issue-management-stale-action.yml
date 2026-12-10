@@ -40,10 +40,17 @@ jobs:
             It will be automatically closed if there is no further activity over the next 14 days.
           operations-per-run: 1000
 
-      # Handle inactive PRs
-      # - After 21 days inactive: Adds stale label + comment
-      # - After 7 more days inactive: Closes
-      # - Skips "needs author feedback" (handled by the step above) and "dependencies" (Renovate/Dependabot)
+      # Close inactive PRs
+      # - After 21 days without activity: add the stale label and post a warning
+      # - After 7 more days without activity: close
+      # - Skip "needs author feedback" (handled above) and "dependencies" (Renovate/Dependabot)
+      #
+      # The PR dashboard in open-telemetry/shared-workflows already closes non-draft PRs
+      # that are waiting on the author, 14 days after its reminder comment. That comment
+      # counts as activity here, so the dashboard closes those PRs first. This step closes
+      # the rest: PRs waiting on review, and drafts.
+      # For this to hold, keep the dashboard's close_stale_after_days below 21
+      # (.github/scripts/pull-request-dashboard/repositories.json in shared-workflows).
       - uses: actions/stale@4391f3da665fdf50b6810c1a66712fb9ba21aa93 # v11.0.0
         with:
           days-before-issue-stale: -1
