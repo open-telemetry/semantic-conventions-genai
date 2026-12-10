@@ -31,6 +31,8 @@
       "gen_ai.tool.call.result",
       "gen_ai.tool.name",
       "jsonrpc.request.id",
+      "mcp.client.name",
+      "mcp.client.version",
       "mcp.method.name",
       "mcp.protocol.version",
       "mcp.resource.uri",
