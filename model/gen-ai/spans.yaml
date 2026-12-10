@@ -597,11 +597,9 @@ spans:
           If a fetched stream ends before a final status arrives, report `interrupted`
           for a caller close without an error and `error` for an unexpected ending.
       - ref: gen_ai.usage.input_tokens
-        requirement_level:
-          recommended: If the fetched response carries input token usage.
+        requirement_level: recommended
       - ref: gen_ai.usage.output_tokens
-        requirement_level:
-          recommended: If the fetched response carries output token usage.
+        requirement_level: recommended
       - ref: gen_ai.usage.cache_read.input_tokens
         requirement_level:
           recommended: When available and non-zero.

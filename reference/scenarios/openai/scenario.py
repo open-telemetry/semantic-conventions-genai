@@ -1796,7 +1796,7 @@ def _emit_fetch_response_span(client, response_id, starting_after=None, stream=F
     if port is not None:
         span_attributes["server.port"] = port
     with _reference_tracer.start_as_current_span(
-        "fetch_response", attributes=span_attributes, record_exception=False
+        "fetch_response", kind=SpanKind.CLIENT, attributes=span_attributes, record_exception=False
     ) as span:
         finish_reason = None
         fetched = None

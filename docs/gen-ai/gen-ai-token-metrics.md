@@ -45,11 +45,10 @@ sum(gen_ai.usage.input_tokens)
 
 > [!WARNING]
 > Don't sum `gen_ai.usage.*` over all spans without filtering by operation name.
-> The same tokens can be reported on multiple types of spans: agent and
-> inference spans, or inference spans from gateways and different layers of
-> the inference infrastructure.
->
-> Don't sum token usage across repeated fetches of the same response or add it to inference usage for the same generation.
+> Count the same tokens only once. Agent and inference spans can report the
+> same tokens, as can inference spans at different layers of the infrastructure.
+> A `fetch_response` span can report the same usage as another fetch of that
+> response or as the original inference span.
 
 ## Inference token metrics
 

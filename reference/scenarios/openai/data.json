@@ -313,6 +313,56 @@
         "missing_attribute": "gen_ai.usage.input_tokens",
         "operation": "embeddings"
       }
+    },
+    {
+      "id": "genai_expected_attribute_missing",
+      "message": "Span 'fetch_response' (operation 'fetch_response') is missing expected attribute 'gen_ai.response.finish_reasons'",
+      "signal_type": "span",
+      "signal_name": "fetch_response",
+      "context": {
+        "missing_attribute": "gen_ai.response.finish_reasons",
+        "operation": "fetch_response"
+      }
+    },
+    {
+      "id": "genai_expected_attribute_missing",
+      "message": "Span 'fetch_response' (operation 'fetch_response') is missing expected attribute 'gen_ai.response.model'",
+      "signal_type": "span",
+      "signal_name": "fetch_response",
+      "context": {
+        "missing_attribute": "gen_ai.response.model",
+        "operation": "fetch_response"
+      }
+    },
+    {
+      "id": "genai_expected_attribute_missing",
+      "message": "Span 'fetch_response' (operation 'fetch_response') is missing expected attribute 'gen_ai.response.status'",
+      "signal_type": "span",
+      "signal_name": "fetch_response",
+      "context": {
+        "missing_attribute": "gen_ai.response.status",
+        "operation": "fetch_response"
+      }
+    },
+    {
+      "id": "genai_expected_attribute_missing",
+      "message": "Span 'fetch_response' (operation 'fetch_response') is missing expected attribute 'gen_ai.usage.input_tokens'",
+      "signal_type": "span",
+      "signal_name": "fetch_response",
+      "context": {
+        "missing_attribute": "gen_ai.usage.input_tokens",
+        "operation": "fetch_response"
+      }
+    },
+    {
+      "id": "genai_expected_attribute_missing",
+      "message": "Span 'fetch_response' (operation 'fetch_response') is missing expected attribute 'gen_ai.usage.output_tokens'",
+      "signal_type": "span",
+      "signal_name": "fetch_response",
+      "context": {
+        "missing_attribute": "gen_ai.usage.output_tokens",
+        "operation": "fetch_response"
+      }
     }
   ]
 }
