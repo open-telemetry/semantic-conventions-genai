@@ -2110,7 +2110,7 @@ def run_fetch_response_checks():
     print("    -> fetch response checks passed")
 
 
-def main(*, caller_close=False):
+def main(*, caller_close=False, fetch_response_only=False):
     print("=== Reference Implementation: OpenAI Reference Implementation ===")
 
     # Keep controlled-clock checks separate from the OTLP-exported reference run.
@@ -2125,6 +2125,13 @@ def main(*, caller_close=False):
 
     if caller_close:
         run_chat_streaming_reference(client, close_early=True)
+        flush_and_shutdown(tp, lp, mp)
+        return
+
+    if fetch_response_only:
+        run_fetch_response_reference(client)
+        run_fetch_response_with_tools_reference()
+        run_fetch_response_error_reference()
         flush_and_shutdown(tp, lp, mp)
         return
 
