@@ -7,13 +7,19 @@
 
 | Key | Stability | Value Type | Description | Example Values |
 | --- | --- | --- | --- | --- |
+| <a id="mcp-client-name" href="#mcp-client-name">`mcp.client.name`</a> | ![Development](https://img.shields.io/badge/-development-blue) | string | The name of the MCP client implementation, as reported by the client. [1] | `claude-code`; `cursor-vscode`; `Visual Studio Code` |
+| <a id="mcp-client-version" href="#mcp-client-version">`mcp.client.version`</a> | ![Development](https://img.shields.io/badge/-development-blue) | string | The version of the MCP client implementation, as reported by the client. [2] | `2.1.4` |
 | <a id="mcp-method-name" href="#mcp-method-name">`mcp.method.name`</a> | ![Development](https://img.shields.io/badge/-development-blue) | string | The name of the request or notification method. | `notifications/cancelled`; `initialize`; `notifications/initialized` |
 | <a id="mcp-protocol-version" href="#mcp-protocol-version">`mcp.protocol.version`</a> | ![Development](https://img.shields.io/badge/-development-blue) | string | The [version](https://modelcontextprotocol.io/specification/versioning) of the Model Context Protocol used. | `2025-06-18` |
-| <a id="mcp-resource-uri" href="#mcp-resource-uri">`mcp.resource.uri`</a> | ![Development](https://img.shields.io/badge/-development-blue) | string | The value of the resource uri. [1] | `postgres://database/customers/schema`; `file:///home/user/documents/report.pdf` |
+| <a id="mcp-resource-uri" href="#mcp-resource-uri">`mcp.resource.uri`</a> | ![Development](https://img.shields.io/badge/-development-blue) | string | The value of the resource uri. [3] | `postgres://database/customers/schema`; `file:///home/user/documents/report.pdf` |
 | <a id="mcp-session-id" href="#mcp-session-id">`mcp.session.id`</a> | ![Development](https://img.shields.io/badge/-development-blue) | string | Identifies [MCP session](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports#session-management). | `191c4850af6c49e08843a3f6c80e5046` |
 
 
-**[1] `mcp.resource.uri`:** This is a URI of the resource provided in the following requests or notifications: `resources/read`, `resources/subscribe`, `resources/unsubscribe`, or `notifications/resources/updated`.
+**[1] `mcp.client.name`:** The value of `clientInfo.name` that the client sends in the `initialize` request, or in the `io.modelcontextprotocol/clientInfo` request metadata when the protocol version has no `initialize` handshake.
+
+**[2] `mcp.client.version`:** The value of `clientInfo.version` from the same source as `mcp.client.name`.
+
+**[3] `mcp.resource.uri`:** This is a URI of the resource provided in the following requests or notifications: `resources/read`, `resources/subscribe`, `resources/unsubscribe`, or `notifications/resources/updated`.
 
 ---
 
