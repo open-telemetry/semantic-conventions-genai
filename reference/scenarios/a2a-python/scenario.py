@@ -51,6 +51,19 @@ def _task_state_value(state: int) -> str:
     return a2a_types.TaskState.Name(state)
 
 
+_TASK_EXECUTION_METHODS = frozenset({"SendMessage", "SendStreamingMessage", "SubscribeToTask"})
+
+_TASK_STATE_TO_OPERATION_STATUS = {
+    "TASK_STATE_SUBMITTED": "in_progress",
+    "TASK_STATE_WORKING": "in_progress",
+    "TASK_STATE_INPUT_REQUIRED": "requires_action",
+    "TASK_STATE_AUTH_REQUIRED": "requires_action",
+    "TASK_STATE_CANCELED": "cancelled",
+    "TASK_STATE_FAILED": "error",
+    "TASK_STATE_REJECTED": "error",
+}
+
+
 def _jsonrpc_interface(card: a2a_types.AgentCard) -> a2a_types.AgentInterface:
     """The card interface the JSON-RPC transport serves, as the SDK selects it."""
     return next(i for i in card.supported_interfaces if i.protocol_binding == TransportProtocol.JSONRPC)
@@ -142,11 +155,15 @@ class ReferenceJsonRpcDispatcher(JsonRpcDispatcher):
             if error := payload.get("error"):
                 span.set_status(StatusCode.ERROR)
                 span.set_attribute("error.type", _a2a_error_reason(error.get("data")) or str(error["code"]))
+                span.set_attribute("gen_ai.operation.status", "error")
             else:
                 result = payload.get("result") or {}
                 task = result.get("task") or result
+                task_state = task["status"]["state"]
                 span.set_attribute("a2a.task.id", task["id"])
-                span.set_attribute("a2a.task.state", task["status"]["state"])
+                span.set_attribute("a2a.task.state", task_state)
+                if method in _TASK_EXECUTION_METHODS and (op_status := _TASK_STATE_TO_OPERATION_STATUS.get(task_state)):
+                    span.set_attribute("gen_ai.operation.status", op_status)
                 span.set_attribute("gen_ai.conversation.id", task["contextId"])
             if not self._enrich_transport_span:
                 span.end()
@@ -158,21 +175,26 @@ class ReferenceJsonRpcDispatcher(JsonRpcDispatcher):
             task_ids: set[str] = set()
             task_states: set[str] = set()
             context_ids: set[str] = set()
+            last_task_state: str | None = None
+            had_error = False
             try:
                 async for event in events:
                     payload = json.loads(event["data"])
                     if error := payload.get("error"):
+                        had_error = True
                         span.set_status(StatusCode.ERROR)
                         span.set_attribute("error.type", _a2a_error_reason(error.get("data")) or str(error["code"]))
                     result = payload.get("result") or {}
                     if task := result.get("task"):
                         task_ids.add(task["id"])
-                        task_states.add(task["status"]["state"])
+                        last_task_state = task["status"]["state"]
+                        task_states.add(last_task_state)
                         context_ids.add(task["contextId"])
                     update = result.get("statusUpdate")
                     if update:
                         task_ids.add(update["taskId"])
-                        task_states.add(update["status"]["state"])
+                        last_task_state = update["status"]["state"]
+                        task_states.add(last_task_state)
                         context_ids.add(update["contextId"])
                     if artifact := result.get("artifactUpdate"):
                         task_ids.add(artifact["taskId"])
@@ -183,6 +205,10 @@ class ReferenceJsonRpcDispatcher(JsonRpcDispatcher):
                     span.set_attribute("a2a.task.id", next(iter(task_ids)))
                 if len(task_states) == 1:
                     span.set_attribute("a2a.task.state", next(iter(task_states)))
+                if had_error:
+                    span.set_attribute("gen_ai.operation.status", "error")
+                elif last_task_state and (op_status := _TASK_STATE_TO_OPERATION_STATUS.get(last_task_state)):
+                    span.set_attribute("gen_ai.operation.status", op_status)
                 if len(context_ids) == 1:
                     span.set_attribute("gen_ai.conversation.id", next(iter(context_ids)))
                 if not self._enrich_transport_span:
@@ -221,6 +247,7 @@ class ReferenceRestDispatcher(RestDispatcher):
             # The A2A reason identifies the error more precisely than the HTTP status.
             span.set_status(StatusCode.ERROR)
             span.set_attribute("error.type", _a2a_error_reason(error.get("details")) or str(error["code"]))
+            span.set_attribute("gen_ai.operation.status", "error")
         return response
 
 
@@ -328,6 +355,8 @@ async def run_message_send_reference(card: a2a_types.AgentCard) -> str:
         task_state = _task_state_value(task.status.state)
         span.set_attribute("a2a.task.id", task.id)
         span.set_attribute("a2a.task.state", task_state)
+        if op_status := _TASK_STATE_TO_OPERATION_STATUS.get(task_state):
+            span.set_attribute("gen_ai.operation.status", op_status)
         span.set_attribute("gen_ai.conversation.id", task.context_id)
     print(f"    -> {task.id} {task_state}")
     return task.id
@@ -347,6 +376,7 @@ async def run_message_stream_reference(card: a2a_types.AgentCard) -> None:
     task_ids: set[str] = set()
     context_ids: set[str] = set()
     task_states: set[str] = set()
+    last_task_state: str | None = None
     host, port = mock_server_host_port(interface.url)
     span_attrs = {
         "a2a.method.name": method,
@@ -368,11 +398,13 @@ async def run_message_stream_reference(card: a2a_types.AgentCard) -> None:
                 if event.HasField("task"):
                     task_ids.add(event.task.id)
                     context_ids.add(event.task.context_id)
-                    task_states.add(_task_state_value(event.task.status.state))
+                    last_task_state = _task_state_value(event.task.status.state)
+                    task_states.add(last_task_state)
                 if event.HasField("status_update"):
                     task_ids.add(event.status_update.task_id)
                     context_ids.add(event.status_update.context_id)
-                    task_states.add(_task_state_value(event.status_update.status.state))
+                    last_task_state = _task_state_value(event.status_update.status.state)
+                    task_states.add(last_task_state)
                 if event.HasField("artifact_update"):
                     task_ids.add(event.artifact_update.task_id)
                     context_ids.add(event.artifact_update.context_id)
@@ -384,6 +416,8 @@ async def run_message_stream_reference(card: a2a_types.AgentCard) -> None:
             span.set_attribute("a2a.task.id", next(iter(task_ids)))
         if len(task_states) == 1:
             span.set_attribute("a2a.task.state", next(iter(task_states)))
+        if last_task_state and (op_status := _TASK_STATE_TO_OPERATION_STATUS.get(last_task_state)):
+            span.set_attribute("gen_ai.operation.status", op_status)
         if len(context_ids) == 1:
             span.set_attribute("gen_ai.conversation.id", next(iter(context_ids)))
     print(f"    -> {event_count} events")
@@ -446,9 +480,85 @@ async def run_server_over_http_reference(card: a2a_types.AgentCard) -> None:
     print(f"    -> {task.id} {_task_state_value(task.status.state)}, {events} streamed events")
 
 
+async def run_message_input_required_reference(card: a2a_types.AgentCard) -> None:
+    """Scenario: A2A JSON-RPC send_message returning TASK_STATE_INPUT_REQUIRED."""
+    print("  [send_message_input_required] A2A JSON-RPC send_message (input required)")
+    method = "SendMessage"
+    interface = _jsonrpc_interface(card)
+    request = a2a_types.SendMessageRequest(
+        tenant=interface.tenant,
+        message=_message("Clarify my calendar.", message_id="msg-user-5"),
+    )
+
+    host, port = mock_server_host_port(interface.url)
+    span_attrs = {
+        "a2a.method.name": method,
+        "a2a.protocol.version": interface.protocol_version,
+        "a2a.tenant": request.tenant,
+        "a2a.message.id": request.message.message_id,
+        "gen_ai.agent.name": card.name,
+        "gen_ai.agent.description": card.description,
+        "gen_ai.agent.version": card.version,
+    }
+    if host:
+        span_attrs["server.address"] = host
+    if port is not None:
+        span_attrs["server.port"] = port
+    with _reference_tracer.start_as_current_span(method, kind=SpanKind.CLIENT, attributes=span_attrs) as span:
+        async with await _create_a2a_client(card, streaming=False) as client:
+            response = await anext(client.send_message(request))
+        task = response.task
+        task_state = _task_state_value(task.status.state)
+        assert task_state == "TASK_STATE_INPUT_REQUIRED", task_state
+        span.set_attribute("a2a.task.id", task.id)
+        span.set_attribute("a2a.task.state", task_state)
+        if op_status := _TASK_STATE_TO_OPERATION_STATUS.get(task_state):
+            span.set_attribute("gen_ai.operation.status", op_status)
+        span.set_attribute("gen_ai.conversation.id", task.context_id)
+    print(f"    -> {task.id} {task_state}")
+
+
+async def run_working_reference(card: a2a_types.AgentCard) -> None:
+    """Scenario: A2A send_message returning TASK_STATE_WORKING."""
+    print("  [send_message_working] A2A JSON-RPC send_message (working)")
+    interface = _jsonrpc_interface(card)
+    host, port = mock_server_host_port(interface.url)
+    send_request = a2a_types.SendMessageRequest(
+        tenant=interface.tenant,
+        message=_message("Start background calendar sync.", message_id="msg-user-6"),
+    )
+    send_attrs = {
+        "a2a.method.name": "SendMessage",
+        "a2a.protocol.version": interface.protocol_version,
+        "a2a.tenant": interface.tenant,
+        "a2a.message.id": send_request.message.message_id,
+        "gen_ai.agent.name": card.name,
+        "gen_ai.agent.description": card.description,
+        "gen_ai.agent.version": card.version,
+    }
+    if host:
+        send_attrs["server.address"] = host
+    if port is not None:
+        send_attrs["server.port"] = port
+    with _reference_tracer.start_as_current_span("SendMessage", kind=SpanKind.CLIENT, attributes=send_attrs) as span:
+        async with await _create_a2a_client(card, streaming=False) as client:
+            response = await anext(client.send_message(send_request))
+        task = response.task
+        task_state = _task_state_value(task.status.state)
+        assert task_state == "TASK_STATE_WORKING", task_state
+        span.set_attribute("a2a.task.id", task.id)
+        span.set_attribute("a2a.task.state", task_state)
+        if op_status := _TASK_STATE_TO_OPERATION_STATUS.get(task_state):
+            span.set_attribute("gen_ai.operation.status", op_status)
+        span.set_attribute("gen_ai.conversation.id", task.context_id)
+    print(f"    -> {task.id} {task_state}")
+
+
 async def run_scenarios() -> None:
     async with serve_agents() as (standalone, over_http):
         task_id = await run_message_send_reference(standalone)
+        await run_message_input_required_reference(standalone)
+        await run_working_reference(standalone)
         await run_message_stream_reference(standalone)
         await run_tasks_get_reference(standalone, task_id)
         await run_server_over_http_reference(over_http)

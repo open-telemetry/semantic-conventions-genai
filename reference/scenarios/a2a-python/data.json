@@ -12,6 +12,7 @@
       "gen_ai.agent.name",
       "gen_ai.agent.version",
       "gen_ai.conversation.id",
+      "gen_ai.operation.status",
       "server.address",
       "server.port"
     ],
@@ -30,6 +31,7 @@
       "gen_ai.agent.name",
       "gen_ai.agent.version",
       "gen_ai.conversation.id",
+      "gen_ai.operation.status",
       "server.address",
       "server.port"
     ]

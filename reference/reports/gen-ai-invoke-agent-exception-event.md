@@ -6,13 +6,14 @@
 
 | Attribute | Supporting Libraries |
 | --- | --- |
-| exception.message | [openai-agents] |
-| exception.type | [openai-agents] |
+| exception.message | [google-adk], [openai-agents] |
+| exception.type | [google-adk], [openai-agents] |
 
 ## Recommended
 
 | Attribute | Supporting Libraries |
 | --- | --- |
-| exception.stacktrace | [openai-agents] |
+| exception.stacktrace | [google-adk], [openai-agents] |
 
+[google-adk]: ../scenarios/google-adk/scenario.py
 [openai-agents]: ../scenarios/openai-agents/scenario.py

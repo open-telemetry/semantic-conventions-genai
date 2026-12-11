@@ -33,11 +33,6 @@ scenarios:
         reason: The runner does not recognize the span-name refinements for skill and command tools.
       - id: genai_expected_attribute_missing
         context:
-          missing_attribute: gen_ai.response.finish_reasons
-          operation: invoke_agent
-        reason: The zero-turn agent run raises MaxTurnsExceeded before making a model call.
-      - id: genai_expected_attribute_missing
-        context:
           missing_attribute: gen_ai.usage.input_tokens
           operation: invoke_agent
         reason: The zero-turn agent run raises MaxTurnsExceeded before making a model call.

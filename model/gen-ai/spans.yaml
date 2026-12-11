@@ -50,8 +50,9 @@ attribute_groups:
     attributes:
       - ref: gen_ai.operation.name
         requirement_level: required
-      - ref: gen_ai.response.finish_reasons
-        requirement_level: recommended
+      - ref: gen_ai.operation.status
+        requirement_level:
+          recommended: When applicable.
       - ref: gen_ai.conversation.id
         requirement_level:
           conditionally_required: If and only if the instrumented library has one readily available, or the user application provides one through OpenTelemetry context or library-specific mechanisms.
@@ -915,9 +916,6 @@ spans:
       - ref: gen_ai.output.type
         requirement_level:
           conditionally_required: When `gen_ai.operation.name` is `invoke_agent`, when applicable and if the request includes an output format.
-      - ref: gen_ai.response.finish_reasons
-        requirement_level:
-          recommended: When `gen_ai.operation.name` is `invoke_agent`.
       - ref: gen_ai.usage.input_tokens
         requirement_level:
           recommended: When `gen_ai.operation.name` is `invoke_agent`.
