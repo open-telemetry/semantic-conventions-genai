@@ -1,11 +1,17 @@
 {
     "$defs": {
-        "GenericPart": {
+        "GenericSystemInstructionPart": {
             "additionalProperties": true,
-            "description": "Represents an arbitrary message part with any type and properties.\nThis allows for extensibility with custom message part types.",
+            "description": "Fallback for consumers when a message part has a `type` not defined by this\nversion of semantic conventions, such as a custom part documented by\nprovider semantic conventions or a part type added in a newer version.\nConsumers SHOULD expect parts with `type` values they don't recognize.",
             "properties": {
                 "type": {
-                    "description": "The type of the content captured in this part.",
+                    "description": "The type of the content captured in this part. Custom parts documented by provider semantic conventions SHOULD prefix the value with `gen_ai.provider.name` (for example `anthropic.search_result`).",
+                    "not": {
+                        "enum": [
+                            "text",
+                            "_OTHER"
+                        ]
+                    },
                     "title": "Type",
                     "type": "string"
                 }
@@ -13,7 +19,30 @@
             "required": [
                 "type"
             ],
-            "title": "GenericPart",
+            "title": "GenericSystemInstructionPart",
+            "type": "object"
+        },
+        "OtherPart": {
+            "additionalProperties": true,
+            "description": "Represents a message part that semantic conventions don't document. See\n[Undocumented types](/docs/gen-ai/gen-ai-spans.md#undocumented-types).",
+            "properties": {
+                "type": {
+                    "const": "_OTHER",
+                    "description": "Set to `_OTHER` for a part type that semantic conventions don't document.",
+                    "title": "Type",
+                    "type": "string"
+                },
+                "type_original": {
+                    "description": "The value the provider uses on the wire to discriminate the part, for example `search_result`, or the fully qualified name of the object's type when no such value is available.",
+                    "title": "Type Original",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "type",
+                "type_original"
+            ],
+            "title": "OtherPart",
             "type": "object"
         },
         "TextPart": {
@@ -33,8 +62,7 @@
                 }
             },
             "required": [
-                "type",
-                "content"
+                "type"
             ],
             "title": "TextPart",
             "type": "object"
@@ -47,7 +75,10 @@
                 "$ref": "#/$defs/TextPart"
             },
             {
-                "$ref": "#/$defs/GenericPart"
+                "$ref": "#/$defs/OtherPart"
+            },
+            {
+                "$ref": "#/$defs/GenericSystemInstructionPart"
             }
         ]
     },

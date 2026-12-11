@@ -1,18 +1,6 @@
 {
   "spans": {
-    "gen_ai.client.inference": [
-      "gen_ai.operation.name",
-      "gen_ai.provider.name",
-      "gen_ai.request.model",
-      "gen_ai.response.finish_reasons",
-      "gen_ai.response.id",
-      "gen_ai.response.model",
-      "gen_ai.usage.input_tokens",
-      "gen_ai.usage.output_tokens",
-      "server.address",
-      "server.port"
-    ],
-    "gen_ai.embeddings.client": [
+    "gen_ai.client.embeddings": [
       "gen_ai.embeddings.dimension.count",
       "gen_ai.operation.name",
       "gen_ai.provider.name",
@@ -22,10 +10,58 @@
       "gen_ai.usage.input_tokens",
       "server.address",
       "server.port"
+    ],
+    "gen_ai.client.inference": [
+      "gen_ai.operation.name",
+      "gen_ai.provider.name",
+      "gen_ai.request.model",
+      "gen_ai.response.finish_reasons",
+      "gen_ai.response.id",
+      "gen_ai.response.model",
+      "gen_ai.response.service_tier",
+      "gen_ai.usage.input_tokens",
+      "gen_ai.usage.output_tokens",
+      "server.address",
+      "server.port"
     ]
   },
   "events": {},
-  "metrics": {},
-  "findings": [],
-  "entities": {}
+  "metrics": {
+    "gen_ai.client.embeddings.duration": [
+      "gen_ai.operation.name",
+      "gen_ai.provider.name",
+      "gen_ai.request.model",
+      "gen_ai.response.model",
+      "server.address",
+      "server.port"
+    ],
+    "gen_ai.client.embeddings.operation.input_tokens": [
+      "gen_ai.operation.name",
+      "gen_ai.provider.name",
+      "gen_ai.request.model",
+      "gen_ai.response.model",
+      "server.address",
+      "server.port"
+    ],
+    "gen_ai.client.inference.operation.input_tokens": [
+      "gen_ai.operation.name",
+      "gen_ai.provider.name",
+      "gen_ai.request.model",
+      "gen_ai.response.model",
+      "gen_ai.response.service_tier",
+      "server.address",
+      "server.port"
+    ],
+    "gen_ai.client.inference.operation.output_tokens": [
+      "gen_ai.operation.name",
+      "gen_ai.provider.name",
+      "gen_ai.request.model",
+      "gen_ai.response.model",
+      "gen_ai.response.service_tier",
+      "server.address",
+      "server.port"
+    ]
+  },
+  "entities": {},
+  "findings": []
 }

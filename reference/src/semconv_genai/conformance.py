@@ -154,6 +154,7 @@ def run(directory: Path, *, report_only: bool, extra_args: list[str] | None = No
         "run",
         "--project",
         str(runner_project()),
+        "--locked",
         "genai-conformance",
         str(directory),
         "--registry",

@@ -3,7 +3,6 @@ attribute_groups:
   - id: mcp.operation.metrics.attributes
     visibility: internal
     attributes:
-      - ref_group: mcp.common.attributes
       - ref: mcp.resource.uri
         requirement_level: opt_in
 
@@ -33,7 +32,12 @@ metrics:
       The duration of the MCP request or notification as observed on the sender
       from the time it was sent until the response or ack is received.
     stability: development
+    annotations:
+      code_generation:
+        explicit_bucket_boundaries: [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300]
     attributes:
+      - ref_group: mcp.common.attributes
+      - ref_group: mcp.network.protocol.attributes
       - ref_group: mcp.operation.metrics.attributes
       - ref_group: mcp.client.status.attributes
       - ref_group: mcp.client.address_and_port.attributes
@@ -46,7 +50,12 @@ metrics:
       MCP request or notification duration as observed on the receiver
       from the time it was received until the result or ack is sent.
     stability: development
+    annotations:
+      code_generation:
+        explicit_bucket_boundaries: [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300]
     attributes:
+      - ref_group: mcp.common.attributes
+      - ref_group: mcp.network.protocol.attributes
       - ref_group: mcp.operation.metrics.attributes
       - ref_group: mcp.server.status.attributes
 
@@ -56,6 +65,9 @@ metrics:
     unit: s
     brief: The duration of the MCP session as observed on the MCP client.
     stability: development
+    annotations:
+      code_generation:
+        explicit_bucket_boundaries: [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300]
     attributes:
       - ref_group: mcp.session.metrics.attributes
       - ref_group: mcp.client.address_and_port.attributes
@@ -66,5 +78,8 @@ metrics:
     unit: s
     brief: The duration of the MCP session as observed on the MCP server.
     stability: development
+    annotations:
+      code_generation:
+        explicit_bucket_boundaries: [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300]
     attributes:
       - ref_group: mcp.session.metrics.attributes

@@ -1,13 +1,22 @@
 """Reference implementation for LangChain retrieval, planning, tool and workflow (LangGraph) runs."""
 
 import asyncio
-import json
 import os
+import time
 from typing import TypedDict
 
-from langchain_core.tools import tool
-from opentelemetry.trace import SpanKind
-from reference_shared import flush_and_shutdown, reference_tracer, setup_otel
+from langchain_core.tools import StructuredTool, ToolException, tool
+from opentelemetry._logs import SeverityNumber
+from opentelemetry.trace import StatusCode
+from reference_shared import (
+    flush_and_shutdown,
+    invocation_scope,
+    is_root_invocation,
+    reference_event_logger,
+    reference_meter,
+    reference_tracer,
+    setup_otel,
+)
 
 MOCK_BASE_URL = os.environ["MOCK_LLM_URL"] + "/v1"
 
@@ -16,6 +25,26 @@ AGENT_NAME = "weather-agent"
 AGENT_SYSTEM_PROMPT = "You are a helpful weather assistant."
 
 _reference_tracer = reference_tracer()
+_reference_meter = reference_meter()
+_retrieval_duration = _reference_meter.create_histogram(
+    name="gen_ai.retrieval.duration",
+    unit="s",
+    description="The duration of a single retrieval operation.",
+    explicit_bucket_boundaries_advisory=[
+        0.01,
+        0.025,
+        0.05,
+        0.1,
+        0.25,
+        0.5,
+        1,
+        2.5,
+        5,
+        10,
+        30,
+        60,
+    ],
+)
 
 
 @tool
@@ -46,39 +75,57 @@ async def agent_node(state: GraphState) -> GraphState:
         "gen_ai.agent.name": AGENT_NAME,
         "gen_ai.request.model": AGENT_MODEL,
     }
+    if is_root_invocation():
+        agent_span_attributes["gen_ai.agent.invocation.root"] = True
     with _reference_tracer.start_as_current_span(
-        f"invoke_agent {AGENT_NAME}", attributes=agent_span_attributes
+        f"invoke_agent {AGENT_NAME}", attributes=agent_span_attributes, record_exception=False
     ) as agent_span:
-        agent_span.set_attribute(
-            "gen_ai.system_instructions", json.dumps([{"type": "text", "content": AGENT_SYSTEM_PROMPT}])
-        )
-        agent_span.set_attribute(
-            "gen_ai.input.messages", json.dumps([{"role": "user", "parts": [{"type": "text", "content": input_text}]}])
-        )
-        agent_span.set_attribute(
-            "gen_ai.tool.definitions",
-            json.dumps([{"type": "function", "name": get_weather.name, "description": get_weather.description}]),
-        )
+        try:
+            agent_span.set_attribute("gen_ai.system_instructions", [{"type": "text", "content": AGENT_SYSTEM_PROMPT}])
+            agent_span.set_attribute(
+                "gen_ai.input.messages",
+                [{"role": "user", "parts": [{"type": "text", "content": input_text}]}],
+            )
+            agent_span.set_attribute(
+                "gen_ai.tool.definitions",
+                [
+                    {
+                        "type": "function",
+                        "name": get_weather.name,
+                        "description": get_weather.description,
+                        "parameters": get_weather.tool_call_schema.model_json_schema(),
+                    }
+                ],
+            )
 
-        # LangChain delegates the model call to the underlying LLM client (openai),
-        # whose own instrumentation owns the inference span. The agent runs the tool
-        # itself, so the execute_tool span belongs to LangChain instrumentation.
-        result = await agent.ainvoke({"messages": [{"role": "user", "content": input_text}]})
+            # LangChain delegates the model call to the underlying LLM client (openai),
+            # whose own instrumentation owns the inference span. The agent runs the tool
+            # itself, so the execute_tool span belongs to LangChain instrumentation.
+            result = await agent.ainvoke({"messages": [{"role": "user", "content": input_text}]})
 
-        final_message = result["messages"][-1]
-        finish_reason = final_message.response_metadata.get("finish_reason")
-        if finish_reason is not None:
-            agent_span.set_attribute("gen_ai.response.finish_reasons", [finish_reason])
-        usage = getattr(final_message, "usage_metadata", None) or {}
-        if usage.get("input_tokens"):
-            agent_span.set_attribute("gen_ai.usage.input_tokens", usage["input_tokens"])
-        if usage.get("output_tokens"):
-            agent_span.set_attribute("gen_ai.usage.output_tokens", usage["output_tokens"])
-        agent_span.set_attribute(
-            "gen_ai.output.messages",
-            json.dumps([{"role": "assistant", "parts": [{"type": "text", "content": final_message.text()}]}]),
-        )
-        return {"messages": state["messages"] + [final_message.text()]}
+            final_message = result["messages"][-1]
+            finish_reason = final_message.response_metadata.get("finish_reason")
+            if finish_reason is not None:
+                agent_span.set_attribute("gen_ai.response.finish_reasons", [finish_reason])
+            usage = getattr(final_message, "usage_metadata", None) or {}
+            if usage.get("input_tokens"):
+                agent_span.set_attribute("gen_ai.usage.input_tokens", usage["input_tokens"])
+            if usage.get("output_tokens"):
+                agent_span.set_attribute("gen_ai.usage.output_tokens", usage["output_tokens"])
+            agent_span.set_attribute(
+                "gen_ai.output.messages",
+                [{"role": "assistant", "parts": [{"type": "text", "content": final_message.text()}]}],
+            )
+            return {"messages": state["messages"] + [final_message.text()]}
+        except Exception as e:
+            agent_span.set_status(StatusCode.ERROR, str(e))
+            agent_span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
+            reference_event_logger().emit(
+                event_name="gen_ai.invoke_agent.exception",
+                severity_number=SeverityNumber.WARN,
+                exception=e,
+            )
+            raise
 
 
 def format_node(state: GraphState) -> GraphState:
@@ -91,47 +138,41 @@ def run_retrieval_reference():
     """Scenario: in-memory retrieval via LangChain retriever with reference implementation."""
     print("  [retrieval] in-memory retrieval (reference implementation)")
     from langchain_core.documents import Document
-    from langchain_core.retrievers import BaseRetriever
+    from langchain_core.embeddings import DeterministicFakeEmbedding
+    from langchain_core.vectorstores import InMemoryVectorStore
 
-    class WeatherRetriever(BaseRetriever):
-        docs: list[Document]
-        top_k: int = 2
-
-        def _get_relevant_documents(self, query: str):
-            query_lower = query.lower()
-            matches = [doc for doc in self.docs if query_lower.split()[0] in doc.page_content.lower()]
-            return matches[: self.top_k]
-
-    data_source_id = "weather-knowledge-base"
     query_text = "Seattle weather"
-    top_k = 2
-    retriever = WeatherRetriever(
-        docs=[
-            Document(page_content="Seattle weather is rainy and cool.", metadata={"source_id": data_source_id}),
-            Document(page_content="Paris weather is mild and breezy.", metadata={"source_id": data_source_id}),
-        ],
-        top_k=top_k,
+    vector_store = InMemoryVectorStore(embedding=DeterministicFakeEmbedding(size=16))
+    vector_store.add_documents(
+        [
+            Document(page_content="Seattle weather is rainy and cool."),
+            Document(page_content="Paris weather is mild and breezy."),
+            Document(page_content="London weather is cloudy and damp."),
+        ]
     )
+    retriever = vector_store.as_retriever(search_kwargs={"k": 2})
 
-    with _reference_tracer.start_as_current_span("retrieval weather-knowledge-base", kind=SpanKind.CLIENT) as span:
-        span.set_attribute("gen_ai.operation.name", "retrieval")
-        span.set_attribute("gen_ai.data_source.id", data_source_id)
-        span.set_attribute("gen_ai.retrieval.top_k", top_k)
-        span.set_attribute("gen_ai.retrieval.query.text", query_text)
-        documents = retriever.invoke(query_text)
-        span.set_attribute(
-            "gen_ai.retrieval.documents",
-            json.dumps(
-                [
-                    {
-                        "content": document.page_content,
-                        "source_id": document.metadata.get("source_id"),
-                    }
-                    for document in documents
-                ]
-            ),
-        )
-        print(f"    -> {documents[0].page_content[:60]}")
+    metric_attributes = {"gen_ai.operation.name": "retrieval"}
+    start_time = time.perf_counter()
+    with _reference_tracer.start_as_current_span(
+        "retrieval", attributes=metric_attributes, record_exception=False
+    ) as span:
+        try:
+            span.set_attribute("gen_ai.retrieval.top_k", retriever.search_kwargs["k"])
+            span.set_attribute("gen_ai.retrieval.query.text", query_text)
+            documents = retriever.invoke(query_text)
+            span.set_attribute(
+                "gen_ai.retrieval.documents",
+                [{"id": document.id} for document in documents],
+            )
+            print(f"    -> {documents[0].page_content[:60]}")
+        except Exception as e:
+            span.set_status(StatusCode.ERROR, str(e))
+            span.set_attribute("error.type", type(e).__qualname__)
+            metric_attributes = {**metric_attributes, "error.type": type(e).__qualname__}
+            raise
+        finally:
+            _retrieval_duration.record(time.perf_counter() - start_time, metric_attributes)
 
 
 def run_plan_and_execute_reference():
@@ -174,7 +215,15 @@ def run_plan_and_execute_reference():
         print(f"    -> planned {len(plan.steps)} step(s)")
 
 
-def run_execute_tool_reference():
+def _get_forecast(location: str) -> str:
+    """Get the weather forecast for a location."""
+    raise ToolException(f"Forecast is not available for {location}")
+
+
+get_forecast = StructuredTool.from_function(_get_forecast, name="get_forecast", handle_tool_error=True)
+
+
+def run_execute_tool_reference(lc_tool):
     """Scenario: tool execution via LangChain's tool runner.
 
     The model call that produces the tool call is issued by
@@ -183,15 +232,18 @@ def run_execute_tool_reference():
     here. Running the tool is LangChain's own work: `BaseTool.invoke()` executes
     the function and builds the `ToolMessage`, so that is where generic LangChain
     instrumentation produces the execute_tool span.
+
+    A tool with `handle_tool_error=True` returns `ToolMessage(status="error")`
+    instead of raising.
     """
-    print("  [execute_tool] tool execution via LangChain tool runner (reference implementation)")
+    print(f"  [execute_tool] {lc_tool.name} via LangChain tool runner (reference implementation)")
     from langchain_openai import ChatOpenAI
 
     chat_model = ChatOpenAI(
         model="gpt-4o-mini",
         base_url=MOCK_BASE_URL,
         api_key="mock-key",
-    ).bind_tools([get_weather])
+    ).bind_tools([lc_tool])
 
     response = chat_model.invoke("What's the weather in Seattle?")
     if not response.tool_calls:
@@ -201,18 +253,33 @@ def run_execute_tool_reference():
     tool_call = response.tool_calls[0]
     tool_span_attributes = {
         "gen_ai.operation.name": "execute_tool",
-        "gen_ai.tool.name": get_weather.name,
-        "gen_ai.tool.description": get_weather.description,
+        "gen_ai.tool.name": lc_tool.name,
+        "gen_ai.tool.description": lc_tool.description,
         "gen_ai.tool.type": "function",
     }
     with _reference_tracer.start_as_current_span(
-        f"execute_tool {get_weather.name}", attributes=tool_span_attributes
+        f"execute_tool {lc_tool.name}", attributes=tool_span_attributes, record_exception=False
     ) as tool_span:
-        tool_span.set_attribute("gen_ai.tool.call.id", tool_call["id"])
-        tool_span.set_attribute("gen_ai.tool.call.arguments", json.dumps(tool_call["args"]))
-        tool_message = get_weather.invoke(tool_call)
-        tool_span.set_attribute("gen_ai.tool.call.result", tool_message.content)
-    print(f"    -> {tool_message.content[:60]}")
+        try:
+            tool_span.set_attribute("gen_ai.tool.call.id", tool_call["id"])
+            tool_span.set_attribute("gen_ai.tool.call.arguments", tool_call["args"])
+            tool_message = lc_tool.invoke(tool_call)
+            # TODO: Determine how to represent this string result in the object-only schema.
+            tool_span.set_attribute("gen_ai.tool.call.result", tool_message.content)
+            if tool_message.status == "error":
+                # ToolMessage has no error code.
+                tool_span.set_attribute("error.type", "_OTHER")
+                tool_span.set_status(StatusCode.ERROR)
+        except Exception as e:
+            tool_span.set_status(StatusCode.ERROR, str(e))
+            tool_span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
+            reference_event_logger().emit(
+                event_name="gen_ai.execute_tool.exception",
+                severity_number=SeverityNumber.WARN,
+                exception=e,
+            )
+            raise
+    print(f"    -> status={tool_message.status}: {tool_message.content[:60]}")
 
 
 def run_command_execution_reference():
@@ -245,20 +312,31 @@ def run_command_execution_reference():
             "gen_ai.tool.type": "function",
         }
         with _reference_tracer.start_as_current_span(
-            f"execute_tool {shell_tool.name}", attributes=tool_span_attributes
+            f"execute_tool {shell_tool.name}", attributes=tool_span_attributes, record_exception=False
         ) as tool_span:
-            tool_span.set_attribute("gen_ai.tool.description", shell_tool.description)
-            tool_span.set_attribute("gen_ai.tool.call.id", runtime.tool_call_id)
-            tool_span.set_attribute("gen_ai.tool.call.arguments", json.dumps({"command": command}))
-            tool_message = run_shell(runtime=runtime, command=command, restart=restart)
-            # `direct`: the middleware reports the status the command exited
-            # with on the artifact of the tool message it builds. It is None
-            # when the command timed out and was killed before exiting.
-            exit_code = tool_message.artifact.get("exit_code")
-            if exit_code is not None:
-                tool_span.set_attribute("process.exit.code", exit_code)
-            tool_span.set_attribute("gen_ai.tool.call.result", tool_message.content)
-            return tool_message
+            try:
+                tool_span.set_attribute("gen_ai.tool.description", shell_tool.description)
+                tool_span.set_attribute("gen_ai.tool.call.id", runtime.tool_call_id)
+                tool_span.set_attribute("gen_ai.tool.call.arguments", {"command": command})
+                tool_message = run_shell(runtime=runtime, command=command, restart=restart)
+                # `direct`: the middleware reports the status the command exited
+                # with on the artifact of the tool message it builds. It is None
+                # when the command timed out and was killed before exiting.
+                exit_code = tool_message.artifact.get("exit_code")
+                if exit_code is not None:
+                    tool_span.set_attribute("process.exit.code", exit_code)
+                # TODO: Determine how to represent this string result in the object-only schema.
+                tool_span.set_attribute("gen_ai.tool.call.result", tool_message.content)
+                return tool_message
+            except Exception as e:
+                tool_span.set_status(StatusCode.ERROR, str(e))
+                tool_span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
+                reference_event_logger().emit(
+                    event_name="gen_ai.execute_tool.exception",
+                    severity_number=SeverityNumber.WARN,
+                    exception=e,
+                )
+                raise
 
     shell_tool.func = traced_shell
 
@@ -284,19 +362,24 @@ async def run_workflow_reference():
     builder.add_edge("agent", "format")
     builder.add_edge("format", END)
 
-    graph = builder.compile()
+    graph = builder.compile(name="Weather graph")
 
     input_text = "What's the weather in Seattle?"
-    workflow_name = "Weather graph"
+    workflow_name = graph.name
     workflow_span_attributes = {
         "gen_ai.operation.name": "invoke_workflow",
     }
-    with _reference_tracer.start_as_current_span(
-        f"invoke_workflow {workflow_name}", attributes=workflow_span_attributes
-    ) as workflow_span:
-        workflow_span.set_attribute("gen_ai.workflow.name", workflow_name)
+    if is_root_invocation():
+        workflow_span_attributes["gen_ai.agent.invocation.root"] = True
+    with (
+        _reference_tracer.start_as_current_span(
+            f"invoke_workflow {workflow_name}", attributes=workflow_span_attributes
+        ) as workflow_span,
+        invocation_scope(),
+    ):
+        workflow_span.set_attribute("gen_ai.agent.name", workflow_name)
         workflow_span.set_attribute(
-            "gen_ai.input.messages", json.dumps([{"role": "user", "parts": [{"type": "text", "content": input_text}]}])
+            "gen_ai.input.messages", [{"role": "user", "parts": [{"type": "text", "content": input_text}]}]
         )
 
         # The graph coordinates an agent node and a formatting node; the agent
@@ -309,14 +392,12 @@ async def run_workflow_reference():
         state = await graph.ainvoke({"messages": [input_text]}, config={"run_name": workflow_name})
 
         final_output = state["messages"][-1]
-        output_messages = json.dumps(
-            [
-                {
-                    "role": "assistant",
-                    "parts": [{"type": "text", "content": str(final_output)}],
-                }
-            ]
-        )
+        output_messages = [
+            {
+                "role": "assistant",
+                "parts": [{"type": "text", "content": str(final_output)}],
+            }
+        ]
         workflow_span.set_attribute("gen_ai.output.messages", output_messages)
         print(f"    -> {final_output[:60]}")
 
@@ -327,7 +408,8 @@ def main():
     tp, lp, mp = setup_otel()
     run_retrieval_reference()
     run_plan_and_execute_reference()
-    run_execute_tool_reference()
+    run_execute_tool_reference(get_weather)
+    run_execute_tool_reference(get_forecast)
     run_command_execution_reference()
     asyncio.run(run_workflow_reference())
 
