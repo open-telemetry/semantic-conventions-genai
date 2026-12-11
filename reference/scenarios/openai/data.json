@@ -37,10 +37,10 @@
       "gen_ai.request.stream",
       "gen_ai.request.temperature",
       "gen_ai.request.top_p",
-      "gen_ai.response.finish_reasons",
       "gen_ai.response.id",
       "gen_ai.response.model",
       "gen_ai.response.service_tier",
+      "gen_ai.response.status",
       "gen_ai.response.time_to_first_chunk",
       "gen_ai.tool.definitions",
       "gen_ai.usage.audio.input_tokens",
@@ -62,7 +62,6 @@
       "gen_ai.provider.name",
       "gen_ai.request.stream",
       "gen_ai.request.stream_cursor",
-      "gen_ai.response.finish_reasons",
       "gen_ai.response.id",
       "gen_ai.response.model",
       "gen_ai.response.service_tier",
@@ -108,10 +107,10 @@
       "gen_ai.request.model",
       "gen_ai.request.previous_response.id",
       "gen_ai.request.service_tier",
-      "gen_ai.response.finish_reasons",
       "gen_ai.response.id",
       "gen_ai.response.model",
       "gen_ai.response.service_tier",
+      "gen_ai.response.status",
       "gen_ai.usage.audio.input_tokens",
       "gen_ai.usage.audio.output_tokens",
       "gen_ai.usage.cache_read.input_tokens",
@@ -239,16 +238,6 @@
   "findings": [
     {
       "id": "genai_expected_attribute_missing",
-      "message": "Span 'chat gpt-4o-mini' (operation 'chat') is missing expected attribute 'gen_ai.response.finish_reasons'",
-      "signal_type": "span",
-      "signal_name": "chat gpt-4o-mini",
-      "context": {
-        "missing_attribute": "gen_ai.response.finish_reasons",
-        "operation": "chat"
-      }
-    },
-    {
-      "id": "genai_expected_attribute_missing",
       "message": "Span 'chat gpt-4o-mini' (operation 'chat') is missing expected attribute 'gen_ai.response.id'",
       "signal_type": "span",
       "signal_name": "chat gpt-4o-mini",
@@ -319,31 +308,11 @@
     },
     {
       "id": "genai_expected_attribute_missing",
-      "message": "Span 'fetch_response' (operation 'fetch_response') is missing expected attribute 'gen_ai.response.finish_reasons'",
-      "signal_type": "span",
-      "signal_name": "fetch_response",
-      "context": {
-        "missing_attribute": "gen_ai.response.finish_reasons",
-        "operation": "fetch_response"
-      }
-    },
-    {
-      "id": "genai_expected_attribute_missing",
       "message": "Span 'fetch_response' (operation 'fetch_response') is missing expected attribute 'gen_ai.response.model'",
       "signal_type": "span",
       "signal_name": "fetch_response",
       "context": {
         "missing_attribute": "gen_ai.response.model",
-        "operation": "fetch_response"
-      }
-    },
-    {
-      "id": "genai_expected_attribute_missing",
-      "message": "Span 'fetch_response' (operation 'fetch_response') is missing expected attribute 'gen_ai.response.status'",
-      "signal_type": "span",
-      "signal_name": "fetch_response",
-      "context": {
-        "missing_attribute": "gen_ai.response.status",
         "operation": "fetch_response"
       }
     },

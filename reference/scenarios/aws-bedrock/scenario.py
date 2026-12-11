@@ -120,7 +120,7 @@ def run_converse_reference(client):
         )
         stop_reason = response.get("stopReason")
         if stop_reason:
-            span.set_attribute("gen_ai.response.finish_reasons", [stop_reason])
+            span.set_attribute("gen_ai.response.status", stop_reason)
         usage = response.get("usage", {})
         if usage.get("inputTokens") is not None:
             span.set_attribute("gen_ai.usage.input_tokens", usage["inputTokens"])
@@ -154,7 +154,7 @@ def run_converse_reference(client):
             ],
         }
         if stop_reason:
-            event_attrs["gen_ai.response.finish_reasons"] = [stop_reason]
+            event_attrs["gen_ai.response.status"] = stop_reason
         if usage.get("inputTokens") is not None:
             event_attrs["gen_ai.usage.input_tokens"] = usage["inputTokens"]
         if usage.get("outputTokens") is not None:
@@ -226,7 +226,7 @@ def run_converse_tool_call_reference(client):
         )
         stop_reason = response.get("stopReason")
         if stop_reason:
-            span.set_attribute("gen_ai.response.finish_reasons", [stop_reason])
+            span.set_attribute("gen_ai.response.status", stop_reason)
         if stop_reason == "tool_use":
             span.set_attribute("gen_ai.operation.status", "tool_call")
         usage = response.get("usage", {})
@@ -315,7 +315,7 @@ def run_converse_with_document_input_reference(client):
         )
         stop_reason = response.get("stopReason")
         if stop_reason:
-            span.set_attribute("gen_ai.response.finish_reasons", [stop_reason])
+            span.set_attribute("gen_ai.response.status", stop_reason)
         usage = response.get("usage", {})
         if usage.get("inputTokens") is not None:
             span.set_attribute("gen_ai.usage.input_tokens", usage["inputTokens"])
@@ -374,7 +374,7 @@ def run_converse_with_prompt_template_reference(client):
         )
         stop_reason = response.get("stopReason")
         if stop_reason:
-            span.set_attribute("gen_ai.response.finish_reasons", [stop_reason])
+            span.set_attribute("gen_ai.response.status", stop_reason)
         usage = response.get("usage", {})
         if usage.get("inputTokens") is not None:
             span.set_attribute("gen_ai.usage.input_tokens", usage["inputTokens"])
@@ -405,7 +405,7 @@ def run_converse_with_prompt_template_reference(client):
             ],
         }
         if stop_reason:
-            event_attrs["gen_ai.response.finish_reasons"] = [stop_reason]
+            event_attrs["gen_ai.response.status"] = stop_reason
         if usage.get("inputTokens") is not None:
             event_attrs["gen_ai.usage.input_tokens"] = usage["inputTokens"]
         if usage.get("outputTokens") is not None:

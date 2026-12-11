@@ -15,8 +15,8 @@
       "gen_ai.operation.status",
       "gen_ai.provider.name",
       "gen_ai.request.model",
-      "gen_ai.response.finish_reasons",
       "gen_ai.response.id",
+      "gen_ai.response.status",
       "gen_ai.tool.definitions",
       "gen_ai.usage.input_tokens",
       "gen_ai.usage.output_tokens",
@@ -31,8 +31,8 @@
       "gen_ai.output.messages",
       "gen_ai.provider.name",
       "gen_ai.request.model",
-      "gen_ai.response.finish_reasons",
       "gen_ai.response.id",
+      "gen_ai.response.status",
       "gen_ai.usage.input_tokens",
       "gen_ai.usage.output_tokens"
     ]

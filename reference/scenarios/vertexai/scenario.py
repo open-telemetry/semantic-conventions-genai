@@ -182,7 +182,7 @@ def _emit_inference_event(
     if response_id:
         event_attrs["gen_ai.response.id"] = response_id
     if finish_reason:
-        event_attrs["gen_ai.response.finish_reasons"] = [finish_reason]
+        event_attrs["gen_ai.response.status"] = finish_reason
     event_attrs.update(usage)
     reference_event_logger().emit(
         event_name="gen_ai.client.inference.operation.details",
@@ -243,7 +243,7 @@ def run_chat():
             else None
         )
         if finish_reason:
-            span.set_attribute("gen_ai.response.finish_reasons", [finish_reason])
+            span.set_attribute("gen_ai.response.status", finish_reason)
         usage = {}
         if hasattr(response, "usage_metadata") and response.usage_metadata:
             usage = _usage_attributes(response.usage_metadata)
@@ -334,7 +334,7 @@ def run_chat_tool_call():
             else None
         )
         if finish_reason:
-            span.set_attribute("gen_ai.response.finish_reasons", [finish_reason])
+            span.set_attribute("gen_ai.response.status", finish_reason)
         usage = {}
         if hasattr(response, "usage_metadata") and response.usage_metadata:
             usage = _usage_attributes(response.usage_metadata)
@@ -403,7 +403,7 @@ def run_chat_multimodal():
             else None
         )
         if finish_reason:
-            span.set_attribute("gen_ai.response.finish_reasons", [finish_reason])
+            span.set_attribute("gen_ai.response.status", finish_reason)
         usage = {}
         if hasattr(response, "usage_metadata") and response.usage_metadata:
             usage = _usage_attributes(response.usage_metadata)
@@ -461,7 +461,7 @@ def run_chat_streaming():
             if response_model:
                 span.set_attribute("gen_ai.response.model", response_model)
         if last_chunk and last_chunk.candidates and last_chunk.candidates[0].finish_reason:
-            span.set_attribute("gen_ai.response.finish_reasons", [str(last_chunk.candidates[0].finish_reason.name)])
+            span.set_attribute("gen_ai.response.status", last_chunk.candidates[0].finish_reason.name)
         if last_chunk and hasattr(last_chunk, "usage_metadata") and last_chunk.usage_metadata:
             if last_chunk.usage_metadata.prompt_token_count:
                 span.set_attribute("gen_ai.usage.input_tokens", last_chunk.usage_metadata.prompt_token_count)

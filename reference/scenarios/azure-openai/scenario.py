@@ -96,7 +96,12 @@ def run_chat_reference(client):
                 span.set_attribute("gen_ai.response.service_tier", resp.service_tier)
                 metric_attributes["gen_ai.response.service_tier"] = resp.service_tier
             span.set_attribute("gen_ai.response.id", resp.id)
-            span.set_attribute("gen_ai.response.finish_reasons", [c.finish_reason for c in resp.choices])
+            finish_reasons = [c.finish_reason for c in resp.choices]
+            if finish_reasons and all(finish_reasons):
+                span.set_attribute(
+                    "gen_ai.response.status",
+                    finish_reasons[0] if len(set(finish_reasons)) == 1 else ",".join(finish_reasons),
+                )
             if resp.usage:
                 span.set_attribute("gen_ai.usage.input_tokens", resp.usage.prompt_tokens)
                 span.set_attribute("gen_ai.usage.output_tokens", resp.usage.completion_tokens)

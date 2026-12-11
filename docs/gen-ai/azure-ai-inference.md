@@ -76,9 +76,9 @@ Semantic conventions for individual GenAI systems and frameworks MAY specify dif
 | [`gen_ai.request.stop_sequences`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string[] | List of sequences that the model will use to stop generating further tokens. | `["forest", "lived"]` |
 | [`gen_ai.request.temperature`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | double | The temperature setting for the GenAI request. | `0.0` |
 | [`gen_ai.request.top_p`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | double | The top_p sampling setting for the GenAI request. | `1.0` |
-| [`gen_ai.response.finish_reasons`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string[] | Array of reasons the model stopped generating tokens, corresponding to each generation received. [21] | `["stop"]`; `["stop", "length"]`; `["stop", "length", "error"]`; `["interrupted"]` |
 | [`gen_ai.response.id`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string | The identifier for the completion returned in the response. | `chatcmpl-123` |
 | [`gen_ai.response.model`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string | The model name returned in the response. | `gpt-4-0613` |
+| [`gen_ai.response.status`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` When a response is received. | string | The finish reason or status returned by the GenAI provider. [21] | `stop`; `end_turn`; `max_tokens`; `tool_calls`; `stop,length` |
 | [`gen_ai.response.time_to_first_chunk`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` If the request was a streaming request. | double | Time from the start of a logical inference operation to the first chunk in its streaming response, in seconds. [22] | `0.5`; `1.2` |
 | [`gen_ai.usage.audio.cache_read.input_tokens`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` When available and non-zero. | int | The number of audio input tokens served from a provider-managed cache, as reported by the provider for this inference operation. [23] | `60` |
 | [`gen_ai.usage.audio.input_tokens`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` When available and non-zero. | int | The number of audio input tokens, as reported by the provider for this inference operation. [24] | `120` |
@@ -206,20 +206,16 @@ or `previous_interaction_id` in [Google GenAI Interactions API](https://ai.googl
 **[20] `gen_ai.request.reasoning.level`:** The value SHOULD be the exact string value sent to the provider.
 Semantic conventions for individual providers SHOULD document which input parameter maps to this attribute.
 
-**[21] `gen_ai.response.finish_reasons`:** Values correspond to generations in the same order as the returned
-choices/candidates.
+**[21] `gen_ai.response.status`:** Instrumentations SHOULD set this attribute to the finish reason or status
+exactly as returned by the provider, without normalization.
 
-For interrupted generations, instrumentations SHOULD report the
-provider-reported interruption reason when available and `interrupted` otherwise.
+If multiple choices are returned and all have the same finish reason,
+instrumentations SHOULD record that value. If the finish reasons differ,
+instrumentations SHOULD record them as a comma-separated list in choice order.
 
-Each position SHOULD contain the finish reason for the corresponding
-choice/candidate. If an expected finish reason is missing, instrumentations
-SHOULD report `interrupted` when the caller closes or disposes of the
-stream without an error, and `error` if generation fails or the stream
-ends unexpectedly.
-
-`error` indicates that the generation ended abnormally, whether reported
-by the provider or inferred by the instrumentation.
+Instrumentations SHOULD NOT set this attribute when no response is received
+or when any choice has no finish reason.
+Normalized outcomes are recorded in `gen_ai.operation.status`.
 
 **[22] `gen_ai.response.time_to_first_chunk`:** A chunk is a decoded provider stream event carrying new, non-empty output: text, refusals, reasoning (including opaque payloads), audio, images, or tool-call names or arguments. Instrumentations MUST NOT treat empty start events or events carrying only usage, roles, IDs, signatures, keep-alives, progress/status updates, or end markers as chunks. Chunk boundaries follow provider events, not TCP reads, HTTP frames, or extra SDK callbacks.
 
@@ -320,9 +316,7 @@ Instrumentations SHOULD populate fields when values are available,
 unless the field description says otherwise.
 
 Instrumentations MAY provide a way for users to filter or truncate
-output messages. `gen_ai.response.finish_reasons` remains aligned with the
-generations returned by the provider, not with a filtered or truncated
-`gen_ai.output.messages` value.
+output messages.
 
 When an operation ends in an error, this attribute SHOULD only be set
 when the operation produced output, including partial streamed output.

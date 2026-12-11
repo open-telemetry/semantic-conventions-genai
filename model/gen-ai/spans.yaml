@@ -181,8 +181,9 @@ attribute_groups:
       - ref: gen_ai.response.model
         brief: The model name returned in the response.
         requirement_level: recommended
-      - ref: gen_ai.response.finish_reasons
-        requirement_level: recommended
+      - ref: gen_ai.response.status
+        requirement_level:
+          recommended: When a response is received.
       - ref: gen_ai.operation.status
         requirement_level:
           recommended: When applicable.
@@ -364,8 +365,12 @@ spans:
           recommended: When available.
       - ref: gen_ai.response.model
         requirement_level: recommended
-      - ref: gen_ai.response.finish_reasons
-        requirement_level: recommended
+      - ref: gen_ai.response.status
+        requirement_level:
+          recommended: When a response is received.
+        note: >
+          For OpenAI Realtime, instrumentations SHOULD set this attribute to
+          `response.status_details.reason` when present, and to `response.status` otherwise.
       - ref: gen_ai.operation.status
         requirement_level:
           recommended: When applicable.
@@ -613,12 +618,11 @@ spans:
       - ref: gen_ai.response.model
         requirement_level: recommended
       - ref: gen_ai.response.status
-        requirement_level: recommended
+        requirement_level:
+          recommended: When a response is received.
         note: >
-          The lifecycle status of the fetched response as reported by the provider, mapped onto the
-          cross-provider enum. For a background or streamed response this conveys whether generation
-          is still queued or in progress, or has reached a terminal state such as completed, failed,
-          or cancelled.
+          Instrumentations SHOULD set this attribute to the status or finish reason
+          of the fetched response as returned by the provider.
       - ref: gen_ai.operation.status
         requirement_level:
           recommended: When applicable.
@@ -631,15 +635,6 @@ spans:
 
           Instrumentations SHOULD NOT set `gen_ai.operation.status` when the fetch
           succeeds.
-      - ref: gen_ai.response.finish_reasons
-        requirement_level: recommended
-        note: >
-          When the fetched response has a final status, the finish reason describes the
-          original generation. A completed generation maps to its stop reason, an incomplete
-          one to why it was cut short (for example `length` or `content_filter`), a failed
-          generation to `error`, and a cancelled generation to `interrupted`.
-          If a fetched stream ends before a final status arrives, report `interrupted`
-          for a caller close without an error and `error` for an unexpected ending.
       - ref: gen_ai.usage.input_tokens
         requirement_level: recommended
       - ref: gen_ai.usage.output_tokens
@@ -1108,6 +1103,11 @@ span_refinements:
           Corresponds to the [`reasoning.effort`](https://platform.openai.com/docs/guides/reasoning#reasoning-effort) request parameter.
       - ref: openai.response.system_fingerprint
         requirement_level: recommended
+      - ref: gen_ai.response.status
+        note: >
+          For the Chat Completions API, instrumentations SHOULD set this attribute from
+          `choices[].finish_reason`. For the Responses API, instrumentations SHOULD set it
+          to `incomplete_details.reason` when `status` is `incomplete`, and to `status` otherwise.
       - ref: openai.api.type
         requirement_level: recommended
 
@@ -1136,17 +1136,11 @@ span_refinements:
         note: >
           For this operation `openai.api.type` SHOULD be set to `responses`.
       - ref: gen_ai.response.status
-        requirement_level: recommended
+        requirement_level:
+          recommended: When a response is received.
         note: >
-          Set from the fetched response `status` field, whose values (`queued`, `in_progress`,
-          `completed`, `incomplete`, `failed`, `cancelled`) map directly onto this attribute.
-      - ref: gen_ai.response.finish_reasons
-        requirement_level: recommended
-        note: >
-          Derived from the fetched response `status`: a `completed` response maps to its stop
-          reason, a `failed` response to `error`, a `cancelled` response to `interrupted`, and an
-          `incomplete` response to its `incomplete_details.reason` (for example `max_output_tokens`
-          maps to `length` and `content_filter` to `content_filter`).
+          Instrumentations SHOULD set this attribute to `incomplete_details.reason` when the
+          fetched response `status` is `incomplete`, and to the response `status` otherwise.
       - ref: gen_ai.response.service_tier
         requirement_level:
           conditionally_required: If and only if returned by the provider.

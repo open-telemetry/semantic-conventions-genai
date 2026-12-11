@@ -350,7 +350,7 @@
                         }
                     ],
                     "deprecated": true,
-                    "description": "Deprecated: report finish reasons in `gen_ai.response.finish_reasons` instead. Reason for finishing the generation.",
+                    "description": "Deprecated: report finish reasons in `gen_ai.response.status` instead. Reason for finishing the generation.",
                     "title": "Finish Reason"
                 }
             },

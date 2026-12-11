@@ -48,14 +48,14 @@ async def run_agent_query_reference():
         output_text = ""
         response_model = None
         response_id = None
-        finish_reason = None
+        stop_reason = None
         input_tokens = None
         output_tokens = None
         async for message in query(prompt=prompt_text, options=options):
             if isinstance(message, AssistantMessage):
                 response_model = response_model or getattr(message, "model", None)
                 response_id = response_id or getattr(message, "message_id", None)
-                finish_reason = finish_reason or getattr(message, "stop_reason", None)
+                stop_reason = stop_reason or getattr(message, "stop_reason", None)
                 msg_usage = getattr(message, "usage", None)
                 if msg_usage is not None and input_tokens is None:
                     input_tokens = msg_usage.get("input_tokens")
@@ -65,7 +65,7 @@ async def run_agent_query_reference():
                         output_text += block.text
                         print(f"    -> {block.text[:60]}")
             elif isinstance(message, ResultMessage):
-                finish_reason = finish_reason or getattr(message, "stop_reason", None)
+                stop_reason = stop_reason or getattr(message, "stop_reason", None)
                 msg_usage = getattr(message, "usage", None)
                 if msg_usage is not None and input_tokens is None:
                     input_tokens = msg_usage.get("input_tokens")
@@ -75,8 +75,8 @@ async def run_agent_query_reference():
             span.set_attribute("gen_ai.response.model", response_model)
         if response_id:
             span.set_attribute("gen_ai.response.id", response_id)
-        if finish_reason:
-            span.set_attribute("gen_ai.response.finish_reasons", [str(finish_reason)])
+        if stop_reason:
+            span.set_attribute("gen_ai.response.status", stop_reason)
         if input_tokens is not None:
             span.set_attribute("gen_ai.usage.input_tokens", input_tokens)
         if output_tokens is not None:

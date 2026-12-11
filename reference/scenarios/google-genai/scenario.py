@@ -289,7 +289,7 @@ def _emit_inference_event(request_model, input_messages, output_messages, respon
     if response.model_version:
         event_attrs["gen_ai.response.model"] = response.model_version
     if response.candidates and response.candidates[0].finish_reason:
-        event_attrs["gen_ai.response.finish_reasons"] = [str(response.candidates[0].finish_reason)]
+        event_attrs["gen_ai.response.status"] = response.candidates[0].finish_reason.value
     event_attrs.update(usage)
     reference_event_logger().emit(
         event_name="gen_ai.client.inference.operation.details",
@@ -331,7 +331,7 @@ def run_chat():
         if response.model_version:
             span.set_attribute("gen_ai.response.model", response.model_version)
         if response.candidates and response.candidates[0].finish_reason:
-            span.set_attribute("gen_ai.response.finish_reasons", [str(response.candidates[0].finish_reason)])
+            span.set_attribute("gen_ai.response.status", response.candidates[0].finish_reason.value)
         usage = {}
         if hasattr(response, "usage_metadata") and response.usage_metadata:
             usage = _usage_attributes(response.usage_metadata)
@@ -407,7 +407,7 @@ def run_chat_system_instruction_parts():
         if response.model_version:
             span.set_attribute("gen_ai.response.model", response.model_version)
         if response.candidates and response.candidates[0].finish_reason:
-            span.set_attribute("gen_ai.response.finish_reasons", [str(response.candidates[0].finish_reason)])
+            span.set_attribute("gen_ai.response.status", response.candidates[0].finish_reason.value)
         if response.usage_metadata:
             usage = _usage_attributes(response.usage_metadata)
             for attr, value in usage.items():
@@ -469,6 +469,8 @@ def run_interactions_continuation():
         if interaction.model:
             span.set_attribute("gen_ai.response.model", str(interaction.model))
             metric_attributes["gen_ai.response.model"] = str(interaction.model)
+        if interaction.status:
+            span.set_attribute("gen_ai.response.status", interaction.status)
         usage = {}
         if interaction.usage:
             if interaction.usage.total_input_tokens:
@@ -496,6 +498,8 @@ def run_interactions_continuation():
             event_attrs["gen_ai.response.id"] = interaction.id
         if interaction.model:
             event_attrs["gen_ai.response.model"] = str(interaction.model)
+        if interaction.status:
+            event_attrs["gen_ai.response.status"] = interaction.status
         event_attrs.update(usage)
         reference_event_logger().emit(
             event_name="gen_ai.client.inference.operation.details",
@@ -667,7 +671,7 @@ def run_chat_tool_call(fail=False):
         if response.model_version:
             span.set_attribute("gen_ai.response.model", response.model_version)
         if response.candidates and response.candidates[0].finish_reason:
-            span.set_attribute("gen_ai.response.finish_reasons", [str(response.candidates[0].finish_reason)])
+            span.set_attribute("gen_ai.response.status", response.candidates[0].finish_reason.value)
         usage = {}
         if hasattr(response, "usage_metadata") and response.usage_metadata:
             usage = _usage_attributes(response.usage_metadata)
@@ -730,7 +734,7 @@ def run_chat_multimodal():
         if response.model_version:
             span.set_attribute("gen_ai.response.model", response.model_version)
         if response.candidates and response.candidates[0].finish_reason:
-            span.set_attribute("gen_ai.response.finish_reasons", [str(response.candidates[0].finish_reason)])
+            span.set_attribute("gen_ai.response.status", response.candidates[0].finish_reason.value)
         usage = {}
         if hasattr(response, "usage_metadata") and response.usage_metadata:
             usage = _usage_attributes(response.usage_metadata)
@@ -790,7 +794,7 @@ def run_generate_media():
             if response.model_version:
                 span.set_attribute("gen_ai.response.model", response.model_version)
             if response.candidates and response.candidates[0].finish_reason:
-                span.set_attribute("gen_ai.response.finish_reasons", [str(response.candidates[0].finish_reason)])
+                span.set_attribute("gen_ai.response.status", response.candidates[0].finish_reason.value)
             usage = {}
             if hasattr(response, "usage_metadata") and response.usage_metadata:
                 usage = _usage_attributes(response.usage_metadata)
@@ -866,7 +870,7 @@ def run_chat_streaming():
         if model_version:
             span.set_attribute("gen_ai.response.model", model_version)
         if last_chunk and last_chunk.candidates and last_chunk.candidates[0].finish_reason:
-            span.set_attribute("gen_ai.response.finish_reasons", [str(last_chunk.candidates[0].finish_reason)])
+            span.set_attribute("gen_ai.response.status", last_chunk.candidates[0].finish_reason.value)
         if last_chunk and hasattr(last_chunk, "usage_metadata") and last_chunk.usage_metadata:
             span.set_attributes(_usage_attributes(last_chunk.usage_metadata))
         print(f"    -> {text[:60]}")

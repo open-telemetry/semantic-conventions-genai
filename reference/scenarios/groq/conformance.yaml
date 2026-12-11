@@ -70,7 +70,7 @@ scenarios:
             gen_ai.usage.cache_read.input_tokens: 3
             gen_ai.usage.reasoning.output_tokens: 1
             error.type: groq.stream_error
-            gen_ai.response.finish_reasons: [error]
+            gen_ai.operation.status: error
     metrics:
       - gen_ai.client.inference.duration
       - gen_ai.client.inference.operation.input_tokens

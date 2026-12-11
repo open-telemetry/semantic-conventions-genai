@@ -117,7 +117,11 @@ def run_chat_reference(client):
             metric_attributes["gen_ai.response.model"] = resp.model
             span.set_attribute("gen_ai.response.model", resp.model)
             span.set_attribute("gen_ai.response.id", resp.id)
-            span.set_attribute("gen_ai.response.finish_reasons", [c.finish_reason for c in resp.choices])
+            finish_reasons = [c.finish_reason for c in resp.choices]
+            response_status = None
+            if finish_reasons and all(finish_reasons):
+                response_status = finish_reasons[0] if len(set(finish_reasons)) == 1 else ",".join(finish_reasons)
+                span.set_attribute("gen_ai.response.status", response_status)
             response_service_tier = resp.service_tier
             if response_service_tier is not None:
                 span.set_attribute("gen_ai.response.service_tier", response_service_tier)
@@ -159,7 +163,6 @@ def run_chat_reference(client):
             "gen_ai.request.service_tier": request_service_tier,
             "gen_ai.response.id": resp.id,
             "gen_ai.response.model": resp.model,
-            "gen_ai.response.finish_reasons": [c.finish_reason for c in resp.choices],
             "gen_ai.input.messages": [
                 {"role": m["role"], "parts": [{"type": "text", "content": m["content"]}]} for m in messages
             ],
@@ -173,6 +176,8 @@ def run_chat_reference(client):
         }
         if response_service_tier is not None:
             event_attrs["gen_ai.response.service_tier"] = response_service_tier
+        if response_status:
+            event_attrs["gen_ai.response.status"] = response_status
         if resp.usage:
             event_attrs["gen_ai.usage.input_tokens"] = resp.usage.prompt_tokens
             event_attrs["gen_ai.usage.output_tokens"] = resp.usage.completion_tokens
@@ -213,9 +218,8 @@ def run_chat_streaming_reference(client):
         text = ""
         model = None
         response_id = None
-        finish_reasons = []
+        finish_reason = None
         usage = None
-        streaming = False
         start_time = time.perf_counter()
         try:
             stream = client.chat.completions.create(
@@ -223,7 +227,6 @@ def run_chat_streaming_reference(client):
                 messages=request_messages,
                 stream=True,
             )
-            streaming = True
             with stream:
                 for chunk in stream:
                     model = model or getattr(chunk, "model", None)
@@ -232,7 +235,7 @@ def run_chat_streaming_reference(client):
                     if chunk.choices and chunk.choices[0].delta.content:
                         text += chunk.choices[0].delta.content
                     if chunk.choices and chunk.choices[0].finish_reason:
-                        finish_reasons.append(chunk.choices[0].finish_reason)
+                        finish_reason = chunk.choices[0].finish_reason
                     if chunk.x_groq and chunk.x_groq.error is not None:
                         # The SDK yields the provider error as data and may finish normally.
                         error_type = "groq.stream_error"
@@ -241,8 +244,6 @@ def run_chat_streaming_reference(client):
                         span.set_attribute("error.type", error_type)
                         span.set_attribute("gen_ai.operation.status", "error")
                         span.set_status(StatusCode.ERROR)
-                        if not finish_reasons:
-                            finish_reasons.append("error")
                         break
         except Exception as exc:
             metric_attributes["error.type"] = type(exc).__name__
@@ -250,9 +251,6 @@ def run_chat_streaming_reference(client):
             span.set_attribute("error.type", type(exc).__name__)
             span.set_attribute("gen_ai.operation.status", "error")
             span.set_status(StatusCode.ERROR)
-            if streaming and not finish_reasons:
-                # The stream broke before the final chunk.
-                finish_reasons.append("error")
             raise
         finally:
             if model:
@@ -260,8 +258,8 @@ def run_chat_streaming_reference(client):
                 span.set_attribute("gen_ai.response.model", model)
             if response_id:
                 span.set_attribute("gen_ai.response.id", response_id)
-            if finish_reasons:
-                span.set_attribute("gen_ai.response.finish_reasons", finish_reasons)
+            if finish_reason:
+                span.set_attribute("gen_ai.response.status", finish_reason)
             input_tokens = output_tokens = cache_read_tokens = reasoning_tokens = 0
             if usage:
                 input_tokens = usage.prompt_tokens or 0
@@ -333,8 +331,13 @@ def run_chat_tool_call_reference(client):
             metric_attributes["gen_ai.response.model"] = resp.model
             span.set_attribute("gen_ai.response.model", resp.model)
             span.set_attribute("gen_ai.response.id", resp.id)
-            span.set_attribute("gen_ai.response.finish_reasons", [c.finish_reason for c in resp.choices])
-            if any(c.finish_reason == "tool_calls" for c in resp.choices):
+            finish_reasons = [c.finish_reason for c in resp.choices]
+            if finish_reasons and all(finish_reasons):
+                span.set_attribute(
+                    "gen_ai.response.status",
+                    finish_reasons[0] if len(set(finish_reasons)) == 1 else ",".join(finish_reasons),
+                )
+            if "tool_calls" in finish_reasons:
                 span.set_attribute("gen_ai.operation.status", "tool_call")
                 metric_attributes["gen_ai.operation.status"] = "tool_call"
             if resp.usage:

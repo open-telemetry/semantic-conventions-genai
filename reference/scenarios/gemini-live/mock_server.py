@@ -44,7 +44,9 @@ barge-in by emitting partial output followed by ``interrupted`` and
 subsequent ``audioStreamEnd`` drives a tool-calling turn: the server emits a
 ``toolCall`` (and nothing else) so the client runs the tool and replies with a
 ``toolResponse``; the server then produces the spoken answer as a new
-generation, matching Gemini Live 2.5.
+generation, matching Gemini Live 2.5. A fourth ``audioStreamEnd`` produces
+partial output and ends the turn with a ``turnCompleteReason`` of
+``GENERATED_CONTENT_SAFETY``.
 
 """
 
@@ -161,6 +163,18 @@ async def _run_tool_call(ws):
     await _send(ws, {"toolCall": {"functionCalls": [FUNCTION_CALL]}})
 
 
+async def _run_blocked_turn(ws):
+    """Stop the generation early with a provider-reported turn completion reason."""
+    await _send_partial_output(ws)
+    await _send(
+        ws,
+        {
+            "serverContent": {"turnComplete": True, "turnCompleteReason": "GENERATED_CONTENT_SAFETY"},
+            "usageMetadata": _usage(),
+        },
+    )
+
+
 async def _handler(ws):
     connection_number = next(_connection_counter)
     audio_turns = 0
@@ -212,11 +226,16 @@ async def _handler(ws):
                     if voice_activity_active:
                         await _send_activity_end(ws)
                         voice_activity_active = False
-                else:
+                elif audio_turns == 3:
                     if voice_activity_active:
                         await _send_activity_end(ws)
                         voice_activity_active = False
                     await _run_tool_call(ws)
+                else:
+                    if voice_activity_active:
+                        await _send_activity_end(ws)
+                        voice_activity_active = False
+                    await _run_blocked_turn(ws)
             elif not voice_activity_active:
                 await _send(
                     ws,
