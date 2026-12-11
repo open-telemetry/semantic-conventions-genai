@@ -888,7 +888,7 @@ attributes:
           stability: development
         - id: requires_action
           value: "requires_action"
-          brief: The operation paused and requires external action or input to continue, for example human-in-the-loop approval, authentication, or client-side tool execution.
+          brief: The operation paused and requires external action or input to continue, for example human-in-the-loop approval or authentication.
           stability: development
         - id: error
           value: "error"

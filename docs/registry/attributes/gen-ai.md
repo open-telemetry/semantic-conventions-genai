@@ -593,7 +593,7 @@ reported following their own conventions.
 | `error` | The operation ended with an error. | ![Development](https://img.shields.io/badge/-development-blue) |
 | `in_progress` | The operation is still running or queued, for example an asynchronous or background operation. | ![Development](https://img.shields.io/badge/-development-blue) |
 | `incomplete` | The operation stopped before completing its work, for example due to a token, turn, or budget limit, or a content filter. | ![Development](https://img.shields.io/badge/-development-blue) |
-| `requires_action` | The operation paused and requires external action or input to continue, for example human-in-the-loop approval, authentication, or client-side tool execution. | ![Development](https://img.shields.io/badge/-development-blue) |
+| `requires_action` | The operation paused and requires external action or input to continue, for example human-in-the-loop approval or authentication. | ![Development](https://img.shields.io/badge/-development-blue) |
 
 ---
 
