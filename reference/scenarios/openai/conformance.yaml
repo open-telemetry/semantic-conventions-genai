@@ -23,6 +23,7 @@ scenarios:
       - gen_ai.client.inference.usage.input_tokens
       - gen_ai.client.inference.usage.output_tokens
       - gen_ai.client.inference.usage.reasoning.output_tokens
+      - gen_ai.client.operation.duration
     events:
       - gen_ai.client.embeddings.exception
       - gen_ai.client.fetch_response.exception
@@ -69,6 +70,31 @@ scenarios:
           missing_attribute: gen_ai.usage.input_tokens
           operation: embeddings
         reason: Error span has no response; the conformance policy does not skip response attributes on error spans.
+      - id: genai_expected_attribute_missing
+        context:
+          missing_attribute: gen_ai.response.finish_reasons
+          operation: fetch_response
+        reason: A fetch of a response still in progress has no finish reason, and the fetch error span has no response.
+      - id: genai_expected_attribute_missing
+        context:
+          missing_attribute: gen_ai.response.model
+          operation: fetch_response
+        reason: Error span has no response; the conformance policy does not skip response attributes on error spans.
+      - id: genai_expected_attribute_missing
+        context:
+          missing_attribute: gen_ai.response.status
+          operation: fetch_response
+        reason: Error span has no response; the conformance policy does not skip response attributes on error spans.
+      - id: genai_expected_attribute_missing
+        context:
+          missing_attribute: gen_ai.usage.input_tokens
+          operation: fetch_response
+        reason: A fetched response without usage, such as one still in progress or failed, carries no token counts, and the fetch error span has no response.
+      - id: genai_expected_attribute_missing
+        context:
+          missing_attribute: gen_ai.usage.output_tokens
+          operation: fetch_response
+        reason: A fetched response without usage, such as one still in progress or failed, carries no token counts, and the fetch error span has no response.
     spans:
       - match:
           attributes:
@@ -86,6 +112,39 @@ scenarios:
           attributes:
             gen_ai.operation.name: embeddings
           type: gen_ai.client.embeddings
+      - match:
+          attributes:
+            gen_ai.operation.name: fetch_response
+          kind: client
+          type: gen_ai.fetch_response.client
+      - match:
+          attributes:
+            gen_ai.operation.name: fetch_response
+            gen_ai.response.status: in_progress
+          kind: client
+          type: gen_ai.fetch_response.client
+        expect:
+          count: 1
+          attributes:
+            gen_ai.usage.input_tokens:
+              present: false
+            gen_ai.usage.output_tokens:
+              present: false
+      - match:
+          attributes:
+            gen_ai.operation.name: fetch_response
+            gen_ai.response.id: resp-mock-782423c55233622f
+            gen_ai.response.status: completed
+          kind: client
+          type: gen_ai.fetch_response.client
+        expect:
+          count: 2
+          attributes:
+            gen_ai.usage.input_tokens: 25
+            gen_ai.usage.output_tokens: 12
+            gen_ai.usage.cache_read.input_tokens: 5
+            gen_ai.usage.cache_write.input_tokens: 8
+            gen_ai.usage.reasoning.output_tokens: 3
   caller_close:
     run: uv run --frozen --python 3.12 --project . python -c 'import scenario; scenario.main(caller_close=True)'
     expected_violations:

@@ -49,7 +49,7 @@ as part of a higher-level GenAI agent invocation. A2A instrumentations report
 spans for A2A requests only and SHOULD NOT report telemetry describing
 higher level GenAI agent operations.
 
-**Span name** SHOULD be `{a2a.method.name}`.
+**Span name:** MUST follow the overall [guidelines for span names](https://opentelemetry.io/docs/specs/otel/trace/api/#span). It SHOULD be `{a2a.method.name}`.
 
 **Span kind** SHOULD be `CLIENT`.
 
@@ -183,7 +183,7 @@ SHOULD enrich the transport server span instead - see A2A
 [HTTP](/docs/gen-ai/a2a.md#server-over-http) and
 [gRPC](/docs/gen-ai/a2a.md#server-over-grpc) server spans.
 
-**Span name** SHOULD be `{a2a.method.name}`.
+**Span name:** MUST follow the overall [guidelines for span names](https://opentelemetry.io/docs/specs/otel/trace/api/#span). It SHOULD be `{a2a.method.name}`.
 
 **Span kind** SHOULD be `SERVER`.
 
@@ -339,7 +339,7 @@ exceptions. Without additional context, HTTP server instrumentation leaves
 span status unset for 4xx responses and does not set `error.type` based on
 the status code, so the A2A error classification is preserved.
 
-**Span name** SHOULD be `{a2a.method.name}`.
+**Span name:** MUST follow the overall [guidelines for span names](https://opentelemetry.io/docs/specs/otel/trace/api/#span). It SHOULD be `{a2a.method.name}`.
 
 **Span kind** SHOULD be `SERVER`.
 
@@ -724,7 +724,8 @@ completion of the request, the transport error SHOULD take precedence in
 `error.type`, following the gRPC server conventions. In that case, the
 A2A error identifier is not retained separately on the span.
 
-**Span name** SHOULD follow the gRPC semantic conventions: it already
+**Span name:** MUST follow the overall [guidelines for span names](https://opentelemetry.io/docs/specs/otel/trace/api/#span).
+The span name SHOULD follow the gRPC semantic conventions: it already
 identifies the A2A method, so A2A instrumentation SHOULD NOT change it.
 
 **Span kind** SHOULD be `SERVER`.
