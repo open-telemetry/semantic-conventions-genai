@@ -26,6 +26,24 @@ attribute_groups:
         requirement_level:
           conditionally_required: When the A2A response or event contains a single task state.
         note: Omit when the operation contains multiple distinct task states, including across streaming events.
+      - ref: gen_ai.operation.status
+        requirement_level:
+          recommended: When applicable.
+        note: |
+          For task-execution operations (`SendMessage`, `SendStreamingMessage`,
+          `SubscribeToTask`), instrumentations SHOULD derive `gen_ai.operation.status`
+          from the final task state when it is available:
+
+          - `TASK_STATE_SUBMITTED`, `TASK_STATE_WORKING`: `in_progress`
+          - `TASK_STATE_INPUT_REQUIRED`, `TASK_STATE_AUTH_REQUIRED`: `requires_action`
+          - `TASK_STATE_CANCELED`: `cancelled`
+          - `TASK_STATE_FAILED`, `TASK_STATE_REJECTED`: `error`
+          - `TASK_STATE_COMPLETED`: instrumentations SHOULD NOT set `gen_ai.operation.status`
+
+          When an operation ends with an error before a task state is returned
+          (or for non-execution operations such as `GetTask` and `CancelTask`),
+          instrumentations SHOULD set `gen_ai.operation.status` to `error` only on
+          operation errors.
       - ref: gen_ai.conversation.id
         brief: Identifies the A2A [context identifier](https://a2a-protocol.org/latest/specification/#341-context-identifier-semantics).
         requirement_level:

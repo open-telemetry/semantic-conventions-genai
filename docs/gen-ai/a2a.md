@@ -73,8 +73,9 @@ higher level GenAI agent operations.
 | [`gen_ai.conversation.id`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` [8] | string | Identifies the A2A [context identifier](https://a2a-protocol.org/latest/specification/#341-context-identifier-semantics). [9] | `conv_5j66UpCpwteGg4YSxUnt7lPY` |
 | [`a2a.message.reference_task_ids`](/docs/registry/attributes/a2a.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` When the request message references task IDs. | string[] | Task IDs referenced by the A2A request message. [10] | `["task-abc-5678"]` |
 | [`a2a.protocol.version`](/docs/registry/attributes/a2a.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string | The version of the A2A protocol used. [11] | `1.0` |
-| [`server.address`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/server.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Recommended` If applicable. | string | Host component of the selected Agent Card interface URL. [12] | `example.com`; `10.1.2.80`; `/tmp/my.sock` |
-| [`server.port`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/server.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Recommended` When `server.address` is set. | int | Port component of the selected Agent Card interface URL. [13] | `80`; `8080`; `443` |
+| [`gen_ai.operation.status`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` When applicable. | string | The normalized outcome or lifecycle status of the GenAI operation. [12] | `incomplete`; `in_progress`; `cancelled` |
+| [`server.address`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/server.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Recommended` If applicable. | string | Host component of the selected Agent Card interface URL. [13] | `example.com`; `10.1.2.80`; `/tmp/my.sock` |
+| [`server.port`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/server.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Recommended` When `server.address` is set. | int | Port component of the selected Agent Card interface URL. [14] | `80`; `8080`; `443` |
 
 **[1] `a2a.method.name`:** This attribute records the logical A2A operation name defined by the protocol. For example, `SendMessage` is the A2A operation name, while HTTP+JSON maps it to `POST /message:send`. See the A2A specification for [core operations](https://a2a-protocol.org/latest/specification/#31-core-operations) and [method mappings](https://a2a-protocol.org/latest/specification/#53-method-mapping-reference).
 
@@ -113,9 +114,24 @@ and
 
 **[11] `a2a.protocol.version`:** See the A2A specification for [versioning](https://a2a-protocol.org/latest/specification/#36-versioning).
 
-**[12] `server.address`:** When observed from the client side, and when communicating through an intermediary, `server.address` SHOULD represent the server address behind any intermediaries, for example proxies, if it's available.
+**[12] `gen_ai.operation.status`:** For task-execution operations (`SendMessage`, `SendStreamingMessage`,
+`SubscribeToTask`), instrumentations SHOULD derive `gen_ai.operation.status`
+from the final task state when it is available:
 
-**[13] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
+- `TASK_STATE_SUBMITTED`, `TASK_STATE_WORKING`: `in_progress`
+- `TASK_STATE_INPUT_REQUIRED`, `TASK_STATE_AUTH_REQUIRED`: `requires_action`
+- `TASK_STATE_CANCELED`: `cancelled`
+- `TASK_STATE_FAILED`, `TASK_STATE_REJECTED`: `error`
+- `TASK_STATE_COMPLETED`: instrumentations SHOULD NOT set `gen_ai.operation.status`
+
+When an operation ends with an error before a task state is returned
+(or for non-execution operations such as `GetTask` and `CancelTask`),
+instrumentations SHOULD set `gen_ai.operation.status` to `error` only on
+operation errors.
+
+**[13] `server.address`:** When observed from the client side, and when communicating through an intermediary, `server.address` SHOULD represent the server address behind any intermediaries, for example proxies, if it's available.
+
+**[14] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
 
 ---
 
@@ -158,6 +174,18 @@ and
 | Value | Description | Stability |
 | --- | --- | --- |
 | `_OTHER` | A fallback error value to be used when the instrumentation doesn't define a custom value. | ![Stable](https://img.shields.io/badge/-stable-lightgreen) |
+
+---
+
+`gen_ai.operation.status` has the following list of well-known values. If one of them applies, then the respective value MUST be used; otherwise, a custom value MAY be used.
+
+| Value | Description | Stability |
+| --- | --- | --- |
+| `cancelled` | The operation was cancelled before it completed. | ![Development](https://img.shields.io/badge/-development-blue) |
+| `error` | The operation ended with an error. | ![Development](https://img.shields.io/badge/-development-blue) |
+| `in_progress` | The operation is still running or queued, for example an asynchronous or background operation. | ![Development](https://img.shields.io/badge/-development-blue) |
+| `incomplete` | The operation stopped before completing its work, for example due to a token, turn, or budget limit, or a content filter. | ![Development](https://img.shields.io/badge/-development-blue) |
+| `requires_action` | The operation paused and requires external action or input to continue, for example human-in-the-loop approval, authentication, or client-side tool execution. | ![Development](https://img.shields.io/badge/-development-blue) |
 
 <!-- prettier-ignore-end -->
 <!-- END AUTOGENERATED TEXT -->
@@ -209,8 +237,9 @@ SHOULD enrich the transport server span instead - see A2A
 | [`a2a.protocol.version`](/docs/registry/attributes/a2a.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string | The version of the A2A protocol used. [11] | `1.0` |
 | [`client.address`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/client.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Recommended` If applicable. | string | Client address - domain name if available without reverse DNS lookup; otherwise, IP address or UNIX domain socket name. [12] | `client.example.com`; `10.1.2.80`; `/tmp/my.sock` |
 | [`client.port`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/client.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Recommended` When `client.address` is set. | int | Client port number. [13] | `65123` |
-| [`server.address`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/server.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Recommended` If applicable. | string | Server domain name if available without reverse DNS lookup; otherwise, IP address or UNIX domain socket name. [14] | `example.com`; `10.1.2.80`; `/tmp/my.sock` |
-| [`server.port`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/server.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Recommended` When `server.address` is set. | int | Server port number. [15] | `80`; `8080`; `443` |
+| [`gen_ai.operation.status`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` When applicable. | string | The normalized outcome or lifecycle status of the GenAI operation. [14] | `incomplete`; `in_progress`; `cancelled` |
+| [`server.address`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/server.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Recommended` If applicable. | string | Server domain name if available without reverse DNS lookup; otherwise, IP address or UNIX domain socket name. [15] | `example.com`; `10.1.2.80`; `/tmp/my.sock` |
+| [`server.port`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/server.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Recommended` When `server.address` is set. | int | Server port number. [16] | `80`; `8080`; `443` |
 
 **[1] `a2a.method.name`:** This attribute records the logical A2A operation name defined by the protocol. For example, `SendMessage` is the A2A operation name, while HTTP+JSON maps it to `POST /message:send`. See the A2A specification for [core operations](https://a2a-protocol.org/latest/specification/#31-core-operations) and [method mappings](https://a2a-protocol.org/latest/specification/#53-method-mapping-reference).
 
@@ -253,9 +282,24 @@ and
 
 **[13] `client.port`:** When observed from the server side, and when communicating through an intermediary, `client.port` SHOULD represent the client port behind any intermediaries, for example proxies, if it's available.
 
-**[14] `server.address`:** When observed from the client side, and when communicating through an intermediary, `server.address` SHOULD represent the server address behind any intermediaries, for example proxies, if it's available.
+**[14] `gen_ai.operation.status`:** For task-execution operations (`SendMessage`, `SendStreamingMessage`,
+`SubscribeToTask`), instrumentations SHOULD derive `gen_ai.operation.status`
+from the final task state when it is available:
 
-**[15] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
+- `TASK_STATE_SUBMITTED`, `TASK_STATE_WORKING`: `in_progress`
+- `TASK_STATE_INPUT_REQUIRED`, `TASK_STATE_AUTH_REQUIRED`: `requires_action`
+- `TASK_STATE_CANCELED`: `cancelled`
+- `TASK_STATE_FAILED`, `TASK_STATE_REJECTED`: `error`
+- `TASK_STATE_COMPLETED`: instrumentations SHOULD NOT set `gen_ai.operation.status`
+
+When an operation ends with an error before a task state is returned
+(or for non-execution operations such as `GetTask` and `CancelTask`),
+instrumentations SHOULD set `gen_ai.operation.status` to `error` only on
+operation errors.
+
+**[15] `server.address`:** When observed from the client side, and when communicating through an intermediary, `server.address` SHOULD represent the server address behind any intermediaries, for example proxies, if it's available.
+
+**[16] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
 
 ---
 
@@ -298,6 +342,18 @@ and
 | Value | Description | Stability |
 | --- | --- | --- |
 | `_OTHER` | A fallback error value to be used when the instrumentation doesn't define a custom value. | ![Stable](https://img.shields.io/badge/-stable-lightgreen) |
+
+---
+
+`gen_ai.operation.status` has the following list of well-known values. If one of them applies, then the respective value MUST be used; otherwise, a custom value MAY be used.
+
+| Value | Description | Stability |
+| --- | --- | --- |
+| `cancelled` | The operation was cancelled before it completed. | ![Development](https://img.shields.io/badge/-development-blue) |
+| `error` | The operation ended with an error. | ![Development](https://img.shields.io/badge/-development-blue) |
+| `in_progress` | The operation is still running or queued, for example an asynchronous or background operation. | ![Development](https://img.shields.io/badge/-development-blue) |
+| `incomplete` | The operation stopped before completing its work, for example due to a token, turn, or budget limit, or a content filter. | ![Development](https://img.shields.io/badge/-development-blue) |
+| `requires_action` | The operation paused and requires external action or input to continue, for example human-in-the-loop approval, authentication, or client-side tool execution. | ![Development](https://img.shields.io/badge/-development-blue) |
 
 <!-- prettier-ignore-end -->
 <!-- END AUTOGENERATED TEXT -->
@@ -373,24 +429,25 @@ the status code, so the A2A error classification is preserved.
 | [`a2a.message.reference_task_ids`](/docs/registry/attributes/a2a.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` When the request message references task IDs. | string[] | Task IDs referenced by the A2A request message. [19] | `["task-abc-5678"]` |
 | [`a2a.protocol.version`](/docs/registry/attributes/a2a.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string | The version of the A2A protocol used. [20] | `1.0` |
 | [`client.address`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/client.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Recommended` | string | Client address - domain name if available without reverse DNS lookup; otherwise, IP address or UNIX domain socket name. [21] | `83.164.160.102` |
+| [`gen_ai.operation.status`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` When applicable. | string | The normalized outcome or lifecycle status of the GenAI operation. [22] | `incomplete`; `in_progress`; `cancelled` |
 | [`network.peer.address`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/network.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Recommended` | string | Peer address of the network connection - IP address or UNIX domain socket name. | `10.1.2.80`; `/tmp/my.sock` |
 | [`network.peer.port`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/network.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Recommended` If `network.peer.address` is set. | int | Peer port number of the network connection. | `65123` |
-| [`network.protocol.version`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/network.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Recommended` | string | The actual version of the protocol used for network communication. [22] | `1.0`; `1.1`; `2`; `3` |
-| [`server.address`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/server.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Recommended` | string | Name of the local HTTP server that received the request. [23] | `example.com`; `10.1.2.80`; `/tmp/my.sock` |
+| [`network.protocol.version`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/network.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Recommended` | string | The actual version of the protocol used for network communication. [23] | `1.0`; `1.1`; `2`; `3` |
+| [`server.address`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/server.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Recommended` | string | Name of the local HTTP server that received the request. [24] | `example.com`; `10.1.2.80`; `/tmp/my.sock` |
 | [`user_agent.original`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/user-agent.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Recommended` | string | Value of the [HTTP User-Agent](https://www.rfc-editor.org/rfc/rfc9110.html#field.user-agent) header sent by the client. | `CERN-LineMode/2.15 libwww/2.17b3`; `Mozilla/5.0 (iPhone; CPU iPhone OS 14_7_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/14.1.2 Mobile/15E148 Safari/604.1`; `YourApp/1.0.0 grpc-java-okhttp/1.27.2` |
-| [`client.port`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/client.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Opt-In` | int | The port of whichever client was captured in `client.address`. [24] | `65123` |
-| [`http.request.body.content`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/http.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Opt-In` | any | The content of the HTTP request body, with any content coding indicated by [Content-Encoding](https://www.rfc-editor.org/rfc/rfc9110.html#field.content-encoding) removed, captured as a string when the request content is textual or as byte array otherwise. [25] | `Hello world!`; `{"foo": "bar"}` |
+| [`client.port`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/client.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Opt-In` | int | The port of whichever client was captured in `client.address`. [25] | `65123` |
+| [`http.request.body.content`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/http.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Opt-In` | any | The content of the HTTP request body, with any content coding indicated by [Content-Encoding](https://www.rfc-editor.org/rfc/rfc9110.html#field.content-encoding) removed, captured as a string when the request content is textual or as byte array otherwise. [26] | `Hello world!`; `{"foo": "bar"}` |
 | [`http.request.body.size`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/http.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Opt-In` | int | The size of the request payload body in bytes. This is the number of bytes transferred excluding headers and is often, but not always, present as the [Content-Length](https://www.rfc-editor.org/rfc/rfc9110.html#field.content-length) header. For requests using transport encoding, this should be the compressed size. | `3495` |
-| [`http.request.header`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/http.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Opt-In` | string[] | HTTP request headers, `<key>` being the normalized HTTP Header name (lowercase), the value being the header values. [26] | `["application/json"]`; `["1.2.3.4", "1.2.3.5"]` |
+| [`http.request.header`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/http.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Opt-In` | string[] | HTTP request headers, `<key>` being the normalized HTTP Header name (lowercase), the value being the header values. [27] | `["application/json"]`; `["1.2.3.4", "1.2.3.5"]` |
 | [`http.request.size`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/http.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Opt-In` | int | The total size of the request in bytes. This should be the total number of bytes sent over the wire, including the request line (HTTP/1.1), framing (HTTP/2 and HTTP/3), headers, and request body if any. | `1437` |
-| [`http.response.body.content`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/http.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Opt-In` | any | The content of the HTTP response body, with any content coding indicated by [Content-Encoding](https://www.rfc-editor.org/rfc/rfc9110.html#field.content-encoding) removed, captured as a string when the response content is textual or as byte array otherwise. [27] | `Hello world!`; `{"foo": "bar"}` |
+| [`http.response.body.content`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/http.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Opt-In` | any | The content of the HTTP response body, with any content coding indicated by [Content-Encoding](https://www.rfc-editor.org/rfc/rfc9110.html#field.content-encoding) removed, captured as a string when the response content is textual or as byte array otherwise. [28] | `Hello world!`; `{"foo": "bar"}` |
 | [`http.response.body.size`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/http.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Opt-In` | int | The size of the response payload body in bytes. This is the number of bytes transferred excluding headers and is often, but not always, present as the [Content-Length](https://www.rfc-editor.org/rfc/rfc9110.html#field.content-length) header. For requests using transport encoding, this should be the compressed size. | `3495` |
-| [`http.response.header`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/http.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Opt-In` | string[] | HTTP response headers, `<key>` being the normalized HTTP Header name (lowercase), the value being the header values. [28] | `["application/json"]`; `["abc", "def"]` |
+| [`http.response.header`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/http.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Opt-In` | string[] | HTTP response headers, `<key>` being the normalized HTTP Header name (lowercase), the value being the header values. [29] | `["application/json"]`; `["abc", "def"]` |
 | [`http.response.size`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/http.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Opt-In` | int | The total size of the response in bytes. This should be the total number of bytes sent over the wire, including the status line (HTTP/1.1), framing (HTTP/2 and HTTP/3), headers, and response body and trailers if any. | `1437` |
 | [`network.local.address`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/network.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Opt-In` | string | Local socket address. Useful in case of a multi-IP host. | `10.1.2.80`; `/tmp/my.sock` |
 | [`network.local.port`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/network.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Opt-In` | int | Local socket port. Useful in case of a multi-port host. | `65123` |
-| [`network.transport`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/network.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Opt-In` | string | [OSI transport layer](https://wikipedia.org/wiki/Transport_layer) or [inter-process communication method](https://wikipedia.org/wiki/Inter-process_communication). [29] | `tcp`; `udp` |
-| [`user_agent.synthetic.type`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/user-agent.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Opt-In` | string | Specifies the category of synthetic traffic, such as tests or bots. [30] | `bot`; `test` |
+| [`network.transport`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/network.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Opt-In` | string | [OSI transport layer](https://wikipedia.org/wiki/Transport_layer) or [inter-process communication method](https://wikipedia.org/wiki/Inter-process_communication). [30] | `tcp`; `udp` |
+| [`user_agent.synthetic.type`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/user-agent.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Opt-In` | string | Specifies the category of synthetic traffic, such as tests or bots. [31] | `bot`; `test` |
 
 **[1] `a2a.method.name`:** This attribute records the logical A2A operation name defined by the protocol. For example, `SendMessage` is the A2A operation name, while HTTP+JSON maps it to `POST /message:send`. See the A2A specification for [core operations](https://a2a-protocol.org/latest/specification/#31-core-operations) and [method mappings](https://a2a-protocol.org/latest/specification/#53-method-mapping-reference).
 
@@ -508,13 +565,28 @@ When a query string value is redacted, the query string key SHOULD still be pres
 
 **[21] `client.address`:** The IP address of the original client behind all proxies, if known (e.g. from [Forwarded#for](https://developer.mozilla.org/docs/Web/HTTP/Headers/Forwarded#for), [X-Forwarded-For](https://developer.mozilla.org/docs/Web/HTTP/Headers/X-Forwarded-For), or a similar header). Otherwise, the immediate client peer address.
 
-**[22] `network.protocol.version`:** If protocol version is subject to negotiation (for example using [ALPN](https://www.rfc-editor.org/rfc/rfc7301.html)), this attribute SHOULD be set to the negotiated version. If the actual protocol version is not known, this attribute SHOULD NOT be set.
+**[22] `gen_ai.operation.status`:** For task-execution operations (`SendMessage`, `SendStreamingMessage`,
+`SubscribeToTask`), instrumentations SHOULD derive `gen_ai.operation.status`
+from the final task state when it is available:
 
-**[23] `server.address`:** See [Setting `server.address` and `server.port` attributes](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/http/http-spans.md#setting-serveraddress-and-serverport-attributes).
+- `TASK_STATE_SUBMITTED`, `TASK_STATE_WORKING`: `in_progress`
+- `TASK_STATE_INPUT_REQUIRED`, `TASK_STATE_AUTH_REQUIRED`: `requires_action`
+- `TASK_STATE_CANCELED`: `cancelled`
+- `TASK_STATE_FAILED`, `TASK_STATE_REJECTED`: `error`
+- `TASK_STATE_COMPLETED`: instrumentations SHOULD NOT set `gen_ai.operation.status`
 
-**[24] `client.port`:** When observed from the server side, and when communicating through an intermediary, `client.port` SHOULD represent the client port behind any intermediaries, for example proxies, if it's available.
+When an operation ends with an error before a task state is returned
+(or for non-execution operations such as `GetTask` and `CancelTask`),
+instrumentations SHOULD set `gen_ai.operation.status` to `error` only on
+operation errors.
 
-**[25] `http.request.body.content`:** Captured value MAY be limited in size and thus value is expected to be truncated in many cases.
+**[23] `network.protocol.version`:** If protocol version is subject to negotiation (for example using [ALPN](https://www.rfc-editor.org/rfc/rfc7301.html)), this attribute SHOULD be set to the negotiated version. If the actual protocol version is not known, this attribute SHOULD NOT be set.
+
+**[24] `server.address`:** See [Setting `server.address` and `server.port` attributes](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/http/http-spans.md#setting-serveraddress-and-serverport-attributes).
+
+**[25] `client.port`:** When observed from the server side, and when communicating through an intermediary, `client.port` SHOULD represent the client port behind any intermediaries, for example proxies, if it's available.
+
+**[26] `http.request.body.content`:** Captured value MAY be limited in size and thus value is expected to be truncated in many cases.
 When an instrumentation applies a byte-based limit while capturing the body as a string, it SHOULD truncate on a character
 boundary so that the recorded value remains valid text.
 
@@ -537,7 +609,7 @@ When body is recorded, the instrumentation SHOULD record part of the body that w
 The value MUST be either a string or a byte array. Instrumentations MUST NOT record a parsed or otherwise structured representation of the body,
 and MUST NOT base64-encode binary content into a string value.
 
-**[26] `http.request.header`:** Instrumentations SHOULD require an explicit configuration of which headers are to be captured.
+**[27] `http.request.header`:** Instrumentations SHOULD require an explicit configuration of which headers are to be captured.
 Including all request headers can be a security risk - explicit configuration helps avoid leaking sensitive information.
 
 The `User-Agent` header is already captured in the `user_agent.original` attribute.
@@ -554,7 +626,7 @@ Examples:
 - A header `X-Forwarded-For: 1.2.3.4, 1.2.3.5` SHOULD be recorded as the `http.request.header.x-forwarded-for`
   attribute with value `["1.2.3.4", "1.2.3.5"]` or `["1.2.3.4, 1.2.3.5"]` depending on the HTTP library.
 
-**[27] `http.response.body.content`:** Captured value MAY be limited in size and thus value is expected to be truncated in many cases.
+**[28] `http.response.body.content`:** Captured value MAY be limited in size and thus value is expected to be truncated in many cases.
 When an instrumentation applies a byte-based limit while capturing the body as a string, it SHOULD truncate on a character
 boundary so that the recorded value remains valid text.
 
@@ -580,7 +652,7 @@ which may or may not include reading the response body, so on client spans this 
 The value MUST be either a string or a byte array. Instrumentations MUST NOT record a parsed or otherwise structured representation of the body,
 and MUST NOT base64-encode binary content into a string value.
 
-**[28] `http.response.header`:** Instrumentations SHOULD require an explicit configuration of which headers are to be captured.
+**[29] `http.response.header`:** Instrumentations SHOULD require an explicit configuration of which headers are to be captured.
 Including all response headers can be a security risk - explicit configuration helps avoid leaking sensitive information.
 
 Users MAY explicitly configure instrumentations to capture them even though it is not recommended.
@@ -596,9 +668,9 @@ Examples:
 - A header `My-custom-header: abc, def` header SHOULD be recorded as the `http.response.header.my-custom-header`
   attribute with value `["abc", "def"]` or `["abc, def"]` depending on the HTTP library.
 
-**[29] `network.transport`:** Generally `tcp` for `HTTP/1.0`, `HTTP/1.1`, and `HTTP/2`. Generally `udp` for `HTTP/3`. Other obscure implementations are possible.
+**[30] `network.transport`:** Generally `tcp` for `HTTP/1.0`, `HTTP/1.1`, and `HTTP/2`. Generally `udp` for `HTTP/3`. Other obscure implementations are possible.
 
-**[30] `user_agent.synthetic.type`:** This attribute MAY be derived from the contents of the `user_agent.original` attribute. Components that populate the attribute are responsible for determining what they consider to be synthetic bot or test traffic. This attribute can either be set for self-identification purposes, or on telemetry detected to be generated as a result of a synthetic request. This attribute is useful for distinguishing between genuine client traffic and synthetic traffic generated by bots or tests.
+**[31] `user_agent.synthetic.type`:** This attribute MAY be derived from the contents of the `user_agent.original` attribute. Components that populate the attribute are responsible for determining what they consider to be synthetic bot or test traffic. This attribute can either be set for self-identification purposes, or on telemetry detected to be generated as a result of a synthetic request. This attribute is useful for distinguishing between genuine client traffic and synthetic traffic generated by bots or tests.
 
 The following attributes can be important for making sampling decisions
 and SHOULD be provided **at span creation time** (if provided at all):
@@ -654,6 +726,18 @@ and SHOULD be provided **at span creation time** (if provided at all):
 | Value | Description | Stability |
 | --- | --- | --- |
 | `_OTHER` | A fallback error value to be used when the instrumentation doesn't define a custom value. | ![Stable](https://img.shields.io/badge/-stable-lightgreen) |
+
+---
+
+`gen_ai.operation.status` has the following list of well-known values. If one of them applies, then the respective value MUST be used; otherwise, a custom value MAY be used.
+
+| Value | Description | Stability |
+| --- | --- | --- |
+| `cancelled` | The operation was cancelled before it completed. | ![Development](https://img.shields.io/badge/-development-blue) |
+| `error` | The operation ended with an error. | ![Development](https://img.shields.io/badge/-development-blue) |
+| `in_progress` | The operation is still running or queued, for example an asynchronous or background operation. | ![Development](https://img.shields.io/badge/-development-blue) |
+| `incomplete` | The operation stopped before completing its work, for example due to a token, turn, or budget limit, or a content filter. | ![Development](https://img.shields.io/badge/-development-blue) |
+| `requires_action` | The operation paused and requires external action or input to continue, for example human-in-the-loop approval, authentication, or client-side tool execution. | ![Development](https://img.shields.io/badge/-development-blue) |
 
 ---
 
@@ -755,12 +839,13 @@ identifies the A2A method, so A2A instrumentation SHOULD NOT change it.
 | [`server.port`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/server.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Conditionally Required` [13] | int | Server port number. [14] | `50051` |
 | [`a2a.message.reference_task_ids`](/docs/registry/attributes/a2a.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` When the request message references task IDs. | string[] | Task IDs referenced by the A2A request message. [15] | `["task-abc-5678"]` |
 | [`a2a.protocol.version`](/docs/registry/attributes/a2a.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string | The version of the A2A protocol used. [16] | `1.0` |
-| [`network.peer.address`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/network.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Recommended` | string | Peer address of the network connection - IP address or UNIX domain socket name. [17] | `10.1.2.80`; `/tmp/my.sock` |
+| [`gen_ai.operation.status`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` When applicable. | string | The normalized outcome or lifecycle status of the GenAI operation. [17] | `incomplete`; `in_progress`; `cancelled` |
+| [`network.peer.address`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/network.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Recommended` | string | Peer address of the network connection - IP address or UNIX domain socket name. [18] | `10.1.2.80`; `/tmp/my.sock` |
 | [`network.peer.port`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/network.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Recommended` If `network.peer.address` is set. | int | Peer port number of the network connection. | `65123` |
-| [`server.address`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/server.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Recommended` when available. | string | A string identifying a group of RPC server instances request is sent to. [18] | `example.com`; `10.1.2.80`; `/tmp/my.sock` |
-| [`rpc.request.header`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/rpc.md) | ![Release Candidate](https://img.shields.io/badge/-rc-mediumorchid) | `Opt-In` | string[] | gRPC request headers, also called [request metadata](https://grpc.io/docs/guides/metadata/). [19] | `["1.2.3.4", "1.2.3.5"]` |
-| [`rpc.response.header`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/rpc.md) | ![Release Candidate](https://img.shields.io/badge/-rc-mediumorchid) | `Opt-In` | string[] | gRPC response headers, also called [initial metadata](https://grpc.io/docs/what-is-grpc/core-concepts/#rpc-life-cycle). [20] | `["attribute_value"]` |
-| [`rpc.response.trailer`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/rpc.md) | ![Release Candidate](https://img.shields.io/badge/-rc-mediumorchid) | `Opt-In` | string[] | gRPC response trailers, also called [trailing metadata](https://grpc.io/docs/what-is-grpc/core-concepts/#rpc-life-cycle). [21] | `["attribute_value"]` |
+| [`server.address`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/server.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Recommended` when available. | string | A string identifying a group of RPC server instances request is sent to. [19] | `example.com`; `10.1.2.80`; `/tmp/my.sock` |
+| [`rpc.request.header`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/rpc.md) | ![Release Candidate](https://img.shields.io/badge/-rc-mediumorchid) | `Opt-In` | string[] | gRPC request headers, also called [request metadata](https://grpc.io/docs/guides/metadata/). [20] | `["1.2.3.4", "1.2.3.5"]` |
+| [`rpc.response.header`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/rpc.md) | ![Release Candidate](https://img.shields.io/badge/-rc-mediumorchid) | `Opt-In` | string[] | gRPC response headers, also called [initial metadata](https://grpc.io/docs/what-is-grpc/core-concepts/#rpc-life-cycle). [21] | `["attribute_value"]` |
+| [`rpc.response.trailer`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/rpc.md) | ![Release Candidate](https://img.shields.io/badge/-rc-mediumorchid) | `Opt-In` | string[] | gRPC response trailers, also called [trailing metadata](https://grpc.io/docs/what-is-grpc/core-concepts/#rpc-life-cycle). [22] | `["attribute_value"]` |
 
 **[1] `a2a.method.name`:** This attribute records the logical A2A operation name defined by the protocol. For example, `SendMessage` is the A2A operation name, while HTTP+JSON maps it to `POST /message:send`. See the A2A specification for [core operations](https://a2a-protocol.org/latest/specification/#31-core-operations) and [method mappings](https://a2a-protocol.org/latest/specification/#53-method-mapping-reference).
 
@@ -841,16 +926,31 @@ information for this purpose.
 
 **[16] `a2a.protocol.version`:** See the A2A specification for [versioning](https://a2a-protocol.org/latest/specification/#36-versioning).
 
-**[17] `network.peer.address`:** If a RPC involved multiple network calls (for example retries), the last contacted address SHOULD be used.
+**[17] `gen_ai.operation.status`:** For task-execution operations (`SendMessage`, `SendStreamingMessage`,
+`SubscribeToTask`), instrumentations SHOULD derive `gen_ai.operation.status`
+from the final task state when it is available:
 
-**[18] `server.address`:** Instrumentations SHOULD populate `server.address` from the host
+- `TASK_STATE_SUBMITTED`, `TASK_STATE_WORKING`: `in_progress`
+- `TASK_STATE_INPUT_REQUIRED`, `TASK_STATE_AUTH_REQUIRED`: `requires_action`
+- `TASK_STATE_CANCELED`: `cancelled`
+- `TASK_STATE_FAILED`, `TASK_STATE_REJECTED`: `error`
+- `TASK_STATE_COMPLETED`: instrumentations SHOULD NOT set `gen_ai.operation.status`
+
+When an operation ends with an error before a task state is returned
+(or for non-execution operations such as `GetTask` and `CancelTask`),
+instrumentations SHOULD set `gen_ai.operation.status` to `error` only on
+operation errors.
+
+**[18] `network.peer.address`:** If a RPC involved multiple network calls (for example retries), the last contacted address SHOULD be used.
+
+**[19] `server.address`:** Instrumentations SHOULD populate `server.address` from the host
 component of the HTTP/2 `:authority` pseudo-header the client used to
 reach this server.
 
 Instrumentations SHOULD NOT use actual network-level connection
 information for this purpose.
 
-**[19] `rpc.request.header`:** `<key>` is the normalized header name (lowercase), the value is the header values.
+**[20] `rpc.request.header`:** `<key>` is the normalized header name (lowercase), the value is the header values.
 
 Instrumentations SHOULD require an explicit configuration of which headers are to be
 captured. Capturing all of them can be a security risk - explicit configuration helps
@@ -866,7 +966,7 @@ the RPC library provides access to headers.
 Values under keys ending in [`-bin`](https://github.com/grpc/grpc/blob/v1.75.0/doc/PROTOCOL-HTTP2.md#requests) are binary and SHOULD be
 base64-encoded when recorded.
 
-**[20] `rpc.response.header`:** `<key>` is the normalized header name (lowercase), the value is the header values.
+**[21] `rpc.response.header`:** `<key>` is the normalized header name (lowercase), the value is the header values.
 
 Instrumentations SHOULD require an explicit configuration of which headers are to be
 captured. Capturing all of them can be a security risk - explicit configuration helps
@@ -882,7 +982,7 @@ the RPC library provides access to headers.
 Values under keys ending in [`-bin`](https://github.com/grpc/grpc/blob/v1.75.0/doc/PROTOCOL-HTTP2.md#requests) are binary and SHOULD be
 base64-encoded when recorded.
 
-**[21] `rpc.response.trailer`:** `<key>` is the normalized trailer name (lowercase), the value is the trailer values.
+**[22] `rpc.response.trailer`:** `<key>` is the normalized trailer name (lowercase), the value is the trailer values.
 
 Instrumentations SHOULD require an explicit configuration of which trailers are to be
 captured. Capturing all of them can be a security risk - explicit configuration helps
@@ -947,6 +1047,18 @@ and SHOULD be provided **at span creation time** (if provided at all):
 | Value | Description | Stability |
 | --- | --- | --- |
 | `_OTHER` | A fallback error value to be used when the instrumentation doesn't define a custom value. | ![Stable](https://img.shields.io/badge/-stable-lightgreen) |
+
+---
+
+`gen_ai.operation.status` has the following list of well-known values. If one of them applies, then the respective value MUST be used; otherwise, a custom value MAY be used.
+
+| Value | Description | Stability |
+| --- | --- | --- |
+| `cancelled` | The operation was cancelled before it completed. | ![Development](https://img.shields.io/badge/-development-blue) |
+| `error` | The operation ended with an error. | ![Development](https://img.shields.io/badge/-development-blue) |
+| `in_progress` | The operation is still running or queued, for example an asynchronous or background operation. | ![Development](https://img.shields.io/badge/-development-blue) |
+| `incomplete` | The operation stopped before completing its work, for example due to a token, turn, or budget limit, or a content filter. | ![Development](https://img.shields.io/badge/-development-blue) |
+| `requires_action` | The operation paused and requires external action or input to continue, for example human-in-the-loop approval, authentication, or client-side tool execution. | ![Development](https://img.shields.io/badge/-development-blue) |
 
 <!-- prettier-ignore-end -->
 <!-- END AUTOGENERATED TEXT -->

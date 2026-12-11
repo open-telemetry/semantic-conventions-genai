@@ -871,6 +871,32 @@ attributes:
       conventions for specific GenAI system and use system-specific name in the instrumentation.
       If a different name is not documented, instrumentation libraries SHOULD use applicable predefined value.
     stability: development
+  - key: gen_ai.operation.status
+    type:
+      members:
+        - id: incomplete
+          value: "incomplete"
+          brief: The operation stopped before completing its work, for example due to a token, turn, or budget limit, or a content filter.
+          stability: development
+        - id: in_progress
+          value: "in_progress"
+          brief: The operation is still running or queued, for example an asynchronous or background operation.
+          stability: development
+        - id: cancelled
+          value: "cancelled"
+          brief: The operation was cancelled before it completed.
+          stability: development
+        - id: requires_action
+          value: "requires_action"
+          brief: The operation paused and requires external action or input to continue, for example human-in-the-loop approval, authentication, or client-side tool execution.
+          stability: development
+        - id: error
+          value: "error"
+          brief: The operation ended with an error.
+          stability: development
+    brief: The normalized outcome or lifecycle status of the GenAI operation.
+    note: Instrumentations SHOULD NOT set this attribute when the operation completed normally.
+    stability: development
   - key: gen_ai.output.type
     type:
       members:

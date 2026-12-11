@@ -192,18 +192,15 @@ def run_invoke_agent(openai_client, agent):
                     ],
                 )
 
-            finish_reason = None
-            if response.status == "completed":
-                finish_reason = "stop"
-            elif response.status == "incomplete":
-                reason = response.incomplete_details.reason if response.incomplete_details else None
-                finish_reason = {"max_output_tokens": "length", "content_filter": "content_filter"}.get(
-                    reason, "incomplete"
-                )
-            elif response.status in ("failed", "cancelled"):
-                finish_reason = "error"
-            if finish_reason is not None:
-                span.set_attribute("gen_ai.response.finish_reasons", [finish_reason])
+            op_status = {
+                "incomplete": "incomplete",
+                "in_progress": "in_progress",
+                "queued": "in_progress",
+                "cancelled": "cancelled",
+                "failed": "error",
+            }.get(response.status)
+            if op_status is not None:
+                span.set_attribute("gen_ai.operation.status", op_status)
 
             if response.usage:
                 span.set_attribute("gen_ai.usage.input_tokens", response.usage.input_tokens)
@@ -213,6 +210,7 @@ def run_invoke_agent(openai_client, agent):
         except Exception as e:
             span.set_status(StatusCode.ERROR, str(e))
             span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
+            span.set_attribute("gen_ai.operation.status", "error")
             metric_attributes["error.type"] = f"{type(e).__module__}.{type(e).__qualname__}"
             reference_event_logger().emit(
                 event_name="gen_ai.client.invoke_agent.exception",
@@ -222,6 +220,46 @@ def run_invoke_agent(openai_client, agent):
             raise
         finally:
             _invoke_agent_duration.record(time.perf_counter() - start_time, metric_attributes)
+
+
+def run_invoke_agent_incomplete(client, agent):
+    """Exercise an invoke_agent response with status='incomplete' through the SDK's HTTP transport."""
+    import httpx2
+
+    transport = httpx2.MockTransport(
+        lambda request: httpx2.Response(
+            200,
+            json={
+                "id": "resp_incomplete_001",
+                "object": "response",
+                "created_at": 1700000000,
+                "status": "incomplete",
+                "incomplete_details": {"reason": "max_output_tokens"},
+                "model": AGENT_MODEL,
+                "output": [
+                    {
+                        "id": "msg_incomplete_001",
+                        "type": "message",
+                        "status": "incomplete",
+                        "role": "assistant",
+                        "content": [{"type": "output_text", "text": "Partial answer...", "annotations": []}],
+                    }
+                ],
+                "usage": {
+                    "input_tokens": 12,
+                    "input_tokens_details": {"cached_tokens": 0},
+                    "output_tokens": REQUEST_MAX_TOKENS,
+                    "output_tokens_details": {"reasoning_tokens": 0},
+                    "total_tokens": 12 + REQUEST_MAX_TOKENS,
+                },
+                "parallel_tool_calls": True,
+                "tool_choice": "auto",
+                "tools": [],
+            },
+        )
+    )
+    with client.get_openai_client(http_client=httpx2.Client(transport=transport), max_retries=0) as openai_client:
+        run_invoke_agent(openai_client, agent)
 
 
 def run_invoke_agent_error(client, agent):
@@ -257,6 +295,7 @@ if __name__ == "__main__":
     agent = run_create_agent(client)
     with client.get_openai_client() as openai_client:
         run_invoke_agent(openai_client, agent)
+    run_invoke_agent_incomplete(client, agent)
     run_invoke_agent_error(client, agent)
     client.agents.delete_version(agent_name=agent.name, agent_version=agent.version)
 

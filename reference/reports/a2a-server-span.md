@@ -29,6 +29,7 @@
 | a2a.protocol.version | [a2a-python] |
 | client.address | [a2a-python] |
 | client.port | [a2a-python] |
+| gen_ai.operation.status | [a2a-python] |
 | server.address | [a2a-python] |
 | server.port | [a2a-python] |
 

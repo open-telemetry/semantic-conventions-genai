@@ -111,6 +111,7 @@ def _runner_span():
         error_type = f"{type(error).__module__}.{type(error).__qualname__}"
         attributes["error.type"] = error_type
         span.set_attribute("error.type", error_type)
+        span.set_attribute("gen_ai.operation.status", "error")
         raise
     finally:
         _record_span_duration(span, start_time, start, _invoke_duration, attributes)
@@ -207,6 +208,7 @@ def _instrument_agent_invocations():
         )
         input_tokens = None
         output_tokens = None
+        op_status = None
         events = original_agent_run(agent, parent_context)
 
         @contextlib.contextmanager
@@ -233,8 +235,10 @@ def _instrument_agent_invocations():
                                 input_tokens = (input_tokens or 0) + usage.prompt_token_count
                             if usage.candidates_token_count is not None:
                                 output_tokens = (output_tokens or 0) + usage.candidates_token_count
-                        if event.finish_reason is not None:
-                            span.set_attribute("gen_ai.response.finish_reasons", [event.finish_reason.value.lower()])
+                        if event.error_code:
+                            op_status = "error"
+                        elif event.long_running_tool_ids:
+                            op_status = "requires_action"
                         if event.content and event.content.parts:
                             text = "".join(part.text for part in event.content.parts if part.text)
                             if text:
@@ -247,6 +251,7 @@ def _instrument_agent_invocations():
                 with agent_step():
                     await events.aclose()
         except Exception as error:
+            op_status = "error"
             error_type = f"{type(error).__module__}.{type(error).__qualname__}"
             duration_attributes["error.type"] = error_type
             span.set_attribute("error.type", error_type)
@@ -259,6 +264,8 @@ def _instrument_agent_invocations():
                 )
             raise
         finally:
+            if op_status is not None:
+                span.set_attribute("gen_ai.operation.status", op_status)
             if input_tokens is not None:
                 span.set_attribute("gen_ai.usage.input_tokens", input_tokens)
             if output_tokens is not None:

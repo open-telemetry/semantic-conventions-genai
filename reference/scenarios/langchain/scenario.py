@@ -103,10 +103,9 @@ async def agent_node(state: GraphState) -> GraphState:
             # itself, so the execute_tool span belongs to LangChain instrumentation.
             result = await agent.ainvoke({"messages": [{"role": "user", "content": input_text}]})
 
+            if result.get("__interrupt__"):
+                agent_span.set_attribute("gen_ai.operation.status", "requires_action")
             final_message = result["messages"][-1]
-            finish_reason = final_message.response_metadata.get("finish_reason")
-            if finish_reason is not None:
-                agent_span.set_attribute("gen_ai.response.finish_reasons", [finish_reason])
             usage = getattr(final_message, "usage_metadata", None) or {}
             if usage.get("input_tokens"):
                 agent_span.set_attribute("gen_ai.usage.input_tokens", usage["input_tokens"])
@@ -120,6 +119,7 @@ async def agent_node(state: GraphState) -> GraphState:
         except Exception as e:
             agent_span.set_status(StatusCode.ERROR, str(e))
             agent_span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
+            agent_span.set_attribute("gen_ai.operation.status", "error")
             reference_event_logger().emit(
                 event_name="gen_ai.invoke_agent.exception",
                 severity_number=SeverityNumber.WARN,

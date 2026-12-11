@@ -108,7 +108,7 @@ async def invoke_a2a_agent(tracer: trace.Tracer, meter: metrics.Meter):
                 with trace.use_span(span), invocation_scope():
                     input_tokens = None
                     output_tokens = None
-                    finish_reason = None
+                    op_status = None
                     async with aclosing(super().run_async(parent_context)) as events:
                         async for event in events:
                             if event.author == self.name and not event.partial:
@@ -121,15 +121,20 @@ async def invoke_a2a_agent(tracer: trace.Tracer, meter: metrics.Meter):
                                         input_tokens = (input_tokens or 0) + (prompt or 0) + (tool_prompt or 0)
                                     if candidates is not None or thoughts is not None:
                                         output_tokens = (output_tokens or 0) + (candidates or 0) + (thoughts or 0)
-                                if event.is_final_response() and event.finish_reason is not None:
-                                    finish_reason = event.finish_reason.value.lower()
+                                if event.error_code:
+                                    op_status = "error"
+                                elif event.long_running_tool_ids:
+                                    op_status = "requires_action"
                             yield event
                     if input_tokens is not None:
                         span.set_attribute("gen_ai.usage.input_tokens", input_tokens)
                     if output_tokens is not None:
                         span.set_attribute("gen_ai.usage.output_tokens", output_tokens)
-                    if finish_reason is not None:
-                        span.set_attribute("gen_ai.response.finish_reasons", [finish_reason])
+                    if op_status is not None:
+                        span.set_attribute("gen_ai.operation.status", op_status)
+            except Exception:
+                span.set_attribute("gen_ai.operation.status", "error")
+                raise
             finally:
                 end_time = time.time_ns()
                 span.end(end_time=end_time)

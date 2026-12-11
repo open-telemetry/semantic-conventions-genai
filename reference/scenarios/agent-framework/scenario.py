@@ -119,6 +119,9 @@ async def trace_agent_run(context: AgentContext, call_next):
         token = AGENT_NAME.set(agent.name)
         try:
             await call_next()
+        except Exception:
+            span.set_attribute("gen_ai.operation.status", "error")
+            raise
         finally:
             AGENT_NAME.reset(token)
         result = context.result
@@ -127,8 +130,10 @@ async def trace_agent_run(context: AgentContext, call_next):
                 "gen_ai.output.messages",
                 [{"role": message.role, "parts": message_parts(message.contents)} for message in result.messages],
             )
-        if result.finish_reason:
-            span.set_attribute("gen_ai.response.finish_reasons", [result.finish_reason])
+        if result.user_input_requests:
+            span.set_attribute("gen_ai.operation.status", "requires_action")
+        elif result.continuation_token:
+            span.set_attribute("gen_ai.operation.status", "in_progress")
         usage = result.usage_details or {}
         for key, attribute in (
             ("input_token_count", "gen_ai.usage.input_tokens"),
