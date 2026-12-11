@@ -166,10 +166,10 @@ scenarios:
           type: gen_ai.client.inference
   fetch_response:
     run: uv run --frozen --python 3.12 --project . python -c 'import scenario; scenario.main(fetch_response_only=True)'
-    # A fetch performs no inference, so it must not record any token usage
-    # metric. Runs only the fetch_response workloads so that `metrics: []`
-    # fails if a fetch ever records one.
-    metrics: []
+    # A fetch records its duration but performs no inference. Any token
+    # usage metric in this isolated scenario is therefore unexpected.
+    metrics:
+      - gen_ai.client.operation.duration
     expected_violations:
       - id: genai_expected_attribute_missing
         context:
