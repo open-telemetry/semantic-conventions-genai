@@ -16,6 +16,19 @@ scenarios:
           attributes:
             gen_ai.operation.name: chat
           type: gen_ai.client.inference
+        expect:
+          count: 3
+      - match:
+          attributes:
+            gen_ai.operation.name: chat
+            gen_ai.request.stream: true
+          type: gen_ai.client.inference
+        expect:
+          count: 1
+          attributes:
+            gen_ai.response.finish_reasons: [stop]
+            gen_ai.usage.input_tokens: 25
+            gen_ai.usage.output_tokens: 6
       - match:
           attributes:
             gen_ai.operation.name: generate_content
