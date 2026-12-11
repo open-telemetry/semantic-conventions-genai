@@ -334,6 +334,9 @@ def run_chat_tool_call_reference(client):
             span.set_attribute("gen_ai.response.model", resp.model)
             span.set_attribute("gen_ai.response.id", resp.id)
             span.set_attribute("gen_ai.response.finish_reasons", [c.finish_reason for c in resp.choices])
+            if any(c.finish_reason == "tool_calls" for c in resp.choices):
+                span.set_attribute("gen_ai.operation.status", "tool_call")
+                metric_attributes["gen_ai.operation.status"] = "tool_call"
             if resp.usage:
                 span.set_attribute("gen_ai.usage.input_tokens", resp.usage.prompt_tokens)
                 span.set_attribute("gen_ai.usage.output_tokens", resp.usage.completion_tokens)

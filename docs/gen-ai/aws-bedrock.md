@@ -189,6 +189,10 @@ SHOULD leave it unset otherwise.
 - `cancelled` when the caller cancels the request or closes the stream early.
 - `error` when the operation fails.
 
+If multiple choices are returned, instrumentations SHOULD set the first
+applicable status in this order: `error`, `cancelled`, `incomplete`,
+`tool_call`.
+
 Instrumentations SHOULD NOT set `gen_ai.operation.status` when generation
 completes normally.
 

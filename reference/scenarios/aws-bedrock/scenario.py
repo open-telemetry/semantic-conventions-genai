@@ -227,6 +227,8 @@ def run_converse_tool_call_reference(client):
         stop_reason = response.get("stopReason")
         if stop_reason:
             span.set_attribute("gen_ai.response.finish_reasons", [stop_reason])
+        if stop_reason == "tool_use":
+            span.set_attribute("gen_ai.operation.status", "tool_call")
         usage = response.get("usage", {})
         if usage.get("inputTokens") is not None:
             span.set_attribute("gen_ai.usage.input_tokens", usage["inputTokens"])

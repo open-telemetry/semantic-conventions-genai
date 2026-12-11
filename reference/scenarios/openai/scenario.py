@@ -326,6 +326,15 @@ def run_chat_reference(client):
             span.set_attribute("gen_ai.response.id", resp.id)
             finish_reasons = chat_finish_reasons(resp.choices, expected_count=request_choice_count)
             span.set_attribute("gen_ai.response.finish_reasons", finish_reasons)
+            operation_status = None
+            if "error" in finish_reasons:
+                operation_status = "error"
+            elif any(r in ("length", "content_filter") for r in finish_reasons):
+                operation_status = "incomplete"
+            elif "tool_calls" in finish_reasons:
+                operation_status = "tool_call"
+            if operation_status is not None:
+                span.set_attribute("gen_ai.operation.status", operation_status)
             output_messages = [
                 {
                     "role": c.message.role,
@@ -366,6 +375,8 @@ def run_chat_reference(client):
                 "gen_ai.input.messages": input_messages,
                 "gen_ai.output.messages": output_messages,
             }
+            if operation_status is not None:
+                event_attrs["gen_ai.operation.status"] = operation_status
             if resp.service_tier is not None:
                 event_attrs["gen_ai.response.service_tier"] = resp.service_tier
             event_attrs.update(usage)
@@ -894,12 +905,14 @@ def run_chat_streaming_reference(client, *, close_early=False):
                 span.set_attribute("gen_ai.response.finish_reasons", finish_reasons)
             if stream.error is not None or "error" in finish_reasons:
                 span.set_attribute("gen_ai.operation.status", "error")
-            elif stream.closed_early:
+            elif stream.closed_early and (
+                not seen_choice_indexes or any(index not in finish_reasons_by_index for index in seen_choice_indexes)
+            ):
                 span.set_attribute("gen_ai.operation.status", "cancelled")
-            elif "tool_calls" in finish_reasons:
-                span.set_attribute("gen_ai.operation.status", "tool_call")
             elif any(r in ("length", "content_filter") for r in finish_reasons):
                 span.set_attribute("gen_ai.operation.status", "incomplete")
+            elif "tool_calls" in finish_reasons:
+                span.set_attribute("gen_ai.operation.status", "tool_call")
             if text:
                 output_message = {
                     "role": "assistant",
@@ -1280,6 +1293,8 @@ def run_chat_tool_call_reference(client):
         span.set_attribute("gen_ai.response.model", resp.model)
         span.set_attribute("gen_ai.response.id", resp.id)
         span.set_attribute("gen_ai.response.finish_reasons", chat_finish_reasons(resp.choices))
+        if any(choice.finish_reason == "tool_calls" for choice in resp.choices):
+            span.set_attribute("gen_ai.operation.status", "tool_call")
         usage = {}
         if resp.usage:
             usage["gen_ai.usage.input_tokens"] = resp.usage.prompt_tokens
@@ -1841,8 +1856,8 @@ def _emit_fetch_response_span(client, response_id, starting_after=None, stream=F
             status = getattr(fetched, "status", None)
             if status is not None:
                 span.set_attribute("gen_ai.response.status", status)
-            if stream and fetched_stream.closed_early:
-                span.set_attribute("gen_ai.operation.status", "cancelled")
+            if stream and responses_finish_reason(fetched) is None:
+                span.set_attribute("gen_ai.operation.status", "cancelled" if fetched_stream.closed_early else "error")
             if finish_reason is not None:
                 span.set_attribute("gen_ai.response.finish_reasons", [finish_reason])
             service_tier = getattr(fetched, "service_tier", None)

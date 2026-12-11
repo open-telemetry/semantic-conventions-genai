@@ -131,8 +131,8 @@ Instrumentations SHOULD document the list of errors they report.
 **[9] `gen_ai.operation.status`:** `gen_ai.operation.status` describes the fetch operation, not the fetched
 response. Instrumentations SHOULD set it to:
 
-- `cancelled` when the caller closes the fetched stream early.
-- `error` when the fetch fails.
+- `cancelled` when the caller closes the fetched stream before the final response arrives.
+- `error` when the fetch fails, including when the fetched stream ends before the final response arrives.
 
 Instrumentations SHOULD NOT set `gen_ai.operation.status` when the fetch
 succeeds.

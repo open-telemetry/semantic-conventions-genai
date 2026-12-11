@@ -31,7 +31,7 @@
 | Attribute | Supporting Libraries |
 | --- | --- |
 | gen_ai.conversation.compacted | [anthropic], [openai] |
-| gen_ai.operation.status | [anthropic], [groq], [openai] |
+| gen_ai.operation.status | [anthropic], [aws-bedrock], [groq], [openai] |
 | gen_ai.request.frequency_penalty | [openai] |
 | gen_ai.request.max_tokens | [anthropic], [openai] |
 | gen_ai.request.presence_penalty | [openai] |

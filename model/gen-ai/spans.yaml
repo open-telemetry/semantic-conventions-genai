@@ -195,6 +195,10 @@ attribute_groups:
           - `cancelled` when the caller cancels the request or closes the stream early.
           - `error` when the operation fails.
 
+          If multiple choices are returned, instrumentations SHOULD set the first
+          applicable status in this order: `error`, `cancelled`, `incomplete`,
+          `tool_call`.
+
           Instrumentations SHOULD NOT set `gen_ai.operation.status` when generation
           completes normally.
       - ref: gen_ai.response.service_tier
@@ -622,8 +626,8 @@ spans:
           `gen_ai.operation.status` describes the fetch operation, not the fetched
           response. Instrumentations SHOULD set it to:
 
-          - `cancelled` when the caller closes the fetched stream early.
-          - `error` when the fetch fails.
+          - `cancelled` when the caller closes the fetched stream before the final response arrives.
+          - `error` when the fetch fails, including when the fetched stream ends before the final response arrives.
 
           Instrumentations SHOULD NOT set `gen_ai.operation.status` when the fetch
           succeeds.

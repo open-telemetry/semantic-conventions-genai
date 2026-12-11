@@ -277,7 +277,7 @@ def _record_inference_usage(usage, metric_attributes):
         _reasoning_output_tokens.add(reasoning_tokens, metric_attributes)
 
 
-def _emit_inference_event(request_model, input_messages, output_messages, response, usage):
+def _emit_inference_event(request_model, input_messages, output_messages, response, usage, operation_status=None):
     """Emit an inference-details event carrying the same usage attributes as the span."""
     event_attrs = {
         "gen_ai.operation.name": "generate_content",
@@ -286,6 +286,8 @@ def _emit_inference_event(request_model, input_messages, output_messages, respon
         "gen_ai.input.messages": input_messages,
         "gen_ai.output.messages": output_messages,
     }
+    if operation_status is not None:
+        event_attrs["gen_ai.operation.status"] = operation_status
     if response.model_version:
         event_attrs["gen_ai.response.model"] = response.model_version
     if response.candidates and response.candidates[0].finish_reason:
@@ -680,6 +682,9 @@ def run_chat_tool_call(fail=False):
             part = response.candidates[0].content.parts[0]
             if hasattr(part, "function_call") and part.function_call:
                 tool_call = part.function_call
+        operation_status = "tool_call" if tool_call else None
+        if operation_status is not None:
+            span.set_attribute("gen_ai.operation.status", operation_status)
         input_messages = [{"role": "user", "parts": [{"type": "text", "content": "What's the weather in Seattle?"}]}]
         output_messages = [
             {
@@ -691,7 +696,7 @@ def run_chat_tool_call(fail=False):
                 ),
             }
         ]
-        _emit_inference_event(request_model, input_messages, output_messages, response, usage)
+        _emit_inference_event(request_model, input_messages, output_messages, response, usage, operation_status)
         print(f"    -> tool_call: {tool_call.name}" if tool_call else f"    -> {response.text[:60]}")
 
 

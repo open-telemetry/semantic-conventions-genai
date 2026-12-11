@@ -31,7 +31,7 @@
 | Attribute | Supporting Libraries |
 | --- | --- |
 | gen_ai.conversation.compacted | [anthropic], [openai] |
-| gen_ai.operation.status | [anthropic] |
+| gen_ai.operation.status | [anthropic], [openai] |
 | gen_ai.request.frequency_penalty | (none) |
 | gen_ai.request.max_tokens | [anthropic] |
 | gen_ai.request.presence_penalty | (none) |
