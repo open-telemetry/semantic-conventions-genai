@@ -162,9 +162,7 @@ class ReferenceJsonRpcDispatcher(JsonRpcDispatcher):
                 task_state = task["status"]["state"]
                 span.set_attribute("a2a.task.id", task["id"])
                 span.set_attribute("a2a.task.state", task_state)
-                if method in _TASK_EXECUTION_METHODS and (
-                    op_status := _TASK_STATE_TO_OPERATION_STATUS.get(task_state)
-                ):
+                if method in _TASK_EXECUTION_METHODS and (op_status := _TASK_STATE_TO_OPERATION_STATUS.get(task_state)):
                     span.set_attribute("gen_ai.operation.status", op_status)
                 span.set_attribute("gen_ai.conversation.id", task["contextId"])
             if not self._enrich_transport_span:
