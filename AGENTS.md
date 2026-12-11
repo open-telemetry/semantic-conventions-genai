@@ -18,10 +18,9 @@ GenAI clients, MCP, and provider-specific conventions. Attributes live in
 4. **No attribute without a signal.** Every attribute added must be referenced
    by a span, metric, or event that defines when and how it is recorded. No
    orphan attributes.
-5. **No convention without a reference scenario.** A new convention
-   needs a `reference/scenarios/<library>/` scenario that emits it, with every
-   emitted value readable from inside the library: a parameter it interprets, a return value, exception, or library state. See
-   [reference/CONTRIBUTING.md](reference/CONTRIBUTING.md).
+5. **No convention without a reference scenario.** See the
+   [reference coverage instructions](.github/instructions/reference-coverage.instructions.md)
+   and [reference/CONTRIBUTING.md](reference/CONTRIBUTING.md).
 6. **Only model what generic instrumentation can record at runtime.** A
    reference scenario must plausibly show how generic instrumentation captures
    the telemetry from information *available to it at runtime*. If it isn't
@@ -60,13 +59,10 @@ CI fails if committed generated output doesn't match `make generate-all`. Add a
 Towncrier fragment under [changelog.d/](changelog.d/) for any consumer-visible
 change. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-For PRs that change semantic conventions, use the `reference`
-skill in [.github/skills/reference/SKILL.md](.github/skills/reference/SKILL.md). For reviews
-of reference coverage and capturability, see the
-evaluation rubric in
-[.github/instructions/evaluate-reference.instructions.md](.github/instructions/evaluate-reference.instructions.md) -
-an instruction file that applies automatically to model, docs, and scenario
-changes, not a skill to invoke.
+For PRs that change semantic conventions, use the `reference` skill in
+[.github/skills/reference/SKILL.md](.github/skills/reference/SKILL.md).
+The [reference coverage instructions](.github/instructions/reference-coverage.instructions.md)
+apply automatically to model, docs, and scenario changes.
 
 ## Further reading
 
