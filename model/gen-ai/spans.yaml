@@ -98,6 +98,7 @@ attribute_groups:
   - id: attributes.gen_ai.client.inference.common
     visibility: internal
     attributes:
+      - ref_group: attributes.gen_ai.usage.cost
       - ref: gen_ai.usage.input_tokens
         brief: >
           The number of input tokens reported by the provider for this inference operation.
@@ -223,7 +224,6 @@ attribute_groups:
       - ref: gen_ai.conversation.compacted
         requirement_level:
           recommended: When available.
-      - ref_group: attributes.gen_ai.usage.cost
 
 spans:
   - type: gen_ai.client.inference

@@ -76,9 +76,19 @@ metrics:
       both be determined at recording time, either from the response the client
       received or from pricing data the emitting component owns.
       Instrumentations MUST NOT report it when either cannot be determined.
+
+      Unlike `gen_ai.client.operation.duration`, this metric applies to every
+      client operation that can be priced, including inference and embeddings:
+      there is no per-operation-type cost metric, and the operation type is
+      carried by `gen_ai.operation.name`.
+
+      The advisory bucket boundaries assume a currency of roughly US dollar
+      scale; instrumentations recording in a currency with a very different
+      unit magnitude SHOULD adjust them.
     stability: development
     annotations:
       code_generation:
+        explicit_bucket_boundaries: [0.001, 0.004, 0.016, 0.064, 0.256, 1.024, 4.096, 16.384, 65.536]
         metric_value_type: double
     attributes:
       - ref_group: metric_attributes.gen_ai

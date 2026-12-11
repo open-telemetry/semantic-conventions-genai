@@ -267,8 +267,8 @@ any applicable discounts or commitments.
 The amount covers only the charges that whoever produced the value was
 able to price. Which charges those are varies by emitter and by
 provider, so the amount is not guaranteed to be the operation's
-complete charge, and no attribute records which charge classes are
-included.
+complete charge, and this attribute does not record which charge
+classes are included.
 
 This attribute records only the cost of the operation being recorded and
 MUST NOT include cost attributable to nested operations. Note that this

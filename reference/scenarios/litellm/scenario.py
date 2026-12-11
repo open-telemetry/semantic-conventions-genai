@@ -63,7 +63,18 @@ _embeddings_input_tokens = _reference_meter.create_histogram(
 _cost_histogram = _reference_meter.create_histogram(
     name="gen_ai.client.operation.cost",
     unit="{cost}",
-    description="Monetary cost of a single GenAI inference operation.",
+    description="Monetary cost of a single GenAI client operation.",
+    explicit_bucket_boundaries_advisory=[
+        0.001,
+        0.004,
+        0.016,
+        0.064,
+        0.256,
+        1.024,
+        4.096,
+        16.384,
+        65.536,
+    ],
 )
 
 
@@ -135,6 +146,9 @@ def run_chat():
                     "gen_ai.operation.name": "chat",
                     "gen_ai.provider.name": provider_name,
                     "gen_ai.request.model": request_model,
+                    "gen_ai.response.model": resp.model,
+                    "server.address": _SERVER_ADDRESS,
+                    "server.port": _SERVER_PORT,
                     "gen_ai.usage.cost.currency": "USD",
                     "gen_ai.usage.cost.source": "local",
                 },
@@ -163,6 +177,10 @@ def run_chat():
         if resp.usage:
             event_attrs["gen_ai.usage.input_tokens"] = resp.usage.prompt_tokens
             event_attrs["gen_ai.usage.output_tokens"] = resp.usage.completion_tokens
+        if response_cost is not None:
+            event_attrs["gen_ai.usage.cost.amount"] = response_cost
+            event_attrs["gen_ai.usage.cost.currency"] = "USD"
+            event_attrs["gen_ai.usage.cost.source"] = "local"
         reference_event_logger().emit(
             event_name="gen_ai.client.inference.operation.details",
             body="Inference operation details",
