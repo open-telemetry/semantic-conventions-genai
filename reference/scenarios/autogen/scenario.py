@@ -177,9 +177,6 @@ def run_agent_reference():
                         )
                     finally:
                         model_client.create = original_create
-                    if captured_results:
-                        finish_reasons = [result.finish_reason or "error" for result in captured_results]
-                        agent_span.set_attribute("gen_ai.response.finish_reasons", finish_reasons)
                     total_input_tokens = sum(
                         result.usage.prompt_tokens
                         for result in captured_results
@@ -208,6 +205,7 @@ def run_agent_reference():
                 except Exception as e:
                     agent_span.set_status(StatusCode.ERROR, str(e))
                     agent_span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
+                    agent_span.set_attribute("gen_ai.operation.status", "error")
                     reference_event_logger().emit(
                         event_name="gen_ai.invoke_agent.exception",
                         severity_number=SeverityNumber.WARN,

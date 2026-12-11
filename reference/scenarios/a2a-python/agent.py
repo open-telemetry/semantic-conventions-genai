@@ -58,6 +58,12 @@ class CalendarAgentExecutor(AgentExecutor):
             await event_queue.enqueue_event(new_task_from_user_message(context.message))
         updater = TaskUpdater(event_queue, context.task_id, context.context_id)
         await updater.start_work()
+        user_input = context.get_user_input().lower()
+        if "clarify" in user_input:
+            await updater.requires_input()
+            return
+        if "background" in user_input:
+            return
         await updater.add_artifact(
             [Part(text=f"Calendar summary for: {context.get_user_input()}")],
             name="calendar-summary",

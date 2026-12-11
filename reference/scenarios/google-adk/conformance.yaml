@@ -17,6 +17,16 @@ scenarios:
       - gen_ai.invoke_agent.inference_calls
       - gen_ai.invoke_agent.tool_calls
     expected_violations:
+      - id: genai_expected_attribute_missing
+        context:
+          missing_attribute: gen_ai.usage.input_tokens
+          operation: invoke_agent
+        reason: The failing agent invocation receives no model response, so no usage is reported.
+      - id: genai_expected_attribute_missing
+        context:
+          missing_attribute: gen_ai.usage.output_tokens
+          operation: invoke_agent
+        reason: The failing agent invocation receives no model response, so no usage is reported.
       - id: missing_attribute
         context:
           attribute_key: process.exit.code

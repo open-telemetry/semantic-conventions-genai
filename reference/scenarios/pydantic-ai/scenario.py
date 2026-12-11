@@ -120,11 +120,6 @@ def run_tool_call():
                 ],
             )
             result = agent.run_sync(prompt_text, model_settings=model_settings)
-            if result.response.finish_reason is not None:
-                agent_span.set_attribute(
-                    "gen_ai.response.finish_reasons",
-                    [result.response.finish_reason],
-                )
             output_parts = [
                 {"type": "text", "content": part.content}
                 for part in result.response.parts
@@ -146,6 +141,7 @@ def run_tool_call():
         except Exception as e:
             agent_span.set_status(StatusCode.ERROR, str(e))
             agent_span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
+            agent_span.set_attribute("gen_ai.operation.status", "error")
             reference_event_logger().emit(
                 event_name="gen_ai.invoke_agent.exception",
                 severity_number=SeverityNumber.WARN,

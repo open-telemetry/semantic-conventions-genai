@@ -265,10 +265,6 @@ def run_agent():
                     captured_completion = captured_completion.parse()
                 agent_span.set_attribute("gen_ai.response.model", captured_completion.model)
                 agent_span.set_attribute("gen_ai.response.id", captured_completion.id)
-                agent_span.set_attribute(
-                    "gen_ai.response.finish_reasons",
-                    [choice.finish_reason or "error" for choice in captured_completion.choices],
-                )
                 if captured_completion.usage:
                     agent_span.set_attribute("gen_ai.usage.input_tokens", captured_completion.usage.prompt_tokens)
                     agent_span.set_attribute("gen_ai.usage.output_tokens", captured_completion.usage.completion_tokens)
@@ -286,6 +282,7 @@ def run_agent():
         except Exception as e:
             agent_span.set_status(StatusCode.ERROR, str(e))
             agent_span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
+            agent_span.set_attribute("gen_ai.operation.status", "error")
             reference_event_logger().emit(
                 event_name="gen_ai.invoke_agent.exception",
                 severity_number=SeverityNumber.WARN,
