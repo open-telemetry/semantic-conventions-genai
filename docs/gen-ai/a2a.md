@@ -181,10 +181,10 @@ operation errors.
 
 | Value | Description | Stability |
 | --- | --- | --- |
-| `cancelled` | The operation was cancelled before it completed. | ![Development](https://img.shields.io/badge/-development-blue) |
+| `cancelled` | The caller cancelled the operation before it completed. | ![Development](https://img.shields.io/badge/-development-blue) |
 | `error` | The operation ended with an error. | ![Development](https://img.shields.io/badge/-development-blue) |
 | `in_progress` | The operation is still running or queued, for example an asynchronous or background operation. | ![Development](https://img.shields.io/badge/-development-blue) |
-| `incomplete` | The operation stopped before completing its work, for example due to a token, turn, or budget limit, or a content filter. | ![Development](https://img.shields.io/badge/-development-blue) |
+| `incomplete` | The operation returned a response without an error, but stopped before completing its work due to a provider or framework limit or filter (for example token, turn, or budget limit, or content filter). | ![Development](https://img.shields.io/badge/-development-blue) |
 | `requires_action` | The operation paused and requires external action or input to continue, for example human-in-the-loop approval or authentication. | ![Development](https://img.shields.io/badge/-development-blue) |
 
 <!-- prettier-ignore-end -->
@@ -349,10 +349,10 @@ operation errors.
 
 | Value | Description | Stability |
 | --- | --- | --- |
-| `cancelled` | The operation was cancelled before it completed. | ![Development](https://img.shields.io/badge/-development-blue) |
+| `cancelled` | The caller cancelled the operation before it completed. | ![Development](https://img.shields.io/badge/-development-blue) |
 | `error` | The operation ended with an error. | ![Development](https://img.shields.io/badge/-development-blue) |
 | `in_progress` | The operation is still running or queued, for example an asynchronous or background operation. | ![Development](https://img.shields.io/badge/-development-blue) |
-| `incomplete` | The operation stopped before completing its work, for example due to a token, turn, or budget limit, or a content filter. | ![Development](https://img.shields.io/badge/-development-blue) |
+| `incomplete` | The operation returned a response without an error, but stopped before completing its work due to a provider or framework limit or filter (for example token, turn, or budget limit, or content filter). | ![Development](https://img.shields.io/badge/-development-blue) |
 | `requires_action` | The operation paused and requires external action or input to continue, for example human-in-the-loop approval or authentication. | ![Development](https://img.shields.io/badge/-development-blue) |
 
 <!-- prettier-ignore-end -->
@@ -733,10 +733,10 @@ and SHOULD be provided **at span creation time** (if provided at all):
 
 | Value | Description | Stability |
 | --- | --- | --- |
-| `cancelled` | The operation was cancelled before it completed. | ![Development](https://img.shields.io/badge/-development-blue) |
+| `cancelled` | The caller cancelled the operation before it completed. | ![Development](https://img.shields.io/badge/-development-blue) |
 | `error` | The operation ended with an error. | ![Development](https://img.shields.io/badge/-development-blue) |
 | `in_progress` | The operation is still running or queued, for example an asynchronous or background operation. | ![Development](https://img.shields.io/badge/-development-blue) |
-| `incomplete` | The operation stopped before completing its work, for example due to a token, turn, or budget limit, or a content filter. | ![Development](https://img.shields.io/badge/-development-blue) |
+| `incomplete` | The operation returned a response without an error, but stopped before completing its work due to a provider or framework limit or filter (for example token, turn, or budget limit, or content filter). | ![Development](https://img.shields.io/badge/-development-blue) |
 | `requires_action` | The operation paused and requires external action or input to continue, for example human-in-the-loop approval or authentication. | ![Development](https://img.shields.io/badge/-development-blue) |
 
 ---
@@ -1054,10 +1054,10 @@ and SHOULD be provided **at span creation time** (if provided at all):
 
 | Value | Description | Stability |
 | --- | --- | --- |
-| `cancelled` | The operation was cancelled before it completed. | ![Development](https://img.shields.io/badge/-development-blue) |
+| `cancelled` | The caller cancelled the operation before it completed. | ![Development](https://img.shields.io/badge/-development-blue) |
 | `error` | The operation ended with an error. | ![Development](https://img.shields.io/badge/-development-blue) |
 | `in_progress` | The operation is still running or queued, for example an asynchronous or background operation. | ![Development](https://img.shields.io/badge/-development-blue) |
-| `incomplete` | The operation stopped before completing its work, for example due to a token, turn, or budget limit, or a content filter. | ![Development](https://img.shields.io/badge/-development-blue) |
+| `incomplete` | The operation returned a response without an error, but stopped before completing its work due to a provider or framework limit or filter (for example token, turn, or budget limit, or content filter). | ![Development](https://img.shields.io/badge/-development-blue) |
 | `requires_action` | The operation paused and requires external action or input to continue, for example human-in-the-loop approval or authentication. | ![Development](https://img.shields.io/badge/-development-blue) |
 
 <!-- prettier-ignore-end -->

@@ -876,7 +876,7 @@ attributes:
       members:
         - id: incomplete
           value: "incomplete"
-          brief: The operation stopped before completing its work, for example due to a token, turn, or budget limit, or a content filter.
+          brief: The operation returned a response without an error, but stopped before completing its work due to a provider or framework limit or filter (for example token, turn, or budget limit, or content filter).
           stability: development
         - id: in_progress
           value: "in_progress"
@@ -884,7 +884,7 @@ attributes:
           stability: development
         - id: cancelled
           value: "cancelled"
-          brief: The operation was cancelled before it completed.
+          brief: The caller cancelled the operation before it completed.
           stability: development
         - id: requires_action
           value: "requires_action"
