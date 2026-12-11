@@ -892,7 +892,7 @@ attributes:
           stability: development
         - id: tool_call
           value: "tool_call"
-          brief: The model requested one or more tool calls to be executed before continuing.
+          brief: The model requested tool calls.
           stability: development
         - id: error
           value: "error"

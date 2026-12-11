@@ -187,14 +187,13 @@ attribute_groups:
         requirement_level:
           recommended: When applicable.
         note: |
-          Instrumentations SHOULD set `gen_ai.operation.status` for non-completed
-          inference outcomes as follows:
+          Instrumentations SHOULD set `gen_ai.operation.status` to:
 
-          - `tool_call`: the model requested one or more tool calls (for example `tool_calls`, `tool_use`, `TOOL_CALL`, or `function_call` output items).
-          - `incomplete`: generation stopped due to a limit or content filter (for example `length`, `max_tokens`, `content_filter`, or `refusal`).
-          - `in_progress`: the request was accepted for background or queued generation that has not finished.
-          - `cancelled`: the caller cancelled the operation or closed a stream early before completion.
-          - `error`: the operation or stream failed.
+          - `tool_call` when the model requests tool calls.
+          - `incomplete` when generation stops due to a token limit or content filter.
+          - `in_progress` when background generation has not finished.
+          - `cancelled` when the caller cancels the request or closes the stream early.
+          - `error` when the operation fails.
 
           Instrumentations SHOULD NOT set `gen_ai.operation.status` when generation
           completes normally.
@@ -367,11 +366,15 @@ spans:
         requirement_level:
           recommended: When applicable.
         note: |
-          Instrumentations SHOULD set `gen_ai.operation.status` for non-completed
-          realtime inference turns (for example `tool_call` when the model requests
-          a tool call, `cancelled` on barge-in or explicit cancellation, `incomplete`
-          on a token limit or content filter, and `error` when the generation or
-          session fails), and SHOULD NOT set it when the turn completes normally.
+          Instrumentations SHOULD set `gen_ai.operation.status` to:
+
+          - `tool_call` when the model requests tool calls.
+          - `incomplete` when generation stops due to a token limit or content filter.
+          - `cancelled` when the caller cancels the turn, including barge-in.
+          - `error` when the turn or session fails.
+
+          Instrumentations SHOULD NOT set `gen_ai.operation.status` when the turn
+          completes normally.
       - ref: gen_ai.usage.reasoning.output_tokens
         requirement_level:
           recommended: When applicable.
@@ -616,11 +619,14 @@ spans:
         requirement_level:
           recommended: When applicable.
         note: |
-          Describes the outcome of the `fetch_response` operation itself, not the
-          lifecycle status of the fetched response. Instrumentations SHOULD set
-          `cancelled` when the caller closes a fetched stream early and `error`
-          when the fetch or stream fails, and SHOULD NOT set it when the fetch
-          operation succeeds.
+          `gen_ai.operation.status` describes the fetch operation, not the fetched
+          response. Instrumentations SHOULD set it to:
+
+          - `cancelled` when the caller closes the fetched stream early.
+          - `error` when the fetch fails.
+
+          Instrumentations SHOULD NOT set `gen_ai.operation.status` when the fetch
+          succeeds.
       - ref: gen_ai.response.finish_reasons
         requirement_level: recommended
         note: >

@@ -128,11 +128,14 @@ Instrumentations SHOULD document the list of errors they report.
 
 **[8] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
 
-**[9] `gen_ai.operation.status`:** Describes the outcome of the `fetch_response` operation itself, not the
-lifecycle status of the fetched response. Instrumentations SHOULD set
-`cancelled` when the caller closes a fetched stream early and `error`
-when the fetch or stream fails, and SHOULD NOT set it when the fetch
-operation succeeds.
+**[9] `gen_ai.operation.status`:** `gen_ai.operation.status` describes the fetch operation, not the fetched
+response. Instrumentations SHOULD set it to:
+
+- `cancelled` when the caller closes the fetched stream early.
+- `error` when the fetch fails.
+
+Instrumentations SHOULD NOT set `gen_ai.operation.status` when the fetch
+succeeds.
 
 **[10] `gen_ai.response.finish_reasons`:** When the fetched response has a final status, the finish reason describes the original generation. A completed generation maps to its stop reason, an incomplete one to why it was cut short (for example `length` or `content_filter`), a failed generation to `error`, and a cancelled generation to `interrupted`. If a fetched stream ends before a final status arrives, report `interrupted` for a caller close without an error and `error` for an unexpected ending.
 
@@ -247,7 +250,7 @@ and SHOULD be provided **at span creation time** (if provided at all):
 | `in_progress` | The operation is still running or queued, for example an asynchronous or background operation. | ![Development](https://img.shields.io/badge/-development-blue) |
 | `incomplete` | The operation returned a response without an error, but stopped before completing its work due to a provider or framework limit or filter (for example token, turn, or budget limit, or content filter). | ![Development](https://img.shields.io/badge/-development-blue) |
 | `requires_action` | The operation paused and requires external action or input to continue, for example human-in-the-loop approval or authentication. | ![Development](https://img.shields.io/badge/-development-blue) |
-| `tool_call` | The model requested one or more tool calls to be executed before continuing. | ![Development](https://img.shields.io/badge/-development-blue) |
+| `tool_call` | The model requested tool calls. | ![Development](https://img.shields.io/badge/-development-blue) |
 
 ---
 

@@ -193,14 +193,13 @@ SHOULD set it to `true` only when they can reliably determine that context
 compaction was applied. Instrumentations SHOULD NOT set it to `false`; they
 SHOULD leave it unset otherwise.
 
-**[16] `gen_ai.operation.status`:** Instrumentations SHOULD set `gen_ai.operation.status` for non-completed
-inference outcomes as follows:
+**[16] `gen_ai.operation.status`:** Instrumentations SHOULD set `gen_ai.operation.status` to:
 
-- `tool_call`: the model requested one or more tool calls (for example `tool_calls`, `tool_use`, `TOOL_CALL`, or `function_call` output items).
-- `incomplete`: generation stopped due to a limit or content filter (for example `length`, `max_tokens`, `content_filter`, or `refusal`).
-- `in_progress`: the request was accepted for background or queued generation that has not finished.
-- `cancelled`: the caller cancelled the operation or closed a stream early before completion.
-- `error`: the operation or stream failed.
+- `tool_call` when the model requests tool calls.
+- `incomplete` when generation stops due to a token limit or content filter.
+- `in_progress` when background generation has not finished.
+- `cancelled` when the caller cancels the request or closes the stream early.
+- `error` when the operation fails.
 
 Instrumentations SHOULD NOT set `gen_ai.operation.status` when generation
 completes normally.
@@ -469,7 +468,7 @@ reported following their own conventions.
 | `in_progress` | The operation is still running or queued, for example an asynchronous or background operation. | ![Development](https://img.shields.io/badge/-development-blue) |
 | `incomplete` | The operation returned a response without an error, but stopped before completing its work due to a provider or framework limit or filter (for example token, turn, or budget limit, or content filter). | ![Development](https://img.shields.io/badge/-development-blue) |
 | `requires_action` | The operation paused and requires external action or input to continue, for example human-in-the-loop approval or authentication. | ![Development](https://img.shields.io/badge/-development-blue) |
-| `tool_call` | The model requested one or more tool calls to be executed before continuing. | ![Development](https://img.shields.io/badge/-development-blue) |
+| `tool_call` | The model requested tool calls. | ![Development](https://img.shields.io/badge/-development-blue) |
 
 ---
 
@@ -573,11 +572,14 @@ or [`usageMetadata.trafficType`](https://docs.cloud.google.com/gemini-enterprise
 
 **[8] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
 
-**[9] `gen_ai.operation.status`:** Describes the outcome of the `fetch_response` operation itself, not the
-lifecycle status of the fetched response. Instrumentations SHOULD set
-`cancelled` when the caller closes a fetched stream early and `error`
-when the fetch or stream fails, and SHOULD NOT set it when the fetch
-operation succeeds.
+**[9] `gen_ai.operation.status`:** `gen_ai.operation.status` describes the fetch operation, not the fetched
+response. Instrumentations SHOULD set it to:
+
+- `cancelled` when the caller closes the fetched stream early.
+- `error` when the fetch fails.
+
+Instrumentations SHOULD NOT set `gen_ai.operation.status` when the fetch
+succeeds.
 
 **[10] `gen_ai.response.finish_reasons`:** Derived from the fetched response `status`: a `completed` response maps to its stop reason, a `failed` response to `error`, a `cancelled` response to `interrupted`, and an `incomplete` response to its `incomplete_details.reason` (for example `max_output_tokens` maps to `length` and `content_filter` to `content_filter`).
 
@@ -666,7 +668,7 @@ and SHOULD be provided **at span creation time** (if provided at all):
 | `in_progress` | The operation is still running or queued, for example an asynchronous or background operation. | ![Development](https://img.shields.io/badge/-development-blue) |
 | `incomplete` | The operation returned a response without an error, but stopped before completing its work due to a provider or framework limit or filter (for example token, turn, or budget limit, or content filter). | ![Development](https://img.shields.io/badge/-development-blue) |
 | `requires_action` | The operation paused and requires external action or input to continue, for example human-in-the-loop approval or authentication. | ![Development](https://img.shields.io/badge/-development-blue) |
-| `tool_call` | The model requested one or more tool calls to be executed before continuing. | ![Development](https://img.shields.io/badge/-development-blue) |
+| `tool_call` | The model requested tool calls. | ![Development](https://img.shields.io/badge/-development-blue) |
 
 ---
 
@@ -1897,7 +1899,7 @@ reported following their own conventions.
 | `in_progress` | The operation is still running or queued, for example an asynchronous or background operation. | ![Development](https://img.shields.io/badge/-development-blue) |
 | `incomplete` | The operation returned a response without an error, but stopped before completing its work due to a provider or framework limit or filter (for example token, turn, or budget limit, or content filter). | ![Development](https://img.shields.io/badge/-development-blue) |
 | `requires_action` | The operation paused and requires external action or input to continue, for example human-in-the-loop approval or authentication. | ![Development](https://img.shields.io/badge/-development-blue) |
-| `tool_call` | The model requested one or more tool calls to be executed before continuing. | ![Development](https://img.shields.io/badge/-development-blue) |
+| `tool_call` | The model requested tool calls. | ![Development](https://img.shields.io/badge/-development-blue) |
 
 <!-- prettier-ignore-end -->
 <!-- END AUTOGENERATED TEXT -->

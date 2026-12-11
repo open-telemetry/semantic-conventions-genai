@@ -175,11 +175,15 @@ Instrumentations MUST NOT use `gen_ai.conversation.id` as a realtime session ide
 
 **[11] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
 
-**[12] `gen_ai.operation.status`:** Instrumentations SHOULD set `gen_ai.operation.status` for non-completed
-realtime inference turns (for example `tool_call` when the model requests
-a tool call, `cancelled` on barge-in or explicit cancellation, `incomplete`
-on a token limit or content filter, and `error` when the generation or
-session fails), and SHOULD NOT set it when the turn completes normally.
+**[12] `gen_ai.operation.status`:** Instrumentations SHOULD set `gen_ai.operation.status` to:
+
+- `tool_call` when the model requests tool calls.
+- `incomplete` when generation stops due to a token limit or content filter.
+- `cancelled` when the caller cancels the turn, including barge-in.
+- `error` when the turn or session fails.
+
+Instrumentations SHOULD NOT set `gen_ai.operation.status` when the turn
+completes normally.
 
 **[13] `gen_ai.request.reasoning.level`:** The value SHOULD be the exact string value sent to the provider.
 Semantic conventions for individual providers SHOULD document which input parameter maps to this attribute.
@@ -362,7 +366,7 @@ reported following their own conventions.
 | `in_progress` | The operation is still running or queued, for example an asynchronous or background operation. | ![Development](https://img.shields.io/badge/-development-blue) |
 | `incomplete` | The operation returned a response without an error, but stopped before completing its work due to a provider or framework limit or filter (for example token, turn, or budget limit, or content filter). | ![Development](https://img.shields.io/badge/-development-blue) |
 | `requires_action` | The operation paused and requires external action or input to continue, for example human-in-the-loop approval or authentication. | ![Development](https://img.shields.io/badge/-development-blue) |
-| `tool_call` | The model requested one or more tool calls to be executed before continuing. | ![Development](https://img.shields.io/badge/-development-blue) |
+| `tool_call` | The model requested tool calls. | ![Development](https://img.shields.io/badge/-development-blue) |
 
 ---
 
