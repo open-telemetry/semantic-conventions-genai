@@ -73,8 +73,8 @@ Run `uv run update-reports` to regenerate.
 | [Client Inference Cache Read Input Tokens](reports/gen-ai-client-inference-usage-cache-read-input-tokens-metric.md) | anthropic, google-genai, groq, openai, openai-agents |
 | [Client Inference Cache Write Input Tokens](reports/gen-ai-client-inference-usage-cache-write-input-tokens-metric.md) | anthropic, openai, openai-agents |
 | [Client Inference Reasoning Output Tokens](reports/gen-ai-client-inference-usage-reasoning-output-tokens-metric.md) | google-genai, groq, openai, openai-agents |
-| [Client Inference Operation Input Tokens](reports/gen-ai-client-inference-operation-input-tokens-metric.md) | anthropic, azure-openai, google-genai, groq, openai, openai-agents |
-| [Client Inference Operation Output Tokens](reports/gen-ai-client-inference-operation-output-tokens-metric.md) | anthropic, azure-openai, google-genai, groq, openai, openai-agents |
+| [Client Inference Operation Input Tokens](reports/gen-ai-client-inference-operation-input-tokens-metric.md) | anthropic, azure-ai-inference, azure-openai, google-genai, groq, openai, openai-agents |
+| [Client Inference Operation Output Tokens](reports/gen-ai-client-inference-operation-output-tokens-metric.md) | anthropic, azure-ai-inference, azure-openai, google-genai, groq, openai, openai-agents |
 | [Client Operation Duration](reports/gen-ai-client-operation-duration-metric.md) | openai |
 | [Client Inference Duration](reports/gen-ai-client-inference-duration-metric.md) | anthropic, groq, openai-agents |
 | [Client Inference Time To First Chunk](reports/gen-ai-client-inference-time-to-first-chunk-metric.md) | anthropic, openai, openai-agents |

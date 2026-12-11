@@ -2,6 +2,7 @@
 
 import os
 import time
+from contextlib import contextmanager
 
 from opentelemetry._logs import SeverityNumber
 from opentelemetry.trace import SpanKind, StatusCode
@@ -38,27 +39,42 @@ _embeddings_duration = _reference_meter.create_histogram(
         60,
     ],
 )
+_TOKEN_BUCKET_BOUNDARIES = (1, 4, 16, 64, 256, 1024, 4096, 16384, 65536, 262144, 1048576, 4194304, 16777216, 67108864)
 _embeddings_input_tokens = _reference_meter.create_histogram(
     "gen_ai.client.embeddings.operation.input_tokens",
     unit="{token}",
     description="The number of input tokens used per embeddings operation.",
-    explicit_bucket_boundaries_advisory=[
-        1,
-        4,
-        16,
-        64,
-        256,
-        1024,
-        4096,
-        16384,
-        65536,
-        262144,
-        1048576,
-        4194304,
-        16777216,
-        67108864,
-    ],
+    explicit_bucket_boundaries_advisory=_TOKEN_BUCKET_BOUNDARIES,
 )
+_operation_input_tokens = _reference_meter.create_histogram(
+    "gen_ai.client.inference.operation.input_tokens",
+    unit="{token}",
+    description="The number of input (prompt) tokens used per inference operation.",
+    explicit_bucket_boundaries_advisory=_TOKEN_BUCKET_BOUNDARIES,
+)
+_operation_output_tokens = _reference_meter.create_histogram(
+    "gen_ai.client.inference.operation.output_tokens",
+    unit="{token}",
+    description="The number of output (completion) tokens used per inference operation.",
+    explicit_bucket_boundaries_advisory=_TOKEN_BUCKET_BOUNDARIES,
+)
+
+
+@contextmanager
+def _inference_token_metrics(span, span_attributes):
+    """Record the inference token histograms when the operation ends, including on failure."""
+    metric = {"attributes": dict(span_attributes), "usage": None}
+    try:
+        yield metric
+    except Exception as exc:
+        error_type = type(exc).__qualname__
+        span.set_attribute("error.type", error_type)
+        metric["attributes"]["error.type"] = error_type
+        raise
+    finally:
+        usage = metric["usage"]
+        _operation_input_tokens.record((usage.prompt_tokens if usage else None) or 0, metric["attributes"])
+        _operation_output_tokens.record((usage.completion_tokens if usage else None) or 0, metric["attributes"])
 
 
 def run_chat_reference(client):
@@ -77,17 +93,22 @@ def run_chat_reference(client):
         span_attributes["server.address"] = host
     if port is not None:
         span_attributes["server.port"] = port
-    with _reference_tracer.start_as_current_span(
-        "chat gpt-4o-mini", kind=SpanKind.CLIENT, attributes=span_attributes
-    ) as span:
+    with (
+        _reference_tracer.start_as_current_span(
+            "chat gpt-4o-mini", kind=SpanKind.CLIENT, attributes=span_attributes
+        ) as span,
+        _inference_token_metrics(span, span_attributes) as metric,
+    ):
         user_content = "Say hello."
         resp = client.complete(
             model=request_model,
             messages=[UserMessage(content=user_content)],
         )
+        metric["usage"] = resp.usage
+        metric["attributes"]["gen_ai.response.model"] = resp.model
         span.set_attribute("gen_ai.response.model", resp.model)
         span.set_attribute("gen_ai.response.id", resp.id)
-        finish_reasons = [str(c.finish_reason) if c.finish_reason else "error" for c in resp.choices]
+        finish_reasons = [c.finish_reason or "error" for c in resp.choices]
         span.set_attribute("gen_ai.response.finish_reasons", finish_reasons)
         if resp.usage:
             span.set_attribute("gen_ai.usage.input_tokens", resp.usage.prompt_tokens)
@@ -160,9 +181,12 @@ def run_chat_tool_call_reference(client):
         span_attributes_2["server.address"] = host
     if port is not None:
         span_attributes_2["server.port"] = port
-    with _reference_tracer.start_as_current_span(
-        "chat gpt-4o-mini", kind=SpanKind.CLIENT, attributes=span_attributes_2
-    ) as span:
+    with (
+        _reference_tracer.start_as_current_span(
+            "chat gpt-4o-mini", kind=SpanKind.CLIENT, attributes=span_attributes_2
+        ) as span,
+        _inference_token_metrics(span, span_attributes_2) as metric,
+    ):
         span.set_attribute(
             "gen_ai.tool.definitions",
             [
@@ -179,9 +203,11 @@ def run_chat_tool_call_reference(client):
             messages=[UserMessage(content="What's the weather in Seattle?")],
             tools=tools,
         )
+        metric["usage"] = resp.usage
+        metric["attributes"]["gen_ai.response.model"] = resp.model
         span.set_attribute("gen_ai.response.model", resp.model)
         span.set_attribute("gen_ai.response.id", resp.id)
-        finish_reasons = [str(c.finish_reason) if c.finish_reason else "error" for c in resp.choices]
+        finish_reasons = [c.finish_reason or "error" for c in resp.choices]
         span.set_attribute("gen_ai.response.finish_reasons", finish_reasons)
         if resp.usage:
             span.set_attribute("gen_ai.usage.input_tokens", resp.usage.prompt_tokens)
@@ -209,44 +235,100 @@ def run_chat_streaming_reference(client):
         span_attributes_3["server.address"] = host
     if port is not None:
         span_attributes_3["server.port"] = port
-    with _reference_tracer.start_as_current_span(
-        "chat gpt-4o-mini", kind=SpanKind.CLIENT, attributes=span_attributes_3
-    ) as span:
-        stream = client.complete(
+    with (
+        _reference_tracer.start_as_current_span(
+            "chat gpt-4o-mini", kind=SpanKind.CLIENT, attributes={**span_attributes_3, "gen_ai.request.stream": True}
+        ) as span,
+        _inference_token_metrics(span, span_attributes_3) as metric,
+        client.complete(
             model=request_model,
             messages=[UserMessage(content="Tell me a joke.")],
             stream=True,
             model_extras={"stream_options": {"include_usage": True}},
-        )
+        ) as stream,
+    ):
         text = ""
         model = None
         response_id = None
-        usage = None
         seen_choice_indexes = set()
         finish_reasons_by_index = {}
-        for chunk in stream:
-            model = model or getattr(chunk, "model", None)
-            response_id = response_id or getattr(chunk, "id", None)
-            usage = getattr(chunk, "usage", None) or usage
-            for choice in chunk.choices:
-                seen_choice_indexes.add(choice.index)
-                if choice.index == 0 and choice.delta and choice.delta.content:
-                    text += choice.delta.content
-                if choice.finish_reason is not None:
-                    finish_reasons_by_index[choice.index] = str(choice.finish_reason)
-        if model:
-            span.set_attribute("gen_ai.response.model", model)
-        if response_id:
-            span.set_attribute("gen_ai.response.id", response_id)
-        if usage:
-            span.set_attribute("gen_ai.usage.input_tokens", usage.prompt_tokens)
-            span.set_attribute("gen_ai.usage.output_tokens", usage.completion_tokens)
-        if seen_choice_indexes:
-            finish_reasons = [
-                finish_reasons_by_index.get(index, "error") for index in range(max(seen_choice_indexes) + 1)
-            ]
-            span.set_attribute("gen_ai.response.finish_reasons", finish_reasons)
+        try:
+            for chunk in stream:
+                model = model or chunk.model
+                response_id = response_id or chunk.id
+                if chunk.usage is not None:
+                    metric["usage"] = chunk.usage
+                for choice in chunk.choices:
+                    seen_choice_indexes.add(choice.index)
+                    if choice.index == 0 and choice.delta and choice.delta.content:
+                        text += choice.delta.content
+                    if choice.finish_reason is not None:
+                        finish_reasons_by_index[choice.index] = choice.finish_reason
+        finally:
+            if model:
+                span.set_attribute("gen_ai.response.model", model)
+                metric["attributes"]["gen_ai.response.model"] = model
+            if response_id:
+                span.set_attribute("gen_ai.response.id", response_id)
+            usage = metric["usage"]
+            if usage is not None:
+                span.set_attribute("gen_ai.usage.input_tokens", usage.prompt_tokens)
+                span.set_attribute("gen_ai.usage.output_tokens", usage.completion_tokens)
+            if seen_choice_indexes:
+                finish_reasons = [
+                    finish_reasons_by_index.get(index, "error") for index in range(max(seen_choice_indexes) + 1)
+                ]
+                span.set_attribute("gen_ai.response.finish_reasons", finish_reasons)
         print(f"    -> {text[:60]}")
+
+
+def check_streaming_usage_on_error():
+    """Keep the last usage update if the next SSE read fails before [DONE]."""
+    import json
+    from unittest.mock import MagicMock, patch
+
+    from azure.ai.inference import ChatCompletionsClient
+    from azure.core.credentials import AzureKeyCredential
+    from azure.core.exceptions import ServiceResponseError
+
+    def interrupted_stream():
+        for output_tokens in (2, 9):
+            chunk = {
+                "id": "chat-stream",
+                "created": 0,
+                "model": "gpt-4o-mini-2024-07-18",
+                "choices": [],
+                "usage": {"prompt_tokens": 17, "completion_tokens": output_tokens, "total_tokens": 17 + output_tokens},
+            }
+            yield f"data: {json.dumps(chunk)}\n\n".encode()
+        raise ServiceResponseError("Stream interrupted before [DONE]")
+
+    transport = MagicMock()
+    response = transport.send.return_value
+    response.status_code = 200
+    response.headers = {"content-type": "text/event-stream"}
+    response.iter_bytes.return_value = interrupted_stream()
+    with (
+        ChatCompletionsClient(
+            endpoint=MOCK_BASE_URL, credential=AzureKeyCredential("mock-key"), transport=transport
+        ) as client,
+        patch.object(_operation_input_tokens, "record") as record_input,
+        patch.object(_operation_output_tokens, "record") as record_output,
+    ):
+        try:
+            run_chat_streaming_reference(client)
+        except ServiceResponseError:
+            pass
+        else:
+            raise AssertionError("Expected the SDK to propagate the stream error")
+
+    response.close.assert_called_once()
+    for record, expected in ((record_input, 17), (record_output, 9)):
+        record.assert_called_once()
+        count, attributes = record.call_args.args
+        assert count == expected, (count, expected)
+        assert attributes["error.type"] == "ServiceResponseError"
+        assert attributes["gen_ai.response.model"] == "gpt-4o-mini-2024-07-18"
 
 
 def run_embeddings_reference(client):
@@ -308,6 +390,8 @@ def run_embeddings_reference(client):
 def main():
     print("=== Reference Implementation: Azure AI Inference ===")
 
+    # Keep the interrupted stream separate from the OTLP-exported calls.
+    check_streaming_usage_on_error()
     tp, lp, mp = setup_otel()
 
     import os as _os
