@@ -132,8 +132,10 @@ async def invoke_a2a_agent(tracer: trace.Tracer, meter: metrics.Meter):
                         span.set_attribute("gen_ai.usage.output_tokens", output_tokens)
                     if op_status is not None:
                         span.set_attribute("gen_ai.operation.status", op_status)
+                        duration_attributes["gen_ai.operation.status"] = op_status
             except Exception:
                 span.set_attribute("gen_ai.operation.status", "error")
+                duration_attributes["gen_ai.operation.status"] = "error"
                 raise
             finally:
                 end_time = time.time_ns()

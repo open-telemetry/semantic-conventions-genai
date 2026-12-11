@@ -162,6 +162,9 @@ metrics:
         requirement_level: required
         examples: ["invoke_agent"]
         note: SHOULD be `invoke_agent`.
+      - ref: gen_ai.operation.status
+        requirement_level:
+          recommended: When applicable.
   - name: gen_ai.client.inference.time_to_first_chunk
     requirement_level: recommended
     instrument: histogram
@@ -276,6 +279,9 @@ metrics:
       - ref: gen_ai.request.model
         requirement_level:
           recommended: When `gen_ai.operation.name` is `invoke_agent`, if applicable.
+      - ref: gen_ai.operation.status
+        requirement_level:
+          recommended: When applicable.
   - name: gen_ai.invoke_agent.inference_calls
     annotations:
       code_generation:

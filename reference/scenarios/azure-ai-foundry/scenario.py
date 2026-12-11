@@ -201,6 +201,7 @@ def run_invoke_agent(openai_client, agent):
             }.get(response.status)
             if op_status is not None:
                 span.set_attribute("gen_ai.operation.status", op_status)
+                metric_attributes["gen_ai.operation.status"] = op_status
 
             if response.usage:
                 span.set_attribute("gen_ai.usage.input_tokens", response.usage.input_tokens)
@@ -212,6 +213,7 @@ def run_invoke_agent(openai_client, agent):
             span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
             span.set_attribute("gen_ai.operation.status", "error")
             metric_attributes["error.type"] = f"{type(e).__module__}.{type(e).__qualname__}"
+            metric_attributes["gen_ai.operation.status"] = "error"
             reference_event_logger().emit(
                 event_name="gen_ai.client.invoke_agent.exception",
                 severity_number=SeverityNumber.WARN,

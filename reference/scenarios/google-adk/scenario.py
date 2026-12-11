@@ -110,6 +110,7 @@ def _runner_span():
     except Exception as error:
         error_type = f"{type(error).__module__}.{type(error).__qualname__}"
         attributes["error.type"] = error_type
+        attributes["gen_ai.operation.status"] = "error"
         span.set_attribute("error.type", error_type)
         span.set_attribute("gen_ai.operation.status", "error")
         raise
@@ -266,6 +267,7 @@ def _instrument_agent_invocations():
         finally:
             if op_status is not None:
                 span.set_attribute("gen_ai.operation.status", op_status)
+                duration_attributes["gen_ai.operation.status"] = op_status
             if input_tokens is not None:
                 span.set_attribute("gen_ai.usage.input_tokens", input_tokens)
             if output_tokens is not None:

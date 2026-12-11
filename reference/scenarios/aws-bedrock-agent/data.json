@@ -37,6 +37,7 @@
     "gen_ai.client.invoke_agent.duration": [
       "error.type",
       "gen_ai.operation.name",
+      "gen_ai.operation.status",
       "gen_ai.provider.name",
       "server.address",
       "server.port"

@@ -20,6 +20,7 @@
 
 | Attribute | Supporting Libraries |
 | --- | --- |
+| gen_ai.operation.status | [aws-bedrock-agent], [azure-ai-foundry] |
 | gen_ai.request.model | [azure-ai-foundry], [openai-assistants] |
 | server.address | [aws-bedrock-agent], [azure-ai-foundry], [google-genai], [openai-assistants] |
 
