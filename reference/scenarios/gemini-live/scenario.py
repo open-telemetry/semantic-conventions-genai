@@ -331,6 +331,10 @@ async def _run_generation(
             print(f"    -> {transcript[:60]} ({finish_reason})")
 
         span.set_attribute("gen_ai.response.finish_reasons", [finish_reason])
+        if finish_reason == "interrupted":
+            span.set_attribute("gen_ai.operation.status", "cancelled")
+        elif finish_reason == "tool_call":
+            span.set_attribute("gen_ai.operation.status", "tool_call")
         span.set_attribute("gen_ai.output.messages", output_messages)
         if usage:
             if usage.prompt_token_count:
@@ -349,6 +353,7 @@ async def _run_generation(
         error_type = type(error).__qualname__
         if span is not None:
             span.set_attribute("error.type", error_type)
+            span.set_attribute("gen_ai.operation.status", "error")
             span.set_status(Status(StatusCode.ERROR, str(error)))
             span.end()
         _fail_active_speech_span(speech_state, error)

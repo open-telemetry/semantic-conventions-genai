@@ -186,6 +186,8 @@ class _RealtimeDriver:
     def _end_active_spans(self, error):
         error_type = type(error).__qualname__
         generation_span = self._gen["span"] if self._gen is not None else None
+        if generation_span is not None:
+            generation_span.set_attribute("gen_ai.operation.status", "error")
         for span in (self._speech_span, generation_span):
             if span is not None:
                 span.set_attribute("error.type", error_type)
@@ -328,6 +330,7 @@ class _RealtimeDriver:
             }
         ]
         span.set_attribute("gen_ai.response.finish_reasons", ["tool_call"])
+        span.set_attribute("gen_ai.operation.status", "tool_call")
         span.set_attribute("gen_ai.output.messages", output_messages)
         self._set_usage(span, usage)
         span.end()
@@ -366,6 +369,14 @@ class _RealtimeDriver:
             }
         ]
         span.set_attribute("gen_ai.response.finish_reasons", [finish_reason])
+        op_status = {
+            "cancelled": "cancelled",
+            "incomplete": "incomplete",
+            "failed": "error",
+            "in_progress": "in_progress",
+        }.get(status)
+        if op_status is not None:
+            span.set_attribute("gen_ai.operation.status", op_status)
         span.set_attribute("gen_ai.output.messages", output_messages)
         self._set_usage(span, usage)
         span.end()

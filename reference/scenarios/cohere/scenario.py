@@ -178,6 +178,8 @@ def run_chat_tool_call(client):
                 span.set_attribute("gen_ai.usage.input_tokens", int(resp.usage.billed_units.input_tokens))
             if hasattr(resp.usage.billed_units, "output_tokens"):
                 span.set_attribute("gen_ai.usage.output_tokens", int(resp.usage.billed_units.output_tokens))
+        if resp.finish_reason == "TOOL_CALL":
+            span.set_attribute("gen_ai.operation.status", "tool_call")
         if hasattr(resp.message, "tool_calls") and resp.message.tool_calls:
             # The client returns the tool call; running it is app code the client
             # never sees, so there is no execute_tool span to emit here.

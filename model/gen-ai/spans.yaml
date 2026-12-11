@@ -183,6 +183,24 @@ attribute_groups:
         requirement_level: recommended
       - ref: gen_ai.response.finish_reasons
         requirement_level: recommended
+      - ref: gen_ai.operation.status
+        requirement_level:
+          recommended: When applicable.
+        note: |
+          Instrumentations SHOULD set `gen_ai.operation.status` to:
+
+          - `tool_call` when the model requests tool calls.
+          - `incomplete` when generation stops due to a token limit or content filter.
+          - `in_progress` when background generation has not finished.
+          - `cancelled` when the caller cancels the request or closes the stream early.
+          - `error` when the operation fails.
+
+          If multiple choices are returned, instrumentations SHOULD set the first
+          applicable status in this order: `error`, `cancelled`, `incomplete`,
+          `tool_call`.
+
+          Instrumentations SHOULD NOT set `gen_ai.operation.status` when generation
+          completes normally.
       - ref: gen_ai.response.service_tier
         requirement_level:
           conditionally_required: If and only if returned by the provider.
@@ -348,6 +366,19 @@ spans:
         requirement_level: recommended
       - ref: gen_ai.response.finish_reasons
         requirement_level: recommended
+      - ref: gen_ai.operation.status
+        requirement_level:
+          recommended: When applicable.
+        note: |
+          Instrumentations SHOULD set `gen_ai.operation.status` to:
+
+          - `tool_call` when the model requests tool calls.
+          - `incomplete` when generation stops due to a token limit or content filter.
+          - `cancelled` when the caller cancels the turn, including barge-in.
+          - `error` when the turn or session fails.
+
+          Instrumentations SHOULD NOT set `gen_ai.operation.status` when the turn
+          completes normally.
       - ref: gen_ai.usage.reasoning.output_tokens
         requirement_level:
           recommended: When applicable.
@@ -588,6 +619,18 @@ spans:
           cross-provider enum. For a background or streamed response this conveys whether generation
           is still queued or in progress, or has reached a terminal state such as completed, failed,
           or cancelled.
+      - ref: gen_ai.operation.status
+        requirement_level:
+          recommended: When applicable.
+        note: |
+          `gen_ai.operation.status` describes the fetch operation, not the fetched
+          response. Instrumentations SHOULD set it to:
+
+          - `cancelled` when the caller closes the fetched stream before the final response arrives.
+          - `error` when the fetch fails, including when the fetched stream ends before the final response arrives.
+
+          Instrumentations SHOULD NOT set `gen_ai.operation.status` when the fetch
+          succeeds.
       - ref: gen_ai.response.finish_reasons
         requirement_level: recommended
         note: >

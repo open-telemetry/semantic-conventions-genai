@@ -282,6 +282,8 @@ def run_chat_tool_call():
         if resp.usage:
             span.set_attribute("gen_ai.usage.input_tokens", resp.usage.prompt_tokens)
             span.set_attribute("gen_ai.usage.output_tokens", resp.usage.completion_tokens)
+        if any(c.finish_reason == "tool_calls" for c in resp.choices):
+            span.set_attribute("gen_ai.operation.status", "tool_call")
         tool_calls = getattr(resp.choices[0].message, "tool_calls", None)
         if tool_calls:
             # LiteLLM returns the tool call; running it is app code LiteLLM never

@@ -199,6 +199,8 @@ def run_chat_tool_call(client):
         if resp.usage:
             span.set_attribute("gen_ai.usage.input_tokens", resp.usage.prompt_tokens)
             span.set_attribute("gen_ai.usage.output_tokens", resp.usage.completion_tokens)
+        if any(c.finish_reason == "tool_calls" for c in resp.choices):
+            span.set_attribute("gen_ai.operation.status", "tool_call")
         choice = resp.choices[0]
         if choice.message.tool_calls:
             # The client returns the tool call; running it is app code the client

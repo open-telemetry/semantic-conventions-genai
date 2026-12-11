@@ -180,6 +180,8 @@ def run_chat(handler):
         inv.response_model_name = resp.model  # -> gen_ai.response.model
         inv.response_id = resp.id  # -> gen_ai.response.id
         inv.finish_reasons = [resp.stop_reason]  # -> gen_ai.response.finish_reasons
+        if resp.stop_reason == "tool_use":
+            inv.attributes["gen_ai.operation.status"] = "tool_call"
 
         if resp.usage:
             service_tier = resp.usage.service_tier
@@ -279,6 +281,8 @@ def run_chat_with_tool_result(handler):
         inv.response_model_name = resp.model  # -> gen_ai.response.model
         inv.response_id = resp.id  # -> gen_ai.response.id
         inv.finish_reasons = [resp.stop_reason]  # -> gen_ai.response.finish_reasons
+        if resp.stop_reason == "tool_use":
+            inv.attributes["gen_ai.operation.status"] = "tool_call"
 
         if resp.usage:
             inv.input_tokens = resp.usage.input_tokens  # -> gen_ai.usage.input_tokens
@@ -345,6 +349,14 @@ def run_chat_streaming_close(handler, client, *, close_early=True):
         finally:
             if not inv.finish_reasons:
                 inv.finish_reasons = [stream.finish_reason]
+            if stream.error is not None or "error" in inv.finish_reasons:
+                inv.attributes["gen_ai.operation.status"] = "error"
+            elif stream.closed_early:
+                inv.attributes["gen_ai.operation.status"] = "cancelled"
+            elif inv.finish_reasons[0] == "tool_use":
+                inv.attributes["gen_ai.operation.status"] = "tool_call"
+            elif inv.finish_reasons[0] in ("max_tokens", "refusal", "model_context_window_exceeded"):
+                inv.attributes["gen_ai.operation.status"] = "incomplete"
             if text:
                 inv.output_messages = [OutputMessage(role="assistant", parts=[Text(content=text)])]
             record_inference_usage(inv, request_model, host, port, error=stream.error)
@@ -609,6 +621,8 @@ def run_compaction(handler):
         inv.response_model_name = resp.model  # -> gen_ai.response.model
         inv.response_id = resp.id  # -> gen_ai.response.id
         inv.finish_reasons = [resp.stop_reason]  # -> gen_ai.response.finish_reasons
+        if resp.stop_reason == "tool_use":
+            inv.attributes["gen_ai.operation.status"] = "tool_call"
 
         if resp.usage:
             inv.input_tokens = resp.usage.input_tokens  # -> gen_ai.usage.input_tokens
@@ -687,6 +701,8 @@ def run_chat_with_document_input(handler):
         inv.response_model_name = resp.model  # -> gen_ai.response.model
         inv.response_id = resp.id  # -> gen_ai.response.id
         inv.finish_reasons = [resp.stop_reason]  # -> gen_ai.response.finish_reasons
+        if resp.stop_reason == "tool_use":
+            inv.attributes["gen_ai.operation.status"] = "tool_call"
 
         if resp.usage:
             cache_creation = getattr(resp.usage, "cache_creation_input_tokens", None) or 0
@@ -767,6 +783,8 @@ def run_chat_with_image_input(handler):
         inv.response_model_name = resp.model  # -> gen_ai.response.model
         inv.response_id = resp.id  # -> gen_ai.response.id
         inv.finish_reasons = [resp.stop_reason]  # -> gen_ai.response.finish_reasons
+        if resp.stop_reason == "tool_use":
+            inv.attributes["gen_ai.operation.status"] = "tool_call"
 
         if resp.usage:
             cache_creation = getattr(resp.usage, "cache_creation_input_tokens", None) or 0
@@ -852,6 +870,8 @@ def run_chat_with_search_result_input(handler):
         inv.response_model_name = resp.model  # -> gen_ai.response.model
         inv.response_id = resp.id  # -> gen_ai.response.id
         inv.finish_reasons = [resp.stop_reason]  # -> gen_ai.response.finish_reasons
+        if resp.stop_reason == "tool_use":
+            inv.attributes["gen_ai.operation.status"] = "tool_call"
 
         if resp.usage:
             inv.input_tokens = resp.usage.input_tokens  # -> gen_ai.usage.input_tokens
