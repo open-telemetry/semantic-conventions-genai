@@ -7,7 +7,7 @@ from haystack.components.builders import PromptBuilder
 from haystack.components.retrievers.in_memory import InMemoryBM25Retriever
 from haystack.document_stores.in_memory import InMemoryDocumentStore
 from haystack.telemetry._telemetry import telemetry
-from opentelemetry.trace import StatusCode
+from opentelemetry.trace import StatusCode, use_span
 from reference_shared import (
     flush_and_shutdown,
     invocation_scope,
@@ -38,6 +38,32 @@ _retrieval_duration = _reference_meter.create_histogram(
         10,
         30,
         60,
+    ],
+)
+
+_workflow_duration = _reference_meter.create_histogram(
+    "gen_ai.invoke_agent.duration",
+    unit="s",
+    description="The end-to-end duration of a single in-process agent, workflow, or framework entrypoint invocation.",
+    explicit_bucket_boundaries_advisory=[
+        0.1,
+        0.25,
+        0.5,
+        1,
+        2.5,
+        5,
+        10,
+        30,
+        60,
+        120,
+        300,
+        600,
+        1800,
+        3600,
+        7200,
+        21600,
+        43200,
+        86400,
     ],
 )
 
@@ -90,8 +116,20 @@ def run_workflow(document_store: InMemoryDocumentStore, query_text: str) -> None
     span_attributes: dict[str, str | bool] = {"gen_ai.operation.name": "invoke_workflow"}
     if is_root_invocation():
         span_attributes["gen_ai.agent.invocation.root"] = True
-    with _reference_tracer.start_as_current_span("invoke_workflow", attributes=span_attributes), invocation_scope():
-        result = pipeline.run({"retriever": {"query": query_text, "top_k": 1}})
+    start_time = time.time_ns()
+    span = _reference_tracer.start_span("invoke_workflow", attributes=span_attributes, start_time=start_time)
+    try:
+        with use_span(span), invocation_scope():
+            result = pipeline.run({"retriever": {"query": query_text, "top_k": 1}})
+    except Exception as error:
+        error_type = type(error).__qualname__
+        span.set_attribute("error.type", error_type)
+        span_attributes["error.type"] = error_type
+        raise
+    finally:
+        end_time = time.time_ns()
+        span.end(end_time=end_time)
+        _workflow_duration.record((end_time - start_time) / 1_000_000_000, span_attributes)
 
     prompt = result["prompt_builder"]["prompt"]
     assert prompt == f"Context: {SEATTLE_DOCUMENT}", prompt

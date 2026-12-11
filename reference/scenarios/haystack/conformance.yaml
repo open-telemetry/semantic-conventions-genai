@@ -26,3 +26,6 @@ scenarios:
           count: 1
           attributes:
             gen_ai.agent.invocation.root: true
+    metrics:
+      - gen_ai.invoke_agent.duration
+      - gen_ai.retrieval.duration
