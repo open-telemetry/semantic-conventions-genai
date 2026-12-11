@@ -1,17 +1,21 @@
 # agent-framework
 
-Microsoft Agent Framework is an **agent framework** with built-in OpenTelemetry
-instrumentation, so this scenario turns that on
-(`enable_sensitive_telemetry`) and exercises the library rather than wrapping
-it. It owns agents, workflows and tool execution, and its chat clients report
-the model call themselves. Native telemetry emits model-call spans and duration
-measurements; this scenario publishes those durations as
-`gen_ai.client.inference.duration` with an OTel SDK view.
+Microsoft Agent Framework runs agents, workflows, and tools in process. This
+scenario disables the framework's native OpenTelemetry spans, metrics, and logs
+with `disable_instrumentation()` and records spans at the framework's execution
+boundaries.
+
+The chat clients still call the mock server through the OpenAI SDK. Model-call
+spans and duration belong to the [OpenAI scenario](../openai/README.md).
+
+The weather tool returns a structured forecast that the scenario records as
+`gen_ai.tool.call.result`. The skill tools return plain text, so their spans
+omit this attribute, which only accepts objects.
 
 | Operation | Should be instrumented here | Status |
 | --- | --- | --- |
-| inference (`chat`) | Yes — the chat client reports the model call | ✅ Implemented (native) |
-| invoke_agent (internal) | Yes — `Agent.run` | ✅ Implemented (native) |
-| invoke_workflow | Yes — a `WorkflowBuilder` graph run | ❌ Not implemented |
-| execute_tool | Yes — the framework's tool loop runs the tool | ✅ Implemented (native) |
-| skills | Yes — `SkillsProvider` exposes the skill lifecycle as tools | ✅ Implemented |
+| inference (`chat`) | No, the chat clients delegate to the OpenAI SDK | ➖ Delegated |
+| invoke_agent (internal) | Yes, agent middleware observes `Agent.run` | ✅ Implemented |
+| invoke_workflow | Yes, `Workflow.run` exposes the workflow name | ✅ Implemented |
+| execute_tool | Yes, the tool loop calls `FunctionTool.invoke` | ✅ Implemented |
+| skills | Yes, `SkillsProvider` creates the tools for loading a skill, reading a resource, and running a script | ✅ Implemented |
