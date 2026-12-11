@@ -69,11 +69,17 @@ metrics:
     unit: "s"
     brief: 'GenAI operation duration.'
     note: >
-      This metric SHOULD NOT be reported for inference, embeddings, execute tool, or invoke agent client
-      operations; use `gen_ai.client.inference.duration`, `gen_ai.client.embeddings.duration`,
-      `gen_ai.execute_tool.duration`, or `gen_ai.client.invoke_agent.duration` instead.
+      Applies only to client operations that do not have a dedicated duration metric:
+      `create_agent`, `fetch_response`, `create_memory_store`, `search_memory`,
+      `create_memory`, `update_memory`, `upsert_memory`, `delete_memory`, and
+      `delete_memory_store`.
 
-      This metric SHOULD NOT be reported for retrieval operations.
+      Instrumentations SHOULD NOT report this metric for other operations (for
+      example, `realtime_inference` or `user_speech`), and SHOULD use dedicated
+      metrics for inference (`gen_ai.client.inference.duration`), embeddings
+      (`gen_ai.client.embeddings.duration`), execute tool
+      (`gen_ai.execute_tool.duration`), retrieval (`gen_ai.retrieval.duration`),
+      and client invoke agent (`gen_ai.client.invoke_agent.duration`).
     stability: development
     annotations:
       code_generation:
@@ -82,6 +88,16 @@ metrics:
     attributes:
       - ref_group: metric_attributes.gen_ai
       - ref_group: attributes.gen_ai.error
+      - ref: gen_ai.operation.name
+        annotations:
+          markdown:
+            omit_enum_table: true
+        requirement_level: required
+        examples: ["create_agent", "fetch_response", "search_memory"]
+        note: >
+          SHOULD be one of `create_agent`, `fetch_response`, `create_memory_store`,
+          `search_memory`, `create_memory`, `update_memory`, `upsert_memory`,
+          `delete_memory`, or `delete_memory_store`.
       - ref: gen_ai.provider.name
         requirement_level:
           conditionally_required: If the operation involves a call to a GenAI provider.
