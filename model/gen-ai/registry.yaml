@@ -102,7 +102,7 @@ attributes:
   - key: gen_ai.request.model
     type: string
     brief: The name of the GenAI model a request is being made to.
-    examples: 'gpt-4'
+    examples: ['gpt-4']
     stability: development
   - key: gen_ai.request.max_tokens
     type: int

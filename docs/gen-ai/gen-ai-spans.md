@@ -345,15 +345,12 @@ Use `update_memory` when the caller requests modification of known existing memo
 Use `upsert_memory` when the caller invokes a public API that may create, update, or consolidate
 memory records without the caller choosing which.
 
-**Span kind** SHOULD be `CLIENT` and MAY be set to `INTERNAL` on spans representing
-calls to memory systems running in the same process. It's RECOMMENDED to use `CLIENT` kind
-when the memory system being instrumented usually runs in a different process than its
-client or when the memory call happens over instrumented protocol such as HTTP.
-
 For `delete_memory`, lack of `gen_ai.memory.record.id` may indicate that
 the operation intends to delete all memory records in the specified store.
 
 **Span name:** MUST follow the overall [guidelines for span names](https://opentelemetry.io/docs/specs/otel/trace/api/#span). It SHOULD be `{gen_ai.operation.name}`.
+
+**Span kind** SHOULD be `CLIENT`.
 
 **Span status** SHOULD follow the [Recording Errors](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/recording-errors.md) document.
 
