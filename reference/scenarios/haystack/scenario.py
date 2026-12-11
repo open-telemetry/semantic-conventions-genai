@@ -6,6 +6,7 @@ from haystack import Document, Pipeline
 from haystack.components.builders import PromptBuilder
 from haystack.components.retrievers.in_memory import InMemoryBM25Retriever
 from haystack.document_stores.in_memory import InMemoryDocumentStore
+from haystack.telemetry._telemetry import telemetry
 from opentelemetry.trace import StatusCode
 from reference_shared import (
     flush_and_shutdown,
@@ -98,6 +99,7 @@ def run_workflow(document_store: InMemoryDocumentStore, query_text: str) -> None
 
 
 def main():
+    assert telemetry is None, "Haystack usage telemetry must be disabled before import"
     print("=== Reference Implementation: Haystack ===")
     document_store = InMemoryDocumentStore()
     document_store.write_documents(
