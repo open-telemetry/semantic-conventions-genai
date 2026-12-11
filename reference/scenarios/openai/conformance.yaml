@@ -164,3 +164,43 @@ scenarios:
             gen_ai.operation.name: chat
             gen_ai.response.finish_reasons: [interrupted]
           type: gen_ai.client.inference
+  fetch_response:
+    run: uv run --frozen --python 3.12 --project . python -c 'import scenario; scenario.main(fetch_response_only=True)'
+    # A fetch records its duration but performs no inference. Any token
+    # usage metric in this isolated scenario is therefore unexpected.
+    metrics:
+      - gen_ai.client.operation.duration
+    expected_violations:
+      - id: genai_expected_attribute_missing
+        context:
+          missing_attribute: gen_ai.response.finish_reasons
+          operation: fetch_response
+        reason: A fetch of a response still in progress has no finish reason, and the fetch error span has no response.
+      - id: genai_expected_attribute_missing
+        context:
+          missing_attribute: gen_ai.response.model
+          operation: fetch_response
+        reason: Error span has no response; the conformance policy does not skip response attributes on error spans.
+      - id: genai_expected_attribute_missing
+        context:
+          missing_attribute: gen_ai.response.status
+          operation: fetch_response
+        reason: Error span has no response; the conformance policy does not skip response attributes on error spans.
+      - id: genai_expected_attribute_missing
+        context:
+          missing_attribute: gen_ai.usage.input_tokens
+          operation: fetch_response
+        reason: A fetched response without usage, such as one still in progress or failed, carries no token counts, and the fetch error span has no response.
+      - id: genai_expected_attribute_missing
+        context:
+          missing_attribute: gen_ai.usage.output_tokens
+          operation: fetch_response
+        reason: A fetched response without usage, such as one still in progress or failed, carries no token counts, and the fetch error span has no response.
+    spans:
+      - match:
+          attributes:
+            gen_ai.operation.name: fetch_response
+          kind: client
+          type: gen_ai.fetch_response.client
+        expect:
+          count: 9
