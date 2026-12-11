@@ -183,7 +183,7 @@ def run_chat_tool_call_reference(client):
         span.set_attribute("gen_ai.response.id", resp.id)
         finish_reasons = [str(c.finish_reason) if c.finish_reason else "error" for c in resp.choices]
         span.set_attribute("gen_ai.response.finish_reasons", finish_reasons)
-        if "tool_calls" in finish_reasons:
+        if any(getattr(c.finish_reason, "value", c.finish_reason) == "tool_calls" for c in resp.choices):
             span.set_attribute("gen_ai.operation.status", "tool_call")
         if resp.usage:
             span.set_attribute("gen_ai.usage.input_tokens", resp.usage.prompt_tokens)

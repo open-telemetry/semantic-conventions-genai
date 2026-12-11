@@ -905,6 +905,9 @@ def run_chat_streaming_reference(client, *, close_early=False):
                 span.set_attribute("gen_ai.response.finish_reasons", finish_reasons)
             if stream.error is not None or "error" in finish_reasons:
                 span.set_attribute("gen_ai.operation.status", "error")
+                if stream.error is None:
+                    span.set_status(StatusCode.ERROR)
+                    span.set_attribute("error.type", "_OTHER")
             elif stream.closed_early and (
                 not seen_choice_indexes or any(index not in finish_reasons_by_index for index in seen_choice_indexes)
             ):
@@ -1145,6 +1148,9 @@ def run_chat_streaming_timing_checks():
                 assert spans[0].status.status_code.name == "UNSET"
             elif stream_deltas:
                 assert spans[0].attributes["gen_ai.response.finish_reasons"] == (end_reason or "error",)
+                if end_reason is None:
+                    assert spans[0].attributes["error.type"] == "_OTHER"
+                    assert spans[0].status.status_code == StatusCode.ERROR
             metric_attributes = dict(record_usage.call_args.args[1])
             assert "error.type" not in metric_attributes
             if stream_error:
@@ -1843,10 +1849,12 @@ def _emit_fetch_response_span(client, response_id, starting_after=None, stream=F
                 finish_reason = finish_reason or fetched_stream.finish_reason
                 if fetched is None:
                     span.set_attribute("gen_ai.response.finish_reasons", [finish_reason])
-                    span.set_attribute(
-                        "gen_ai.operation.status",
-                        "cancelled" if fetched_stream.closed_early else "error",
-                    )
+                    if fetched_stream.closed_early:
+                        span.set_attribute("gen_ai.operation.status", "cancelled")
+                    else:
+                        span.set_attribute("gen_ai.operation.status", "error")
+                        span.set_status(StatusCode.ERROR)
+                        span.set_attribute("error.type", "_OTHER")
                     return
             else:
                 fetched = client.responses.retrieve(response_id)
@@ -1857,7 +1865,12 @@ def _emit_fetch_response_span(client, response_id, starting_after=None, stream=F
             if status is not None:
                 span.set_attribute("gen_ai.response.status", status)
             if stream and responses_finish_reason(fetched) is None:
-                span.set_attribute("gen_ai.operation.status", "cancelled" if fetched_stream.closed_early else "error")
+                if fetched_stream.closed_early:
+                    span.set_attribute("gen_ai.operation.status", "cancelled")
+                else:
+                    span.set_attribute("gen_ai.operation.status", "error")
+                    span.set_status(StatusCode.ERROR)
+                    span.set_attribute("error.type", "_OTHER")
             if finish_reason is not None:
                 span.set_attribute("gen_ai.response.finish_reasons", [finish_reason])
             service_tier = getattr(fetched, "service_tier", None)
@@ -1923,18 +1936,39 @@ def run_fetch_response_reference(client):
     print("  [fetch_response] fetch a stored Responses API result by id (reference implementation)")
     request_model = "gpt-4o-mini"
 
-    # Create a background response first so there is a real id to poll. This
-    # create call is a separate inference operation and not part of the
-    # fetch_response spans below. The first fetch finds the response
+    # Create a background response first so there is a real id to poll. The
+    # create call is its own inference operation; the provider accepts it and
+    # returns before generation finishes. The first fetch finds the response
     # `in_progress`, without usage; the second finds it `completed`, and the
     # third gets the same response and usage again.
-    created = client.responses.create(
-        model=request_model,
-        instructions="You are a helpful assistant.",
-        input="Say hello.",
-        background=True,
-        store=True,
-    )
+    host, port = mock_server_host_port(MOCK_BASE_URL)
+    span_attributes = {
+        "gen_ai.operation.name": "chat",
+        "gen_ai.provider.name": "openai",
+        "gen_ai.request.model": request_model,
+        "openai.api.type": "responses",
+    }
+    if host:
+        span_attributes["server.address"] = host
+    if port is not None:
+        span_attributes["server.port"] = port
+    with _reference_tracer.start_as_current_span(
+        f"chat {request_model}", kind=SpanKind.CLIENT, attributes=span_attributes
+    ) as span:
+        span.set_attribute(
+            "gen_ai.input.messages", [{"role": "user", "parts": [{"type": "text", "content": "Say hello."}]}]
+        )
+        created = client.responses.create(
+            model=request_model,
+            instructions="You are a helpful assistant.",
+            input="Say hello.",
+            background=True,
+            store=True,
+        )
+        span.set_attribute("gen_ai.response.id", created.id)
+        span.set_attribute("gen_ai.response.model", created.model)
+        if created.status in ("queued", "in_progress"):
+            span.set_attribute("gen_ai.operation.status", "in_progress")
     for _ in range(3):
         _emit_fetch_response_span(client, created.id)
 
@@ -2117,8 +2151,9 @@ def run_fetch_response_checks():
         if not stream_error:
             assert span.attributes.get("gen_ai.response.status") == status
         assert span.attributes.get("gen_ai.response.finish_reasons") == ((expected,) if expected else None)
-        assert span.status.status_code == (StatusCode.ERROR if stream_error else StatusCode.UNSET)
-        assert ("error.type" in span.attributes) == stream_error
+        inferred_error = stream and not stream_error and not close_early and status in (None, "in_progress")
+        assert span.status.status_code == (StatusCode.ERROR if stream_error or inferred_error else StatusCode.UNSET)
+        assert ("error.type" in span.attributes) == (stream_error or inferred_error)
         # Usage mirrors the last fetched response received, even if the stream fails afterwards.
         usage = {key: value for key, value in span.attributes.items() if key.startswith("gen_ai.usage.")}
         expected_usage = {"gen_ai.usage.input_tokens": 1, "gen_ai.usage.output_tokens": 0}
