@@ -185,14 +185,14 @@ SHOULD leave it unset otherwise.
 **[17] `gen_ai.operation.status`:** Instrumentations SHOULD set `gen_ai.operation.status` for non-completed
 inference outcomes as follows:
 
+- `tool_call`: the model requested one or more tool calls (for example `tool_calls`, `tool_use`, `TOOL_CALL`, or `function_call` output items).
 - `incomplete`: generation stopped due to a limit or content filter (for example `length`, `max_tokens`, `content_filter`, or `refusal`).
 - `in_progress`: the request was accepted for background or queued generation that has not finished.
 - `cancelled`: the caller cancelled the operation or closed a stream early before completion.
 - `error`: the operation or stream failed.
 
 Instrumentations SHOULD NOT set `gen_ai.operation.status` when generation
-completes normally, including when the model returns tool calls
-(for example `tool_calls` or `tool_use`).
+completes normally.
 
 **[18] `gen_ai.request.previous_response.id`:** When available and if the request references a previous response.
 
@@ -470,11 +470,12 @@ reported following their own conventions.
 
 | Value | Description | Stability |
 | --- | --- | --- |
-| `cancelled` | The operation was cancelled before it completed. | ![Development](https://img.shields.io/badge/-development-blue) |
+| `cancelled` | The caller cancelled the operation before it completed. | ![Development](https://img.shields.io/badge/-development-blue) |
 | `error` | The operation ended with an error. | ![Development](https://img.shields.io/badge/-development-blue) |
 | `in_progress` | The operation is still running or queued, for example an asynchronous or background operation. | ![Development](https://img.shields.io/badge/-development-blue) |
-| `incomplete` | The operation stopped before completing its work, for example due to a token, turn, or budget limit, or a content filter. | ![Development](https://img.shields.io/badge/-development-blue) |
-| `requires_action` | The operation paused and requires external action or input to continue, for example human-in-the-loop approval, authentication, or client-side tool execution. | ![Development](https://img.shields.io/badge/-development-blue) |
+| `incomplete` | The operation returned a response without an error, but stopped before completing its work due to a provider or framework limit or filter (for example token, turn, or budget limit, or content filter). | ![Development](https://img.shields.io/badge/-development-blue) |
+| `requires_action` | The operation paused and requires external action or input to continue, for example human-in-the-loop approval or authentication. | ![Development](https://img.shields.io/badge/-development-blue) |
+| `tool_call` | The model requested one or more tool calls to be executed before continuing. | ![Development](https://img.shields.io/badge/-development-blue) |
 
 ---
 

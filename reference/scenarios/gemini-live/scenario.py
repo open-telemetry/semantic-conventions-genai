@@ -333,6 +333,8 @@ async def _run_generation(
         span.set_attribute("gen_ai.response.finish_reasons", [finish_reason])
         if finish_reason == "interrupted":
             span.set_attribute("gen_ai.operation.status", "cancelled")
+        elif finish_reason == "tool_call":
+            span.set_attribute("gen_ai.operation.status", "tool_call")
         span.set_attribute("gen_ai.output.messages", output_messages)
         if usage:
             if usage.prompt_token_count:

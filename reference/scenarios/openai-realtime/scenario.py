@@ -330,6 +330,7 @@ class _RealtimeDriver:
             }
         ]
         span.set_attribute("gen_ai.response.finish_reasons", ["tool_call"])
+        span.set_attribute("gen_ai.operation.status", "tool_call")
         span.set_attribute("gen_ai.output.messages", output_messages)
         self._set_usage(span, usage)
         span.end()

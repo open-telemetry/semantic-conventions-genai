@@ -890,6 +890,10 @@ attributes:
           value: "requires_action"
           brief: The operation paused and requires external action or input to continue, for example human-in-the-loop approval or authentication.
           stability: development
+        - id: tool_call
+          value: "tool_call"
+          brief: The model requested one or more tool calls to be executed before continuing.
+          stability: development
         - id: error
           value: "error"
           brief: The operation ended with an error.

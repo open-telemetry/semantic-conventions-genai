@@ -896,6 +896,8 @@ def run_chat_streaming_reference(client, *, close_early=False):
                 span.set_attribute("gen_ai.operation.status", "error")
             elif stream.closed_early:
                 span.set_attribute("gen_ai.operation.status", "cancelled")
+            elif "tool_calls" in finish_reasons:
+                span.set_attribute("gen_ai.operation.status", "tool_call")
             elif any(r in ("length", "content_filter") for r in finish_reasons):
                 span.set_attribute("gen_ai.operation.status", "incomplete")
             if text:

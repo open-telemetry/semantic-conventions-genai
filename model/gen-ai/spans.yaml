@@ -190,14 +190,14 @@ attribute_groups:
           Instrumentations SHOULD set `gen_ai.operation.status` for non-completed
           inference outcomes as follows:
 
+          - `tool_call`: the model requested one or more tool calls (for example `tool_calls`, `tool_use`, `TOOL_CALL`, or `function_call` output items).
           - `incomplete`: generation stopped due to a limit or content filter (for example `length`, `max_tokens`, `content_filter`, or `refusal`).
           - `in_progress`: the request was accepted for background or queued generation that has not finished.
           - `cancelled`: the caller cancelled the operation or closed a stream early before completion.
           - `error`: the operation or stream failed.
 
           Instrumentations SHOULD NOT set `gen_ai.operation.status` when generation
-          completes normally, including when the model returns tool calls
-          (for example `tool_calls` or `tool_use`).
+          completes normally.
       - ref: gen_ai.response.service_tier
         requirement_level:
           conditionally_required: If and only if returned by the provider.
@@ -368,10 +368,10 @@ spans:
           recommended: When applicable.
         note: |
           Instrumentations SHOULD set `gen_ai.operation.status` for non-completed
-          realtime inference turns (for example `cancelled` on barge-in or explicit
-          cancellation, `incomplete` on a token limit or content filter, and `error`
-          when the generation or session fails), and SHOULD NOT set it when the turn
-          completes normally, including when the model requests a tool call.
+          realtime inference turns (for example `tool_call` when the model requests
+          a tool call, `cancelled` on barge-in or explicit cancellation, `incomplete`
+          on a token limit or content filter, and `error` when the generation or
+          session fails), and SHOULD NOT set it when the turn completes normally.
       - ref: gen_ai.usage.reasoning.output_tokens
         requirement_level:
           recommended: When applicable.
