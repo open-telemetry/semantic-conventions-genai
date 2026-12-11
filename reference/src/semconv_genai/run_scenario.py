@@ -55,12 +55,14 @@ def _parse_args(argv: list[str]) -> tuple[argparse.Namespace, list[str]]:
     args, extra = parser.parse_known_args(argv)
 
     if args.print_ci_matrix:
-        if args.all or args.keep_going or args.library or extra:
+        if args.all or args.keep_going or args.strict or args.library or extra:
             parser.error("--print-ci-matrix cannot be combined with scenario execution arguments")
         return args, []
 
     if args.all and args.library:
         parser.error("library cannot be provided together with --all")
+    if args.keep_going and not args.all:
+        parser.error("--keep-going requires --all")
     if not args.all and not args.library:
         parser.error("library is required unless --all is provided")
 
