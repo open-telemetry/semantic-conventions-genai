@@ -81,6 +81,14 @@ Run `uv run update-reports` to regenerate.
 | [Client Inference Time Per Output Chunk](reports/gen-ai-client-inference-time-per-output-chunk-metric.md) | ollama, openai, openai-agents |
 | [Client Embeddings Duration](reports/gen-ai-client-embeddings-duration-metric.md) | aws-bedrock, azure-ai-inference, azure-openai, cohere, google-genai, litellm, mistralai, ollama, openai |
 | [Client Embeddings Operation Input Tokens](reports/gen-ai-client-embeddings-operation-input-tokens-metric.md) | aws-bedrock, azure-ai-inference, azure-openai, cohere, litellm, mistralai, ollama, openai |
+| [Client Inference Operation Input Tokens](reports/gen-ai-client-inference-operation-input-tokens-metric.md) | anthropic, azure-openai, google-genai, groq, openai, openai-agents |
+| [Client Inference Operation Output Tokens](reports/gen-ai-client-inference-operation-output-tokens-metric.md) | anthropic, azure-openai, google-genai, groq, openai, openai-agents |
+| [Client Operation Duration](reports/gen-ai-client-operation-duration-metric.md) | openai |
+| [Client Inference Duration](reports/gen-ai-client-inference-duration-metric.md) | anthropic, groq, openai-agents |
+| [Client Inference Time To First Chunk](reports/gen-ai-client-inference-time-to-first-chunk-metric.md) | anthropic, openai, openai-agents |
+| [Client Inference Time Per Output Chunk](reports/gen-ai-client-inference-time-per-output-chunk-metric.md) | openai, openai-agents |
+| [Client Embeddings Duration](reports/gen-ai-client-embeddings-duration-metric.md) | aws-bedrock, azure-ai-inference, azure-openai, cohere, google-genai, litellm, mistralai, openai |
+| [Client Embeddings Operation Input Tokens](reports/gen-ai-client-embeddings-operation-input-tokens-metric.md) | aws-bedrock, azure-ai-inference, azure-openai, cohere, litellm, mistralai, openai |
 | [Server Request Duration](reports/gen-ai-server-request-duration-metric.md) | transformers |
 | [Server Time To First Token](reports/gen-ai-server-time-to-first-token-metric.md) | transformers |
 | [Server Time Per Output Token](reports/gen-ai-server-time-per-output-token-metric.md) | transformers |
