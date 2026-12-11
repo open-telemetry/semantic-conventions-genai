@@ -720,6 +720,13 @@ standard configuration options:
 - **Upload maximum queue size**: Specifies the maximum number of concurrent uploads to queue in background
   upload processing before dropping or throttling. Defaults to `20`.
   - Environment variable: `OTEL_INSTRUMENTATION_GENAI_UPLOAD_MAX_QUEUE_SIZE`
+- **Upload minimum size**: Specifies the minimum payload size in bytes required to upload content,
+  measured on the serialized bytes to be uploaded. Values MUST be non-negative integers. Defaults to `0`,
+  meaning no minimum size threshold. If an invalid or negative value is provided, instrumentations SHOULD
+  default to `0`. Instrumentations SHOULD skip uploading payloads smaller than this threshold and omit the
+  corresponding `*_ref` attribute. When content capture is set to `NO_CONTENT`, skipped content is neither
+  uploaded nor recorded on spans or events.
+  - Environment variable: `OTEL_INSTRUMENTATION_GENAI_UPLOAD_MIN_SIZE`
 
 Check out [LLM call examples](./non-normative/examples-llm-calls.md).
 
