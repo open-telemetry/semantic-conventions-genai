@@ -102,7 +102,7 @@ attributes:
   - key: gen_ai.request.model
     type: string
     brief: The name of the GenAI model a request is being made to.
-    examples: 'gpt-4'
+    examples: ['gpt-4']
     stability: development
   - key: gen_ai.request.max_tokens
     type: int
@@ -812,8 +812,6 @@ attributes:
         - id: fetch_response
           value: "fetch_response"
           brief: 'Fetch a previously generated model response by its identifier, without performing inference, such as [OpenAI Get a model response](https://platform.openai.com/docs/api-reference/responses/get)'
-          note: >
-             Instrumentations SHOULD NOT report token usage (as attributes or metrics) for this operation.
           stability: development
         - id: create_agent
           value: "create_agent"
