@@ -103,3 +103,13 @@ spans:
       - ref: client.port
         requirement_level:
           recommended: When `client.address` is set.
+      - ref: mcp.client.name
+        requirement_level:
+          recommended: >
+            When the span is reported by the MCP server and the client provided
+            its name.
+      - ref: mcp.client.version
+        requirement_level:
+          recommended: >
+            When the span is reported by the MCP server and the client provided
+            its version.
