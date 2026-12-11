@@ -156,6 +156,12 @@ attributes:
       The value of `clientInfo.name` that the client sends in the `initialize`
       request, or in the `io.modelcontextprotocol/clientInfo` request metadata
       when the protocol version has no `initialize` handshake.
+
+      The value is self-reported by the client and is not verified. It MUST NOT
+      be treated as an authenticated identity or as a security principal.
+
+      Instrumentations SHOULD record the value as the client sent it, without
+      normalizing it.
     examples: ["claude-code", "cursor-vscode", "Visual Studio Code"]
     stability: development
   - key: mcp.client.version
@@ -163,5 +169,11 @@ attributes:
     brief: The version of the MCP client implementation, as reported by the client.
     note: >
       The value of `clientInfo.version` from the same source as `mcp.client.name`.
+
+      The value is self-reported by the client and is not verified. It MUST NOT
+      be treated as an authenticated identity or as a security principal.
+
+      Instrumentations SHOULD record the value as the client sent it, without
+      normalizing it.
     examples: ["2.1.4"]
     stability: development
