@@ -384,6 +384,7 @@ def run_chat_reference(client):
             error_type = f"{type(e).__module__}.{type(e).__qualname__}"
             span.set_status(StatusCode.ERROR, str(e))
             span.set_attribute("error.type", error_type)
+            span.set_attribute("gen_ai.operation.status", "error")
             metric_attributes = usage_metric_attributes(request_model, None, host, port)
             metric_attributes["error.type"] = error_type
             _operation_input_tokens.record(0, metric_attributes)
@@ -499,6 +500,7 @@ def run_chat_parse_error_reference():
             error_type = f"{type(error).__module__}.{type(error).__qualname__}"
             span.set_status(StatusCode.ERROR, str(error))
             span.set_attribute("error.type", error_type)
+            span.set_attribute("gen_ai.operation.status", "error")
             span.set_attribute("gen_ai.response.id", completion.id)
             span.set_attribute("gen_ai.response.model", completion.model)
             span.set_attribute("gen_ai.response.finish_reasons", chat_finish_reasons(completion.choices))
@@ -883,12 +885,19 @@ def run_chat_streaming_reference(client, *, close_early=False):
                 span.set_attribute("gen_ai.response.model", model)
             if response_id:
                 span.set_attribute("gen_ai.response.id", response_id)
+            finish_reasons = []
             if seen_choice_indexes:
                 finish_reasons = [
                     finish_reasons_by_index.get(index, stream.finish_reason)
                     for index in range(max(seen_choice_indexes) + 1)
                 ]
                 span.set_attribute("gen_ai.response.finish_reasons", finish_reasons)
+            if stream.error is not None or "error" in finish_reasons:
+                span.set_attribute("gen_ai.operation.status", "error")
+            elif stream.closed_early:
+                span.set_attribute("gen_ai.operation.status", "cancelled")
+            elif any(r in ("length", "content_filter") for r in finish_reasons):
+                span.set_attribute("gen_ai.operation.status", "incomplete")
             if text:
                 output_message = {
                     "role": "assistant",
@@ -1817,6 +1826,10 @@ def _emit_fetch_response_span(client, response_id, starting_after=None, stream=F
                 finish_reason = finish_reason or fetched_stream.finish_reason
                 if fetched is None:
                     span.set_attribute("gen_ai.response.finish_reasons", [finish_reason])
+                    span.set_attribute(
+                        "gen_ai.operation.status",
+                        "cancelled" if fetched_stream.closed_early else "error",
+                    )
                     return
             else:
                 fetched = client.responses.retrieve(response_id)
@@ -1826,6 +1839,8 @@ def _emit_fetch_response_span(client, response_id, starting_after=None, stream=F
             status = getattr(fetched, "status", None)
             if status is not None:
                 span.set_attribute("gen_ai.response.status", status)
+            if stream and fetched_stream.closed_early:
+                span.set_attribute("gen_ai.operation.status", "cancelled")
             if finish_reason is not None:
                 span.set_attribute("gen_ai.response.finish_reasons", [finish_reason])
             service_tier = getattr(fetched, "service_tier", None)
@@ -1865,6 +1880,7 @@ def _emit_fetch_response_span(client, response_id, starting_after=None, stream=F
                     span.set_attributes(responses_usage_attributes(fetched))
             span.set_status(StatusCode.ERROR, str(e))
             span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
+            span.set_attribute("gen_ai.operation.status", "error")
             reference_event_logger().emit(
                 event_name="gen_ai.client.fetch_response.exception",
                 severity_number=SeverityNumber.WARN,

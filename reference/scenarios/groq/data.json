@@ -4,6 +4,7 @@
       "error.type",
       "gen_ai.input.messages",
       "gen_ai.operation.name",
+      "gen_ai.operation.status",
       "gen_ai.provider.name",
       "gen_ai.request.model",
       "gen_ai.request.service_tier",
@@ -39,6 +40,7 @@
     "gen_ai.client.inference.duration": [
       "error.type",
       "gen_ai.operation.name",
+      "gen_ai.operation.status",
       "gen_ai.provider.name",
       "gen_ai.request.model",
       "gen_ai.response.model",

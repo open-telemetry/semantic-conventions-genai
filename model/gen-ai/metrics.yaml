@@ -106,6 +106,9 @@ metrics:
       - ref_group: metric_attributes.gen_ai
       - ref_group: metric_attributes.gen_ai.inference
       - ref_group: attributes.gen_ai.error
+      - ref: gen_ai.operation.status
+        requirement_level:
+          recommended: When applicable.
   - name: gen_ai.client.embeddings.duration
     requirement_level: recommended
     instrument: histogram

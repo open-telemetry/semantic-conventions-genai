@@ -21,6 +21,7 @@
 
 | Attribute | Supporting Libraries |
 | --- | --- |
+| gen_ai.operation.status | [google-genai][google-genai@gemini-live], [openai][openai@openai-realtime] |
 | gen_ai.request.max_tokens | (none) |
 | gen_ai.request.reasoning.level | (none) |
 | gen_ai.response.finish_reasons | [google-genai][google-genai@gemini-live], [openai][openai@openai-realtime] |

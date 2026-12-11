@@ -345,6 +345,12 @@ def run_chat_streaming_close(handler, client, *, close_early=True):
         finally:
             if not inv.finish_reasons:
                 inv.finish_reasons = [stream.finish_reason]
+            if stream.error is not None or "error" in inv.finish_reasons:
+                inv.attributes["gen_ai.operation.status"] = "error"
+            elif stream.closed_early:
+                inv.attributes["gen_ai.operation.status"] = "cancelled"
+            elif inv.finish_reasons[0] in ("max_tokens", "refusal", "model_context_window_exceeded"):
+                inv.attributes["gen_ai.operation.status"] = "incomplete"
             if text:
                 inv.output_messages = [OutputMessage(role="assistant", parts=[Text(content=text)])]
             record_inference_usage(inv, request_model, host, port, error=stream.error)

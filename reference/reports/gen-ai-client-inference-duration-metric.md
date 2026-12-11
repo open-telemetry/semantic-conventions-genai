@@ -21,6 +21,7 @@
 
 | Attribute | Supporting Libraries |
 | --- | --- |
+| gen_ai.operation.status | [groq] |
 | gen_ai.response.model | [anthropic], [groq], [openai-agents] |
 | gen_ai.response.service_tier | [groq], [openai-agents] |
 | server.address | [anthropic], [groq], [openai-agents] |

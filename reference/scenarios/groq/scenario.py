@@ -135,7 +135,9 @@ def run_chat_reference(client):
                     span.set_attribute("gen_ai.usage.reasoning.output_tokens", reasoning_tokens)
         except Exception as exc:
             metric_attributes["error.type"] = type(exc).__name__
+            metric_attributes["gen_ai.operation.status"] = "error"
             span.set_attribute("error.type", type(exc).__name__)
+            span.set_attribute("gen_ai.operation.status", "error")
             span.set_status(StatusCode.ERROR)
             raise
         finally:
@@ -235,14 +237,18 @@ def run_chat_streaming_reference(client):
                         # The SDK yields the provider error as data and may finish normally.
                         error_type = "groq.stream_error"
                         metric_attributes["error.type"] = error_type
+                        metric_attributes["gen_ai.operation.status"] = "error"
                         span.set_attribute("error.type", error_type)
+                        span.set_attribute("gen_ai.operation.status", "error")
                         span.set_status(StatusCode.ERROR)
                         if not finish_reasons:
                             finish_reasons.append("error")
                         break
         except Exception as exc:
             metric_attributes["error.type"] = type(exc).__name__
+            metric_attributes["gen_ai.operation.status"] = "error"
             span.set_attribute("error.type", type(exc).__name__)
+            span.set_attribute("gen_ai.operation.status", "error")
             span.set_status(StatusCode.ERROR)
             if streaming and not finish_reasons:
                 # The stream broke before the final chunk.
@@ -341,7 +347,9 @@ def run_chat_tool_call_reference(client):
                     span.set_attribute("gen_ai.usage.reasoning.output_tokens", reasoning_tokens)
         except Exception as exc:
             metric_attributes["error.type"] = type(exc).__name__
+            metric_attributes["gen_ai.operation.status"] = "error"
             span.set_attribute("error.type", type(exc).__name__)
+            span.set_attribute("gen_ai.operation.status", "error")
             span.set_status(StatusCode.ERROR)
             raise
         finally:
