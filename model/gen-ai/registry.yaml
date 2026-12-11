@@ -225,6 +225,9 @@ attributes:
   - key: gen_ai.response.finish_reasons
     type: string[]
     brief: Array of reasons the model stopped generating tokens, corresponding to each generation received.
+    deprecated:
+      reason: uncategorized
+      note: Replaced by `gen_ai.response.status` and `gen_ai.operation.status`.
     note: |
       Values correspond to generations in the same order as the returned
       choices/candidates.
@@ -247,44 +250,20 @@ attributes:
       - [interrupted]
     stability: development
   - key: gen_ai.response.status
-    type:
-      members:
-        - id: queued
-          value: "queued"
-          brief: The response has been accepted by the provider but generation has not started yet.
-          stability: development
-        - id: in_progress
-          value: "in_progress"
-          brief: The response is still being generated, for example a background or streamed response that has not finished.
-          stability: development
-        - id: completed
-          value: "completed"
-          brief: The response finished generating successfully.
-          stability: development
-        - id: incomplete
-          value: "incomplete"
-          brief: The response stopped before generation completed, for example because a token limit or content filter was reached.
-          stability: development
-        - id: failed
-          value: "failed"
-          brief: The response generation failed with an error.
-          stability: development
-        - id: cancelled
-          value: "cancelled"
-          brief: The response generation was cancelled before it completed.
-          stability: development
-    brief: The lifecycle status of a generated response, as reported by the provider when the response is fetched or polled.
-    note: >
-      This attribute captures the lifecycle state of a (possibly background or long-running)
-      generation, such as whether it is queued, still running, or has reached a terminal state.
-      It is distinct from `gen_ai.response.finish_reasons`, which describes why the model stopped
-      once it began producing output.
+    type: string
+    brief: The finish reason or status returned by the GenAI provider.
+    note: |
+      Instrumentations SHOULD set this attribute to the finish reason or status
+      exactly as returned by the provider, without normalization.
 
-      The value SHOULD be the provider's response status mapped onto the closest member of this
-      enum or a provider-specific value when none of these apply.
-      Semantic conventions for individual GenAI providers SHOULD document how their status
-      values map to this attribute.
-    examples: ['completed', 'in_progress']
+      If multiple choices are returned and all have the same finish reason,
+      instrumentations SHOULD record that value. If the finish reasons differ,
+      instrumentations SHOULD record them as a comma-separated list in choice order.
+
+      Instrumentations SHOULD NOT set this attribute when no response is received
+      or when any choice has no finish reason.
+      Normalized outcomes are recorded in `gen_ai.operation.status`.
+    examples: ['stop', 'end_turn', 'max_tokens', 'tool_calls', 'stop,length']
     stability: development
   - key: gen_ai.response.service_tier
     type: string
@@ -1218,9 +1197,7 @@ attributes:
       unless the field description says otherwise.
 
       Instrumentations MAY provide a way for users to filter or truncate
-      output messages. `gen_ai.response.finish_reasons` remains aligned with the
-      generations returned by the provider, not with a filtered or truncated
-      `gen_ai.output.messages` value.
+      output messages.
 
       When an operation ends in an error, this attribute SHOULD only be set
       when the operation produced output, including partial streamed output.

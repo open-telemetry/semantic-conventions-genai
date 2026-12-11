@@ -493,7 +493,7 @@ class OutputMessage(ChatMessage):
     finish_reason: Optional[Union[FinishReason, str]] = Field(
         default=None,
         description=(
-            "Deprecated: report finish reasons in `gen_ai.response.finish_reasons` instead. "
+            "Deprecated: report finish reasons in `gen_ai.response.status` instead. "
             "Reason for finishing the generation."
         ),
         deprecated=True,

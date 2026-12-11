@@ -31,7 +31,7 @@
 | Attribute | Supporting Libraries |
 | --- | --- |
 | gen_ai.conversation.compacted | [anthropic], [openai] |
-| gen_ai.operation.status | [anthropic], [aws-bedrock], [azure-ai-inference], [cohere], [groq], [litellm], [mistralai], [openai] |
+| gen_ai.operation.status | [anthropic], [aws-bedrock], [azure-ai-inference], [groq], [openai] |
 | gen_ai.request.frequency_penalty | [openai] |
 | gen_ai.request.max_tokens | [anthropic], [openai] |
 | gen_ai.request.presence_penalty | [openai] |
@@ -40,9 +40,9 @@
 | gen_ai.request.stop_sequences | [openai] |
 | gen_ai.request.temperature | [openai] |
 | gen_ai.request.top_p | [openai] |
-| gen_ai.response.finish_reasons | [anthropic], [aws-bedrock], [azure-ai-inference], [azure-openai], [claude-agent-sdk], [cohere], [google-genai], [groq], [litellm], [mistralai], [openai], [vertexai] |
 | gen_ai.response.id | [anthropic], [azure-ai-inference], [azure-openai], [claude-agent-sdk], [cohere], [google-genai], [groq], [litellm], [mistralai], [openai], [vertexai] |
 | gen_ai.response.model | [anthropic], [azure-ai-inference], [azure-openai], [claude-agent-sdk], [google-genai], [groq], [litellm], [mistralai], [openai], [vertexai] |
+| gen_ai.response.status | [anthropic], [aws-bedrock], [azure-ai-inference], [azure-openai], [claude-agent-sdk], [cohere], [google-genai], [groq], [litellm], [mistralai], [openai], [vertexai] |
 | gen_ai.response.time_to_first_chunk | [anthropic], [openai] |
 | gen_ai.usage.audio.cache_read.input_tokens | [google-genai], [vertexai] |
 | gen_ai.usage.audio.input_tokens | [google-genai], [openai], [vertexai] |

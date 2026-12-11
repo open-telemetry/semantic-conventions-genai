@@ -31,5 +31,5 @@ scenarios:
       - match:
           attributes:
             gen_ai.operation.name: chat
-            gen_ai.response.finish_reasons: [interrupted]
+            gen_ai.operation.status: cancelled
           type: gen_ai.client.inference

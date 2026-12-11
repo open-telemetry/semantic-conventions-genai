@@ -160,33 +160,28 @@ def record_inference_usage(usage, metric_attributes, *, record_missing=False, er
         _reasoning_output_tokens.add(reasoning_tokens, metric_attributes)
 
 
-def chat_finish_reasons(choices, expected_count=None):
-    """Return positional finish reasons, filling missing positions with error."""
-    finish_reasons_by_index = {choice.index: choice.finish_reason for choice in choices}
+def chat_response_status(finish_reasons_by_index, expected_count=None):
+    """Join raw per-choice finish reasons in choice order; None if any choice has none."""
     count = expected_count
     if count is None:
         count = max(finish_reasons_by_index, default=-1) + 1
-    return [finish_reasons_by_index.get(index) or "error" for index in range(count)]
-
-
-def responses_finish_reason(response):
-    """Map a terminal Responses API status to a finish reason."""
-    status = getattr(response, "status", None)
-    if status in (None, "queued", "in_progress"):
+    reasons = [finish_reasons_by_index.get(index) for index in range(count)]
+    if not reasons or None in reasons:
         return None
-    if status == "completed":
-        return "stop"
-    if status == "cancelled":
-        return "interrupted"
+    if len(set(reasons)) == 1:
+        return reasons[0]
+    return ",".join(reasons)
+
+
+def responses_status(response):
+    """Return `incomplete_details.reason` for incomplete responses, otherwise `status`."""
+    status = getattr(response, "status", None)
     if status == "incomplete":
         details = getattr(response, "incomplete_details", None)
         reason = getattr(details, "reason", None) if details else None
-        if reason == "max_output_tokens":
-            return "length"
-        if reason == "content_filter":
-            return "content_filter"
-        return "incomplete"
-    return "error"
+        if reason is not None:
+            return reason
+    return status
 
 
 def responses_usage_attributes(response):
@@ -324,10 +319,14 @@ def run_chat_reference(client):
             )
             span.set_attribute("gen_ai.response.model", resp.model)
             span.set_attribute("gen_ai.response.id", resp.id)
-            finish_reasons = chat_finish_reasons(resp.choices, expected_count=request_choice_count)
-            span.set_attribute("gen_ai.response.finish_reasons", finish_reasons)
+            response_status = chat_response_status(
+                {c.index: c.finish_reason for c in resp.choices}, expected_count=request_choice_count
+            )
+            if response_status is not None:
+                span.set_attribute("gen_ai.response.status", response_status)
+            finish_reasons = [c.finish_reason for c in resp.choices]
             operation_status = None
-            if "error" in finish_reasons:
+            if response_status is None:
                 operation_status = "error"
             elif any(r in ("length", "content_filter") for r in finish_reasons):
                 operation_status = "incomplete"
@@ -371,10 +370,11 @@ def run_chat_reference(client):
                 "gen_ai.request.service_tier": request_service_tier,
                 "gen_ai.response.id": resp.id,
                 "gen_ai.response.model": resp.model,
-                "gen_ai.response.finish_reasons": finish_reasons,
                 "gen_ai.input.messages": input_messages,
                 "gen_ai.output.messages": output_messages,
             }
+            if response_status is not None:
+                event_attrs["gen_ai.response.status"] = response_status
             if operation_status is not None:
                 event_attrs["gen_ai.operation.status"] = operation_status
             if resp.service_tier is not None:
@@ -514,7 +514,9 @@ def run_chat_parse_error_reference():
             span.set_attribute("gen_ai.operation.status", "error")
             span.set_attribute("gen_ai.response.id", completion.id)
             span.set_attribute("gen_ai.response.model", completion.model)
-            span.set_attribute("gen_ai.response.finish_reasons", chat_finish_reasons(completion.choices))
+            response_status = chat_response_status({c.index: c.finish_reason for c in completion.choices})
+            if response_status is not None:
+                span.set_attribute("gen_ai.response.status", response_status)
             usage = {}
             if completion.usage is not None:
                 usage["gen_ai.usage.input_tokens"] = completion.usage.prompt_tokens
@@ -584,9 +586,9 @@ def run_responses_compaction_reference(client):
         span.set_attribute("gen_ai.conversation.compacted", conversation_compacted)
         span.set_attribute("gen_ai.response.model", response.model)
         span.set_attribute("gen_ai.response.id", response.id)
-        finish_reason = responses_finish_reason(response)
-        if finish_reason is not None:
-            span.set_attribute("gen_ai.response.finish_reasons", [finish_reason])
+        response_status = responses_status(response)
+        if response_status is not None:
+            span.set_attribute("gen_ai.response.status", response_status)
         output_messages = responses_output_messages(response)
         if output_messages:
             span.set_attribute("gen_ai.output.messages", output_messages)
@@ -611,8 +613,8 @@ def run_responses_compaction_reference(client):
                 {"role": "user", "parts": [{"type": "text", "content": conversation[0]["content"]}]}
             ],
         }
-        if finish_reason is not None:
-            event_attrs["gen_ai.response.finish_reasons"] = [finish_reason]
+        if response_status is not None:
+            event_attrs["gen_ai.response.status"] = response_status
         if output_messages:
             event_attrs["gen_ai.output.messages"] = output_messages
         if response.service_tier is not None:
@@ -682,9 +684,9 @@ def run_responses_continuation_reference(client):
 
         span.set_attribute("gen_ai.response.model", response.model)
         span.set_attribute("gen_ai.response.id", response.id)
-        finish_reason = responses_finish_reason(response)
-        if finish_reason is not None:
-            span.set_attribute("gen_ai.response.finish_reasons", [finish_reason])
+        response_status = responses_status(response)
+        if response_status is not None:
+            span.set_attribute("gen_ai.response.status", response_status)
         output_messages = responses_output_messages(response)
         if output_messages:
             span.set_attribute("gen_ai.output.messages", output_messages)
@@ -711,8 +713,8 @@ def run_responses_continuation_reference(client):
                 {"role": "user", "parts": [{"type": "text", "content": continuation_conversation[0]["content"]}]}
             ],
         }
-        if finish_reason is not None:
-            event_attrs["gen_ai.response.finish_reasons"] = [finish_reason]
+        if response_status is not None:
+            event_attrs["gen_ai.response.status"] = response_status
         if output_messages:
             event_attrs["gen_ai.output.messages"] = output_messages
         if response.service_tier is not None:
@@ -786,9 +788,9 @@ def run_responses_roleless_tool_items_reference(client):
 
         span.set_attribute("gen_ai.response.model", response.model)
         span.set_attribute("gen_ai.response.id", response.id)
-        finish_reason = responses_finish_reason(response)
-        if finish_reason is not None:
-            span.set_attribute("gen_ai.response.finish_reasons", [finish_reason])
+        response_status = responses_status(response)
+        if response_status is not None:
+            span.set_attribute("gen_ai.response.status", response_status)
         output_messages = responses_output_messages(response)
         if output_messages:
             span.set_attribute("gen_ai.output.messages", output_messages)
@@ -896,21 +898,18 @@ def run_chat_streaming_reference(client, *, close_early=False):
                 span.set_attribute("gen_ai.response.model", model)
             if response_id:
                 span.set_attribute("gen_ai.response.id", response_id)
-            finish_reasons = []
+            response_status = None
             if seen_choice_indexes:
-                finish_reasons = [
-                    finish_reasons_by_index.get(index, stream.finish_reason)
-                    for index in range(max(seen_choice_indexes) + 1)
-                ]
-                span.set_attribute("gen_ai.response.finish_reasons", finish_reasons)
-            if stream.error is not None or "error" in finish_reasons:
+                response_status = chat_response_status(finish_reasons_by_index, max(seen_choice_indexes) + 1)
+            if response_status is not None:
+                span.set_attribute("gen_ai.response.status", response_status)
+            finish_reasons = list(finish_reasons_by_index.values())
+            if stream.error is not None or (stream.exhausted and seen_choice_indexes and response_status is None):
                 span.set_attribute("gen_ai.operation.status", "error")
                 if stream.error is None:
                     span.set_status(StatusCode.ERROR)
                     span.set_attribute("error.type", "_OTHER")
-            elif stream.closed_early and (
-                not seen_choice_indexes or any(index not in finish_reasons_by_index for index in seen_choice_indexes)
-            ):
+            elif stream.closed_early and response_status is None:
                 span.set_attribute("gen_ai.operation.status", "cancelled")
             elif any(r in ("length", "content_filter") for r in finish_reasons):
                 span.set_attribute("gen_ai.operation.status", "incomplete")
@@ -1134,7 +1133,7 @@ def run_chat_streaming_timing_checks():
             logs = log_exporter.get_finished_logs()
             assert len(logs) == (1 if stream_error else 0)
             if stream_error:
-                assert spans[0].attributes["gen_ai.response.finish_reasons"] == (finish_reason or "error",)
+                assert spans[0].attributes.get("gen_ai.response.status") == finish_reason
                 assert spans[0].attributes["error.type"] == "openai.APIError"
                 assert spans[0].status.status_code == StatusCode.ERROR
                 log = logs[0].log_record
@@ -1143,11 +1142,11 @@ def run_chat_streaming_timing_checks():
                 assert log.trace_id == spans[0].context.trace_id
                 assert log.span_id == spans[0].context.span_id
             elif close_early:
-                assert spans[0].attributes["gen_ai.response.finish_reasons"] == (finish_reason or "interrupted",)
+                assert spans[0].attributes.get("gen_ai.response.status") == finish_reason
                 assert "error.type" not in spans[0].attributes
                 assert spans[0].status.status_code.name == "UNSET"
             elif stream_deltas:
-                assert spans[0].attributes["gen_ai.response.finish_reasons"] == (end_reason or "error",)
+                assert spans[0].attributes.get("gen_ai.response.status") == end_reason
                 if end_reason is None:
                     assert spans[0].attributes["error.type"] == "_OTHER"
                     assert spans[0].status.status_code == StatusCode.ERROR
@@ -1298,7 +1297,9 @@ def run_chat_tool_call_reference(client):
         )
         span.set_attribute("gen_ai.response.model", resp.model)
         span.set_attribute("gen_ai.response.id", resp.id)
-        span.set_attribute("gen_ai.response.finish_reasons", chat_finish_reasons(resp.choices))
+        response_status = chat_response_status({c.index: c.finish_reason for c in resp.choices})
+        if response_status is not None:
+            span.set_attribute("gen_ai.response.status", response_status)
         if any(choice.finish_reason == "tool_calls" for choice in resp.choices):
             span.set_attribute("gen_ai.operation.status", "tool_call")
         usage = {}
@@ -1391,7 +1392,9 @@ def run_chat_with_document_input_reference(client):
         )
         span.set_attribute("gen_ai.response.model", resp.model)
         span.set_attribute("gen_ai.response.id", resp.id)
-        span.set_attribute("gen_ai.response.finish_reasons", chat_finish_reasons(resp.choices))
+        response_status = chat_response_status({c.index: c.finish_reason for c in resp.choices})
+        if response_status is not None:
+            span.set_attribute("gen_ai.response.status", response_status)
         output_messages = [
             {
                 "role": c.message.role,
@@ -1465,7 +1468,9 @@ def run_chat_image_reference(client):
         )
         span.set_attribute("gen_ai.response.model", resp.model)
         span.set_attribute("gen_ai.response.id", resp.id)
-        span.set_attribute("gen_ai.response.finish_reasons", chat_finish_reasons(resp.choices))
+        response_status = chat_response_status({c.index: c.finish_reason for c in resp.choices})
+        if response_status is not None:
+            span.set_attribute("gen_ai.response.status", response_status)
         output_messages = [
             {
                 "role": c.message.role,
@@ -1553,8 +1558,9 @@ def run_chat_audio_reference(client):
                 usage["gen_ai.usage.reasoning.output_tokens"] = ctd.reasoning_tokens
         span.set_attribute("gen_ai.response.model", resp.model)
         span.set_attribute("gen_ai.response.id", resp.id)
-        finish_reasons = chat_finish_reasons(resp.choices)
-        span.set_attribute("gen_ai.response.finish_reasons", finish_reasons)
+        response_status = chat_response_status({c.index: c.finish_reason for c in resp.choices})
+        if response_status is not None:
+            span.set_attribute("gen_ai.response.status", response_status)
         for attr, value in usage.items():
             span.set_attribute(attr, value)
         metric_attributes = usage_metric_attributes(request_model, resp.model, host, port)
@@ -1577,10 +1583,11 @@ def run_chat_audio_reference(client):
             "gen_ai.request.model": request_model,
             "gen_ai.response.id": resp.id,
             "gen_ai.response.model": resp.model,
-            "gen_ai.response.finish_reasons": finish_reasons,
             "gen_ai.input.messages": input_messages,
             "gen_ai.output.messages": output_messages,
         }
+        if response_status is not None:
+            event_attrs["gen_ai.response.status"] = response_status
         if resp.service_tier is not None:
             event_attrs["gen_ai.response.service_tier"] = resp.service_tier
         event_attrs.update(usage)
@@ -1744,9 +1751,9 @@ def run_responses_with_prompt_template_reference(client):
             span.set_attribute("gen_ai.response.service_tier", resp.service_tier)
             metric_attributes["gen_ai.response.service_tier"] = resp.service_tier
         record_inference_usage(usage, metric_attributes)
-        finish_reason = responses_finish_reason(resp)
-        if finish_reason is not None:
-            span.set_attribute("gen_ai.response.finish_reasons", [finish_reason])
+        response_status = responses_status(resp)
+        if response_status is not None:
+            span.set_attribute("gen_ai.response.status", response_status)
 
         event_attrs = {
             "gen_ai.operation.name": "chat",
@@ -1758,8 +1765,8 @@ def run_responses_with_prompt_template_reference(client):
             "gen_ai.response.id": resp.id,
             "gen_ai.response.model": resp.model,
         }
-        if finish_reason is not None:
-            event_attrs["gen_ai.response.finish_reasons"] = [finish_reason]
+        if response_status is not None:
+            event_attrs["gen_ai.response.status"] = response_status
         if output_text:
             event_attrs["gen_ai.output.messages"] = [
                 {"role": "assistant", "parts": [{"type": "text", "content": output_text}]}
@@ -1787,13 +1794,10 @@ def _emit_fetch_response_span(client, response_id, starting_after=None, stream=F
     value is derived from the retrieve-call boundary:
 
     - `gen_ai.response.id`, `gen_ai.response.model` come from the fetched object.
-    - `gen_ai.response.status` conveys the lifecycle state of the fetched response
-      (for example `completed` or `failed`), taken from the fetched `status` field.
-    - `gen_ai.response.finish_reasons` comes from the fetched status and incomplete
-      details. A non-streaming `queued` or `in_progress` response has no finish reason.
-      Before a final status, a caller close records `interrupted` and an unexpected
-      ending records `error`. A failed or incomplete generation leaves the fetch
-      span's status and `error.type` unset.
+    - `gen_ai.response.status` is the fetched `status` field, or
+      `incomplete_details.reason` when the status is `incomplete`. It is not
+      recorded when no response object arrives. A failed or incomplete generation
+      leaves the fetch span's status and `error.type` unset.
     - `gen_ai.system_instructions`, `gen_ai.output.messages`, and
       `gen_ai.tool.definitions` are the content carried by the fetched response.
       The original input messages are NOT part of the fetched response object,
@@ -1830,7 +1834,6 @@ def _emit_fetch_response_span(client, response_id, starting_after=None, stream=F
     with _reference_tracer.start_as_current_span(
         "fetch_response", kind=SpanKind.CLIENT, attributes=span_attributes, record_exception=False
     ) as span:
-        finish_reason = None
         fetched = None
         try:
             if stream:
@@ -1843,12 +1846,9 @@ def _emit_fetch_response_span(client, response_id, starting_after=None, stream=F
                         candidate = getattr(event, "response", None)
                         if candidate is not None:
                             fetched = candidate
-                            finish_reason = responses_finish_reason(candidate) or finish_reason
                         if close_early:
                             break
-                finish_reason = finish_reason or fetched_stream.finish_reason
                 if fetched is None:
-                    span.set_attribute("gen_ai.response.finish_reasons", [finish_reason])
                     if fetched_stream.closed_early:
                         span.set_attribute("gen_ai.operation.status", "cancelled")
                     else:
@@ -1858,21 +1858,18 @@ def _emit_fetch_response_span(client, response_id, starting_after=None, stream=F
                     return
             else:
                 fetched = client.responses.retrieve(response_id)
-                finish_reason = responses_finish_reason(fetched)
             span.set_attribute("gen_ai.response.id", fetched.id)
             span.set_attribute("gen_ai.response.model", fetched.model)
-            status = getattr(fetched, "status", None)
-            if status is not None:
-                span.set_attribute("gen_ai.response.status", status)
-            if stream and responses_finish_reason(fetched) is None:
+            response_status = responses_status(fetched)
+            if response_status is not None:
+                span.set_attribute("gen_ai.response.status", response_status)
+            if stream and fetched.status in (None, "queued", "in_progress"):
                 if fetched_stream.closed_early:
                     span.set_attribute("gen_ai.operation.status", "cancelled")
                 else:
                     span.set_attribute("gen_ai.operation.status", "error")
                     span.set_status(StatusCode.ERROR)
                     span.set_attribute("error.type", "_OTHER")
-            if finish_reason is not None:
-                span.set_attribute("gen_ai.response.finish_reasons", [finish_reason])
             service_tier = getattr(fetched, "service_tier", None)
             if service_tier is not None:
                 span.set_attribute("gen_ai.response.service_tier", service_tier)
@@ -1903,11 +1900,12 @@ def _emit_fetch_response_span(client, response_id, starting_after=None, stream=F
             span.set_attributes(responses_usage_attributes(fetched))
             print(f"    -> fetched {fetched.id} (status={getattr(fetched, 'status', None)})")
         except Exception as e:
-            if stream:
-                span.set_attribute("gen_ai.response.finish_reasons", [finish_reason or "error"])
-                if fetched is not None:
-                    # Keep the usage of the last response received before the stream failed.
-                    span.set_attributes(responses_usage_attributes(fetched))
+            if stream and fetched is not None:
+                response_status = responses_status(fetched)
+                if response_status is not None:
+                    span.set_attribute("gen_ai.response.status", response_status)
+                # Keep the usage of the last response received before the stream failed.
+                span.set_attributes(responses_usage_attributes(fetched))
             span.set_status(StatusCode.ERROR, str(e))
             span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
             span.set_attribute("gen_ai.operation.status", "error")
@@ -1930,7 +1928,7 @@ def run_fetch_response_reference(client):
     until the caller disconnects, and resumed from the last event's cursor to show
     `gen_ai.request.stream_cursor` being recorded. A final fetch retrieves a
     response whose original generation failed, to show that the fetch still
-    succeeds and the failure is conveyed through `gen_ai.response.finish_reasons`
+    succeeds and the failure is conveyed through `gen_ai.response.status`
     rather than as an error of the fetch.
     """
     print("  [fetch_response] fetch a stored Responses API result by id (reference implementation)")
@@ -1997,7 +1995,7 @@ def run_fetch_response_reference(client):
     _emit_fetch_response_span(client, background_id, starting_after=last_sequence_number, stream=True)
 
     # Fetch a response whose original generation failed. The fetch succeeds; the
-    # failure surfaces only via gen_ai.response.finish_reasons.
+    # failure surfaces only via gen_ai.response.status.
     _emit_fetch_response_span(client, "resp-failed-001")
 
 
@@ -2148,9 +2146,7 @@ def run_fetch_response_checks():
         (http_response,) = responses
         assert http_response.is_closed
         assert span.attributes.get("gen_ai.request.stream") == (True if stream else None)
-        if not stream_error:
-            assert span.attributes.get("gen_ai.response.status") == status
-        assert span.attributes.get("gen_ai.response.finish_reasons") == ((expected,) if expected else None)
+        assert span.attributes.get("gen_ai.response.status") == expected
         inferred_error = stream and not stream_error and not close_early and status in (None, "in_progress")
         assert span.status.status_code == (StatusCode.ERROR if stream_error or inferred_error else StatusCode.UNSET)
         assert ("error.type" in span.attributes) == (stream_error or inferred_error)
@@ -2161,18 +2157,18 @@ def run_fetch_response_checks():
 
     try:
         with patch(f"{__name__}._reference_tracer", tracer_provider.get_tracer("gen_ai.reference")):
-            for status, finish_reason in (
-                (None, "error"),
-                ("in_progress", "error"),
-                ("completed", "stop"),
-                ("incomplete", "length"),
-                ("failed", "error"),
+            for status, expected in (
+                (None, None),
+                ("in_progress", "in_progress"),
+                ("completed", "completed"),
+                ("incomplete", "max_output_tokens"),
+                ("failed", "failed"),
             ):
-                check_fetch(status, finish_reason)
-            check_fetch(None, "error", stream_error=True)
-            check_fetch("completed", "stop", stream_error=True)
-            check_fetch("in_progress", "interrupted", close_early=True)
-            check_fetch("cancelled", "interrupted", stream=False)
+                check_fetch(status, expected)
+            check_fetch(None, None, stream_error=True)
+            check_fetch("completed", "completed", stream_error=True)
+            check_fetch("in_progress", "in_progress", close_early=True)
+            check_fetch("cancelled", "cancelled", stream=False)
     finally:
         tracer_provider.shutdown()
     print("    -> fetch response checks passed")

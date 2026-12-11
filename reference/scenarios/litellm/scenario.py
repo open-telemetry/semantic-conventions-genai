@@ -101,7 +101,11 @@ def run_chat():
         )
         span.set_attribute("gen_ai.response.model", resp.model)
         span.set_attribute("gen_ai.response.id", resp.id)
-        span.set_attribute("gen_ai.response.finish_reasons", [c.finish_reason for c in resp.choices])
+        finish_reasons = [c.finish_reason for c in resp.choices]
+        response_status = None
+        if finish_reasons and all(finish_reasons):
+            response_status = finish_reasons[0] if len(set(finish_reasons)) == 1 else ",".join(finish_reasons)
+            span.set_attribute("gen_ai.response.status", response_status)
         span.set_attribute(
             "gen_ai.output.messages",
             [
@@ -124,7 +128,6 @@ def run_chat():
             "gen_ai.request.model": request_model,
             "gen_ai.response.id": resp.id,
             "gen_ai.response.model": resp.model,
-            "gen_ai.response.finish_reasons": [c.finish_reason for c in resp.choices],
             "gen_ai.input.messages": [
                 {"role": m["role"], "parts": [{"type": "text", "content": m["content"]}]} for m in request_messages
             ],
@@ -137,6 +140,8 @@ def run_chat():
                 if c.message.content
             ],
         }
+        if response_status:
+            event_attrs["gen_ai.response.status"] = response_status
         if resp.usage:
             event_attrs["gen_ai.usage.input_tokens"] = resp.usage.prompt_tokens
             event_attrs["gen_ai.usage.output_tokens"] = resp.usage.completion_tokens
@@ -200,10 +205,11 @@ def run_chat_streaming():
                     text += choice.delta.content
                 if choice.finish_reason is not None:
                     finish_reasons_by_index[choice.index] = choice.finish_reason
-        if seen_choice_indexes:
+        finish_reasons = [finish_reasons_by_index.get(index) for index in sorted(seen_choice_indexes)]
+        if finish_reasons and all(finish_reasons):
             span.set_attribute(
-                "gen_ai.response.finish_reasons",
-                [finish_reasons_by_index.get(index, "error") for index in range(max(seen_choice_indexes) + 1)],
+                "gen_ai.response.status",
+                finish_reasons[0] if len(set(finish_reasons)) == 1 else ",".join(finish_reasons),
             )
         if response_id:
             span.set_attribute("gen_ai.response.id", response_id)
@@ -278,7 +284,12 @@ def run_chat_tool_call():
         )
         span.set_attribute("gen_ai.response.model", resp.model)
         span.set_attribute("gen_ai.response.id", resp.id)
-        span.set_attribute("gen_ai.response.finish_reasons", [c.finish_reason for c in resp.choices])
+        finish_reasons = [c.finish_reason for c in resp.choices]
+        if finish_reasons and all(finish_reasons):
+            span.set_attribute(
+                "gen_ai.response.status",
+                finish_reasons[0] if len(set(finish_reasons)) == 1 else ",".join(finish_reasons),
+            )
         if resp.usage:
             span.set_attribute("gen_ai.usage.input_tokens", resp.usage.prompt_tokens)
             span.set_attribute("gen_ai.usage.output_tokens", resp.usage.completion_tokens)

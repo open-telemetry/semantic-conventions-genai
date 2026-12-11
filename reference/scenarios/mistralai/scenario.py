@@ -107,8 +107,11 @@ def run_chat(client):
             span.set_attribute("gen_ai.response.model", resp.model)
         if resp.id:
             span.set_attribute("gen_ai.response.id", resp.id)
-        if resp.choices:
-            span.set_attribute("gen_ai.response.finish_reasons", [c.finish_reason or "error" for c in resp.choices])
+        finish_reasons = [c.finish_reason for c in resp.choices]
+        response_status = None
+        if finish_reasons and all(finish_reasons):
+            response_status = finish_reasons[0] if len(set(finish_reasons)) == 1 else ",".join(finish_reasons)
+            span.set_attribute("gen_ai.response.status", response_status)
         if resp.usage:
             span.set_attribute("gen_ai.usage.input_tokens", resp.usage.prompt_tokens)
             span.set_attribute("gen_ai.usage.output_tokens", resp.usage.completion_tokens)
@@ -133,8 +136,8 @@ def run_chat(client):
             event_attrs["gen_ai.response.model"] = resp.model
         if resp.id:
             event_attrs["gen_ai.response.id"] = resp.id
-        if resp.choices:
-            event_attrs["gen_ai.response.finish_reasons"] = [c.finish_reason or "error" for c in resp.choices]
+        if response_status:
+            event_attrs["gen_ai.response.status"] = response_status
         if resp.usage:
             event_attrs["gen_ai.usage.input_tokens"] = resp.usage.prompt_tokens
             event_attrs["gen_ai.usage.output_tokens"] = resp.usage.completion_tokens
@@ -194,8 +197,12 @@ def run_chat_tool_call(client):
             span.set_attribute("gen_ai.response.model", resp.model)
         if resp.id:
             span.set_attribute("gen_ai.response.id", resp.id)
-        if resp.choices:
-            span.set_attribute("gen_ai.response.finish_reasons", [c.finish_reason or "error" for c in resp.choices])
+        finish_reasons = [c.finish_reason for c in resp.choices]
+        if finish_reasons and all(finish_reasons):
+            span.set_attribute(
+                "gen_ai.response.status",
+                finish_reasons[0] if len(set(finish_reasons)) == 1 else ",".join(finish_reasons),
+            )
         if resp.usage:
             span.set_attribute("gen_ai.usage.input_tokens", resp.usage.prompt_tokens)
             span.set_attribute("gen_ai.usage.output_tokens", resp.usage.completion_tokens)
@@ -263,11 +270,12 @@ def run_chat_streaming(client):
             span.set_attribute("gen_ai.response.model", response_model)
         if response_id:
             span.set_attribute("gen_ai.response.id", response_id)
-        if seen_choice_indexes:
-            finish_reasons = [
-                finish_reasons_by_index.get(index, "error") for index in range(max(seen_choice_indexes) + 1)
-            ]
-            span.set_attribute("gen_ai.response.finish_reasons", finish_reasons)
+        finish_reasons = [finish_reasons_by_index.get(index) for index in sorted(seen_choice_indexes)]
+        if finish_reasons and all(finish_reasons):
+            span.set_attribute(
+                "gen_ai.response.status",
+                finish_reasons[0] if len(set(finish_reasons)) == 1 else ",".join(finish_reasons),
+            )
         if input_tokens is not None:
             span.set_attribute("gen_ai.usage.input_tokens", input_tokens)
         if output_tokens is not None:

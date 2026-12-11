@@ -23,7 +23,6 @@
 | Attribute | Supporting Libraries |
 | --- | --- |
 | gen_ai.operation.status | [openai] |
-| gen_ai.response.finish_reasons | [openai] |
 | gen_ai.response.model | [openai] |
 | gen_ai.response.status | [openai] |
 | gen_ai.usage.cache_read.input_tokens | [openai] |

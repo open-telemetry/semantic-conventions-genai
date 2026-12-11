@@ -14,11 +14,6 @@ scenarios:
     expected_violations:
       - id: genai_expected_attribute_missing
         context:
-          missing_attribute: gen_ai.response.finish_reasons
-          operation: chat
-        reason: The Interactions API exposes interaction status, not per-generation finish reasons.
-      - id: genai_expected_attribute_missing
-        context:
           missing_attribute: gen_ai.request.encoding_formats
           operation: embeddings
         reason: The Gemini embedContent API has no encoding format parameter.

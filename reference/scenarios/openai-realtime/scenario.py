@@ -22,7 +22,7 @@ speech-then-generation sequence. Three turns run inside the one session:
    arrives mid-response) and cancels the generation. Because speech and
    generation state are tracked independently, the barge-in opens its own
    ``user_speech`` span even though a generation span is still open; the
-   cancelled generation ends with ``gen_ai.response.finish_reasons`` set to the
+   cancelled generation ends with ``gen_ai.response.status`` set to the
    provider-reported ``turn_detected`` reason, and the barge-in utterance is then
    answered by a follow-up generation.
 3. A tool-calling turn where OpenAI Realtime reports the function call as the
@@ -305,13 +305,15 @@ class _RealtimeDriver:
             raise RuntimeError("Received response.done before response.created")
         if self._gen["response_id"]:
             span.set_attribute("gen_ai.response.id", self._gen["response_id"])
+        response_status = getattr(event.response.status_details, "reason", None) or event.response.status
+        if response_status:
+            span.set_attribute("gen_ai.response.status", response_status)
         if self._function_call is not None:
             self._finish_tool_call_generation(span, event.response.usage)
         else:
             self._finish_spoken_generation(
                 span,
                 event.response.status,
-                event.response.status_details,
                 event.response.usage,
             )
 
@@ -329,7 +331,6 @@ class _RealtimeDriver:
                 ],
             }
         ]
-        span.set_attribute("gen_ai.response.finish_reasons", ["tool_call"])
         span.set_attribute("gen_ai.operation.status", "tool_call")
         span.set_attribute("gen_ai.output.messages", output_messages)
         self._set_usage(span, usage)
@@ -352,13 +353,12 @@ class _RealtimeDriver:
         )
         self._start_generation("complete", _tool_result_message(function_call, result), tools=[])
 
-    def _finish_spoken_generation(self, span, status, status_details, usage):
+    def _finish_spoken_generation(self, span, status, usage):
         gen = self._gen
         transcript = (
             gen["final_transcript"] if gen["final_transcript"] is not None else "".join(gen["transcript_deltas"])
         )
         output_audio = base64.b64encode(b"".join(gen["audio_deltas"])).decode()
-        finish_reason = _finish_reason(status, status_details)
         output_messages = [
             {
                 "role": "assistant",
@@ -368,7 +368,6 @@ class _RealtimeDriver:
                 ],
             }
         ]
-        span.set_attribute("gen_ai.response.finish_reasons", [finish_reason])
         op_status = {
             "cancelled": "cancelled",
             "incomplete": "incomplete",
@@ -403,22 +402,6 @@ class _RealtimeDriver:
             span.set_attribute("gen_ai.usage.audio.input_tokens", usage.input_token_details.audio_tokens)
         if usage.output_token_details and usage.output_token_details.audio_tokens is not None:
             span.set_attribute("gen_ai.usage.audio.output_tokens", usage.output_token_details.audio_tokens)
-
-
-# Realtime response ``status`` is a transport/lifecycle value; map it to a model
-# stop reason for ``gen_ai.response.finish_reasons`` so emitted values match the
-# semantic-convention definition rather than the raw protocol string.
-_STATUS_TO_FINISH_REASON = {
-    "completed": "stop",
-    "incomplete": "length",
-    "failed": "error",
-}
-
-
-def _finish_reason(status, status_details):
-    if status == "cancelled":
-        return getattr(status_details, "reason", None) or "error"
-    return _STATUS_TO_FINISH_REASON.get(status, "error")
 
 
 def _execute_tool(function_call):

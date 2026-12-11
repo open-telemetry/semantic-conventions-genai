@@ -90,7 +90,7 @@ def run_chat(client):
         if hasattr(resp, "id") and resp.id:
             span.set_attribute("gen_ai.response.id", resp.id)
         if hasattr(resp, "finish_reason") and resp.finish_reason:
-            span.set_attribute("gen_ai.response.finish_reasons", [resp.finish_reason])
+            span.set_attribute("gen_ai.response.status", resp.finish_reason)
         if hasattr(resp, "usage") and resp.usage and hasattr(resp.usage, "billed_units") and resp.usage.billed_units:
             if hasattr(resp.usage.billed_units, "input_tokens"):
                 span.set_attribute("gen_ai.usage.input_tokens", int(resp.usage.billed_units.input_tokens))
@@ -116,7 +116,7 @@ def run_chat(client):
         if hasattr(resp, "id") and resp.id:
             event_attrs["gen_ai.response.id"] = resp.id
         if hasattr(resp, "finish_reason") and resp.finish_reason:
-            event_attrs["gen_ai.response.finish_reasons"] = [resp.finish_reason]
+            event_attrs["gen_ai.response.status"] = resp.finish_reason
         if hasattr(resp, "usage") and resp.usage and hasattr(resp.usage, "billed_units") and resp.usage.billed_units:
             if hasattr(resp.usage.billed_units, "input_tokens"):
                 event_attrs["gen_ai.usage.input_tokens"] = int(resp.usage.billed_units.input_tokens)
@@ -172,7 +172,7 @@ def run_chat_tool_call(client):
         if hasattr(resp, "id") and resp.id:
             span.set_attribute("gen_ai.response.id", resp.id)
         if hasattr(resp, "finish_reason") and resp.finish_reason:
-            span.set_attribute("gen_ai.response.finish_reasons", [resp.finish_reason])
+            span.set_attribute("gen_ai.response.status", resp.finish_reason)
         if hasattr(resp, "usage") and resp.usage and hasattr(resp.usage, "billed_units") and resp.usage.billed_units:
             if hasattr(resp.usage.billed_units, "input_tokens"):
                 span.set_attribute("gen_ai.usage.input_tokens", int(resp.usage.billed_units.input_tokens))

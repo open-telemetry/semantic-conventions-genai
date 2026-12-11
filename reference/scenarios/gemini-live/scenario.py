@@ -177,7 +177,7 @@ def _turn_complete_reason(server_content):
     reason = server_content.turn_complete_reason
     if reason is None or reason.value == "TURN_COMPLETE_REASON_UNSPECIFIED":
         return None
-    return reason.value.lower()
+    return reason.value
 
 
 class _SpeechSpanState:
@@ -213,7 +213,8 @@ async def _run_generation(
     attributes = _live_attributes(request_model, host, port, "realtime_inference", output_type=output_type)
     span = None
     generation_end_time = None
-    finish_reason = None
+    outcome = None
+    response_status = None
     input_transcript_deltas = []
     transcript_deltas = []
     audio_chunks = []
@@ -263,15 +264,15 @@ async def _run_generation(
                     start_generation_span()
                 provider_reason = _turn_complete_reason(server_content)
                 if provider_reason is not None:
-                    finish_reason = provider_reason
+                    response_status = provider_reason
                 if server_content.interrupted:
-                    finish_reason = finish_reason or "interrupted"
+                    outcome = "interrupted"
                     generation_end_time = generation_end_time or time.time_ns()
                 elif server_content.generation_complete:
-                    finish_reason = finish_reason or "stop"
+                    outcome = outcome or "stop"
                     generation_end_time = generation_end_time or time.time_ns()
                 elif server_content.turn_complete and generation_end_time is None:
-                    finish_reason = finish_reason or "stop"
+                    outcome = outcome or "stop"
                     generation_end_time = time.time_ns()
                 if server_content.output_transcription and server_content.output_transcription.text:
                     transcript_deltas.append(server_content.output_transcription.text)
@@ -286,13 +287,13 @@ async def _run_generation(
                 start_generation_span()
                 call = message.tool_call.function_calls[0]
                 function_call = {"id": call.id, "name": call.name, "args": dict(call.args or {})}
-                finish_reason = "tool_call"
+                outcome = "tool_call"
                 generation_end_time = time.time_ns()
                 break
 
         if span is None:
             raise RuntimeError("Gemini Live stream ended before the generation started")
-        if generation_end_time is None or finish_reason is None:
+        if generation_end_time is None or outcome is None:
             raise RuntimeError("Gemini Live stream ended without a generation completion signal")
 
         if function_call is not None:
@@ -328,13 +329,16 @@ async def _run_generation(
                     ],
                 }
             ]
-            print(f"    -> {transcript[:60]} ({finish_reason})")
+            print(f"    -> {transcript[:60]} ({outcome})")
 
-        span.set_attribute("gen_ai.response.finish_reasons", [finish_reason])
-        if finish_reason == "interrupted":
+        if response_status is not None:
+            span.set_attribute("gen_ai.response.status", response_status)
+        if outcome == "interrupted":
             span.set_attribute("gen_ai.operation.status", "cancelled")
-        elif finish_reason == "tool_call":
+        elif outcome == "tool_call":
             span.set_attribute("gen_ai.operation.status", "tool_call")
+        elif response_status is not None:
+            span.set_attribute("gen_ai.operation.status", "incomplete")
         span.set_attribute("gen_ai.output.messages", output_messages)
         if usage:
             if usage.prompt_token_count:
@@ -490,8 +494,8 @@ async def run_gemini_live_reference():
             )
 
             # Turn 2: the user barges in while the model is responding. Gemini
-            # reports interrupted without a reason, so the finish reason falls
-            # back to "interrupted".
+            # reports interrupted without a reason, so gen_ai.response.status
+            # is not set.
             await _send_user_audio(session)
             await _run_generation(
                 session,
@@ -531,6 +535,20 @@ async def run_gemini_live_reference():
                 host,
                 live_port,
                 _tool_result_message(function_call, result),
+                output_type,
+                break_on_tool_call=False,
+                speech_state=speech_state,
+            )
+
+            # Turn 4: the provider stops the generation early and reports why in
+            # turn_complete_reason.
+            await _send_user_audio(session)
+            await _run_generation(
+                session,
+                request_model,
+                host,
+                live_port,
+                _user_audio_message(),
                 output_type,
                 break_on_tool_call=False,
                 speech_state=speech_state,
