@@ -105,7 +105,7 @@ def _runner_span():
     start = time.perf_counter_ns()
     span = _reference_tracer.start_span("invoke_runner", attributes=attributes, start_time=start_time)
     try:
-        with _trace.use_span(span), invocation_scope():
+        with _trace.use_span(span, record_exception=False), invocation_scope():
             yield span
     except Exception as error:
         error_type = f"{type(error).__module__}.{type(error).__qualname__}"
@@ -416,6 +416,43 @@ def run_agent_reference():
                         print(f"    -> {text[:60]}")
 
     asyncio.run(_run())
+
+
+def run_agent_error_reference():
+    """Scenario: ADK agent invocation that fails because the model endpoint rejects the request."""
+    from google.adk.agents import Agent
+    from google.adk.models.google_llm import Gemini
+    from google.adk.runners import Runner
+    from google.adk.sessions import InMemorySessionService
+    from google.genai import errors, types
+
+    print("  [agent_error] ADK agent invocation fails (reference implementation)")
+
+    agent = Agent(
+        name="failing_agent",
+        model=Gemini(model="gemini-2.0-flash", base_url=f"{MOCK_BASE_URL}/unavailable"),
+        instruction="You are a helpful assistant.",
+    )
+    session_service = InMemorySessionService()
+    runner = Runner(agent=agent, app_name="test_app", session_service=session_service)
+
+    async def _run():
+        session = await session_service.create_session(app_name="test_app", user_id="test_user")
+        with _runner_span() as runner_span:
+            runner_span.set_attribute("gen_ai.conversation.id", session.id)
+            async for _ in runner.run_async(
+                user_id=session.user_id,
+                session_id=session.id,
+                new_message=types.Content(role="user", parts=[types.Part(text="Say hello.")]),
+            ):
+                pass
+
+    try:
+        asyncio.run(_run())
+    except errors.APIError as error:
+        print(f"    -> expected SDK error: {error.code}")
+    else:
+        raise AssertionError("Expected the model call to fail")
 
 
 def run_memory_reference():
@@ -965,6 +1002,13 @@ def main():
         )
         run_memory_reference()
         run_skills_reference()
+        with patch.object(_invoke_duration, "record", wraps=_invoke_duration.record) as failed_durations:
+            run_agent_error_reference()
+        assert any(
+            attributes.get("gen_ai.operation.status") == "error"
+            and attributes.get("gen_ai.agent.name") == "failing_agent"
+            for (_, attributes), _ in failed_durations.call_args_list
+        ), failed_durations.call_args_list
 
     spans = span_exporter.get_finished_spans()
     assert sorted(

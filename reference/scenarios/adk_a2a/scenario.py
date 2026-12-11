@@ -141,8 +141,8 @@ async def invoke_a2a_agent(tracer: trace.Tracer, meter: metrics.Meter):
                 end_time = time.time_ns()
                 span.end(end_time=end_time)
                 invocation_calls.reset(token)
-            invoke_duration.record((end_time - start_time) / 1e9, duration_attributes)
-            inference_calls.record(calls.inference, call_metric_attributes)
+                invoke_duration.record((end_time - start_time) / 1e9, duration_attributes)
+                inference_calls.record(calls.inference, call_metric_attributes)
 
     os.environ.setdefault("GOOGLE_API_KEY", "mock-key")
     agent = ReferenceAgent(

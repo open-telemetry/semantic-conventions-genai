@@ -25,7 +25,7 @@
 
 | Attribute | Supporting Libraries |
 | --- | --- |
-| gen_ai.operation.status | [openai-agents] |
+| gen_ai.operation.status | [google-adk], [openai-agents] |
 | gen_ai.request.frequency_penalty | [agent-framework], [autogen], [crewai], [google-adk], [pydantic-ai] |
 | gen_ai.request.max_tokens | [agent-framework], [autogen], [crewai], [google-adk], [pydantic-ai] |
 | gen_ai.request.model | [adk_a2a], [agent-framework], [autogen], [crewai], [google-adk], [langchain], [openai-agents], [pydantic-ai] |
