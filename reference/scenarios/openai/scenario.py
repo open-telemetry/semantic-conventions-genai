@@ -1965,6 +1965,7 @@ def run_fetch_response_reference(client):
         )
         span.set_attribute("gen_ai.response.id", created.id)
         span.set_attribute("gen_ai.response.model", created.model)
+        span.set_attribute("gen_ai.response.status", created.status)
         if created.status in ("queued", "in_progress"):
             span.set_attribute("gen_ai.operation.status", "in_progress")
     for _ in range(3):
