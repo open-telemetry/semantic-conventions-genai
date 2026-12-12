@@ -34,8 +34,7 @@ logger = logging.getLogger(__name__)
 
 FETCH_TIMEOUT_SECONDS = 120
 
-# What the registry declares, per span type, event and metric, as weaver
-# resolves it. A build artifact: derived from model/, cached, never committed.
+# The resolved model copied out of the runner process for the reports.
 COVERAGE_MODEL = REFERENCE_ROOT / ".cache" / "coverage-model.json"
 
 
@@ -107,43 +106,32 @@ def _environment() -> dict[str, str]:
     return env
 
 
-def _is_stale(model: Path) -> bool:
-    """True unless ``model`` is there and newer than all source dependencies."""
-    if not model.is_file():
-        return True
-    resolved_at = model.stat().st_mtime
-    versions_env = SEMCONV_ROOT / "versions.env"
-    if versions_env.is_file() and versions_env.stat().st_mtime > resolved_at:
-        return True
-    return any(source.stat().st_mtime > resolved_at for source in MODEL_ROOT.rglob("*") if source.is_file())
-
-
 def coverage_model(output: Path = COVERAGE_MODEL) -> Path:
-    """The coverage model for ``model/``, resolved if the cache is stale.
+    """Copy the runner's coverage model for ``model/`` to ``output``.
 
-    The runner resolves the same thing for itself to reduce a run into
-    ``data.json``; the reports read this one, so both are the registry's own
-    resolution rather than two readings of it.
+    The runner decides when its cached model can be reused. Its returned
+    path expires when the runner process exits, so copy it before then and
+    replace the report's copy only after the subprocess succeeds.
     """
-    if not _is_stale(output):
-        return output
-    # Clear the stale model so the runner's resolver re-runs Weaver rather
-    # than returning the existing file early.
-    output.unlink(missing_ok=True)
     output.parent.mkdir(parents=True, exist_ok=True)
-    logger.info("Resolving %s into %s", MODEL_ROOT, output)
-    command = [
-        _uv(),
-        "run",
-        "--project",
-        str(runner_project()),
-        "python",
-        "-c",
-        "import pathlib, sys; from opentelemetry.conformance import resolve_coverage_model; resolve_coverage_model(pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]))",
-        str(MODEL_ROOT),
-        str(output),
-    ]
-    subprocess.run(command, cwd=SEMCONV_ROOT, env=_environment(), check=True)
+    with tempfile.TemporaryDirectory(dir=output.parent, prefix=".coverage-model-") as tmp:
+        staged = Path(tmp) / output.name
+        command = [
+            _uv(),
+            "run",
+            "--project",
+            str(runner_project()),
+            "--locked",
+            "python",
+            "-c",
+            "import shutil, sys; from pathlib import Path; "
+            "from opentelemetry.conformance import coverage_model_for; "
+            "shutil.copyfile(coverage_model_for(Path(sys.argv[1])), sys.argv[2])",
+            str(MODEL_ROOT),
+            str(staged),
+        ]
+        subprocess.run(command, cwd=SEMCONV_ROOT, env=_environment(), check=True)
+        staged.replace(output)
     return output
 
 

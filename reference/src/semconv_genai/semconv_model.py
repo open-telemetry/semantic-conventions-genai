@@ -3,7 +3,8 @@
 Read from the coverage model: weaver's own resolution of ``model/``, and the
 same view the conformance runner reduces a run against, so the reports and
 ``data.json`` can never disagree about what a signal declares. It is a build
-artifact, resolved into ``reference/.cache/`` whenever ``model/`` is newer.
+artifact copied into ``reference/.cache/`` on first use in each report run.
+The runner decides whether it can reuse a previous resolution.
 
 Resolving it shells out to weaver and may fetch the conformance checkout, so
 the specs are built on first use rather than at import: importing this module
