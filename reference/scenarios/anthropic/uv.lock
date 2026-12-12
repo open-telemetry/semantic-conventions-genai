@@ -19,7 +19,7 @@ wheels = [
 
 [[package]]
 name = "anthropic"
-version = "2.19.0"
+version = "2.20.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
@@ -31,9 +31,9 @@ dependencies = [
     { name = "sniffio" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/2a/64/c755df4625c539ca1b37755cecc5a1ad15c6ec65275d80fbf26aea3723e8/anthropic-2.19.0.tar.gz", hash = "sha256:05bdc16b62ba850d11b9ba94caa02b357e43a672fd7c035ea0c64e7209a299a1", size = 2320147, upload-time = "2026-12-09T18:49:58.138Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/30/30/719b9a853c690db065999043646ad7e26bd45d5639ea2f17bb2c70393c54/anthropic-2.20.0.tar.gz", hash = "sha256:ccea8215a31c3bf5d81eb583c68a4017e1508cb605d2462f65a5cc41ea2d0281", size = 2336077, upload-time = "2026-12-10T18:10:40.079Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/9b/04/f62f97d2bb546f2f8c7210aae7be041288515e9b438902f694d929dd36c8/anthropic-2.19.0-py3-none-any.whl", hash = "sha256:b17f45259afcfe1ae0332833c48769ad793487ace46404fb18718bb8ecd98014", size = 3035431, upload-time = "2026-12-09T18:49:56.033Z" },
+    { url = "https://files.pythonhosted.org/packages/d7/e3/65da88f8df1e30b7089f6109f56277b88ab68c58eccfdcd0c784a9fec4b2/anthropic-2.20.0-py3-none-any.whl", hash = "sha256:0aeaf59a2136432f2eb56cb99c4567c0e3fb1f844f6a6809fa4b49ab562f88f9", size = 3068657, upload-time = "2026-12-10T18:10:38.574Z" },
 ]
 
 [[package]]
@@ -48,7 +48,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "anthropic", specifier = "==2.19.0" },
+    { name = "anthropic", specifier = "==2.20.0" },
     { name = "genai-reference-shared", editable = "../../shared" },
     { name = "opentelemetry-util-genai", extras = ["upload"], git = "https://github.com/open-telemetry/opentelemetry-python-genai?subdirectory=util%2Fopentelemetry-util-genai&rev=4d49bb90e081ac2c8c079e652190572efaaa4443" },
 ]
