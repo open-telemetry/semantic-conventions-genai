@@ -64,6 +64,14 @@ def _parse_args(argv: list[str]) -> tuple[argparse.Namespace, list[str]]:
     if not args.all and not args.library:
         parser.error("library is required unless --all is provided")
 
+    if args.strict:
+        for option in extra:
+            if option == "--":
+                break
+            # The runner accepts unique abbreviations starting with --report-o.
+            if option.startswith("--report-o") and "--report-only".startswith(option):
+                parser.error("--strict cannot be combined with --report-only")
+
     return args, extra
 
 
