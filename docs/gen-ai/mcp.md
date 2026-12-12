@@ -1072,16 +1072,17 @@ it's RECOMMENDED to:
 
 ## Recording MCP transport
 
-The following table shows how to capture MCP transport and can be used be telemetry
-consumers to deduce transport type.
+The following table shows which network attribute values to record for each
+MCP transport.
 
-| MCP transport      | `network.transport` attribute          | `network.protocol.*` attributes                                             | `mcp.protocol.version` attribute | Comments                                                         |
-| :----------------- | :------------------------------------- | :-------------------------------------------------------------------------- | :------------------------------- | :--------------------------------------------------------------- |
-| stdio              | `pipe`                                 |                                                                             | any                              |                                                                  |
-| Streamable HTTP    | `tcp` (or `quic`)                      | `network.protocol.name = http` <br> `network.protocol.version = 2`          | `2025-06-18` or newer            | `mcp.protocol.version` distinguishes streamable HTTP from SSE    |
-| HTTP with SSE      | `tcp` (or `quic`)                      | `network.protocol.name = http` <br> `network.protocol.version = 1.1` (or 2) | `2024-11-05` or older            | `mcp.protocol.version` distinguishes streamable HTTP from SSE    |
-| Custom: websockets | `tcp` (or another applicable protocol) | `network.protocol.name = websocket`                                         | any                              |                                                                  |
-| Custom: gRPC       | `tcp` (or another applicable protocol) | `network.protocol.name = http` <br> `network.protocol.version = 2`          | any                              | See [gRPC conventions](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/rpc/grpc.md) for additional details |
+| MCP transport                                 | `network.transport` attribute          | `network.protocol.name` attribute |
+| :-------------------------------------------- | :------------------------------------- | :-------------------------------- |
+| stdio                                         | `pipe`                                 |                                   |
+| Streamable HTTP or HTTP with SSE (deprecated) | `tcp` (or `quic`)                      | `http`                            |
+| Custom: websockets                            | `tcp` (or another applicable protocol) | `websocket`                       |
+| Custom: [gRPC][grpc-conventions]               | `tcp` (or another applicable protocol) | `http`                            |
+
+[grpc-conventions]: https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/rpc/grpc.md
 
 Note: Applications may enable instrumentation for the underlying application protocol
 like HTTP (when applicable) alongside MCP instrumentation to capture additional
