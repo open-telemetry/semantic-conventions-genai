@@ -31,11 +31,6 @@ scenarios:
     expected_violations:
       - id: genai_expected_attribute_missing
         context:
-          missing_attribute: gen_ai.response.finish_reasons
-          operation: chat
-        reason: Error span has no response; the conformance policy does not skip response attributes on error spans.
-      - id: genai_expected_attribute_missing
-        context:
           missing_attribute: gen_ai.response.id
           operation: chat
         reason: Error span has no response; the conformance policy does not skip response attributes on error spans.
@@ -103,5 +98,5 @@ scenarios:
       - match:
           attributes:
             gen_ai.operation.name: chat
-            gen_ai.response.finish_reasons: [interrupted]
+            gen_ai.response.status_code: cancelled
           type: gen_ai.client.inference

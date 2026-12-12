@@ -277,6 +277,104 @@ def _record_inference_usage(usage, metric_attributes):
         _reasoning_output_tokens.add(reasoning_tokens, metric_attributes)
 
 
+_GEMINI_REFUSAL_REASONS = frozenset(
+    {
+        "SAFETY",
+        "RECITATION",
+        "BLOCKLIST",
+        "PROHIBITED_CONTENT",
+        "SPII",
+        "IMAGE_SAFETY",
+        "IMAGE_PROHIBITED_CONTENT",
+        "IMAGE_RECITATION",
+    }
+)
+_GEMINI_FAILED_REASONS = frozenset(
+    {
+        "MALFORMED_FUNCTION_CALL",
+        "UNEXPECTED_TOOL_CALL",
+        "TOO_MANY_TOOL_CALLS",
+    }
+)
+_STATUS_CODE_PRIORITY = (
+    "failed",
+    "cancelled",
+    "refusal",
+    "limit_reached",
+    "in_progress",
+    "tool_call",
+    "_OTHER",
+    "completed",
+)
+_INTERACTION_STATUS_MAP = {
+    "completed": "completed",
+    "in_progress": "in_progress",
+    "incomplete": "limit_reached",
+    "requires_continuation": "limit_reached",
+    "failed": "failed",
+    "cancelled": "cancelled",
+}
+
+
+def _map_finish_reason(reason_value, has_function_call=False):
+    if reason_value == "STOP":
+        return "tool_call" if has_function_call else "completed"
+    if reason_value in ("MAX_TOKENS", "CONTINUATION"):
+        return "limit_reached"
+    if reason_value in _GEMINI_REFUSAL_REASONS:
+        return "refusal"
+    if reason_value in _GEMINI_FAILED_REASONS:
+        return "failed"
+    return "_OTHER"
+
+
+def _generate_content_status(response):
+    """Map a Google GenAI GenerateContentResponse to (status_code, status_reason)."""
+    if response is None:
+        return None, None
+    candidates = getattr(response, "candidates", None) or []
+    if not candidates:
+        prompt_feedback = getattr(response, "prompt_feedback", None)
+        block_reason = getattr(prompt_feedback, "block_reason", None)
+        if block_reason:
+            reason_value = getattr(block_reason, "value", str(block_reason))
+            if reason_value != "BLOCKED_REASON_UNSPECIFIED":
+                return "refusal", reason_value
+        return None, None
+    reasons = []
+    codes = []
+    for candidate in candidates:
+        fr = getattr(candidate, "finish_reason", None)
+        if not fr:
+            continue
+        reason_value = getattr(fr, "value", str(fr))
+        if reason_value == "FINISH_REASON_UNSPECIFIED":
+            continue
+        content = getattr(candidate, "content", None)
+        parts = getattr(content, "parts", None) or []
+        has_fc = any(getattr(part, "function_call", None) for part in parts)
+        reasons.append(reason_value)
+        codes.append(_map_finish_reason(reason_value, has_function_call=has_fc))
+    if not codes:
+        return None, None
+    status_code = next(c for c in _STATUS_CODE_PRIORITY if c in codes)
+    status_reason = reasons[0] if len(set(reasons)) == 1 else ",".join(reasons)
+    return status_code, status_reason
+
+
+def _interaction_status(interaction):
+    """Map a Google GenAI Interaction status to (status_code, status_reason)."""
+    raw_status = getattr(interaction, "status", None)
+    if not raw_status:
+        return None, None
+    status_reason = getattr(raw_status, "value", str(raw_status))
+    if status_reason == "requires_action":
+        outputs = getattr(interaction, "outputs", None) or []
+        has_fc = any(getattr(item, "type", None) == "function_call" for item in outputs)
+        return ("tool_call" if has_fc else "_OTHER"), status_reason
+    return _INTERACTION_STATUS_MAP.get(status_reason, "_OTHER"), status_reason
+
+
 def _emit_inference_event(request_model, input_messages, output_messages, response, usage):
     """Emit an inference-details event carrying the same usage attributes as the span."""
     event_attrs = {
@@ -288,8 +386,11 @@ def _emit_inference_event(request_model, input_messages, output_messages, respon
     }
     if response.model_version:
         event_attrs["gen_ai.response.model"] = response.model_version
-    if response.candidates and response.candidates[0].finish_reason:
-        event_attrs["gen_ai.response.finish_reasons"] = [str(response.candidates[0].finish_reason)]
+    status_code, status_reason = _generate_content_status(response)
+    if status_code:
+        event_attrs["gen_ai.response.status_code"] = status_code
+    if status_reason:
+        event_attrs["gen_ai.response.status_reason"] = status_reason
     event_attrs.update(usage)
     reference_event_logger().emit(
         event_name="gen_ai.client.inference.operation.details",
@@ -330,8 +431,11 @@ def run_chat():
             span.set_attribute("gen_ai.response.id", response.response_id)
         if response.model_version:
             span.set_attribute("gen_ai.response.model", response.model_version)
-        if response.candidates and response.candidates[0].finish_reason:
-            span.set_attribute("gen_ai.response.finish_reasons", [str(response.candidates[0].finish_reason)])
+        status_code, status_reason = _generate_content_status(response)
+        if status_code:
+            span.set_attribute("gen_ai.response.status_code", status_code)
+        if status_reason:
+            span.set_attribute("gen_ai.response.status_reason", status_reason)
         usage = {}
         if hasattr(response, "usage_metadata") and response.usage_metadata:
             usage = _usage_attributes(response.usage_metadata)
@@ -406,8 +510,11 @@ def run_chat_system_instruction_parts():
             span.set_attribute("gen_ai.response.id", response.response_id)
         if response.model_version:
             span.set_attribute("gen_ai.response.model", response.model_version)
-        if response.candidates and response.candidates[0].finish_reason:
-            span.set_attribute("gen_ai.response.finish_reasons", [str(response.candidates[0].finish_reason)])
+        status_code, status_reason = _generate_content_status(response)
+        if status_code:
+            span.set_attribute("gen_ai.response.status_code", status_code)
+        if status_reason:
+            span.set_attribute("gen_ai.response.status_reason", status_reason)
         if response.usage_metadata:
             usage = _usage_attributes(response.usage_metadata)
             for attr, value in usage.items():
@@ -469,6 +576,11 @@ def run_interactions_continuation():
         if interaction.model:
             span.set_attribute("gen_ai.response.model", str(interaction.model))
             metric_attributes["gen_ai.response.model"] = str(interaction.model)
+        status_code, status_reason = _interaction_status(interaction)
+        if status_code:
+            span.set_attribute("gen_ai.response.status_code", status_code)
+        if status_reason:
+            span.set_attribute("gen_ai.response.status_reason", status_reason)
         usage = {}
         if interaction.usage:
             if interaction.usage.total_input_tokens:
@@ -496,6 +608,10 @@ def run_interactions_continuation():
             event_attrs["gen_ai.response.id"] = interaction.id
         if interaction.model:
             event_attrs["gen_ai.response.model"] = str(interaction.model)
+        if status_code:
+            event_attrs["gen_ai.response.status_code"] = status_code
+        if status_reason:
+            event_attrs["gen_ai.response.status_reason"] = status_reason
         event_attrs.update(usage)
         reference_event_logger().emit(
             event_name="gen_ai.client.inference.operation.details",
@@ -654,8 +770,11 @@ def run_chat_tool_call(fail=False):
             span.set_attribute("gen_ai.response.id", response.response_id)
         if response.model_version:
             span.set_attribute("gen_ai.response.model", response.model_version)
-        if response.candidates and response.candidates[0].finish_reason:
-            span.set_attribute("gen_ai.response.finish_reasons", [str(response.candidates[0].finish_reason)])
+        status_code, status_reason = _generate_content_status(response)
+        if status_code:
+            span.set_attribute("gen_ai.response.status_code", status_code)
+        if status_reason:
+            span.set_attribute("gen_ai.response.status_reason", status_reason)
         usage = {}
         if hasattr(response, "usage_metadata") and response.usage_metadata:
             usage = _usage_attributes(response.usage_metadata)
@@ -717,8 +836,11 @@ def run_chat_multimodal():
             span.set_attribute("gen_ai.response.id", response.response_id)
         if response.model_version:
             span.set_attribute("gen_ai.response.model", response.model_version)
-        if response.candidates and response.candidates[0].finish_reason:
-            span.set_attribute("gen_ai.response.finish_reasons", [str(response.candidates[0].finish_reason)])
+        status_code, status_reason = _generate_content_status(response)
+        if status_code:
+            span.set_attribute("gen_ai.response.status_code", status_code)
+        if status_reason:
+            span.set_attribute("gen_ai.response.status_reason", status_reason)
         usage = {}
         if hasattr(response, "usage_metadata") and response.usage_metadata:
             usage = _usage_attributes(response.usage_metadata)
@@ -777,8 +899,11 @@ def run_generate_media():
                 span.set_attribute("gen_ai.response.id", response.response_id)
             if response.model_version:
                 span.set_attribute("gen_ai.response.model", response.model_version)
-            if response.candidates and response.candidates[0].finish_reason:
-                span.set_attribute("gen_ai.response.finish_reasons", [str(response.candidates[0].finish_reason)])
+            status_code, status_reason = _generate_content_status(response)
+            if status_code:
+                span.set_attribute("gen_ai.response.status_code", status_code)
+            if status_reason:
+                span.set_attribute("gen_ai.response.status_reason", status_reason)
             usage = {}
             if hasattr(response, "usage_metadata") and response.usage_metadata:
                 usage = _usage_attributes(response.usage_metadata)
@@ -853,8 +978,11 @@ def run_chat_streaming():
             span.set_attribute("gen_ai.response.id", response_id)
         if model_version:
             span.set_attribute("gen_ai.response.model", model_version)
-        if last_chunk and last_chunk.candidates and last_chunk.candidates[0].finish_reason:
-            span.set_attribute("gen_ai.response.finish_reasons", [str(last_chunk.candidates[0].finish_reason)])
+        status_code, status_reason = _generate_content_status(last_chunk)
+        if status_code:
+            span.set_attribute("gen_ai.response.status_code", status_code)
+        if status_reason:
+            span.set_attribute("gen_ai.response.status_reason", status_reason)
         if last_chunk and hasattr(last_chunk, "usage_metadata") and last_chunk.usage_metadata:
             span.set_attributes(_usage_attributes(last_chunk.usage_metadata))
         print(f"    -> {text[:60]}")

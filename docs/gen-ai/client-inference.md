@@ -154,9 +154,8 @@ applicable `aws.bedrock.*` attributes and are not expected to include
 
 **[3] `error.type`:** For inference operations, the following `gen_ai.response.status_code` values SHOULD be treated as errors:
 
-- `failed`.
+- `failed` and `refusal`.
 - `cancelled` when reported by the provider or caused by an exception (not when a streaming response is not read to the end by the caller without an error).
-- `refusal` when no output content was produced.
 
 `error.type` SHOULD be set to the first applicable value from the following list:
 
@@ -225,8 +224,9 @@ for individual GenAI providers SHOULD document how their values map to this
 attribute.
 
 Instrumentations SHOULD leave this attribute unset when no provider response is
-received, except when a streaming response is not read to the end by the caller,
-in which case `cancelled` SHOULD be recorded.
+received, except when a streaming response is not read to the end by the caller
+and no status was already reported by the provider, in which case `cancelled`
+SHOULD be recorded.
 
 If multiple choices are returned with different outcomes, instrumentations SHOULD
 record the first applicable status in this order: `failed`, `cancelled`, `refusal`,
@@ -359,8 +359,9 @@ Instrumentations SHOULD populate fields when values are available,
 unless the field description says otherwise.
 
 Instrumentations MAY provide a way for users to filter or truncate
-output messages. `gen_ai.response.finish_reasons` remains aligned with the
-generations returned by the provider, not with a filtered or truncated
+output messages. `gen_ai.response.status_code` and
+`gen_ai.response.status_reason` remain aligned with the generations
+returned by the provider, not with a filtered or truncated
 `gen_ai.output.messages` value.
 
 When an operation ends in an error, this attribute SHOULD only be set
@@ -636,9 +637,8 @@ applicable `aws.bedrock.*` attributes and are not expected to include
 
 **[3] `error.type`:** For inference operations, the following `gen_ai.response.status_code` values SHOULD be treated as errors:
 
-- `failed`.
+- `failed` and `refusal`.
 - `cancelled` when reported by the provider or caused by an exception (not when a streaming response is not read to the end by the caller without an error).
-- `refusal` when no output content was produced.
 
 `error.type` SHOULD be set to the first applicable value from the following list:
 
@@ -664,8 +664,9 @@ for individual GenAI providers SHOULD document how their values map to this
 attribute.
 
 Instrumentations SHOULD leave this attribute unset when no provider response is
-received, except when a streaming response is not read to the end by the caller,
-in which case `cancelled` SHOULD be recorded.
+received, except when a streaming response is not read to the end by the caller
+and no status was already reported by the provider, in which case `cancelled`
+SHOULD be recorded.
 
 If multiple choices are returned with different outcomes, instrumentations SHOULD
 record the first applicable status in this order: `failed`, `cancelled`, `refusal`,
@@ -1205,9 +1206,8 @@ applicable `aws.bedrock.*` attributes and are not expected to include
 
 **[3] `error.type`:** For inference operations, the following `gen_ai.response.status_code` values SHOULD be treated as errors:
 
-- `failed`.
+- `failed` and `refusal`.
 - `cancelled` when reported by the provider or caused by an exception (not when a streaming response is not read to the end by the caller without an error).
-- `refusal` when no output content was produced.
 
 `error.type` SHOULD be set to the first applicable value from the following list:
 
@@ -1276,8 +1276,9 @@ for individual GenAI providers SHOULD document how their values map to this
 attribute.
 
 Instrumentations SHOULD leave this attribute unset when no provider response is
-received, except when a streaming response is not read to the end by the caller,
-in which case `cancelled` SHOULD be recorded.
+received, except when a streaming response is not read to the end by the caller
+and no status was already reported by the provider, in which case `cancelled`
+SHOULD be recorded.
 
 If multiple choices are returned with different outcomes, instrumentations SHOULD
 record the first applicable status in this order: `failed`, `cancelled`, `refusal`,
@@ -1410,8 +1411,9 @@ Instrumentations SHOULD populate fields when values are available,
 unless the field description says otherwise.
 
 Instrumentations MAY provide a way for users to filter or truncate
-output messages. `gen_ai.response.finish_reasons` remains aligned with the
-generations returned by the provider, not with a filtered or truncated
+output messages. `gen_ai.response.status_code` and
+`gen_ai.response.status_reason` remain aligned with the generations
+returned by the provider, not with a filtered or truncated
 `gen_ai.output.messages` value.
 
 When an operation ends in an error, this attribute SHOULD only be set

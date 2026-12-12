@@ -116,7 +116,7 @@ Instrumentations SHOULD document the list of errors they report.
 
 **[7] `gen_ai.request.stream_cursor`:** The cursor identifying the last streamed event already received, used to resume a streamed fetch from that position. Maps to `starting_after` in the OpenAI Responses API and `last_event_id` in the Google GenAI Interactions API.
 
-**[8] `gen_ai.response.status_code`:** The normalized status code of the fetched response. Unlike inference spans, a fetched response with status `cancelled`, `failed`, or `refusal` SHOULD NOT mark the `fetch_response` span as an error; only set span status `Error` if the fetch request itself fails or is cancelled.
+**[8] `gen_ai.response.status_code`:** The normalized status code of the fetched response. Unlike inference spans, a fetched response with status `cancelled`, `failed`, or `refusal` SHOULD NOT mark the `fetch_response` span as an error; only set span status `Error` if the fetch request itself fails or is cancelled. If a fetched stream is closed early after the provider already reported a status (such as `in_progress`), preserve that reported status rather than overriding it with `cancelled`.
 
 **[9] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
 
@@ -133,8 +133,9 @@ Instrumentations SHOULD populate fields when values are available,
 unless the field description says otherwise.
 
 Instrumentations MAY provide a way for users to filter or truncate
-output messages. `gen_ai.response.finish_reasons` remains aligned with the
-generations returned by the provider, not with a filtered or truncated
+output messages. `gen_ai.response.status_code` and
+`gen_ai.response.status_reason` remain aligned with the generations
+returned by the provider, not with a filtered or truncated
 `gen_ai.output.messages` value.
 
 When an operation ends in an error, this attribute SHOULD only be set

@@ -20,9 +20,8 @@ attribute_groups:
         note: |
           For inference operations, the following `gen_ai.response.status_code` values SHOULD be treated as errors:
 
-          - `failed`.
+          - `failed` and `refusal`.
           - `cancelled` when reported by the provider or caused by an exception (not when a streaming response is not read to the end by the caller without an error).
-          - `refusal` when no output content was produced.
 
           `error.type` SHOULD be set to the first applicable value from the following list:
 

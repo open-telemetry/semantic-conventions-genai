@@ -311,8 +311,9 @@ Instrumentations SHOULD populate fields when values are available,
 unless the field description says otherwise.
 
 Instrumentations MAY provide a way for users to filter or truncate
-output messages. `gen_ai.response.finish_reasons` remains aligned with the
-generations returned by the provider, not with a filtered or truncated
+output messages. `gen_ai.response.status_code` and
+`gen_ai.response.status_reason` remain aligned with the generations
+returned by the provider, not with a filtered or truncated
 `gen_ai.output.messages` value.
 
 When an operation ends in an error, this attribute SHOULD only be set

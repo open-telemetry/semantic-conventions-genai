@@ -20,6 +20,15 @@ from reference_shared import (
 
 MOCK_BASE_URL = os.environ["MOCK_LLM_URL"]
 
+_COHERE_FINISH_REASON_MAP = {
+    "COMPLETE": "completed",
+    "STOP_SEQUENCE": "completed",
+    "TOOL_CALL": "tool_call",
+    "MAX_TOKENS": "limit_reached",
+    "ERROR": "failed",
+    "TIMEOUT": "failed",
+}
+
 _reference_tracer = reference_tracer()
 _reference_meter = reference_meter()
 
@@ -89,8 +98,14 @@ def run_chat(client):
         )
         if hasattr(resp, "id") and resp.id:
             span.set_attribute("gen_ai.response.id", resp.id)
-        if hasattr(resp, "finish_reason") and resp.finish_reason:
-            span.set_attribute("gen_ai.response.finish_reasons", [resp.finish_reason])
+        finish_reason = getattr(resp, "finish_reason", None)
+        status_code = _COHERE_FINISH_REASON_MAP.get(finish_reason, "_OTHER") if finish_reason else None
+        if status_code:
+            span.set_attribute("gen_ai.response.status_code", status_code)
+            span.set_attribute("gen_ai.response.status_reason", finish_reason)
+            if status_code == "failed":
+                span.set_status(StatusCode.ERROR)
+                span.set_attribute("error.type", finish_reason)
         if hasattr(resp, "usage") and resp.usage and hasattr(resp.usage, "billed_units") and resp.usage.billed_units:
             if hasattr(resp.usage.billed_units, "input_tokens"):
                 span.set_attribute("gen_ai.usage.input_tokens", int(resp.usage.billed_units.input_tokens))
@@ -115,8 +130,11 @@ def run_chat(client):
         }
         if hasattr(resp, "id") and resp.id:
             event_attrs["gen_ai.response.id"] = resp.id
-        if hasattr(resp, "finish_reason") and resp.finish_reason:
-            event_attrs["gen_ai.response.finish_reasons"] = [resp.finish_reason]
+        if status_code:
+            event_attrs["gen_ai.response.status_code"] = status_code
+            event_attrs["gen_ai.response.status_reason"] = finish_reason
+            if status_code == "failed":
+                event_attrs["error.type"] = finish_reason
         if hasattr(resp, "usage") and resp.usage and hasattr(resp.usage, "billed_units") and resp.usage.billed_units:
             if hasattr(resp.usage.billed_units, "input_tokens"):
                 event_attrs["gen_ai.usage.input_tokens"] = int(resp.usage.billed_units.input_tokens)
@@ -171,8 +189,14 @@ def run_chat_tool_call(client):
         )
         if hasattr(resp, "id") and resp.id:
             span.set_attribute("gen_ai.response.id", resp.id)
-        if hasattr(resp, "finish_reason") and resp.finish_reason:
-            span.set_attribute("gen_ai.response.finish_reasons", [resp.finish_reason])
+        finish_reason = getattr(resp, "finish_reason", None)
+        status_code = _COHERE_FINISH_REASON_MAP.get(finish_reason, "_OTHER") if finish_reason else None
+        if status_code:
+            span.set_attribute("gen_ai.response.status_code", status_code)
+            span.set_attribute("gen_ai.response.status_reason", finish_reason)
+            if status_code == "failed":
+                span.set_status(StatusCode.ERROR)
+                span.set_attribute("error.type", finish_reason)
         if hasattr(resp, "usage") and resp.usage and hasattr(resp.usage, "billed_units") and resp.usage.billed_units:
             if hasattr(resp.usage.billed_units, "input_tokens"):
                 span.set_attribute("gen_ai.usage.input_tokens", int(resp.usage.billed_units.input_tokens))

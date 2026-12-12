@@ -352,6 +352,12 @@ spans:
       - ref: gen_ai.response.status_code
         requirement_level:
           conditionally_required: If available in the response.
+        note: >
+          For realtime inference, instrumentations SHOULD record `interrupted` when
+          generation is interrupted by user speech (barge-in), such as OpenAI Realtime
+          `status=cancelled` with `reason=turn_detected` or Gemini Live
+          `serverContent.interrupted=true`. Unlike `cancelled`, `interrupted` SHOULD
+          NOT be treated as an error.
       - ref: gen_ai.response.status_reason
         requirement_level:
           recommended: When returned by the provider.
@@ -591,7 +597,9 @@ spans:
           The normalized status code of the fetched response. Unlike inference spans,
           a fetched response with status `cancelled`, `failed`, or `refusal` SHOULD NOT
           mark the `fetch_response` span as an error; only set span status `Error` if
-          the fetch request itself fails or is cancelled.
+          the fetch request itself fails or is cancelled. If a fetched stream is closed
+          early after the provider already reported a status (such as `in_progress`),
+          preserve that reported status rather than overriding it with `cancelled`.
       - ref: gen_ai.response.status_reason
         requirement_level:
           recommended: When returned by the provider.

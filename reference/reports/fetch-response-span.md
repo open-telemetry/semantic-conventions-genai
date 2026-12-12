@@ -16,7 +16,7 @@
 | --- | --- |
 | gen_ai.request.stream | [openai] |
 | gen_ai.request.stream_cursor | [openai] |
-| gen_ai.response.status_code | (none) |
+| gen_ai.response.status_code | [openai] |
 | server.port | [openai] |
 
 ## Recommended
@@ -24,7 +24,7 @@
 | Attribute | Supporting Libraries |
 | --- | --- |
 | gen_ai.response.model | [openai] |
-| gen_ai.response.status_reason | (none) |
+| gen_ai.response.status_reason | [openai] |
 | server.address | [openai] |
 
 ## Opt-In

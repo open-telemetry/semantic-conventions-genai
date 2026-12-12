@@ -15,6 +15,7 @@ from opentelemetry.util.genai.completion_hook import load_completion_hook
 from opentelemetry.util.genai.handler import get_telemetry_handler
 from opentelemetry.util.genai.types import (
     Blob,
+    Error,
     FunctionToolDefinition,
     InputMessage,
     OutputMessage,
@@ -33,6 +34,17 @@ from reference_shared import (
 )
 
 MOCK_BASE_URL = os.environ["MOCK_LLM_URL"]
+
+_ANTHROPIC_STOP_REASON_MAP = {
+    "end_turn": "completed",
+    "stop_sequence": "completed",
+    "tool_use": "tool_call",
+    "max_tokens": "limit_reached",
+    "model_context_window_exceeded": "limit_reached",
+    "pause_turn": "limit_reached",
+    "refusal": "refusal",
+    "compaction": "_OTHER",
+}
 
 _reference_meter = reference_meter()
 
@@ -179,7 +191,12 @@ def run_chat(handler):
 
         inv.response_model_name = resp.model  # -> gen_ai.response.model
         inv.response_id = resp.id  # -> gen_ai.response.id
-        inv.finish_reasons = [resp.stop_reason]  # -> gen_ai.response.finish_reasons
+        status_code = _ANTHROPIC_STOP_REASON_MAP.get(resp.stop_reason, "_OTHER") if resp.stop_reason else None
+        if status_code:
+            inv.attributes["gen_ai.response.status_code"] = status_code  # -> gen_ai.response.status_code
+            inv.attributes["gen_ai.response.status_reason"] = resp.stop_reason  # -> gen_ai.response.status_reason
+            inv.metric_attributes["gen_ai.response.status_code"] = status_code
+            inv.metric_attributes["gen_ai.response.status_reason"] = resp.stop_reason
 
         if resp.usage:
             service_tier = resp.usage.service_tier
@@ -213,6 +230,8 @@ def run_chat(handler):
                 OutputMessage(role="assistant", parts=output_parts)
             ]
         record_inference_usage(inv, request_model, host, port)
+        if status_code == "refusal" and not output_parts:
+            inv.fail(Error(message=None, type=resp.stop_reason))
 
     first_block = resp.content[0]
     if hasattr(first_block, "text"):
@@ -278,7 +297,12 @@ def run_chat_with_tool_result(handler):
 
         inv.response_model_name = resp.model  # -> gen_ai.response.model
         inv.response_id = resp.id  # -> gen_ai.response.id
-        inv.finish_reasons = [resp.stop_reason]  # -> gen_ai.response.finish_reasons
+        status_code = _ANTHROPIC_STOP_REASON_MAP.get(resp.stop_reason, "_OTHER") if resp.stop_reason else None
+        if status_code:
+            inv.attributes["gen_ai.response.status_code"] = status_code  # -> gen_ai.response.status_code
+            inv.attributes["gen_ai.response.status_reason"] = resp.stop_reason  # -> gen_ai.response.status_reason
+            inv.metric_attributes["gen_ai.response.status_code"] = status_code
+            inv.metric_attributes["gen_ai.response.status_reason"] = resp.stop_reason
 
         if resp.usage:
             inv.input_tokens = resp.usage.input_tokens  # -> gen_ai.usage.input_tokens
@@ -290,6 +314,8 @@ def run_chat_with_tool_result(handler):
                 OutputMessage(role=resp.role, parts=output_parts)
             ]
         record_inference_usage(inv, request_model, host, port)
+        if status_code == "refusal" and not output_parts:
+            inv.fail(Error(message=None, type=resp.stop_reason))
 
     print(f"    -> {resp.content[0].type}")
 
@@ -311,6 +337,7 @@ def run_chat_streaming_close(handler, client, *, close_early=True):
         inv.max_tokens = request_max_tokens
         inv.input_messages = [InputMessage(role="user", parts=[Text(content=messages[0]["content"])])]
         text = ""
+        stop_reason = None
         started_at = perf_counter()
         stream = ObservedStream(
             client.messages.stream(model=request_model, max_tokens=request_max_tokens, messages=messages)
@@ -332,7 +359,7 @@ def run_chat_streaming_close(handler, client, *, close_early=True):
                         inv.output_tokens = message.usage.output_tokens
                     elif event.type == "message_delta":
                         if event.delta.stop_reason:
-                            inv.finish_reasons = [event.delta.stop_reason]
+                            stop_reason = event.delta.stop_reason
                         inv.output_tokens = event.usage.output_tokens
                     elif event.type == "content_block_delta" and event.delta.type == "text_delta" and event.delta.text:
                         if not text:
@@ -343,12 +370,23 @@ def run_chat_streaming_close(handler, client, *, close_early=True):
                         if close_early:
                             break
         finally:
-            if not inv.finish_reasons:
-                inv.finish_reasons = [stream.finish_reason]
+            status_code = None
+            if stop_reason:
+                status_code = _ANTHROPIC_STOP_REASON_MAP.get(stop_reason, "_OTHER")
+                inv.attributes["gen_ai.response.status_code"] = status_code
+                inv.attributes["gen_ai.response.status_reason"] = stop_reason
+                inv.metric_attributes["gen_ai.response.status_code"] = status_code
+                inv.metric_attributes["gen_ai.response.status_reason"] = stop_reason
+            elif stream.closed_early and stream.error is None:
+                status_code = "cancelled"
+                inv.attributes["gen_ai.response.status_code"] = status_code
+                inv.metric_attributes["gen_ai.response.status_code"] = status_code
             if text:
                 inv.output_messages = [OutputMessage(role="assistant", parts=[Text(content=text)])]
             record_inference_usage(inv, request_model, host, port, error=stream.error)
-            print(f"    -> {inv.finish_reasons[0]}, input tokens: {inv.input_tokens}")
+            if status_code == "refusal" and not text and stream.error is None:
+                inv.fail(Error(message=None, type=stop_reason))
+            print(f"    -> {status_code}, input tokens: {inv.input_tokens}")
 
 
 def run_chat_streaming_checks():
@@ -460,8 +498,18 @@ def run_chat_streaming_checks():
             assert stream.closed_early == (close_early or stream_error)
             assert stream.exhausted == (not (close_early or stream_error))
             assert http_response.is_closed
-            expected_reason = "interrupted" if close_early else stop_reason or "error"
-            assert span.attributes["gen_ai.response.finish_reasons"] == (expected_reason,)
+            assert "gen_ai.response.finish_reasons" not in span.attributes
+            if close_early:
+                assert span.attributes["gen_ai.response.status_code"] == "cancelled"
+                assert "gen_ai.response.status_reason" not in span.attributes
+            elif stop_reason:
+                assert span.attributes["gen_ai.response.status_code"] == _ANTHROPIC_STOP_REASON_MAP.get(
+                    stop_reason, "_OTHER"
+                )
+                assert span.attributes["gen_ai.response.status_reason"] == stop_reason
+            else:
+                assert "gen_ai.response.status_code" not in span.attributes
+                assert "gen_ai.response.status_reason" not in span.attributes
             assert span.attributes["gen_ai.request.max_tokens"] == 100
             if include_text:
                 assert span.attributes["gen_ai.response.time_to_first_chunk"] == 1.0
@@ -608,7 +656,12 @@ def run_compaction(handler):
 
         inv.response_model_name = resp.model  # -> gen_ai.response.model
         inv.response_id = resp.id  # -> gen_ai.response.id
-        inv.finish_reasons = [resp.stop_reason]  # -> gen_ai.response.finish_reasons
+        status_code = _ANTHROPIC_STOP_REASON_MAP.get(resp.stop_reason, "_OTHER") if resp.stop_reason else None
+        if status_code:
+            inv.attributes["gen_ai.response.status_code"] = status_code  # -> gen_ai.response.status_code
+            inv.attributes["gen_ai.response.status_reason"] = resp.stop_reason  # -> gen_ai.response.status_reason
+            inv.metric_attributes["gen_ai.response.status_code"] = status_code
+            inv.metric_attributes["gen_ai.response.status_reason"] = resp.stop_reason
 
         if resp.usage:
             inv.input_tokens = resp.usage.input_tokens  # -> gen_ai.usage.input_tokens
@@ -629,6 +682,8 @@ def run_compaction(handler):
                 OutputMessage(role="assistant", parts=output_parts),
             ]
         record_inference_usage(inv, request_model, host, port)
+        if status_code == "refusal" and not output_parts:
+            inv.fail(Error(message=None, type=resp.stop_reason))
 
     print(f"    -> compacted: {conversation_compacted}")
 
@@ -686,7 +741,12 @@ def run_chat_with_document_input(handler):
 
         inv.response_model_name = resp.model  # -> gen_ai.response.model
         inv.response_id = resp.id  # -> gen_ai.response.id
-        inv.finish_reasons = [resp.stop_reason]  # -> gen_ai.response.finish_reasons
+        status_code = _ANTHROPIC_STOP_REASON_MAP.get(resp.stop_reason, "_OTHER") if resp.stop_reason else None
+        if status_code:
+            inv.attributes["gen_ai.response.status_code"] = status_code  # -> gen_ai.response.status_code
+            inv.attributes["gen_ai.response.status_reason"] = resp.stop_reason  # -> gen_ai.response.status_reason
+            inv.metric_attributes["gen_ai.response.status_code"] = status_code
+            inv.metric_attributes["gen_ai.response.status_reason"] = resp.stop_reason
 
         if resp.usage:
             cache_creation = getattr(resp.usage, "cache_creation_input_tokens", None) or 0
@@ -709,6 +769,8 @@ def run_chat_with_document_input(handler):
             if hasattr(block, "text")
         ]
         record_inference_usage(inv, request_model, host, port)
+        if status_code == "refusal" and not inv.output_messages:
+            inv.fail(Error(message=None, type=resp.stop_reason))
 
     print(f"    -> {resp.content[0].text[:60]}")
 
@@ -766,7 +828,12 @@ def run_chat_with_image_input(handler):
 
         inv.response_model_name = resp.model  # -> gen_ai.response.model
         inv.response_id = resp.id  # -> gen_ai.response.id
-        inv.finish_reasons = [resp.stop_reason]  # -> gen_ai.response.finish_reasons
+        status_code = _ANTHROPIC_STOP_REASON_MAP.get(resp.stop_reason, "_OTHER") if resp.stop_reason else None
+        if status_code:
+            inv.attributes["gen_ai.response.status_code"] = status_code  # -> gen_ai.response.status_code
+            inv.attributes["gen_ai.response.status_reason"] = resp.stop_reason  # -> gen_ai.response.status_reason
+            inv.metric_attributes["gen_ai.response.status_code"] = status_code
+            inv.metric_attributes["gen_ai.response.status_reason"] = resp.stop_reason
 
         if resp.usage:
             cache_creation = getattr(resp.usage, "cache_creation_input_tokens", None) or 0
@@ -789,6 +856,8 @@ def run_chat_with_image_input(handler):
             if hasattr(block, "text")
         ]
         record_inference_usage(inv, request_model, host, port)
+        if status_code == "refusal" and not inv.output_messages:
+            inv.fail(Error(message=None, type=resp.stop_reason))
 
     print(f"    -> {resp.content[0].text[:60]}")
 
@@ -851,7 +920,12 @@ def run_chat_with_search_result_input(handler):
 
         inv.response_model_name = resp.model  # -> gen_ai.response.model
         inv.response_id = resp.id  # -> gen_ai.response.id
-        inv.finish_reasons = [resp.stop_reason]  # -> gen_ai.response.finish_reasons
+        status_code = _ANTHROPIC_STOP_REASON_MAP.get(resp.stop_reason, "_OTHER") if resp.stop_reason else None
+        if status_code:
+            inv.attributes["gen_ai.response.status_code"] = status_code  # -> gen_ai.response.status_code
+            inv.attributes["gen_ai.response.status_reason"] = resp.stop_reason  # -> gen_ai.response.status_reason
+            inv.metric_attributes["gen_ai.response.status_code"] = status_code
+            inv.metric_attributes["gen_ai.response.status_reason"] = resp.stop_reason
 
         if resp.usage:
             inv.input_tokens = resp.usage.input_tokens  # -> gen_ai.usage.input_tokens
@@ -883,6 +957,8 @@ def run_chat_with_search_result_input(handler):
                 OutputMessage(role="assistant", parts=output_parts)
             ]
         record_inference_usage(inv, request_model, host, port)
+        if status_code == "refusal" and not output_parts:
+            inv.fail(Error(message=None, type=resp.stop_reason))
 
     print(f"    -> {resp.content[0].type}")
 

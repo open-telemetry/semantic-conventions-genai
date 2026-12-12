@@ -22,6 +22,24 @@ MOCK_BASE_URL = os.environ["MOCK_LLM_URL"]
 # The Mistral and Anthropic mocks both serve /v1/agents; this one is prefixed.
 MOCK_AGENTS_BASE_URL = MOCK_BASE_URL + "/mistral"
 
+_MISTRAL_FINISH_REASON_MAP = {
+    "stop": "completed",
+    "tool_calls": "tool_call",
+    "length": "limit_reached",
+    "model_length": "limit_reached",
+    "error": "failed",
+}
+_STATUS_CODE_PRECEDENCE = (
+    "failed",
+    "cancelled",
+    "refusal",
+    "limit_reached",
+    "in_progress",
+    "tool_call",
+    "_OTHER",
+    "completed",
+)
+
 _reference_tracer = reference_tracer()
 _reference_meter = reference_meter()
 
@@ -107,8 +125,18 @@ def run_chat(client):
             span.set_attribute("gen_ai.response.model", resp.model)
         if resp.id:
             span.set_attribute("gen_ai.response.id", resp.id)
-        if resp.choices:
-            span.set_attribute("gen_ai.response.finish_reasons", [c.finish_reason or "error" for c in resp.choices])
+        reasons = [c.finish_reason for c in (resp.choices or []) if c.finish_reason]
+        status_code = None
+        status_reason = None
+        if reasons:
+            codes = {_MISTRAL_FINISH_REASON_MAP.get(r, "_OTHER") for r in reasons}
+            status_code = next(c for c in _STATUS_CODE_PRECEDENCE if c in codes)
+            status_reason = reasons[0] if len(set(reasons)) == 1 else ",".join(reasons)
+            span.set_attribute("gen_ai.response.status_code", status_code)
+            span.set_attribute("gen_ai.response.status_reason", status_reason)
+            if status_code == "failed":
+                span.set_status(StatusCode.ERROR)
+                span.set_attribute("error.type", status_reason)
         if resp.usage:
             span.set_attribute("gen_ai.usage.input_tokens", resp.usage.prompt_tokens)
             span.set_attribute("gen_ai.usage.output_tokens", resp.usage.completion_tokens)
@@ -133,8 +161,11 @@ def run_chat(client):
             event_attrs["gen_ai.response.model"] = resp.model
         if resp.id:
             event_attrs["gen_ai.response.id"] = resp.id
-        if resp.choices:
-            event_attrs["gen_ai.response.finish_reasons"] = [c.finish_reason or "error" for c in resp.choices]
+        if status_code:
+            event_attrs["gen_ai.response.status_code"] = status_code
+            event_attrs["gen_ai.response.status_reason"] = status_reason
+            if status_code == "failed":
+                event_attrs["error.type"] = status_reason
         if resp.usage:
             event_attrs["gen_ai.usage.input_tokens"] = resp.usage.prompt_tokens
             event_attrs["gen_ai.usage.output_tokens"] = resp.usage.completion_tokens
@@ -194,8 +225,16 @@ def run_chat_tool_call(client):
             span.set_attribute("gen_ai.response.model", resp.model)
         if resp.id:
             span.set_attribute("gen_ai.response.id", resp.id)
-        if resp.choices:
-            span.set_attribute("gen_ai.response.finish_reasons", [c.finish_reason or "error" for c in resp.choices])
+        reasons = [c.finish_reason for c in (resp.choices or []) if c.finish_reason]
+        if reasons:
+            codes = {_MISTRAL_FINISH_REASON_MAP.get(r, "_OTHER") for r in reasons}
+            status_code = next(c for c in _STATUS_CODE_PRECEDENCE if c in codes)
+            status_reason = reasons[0] if len(set(reasons)) == 1 else ",".join(reasons)
+            span.set_attribute("gen_ai.response.status_code", status_code)
+            span.set_attribute("gen_ai.response.status_reason", status_reason)
+            if status_code == "failed":
+                span.set_status(StatusCode.ERROR)
+                span.set_attribute("error.type", status_reason)
         if resp.usage:
             span.set_attribute("gen_ai.usage.input_tokens", resp.usage.prompt_tokens)
             span.set_attribute("gen_ai.usage.output_tokens", resp.usage.completion_tokens)
@@ -261,11 +300,16 @@ def run_chat_streaming(client):
             span.set_attribute("gen_ai.response.model", response_model)
         if response_id:
             span.set_attribute("gen_ai.response.id", response_id)
-        if seen_choice_indexes:
-            finish_reasons = [
-                finish_reasons_by_index.get(index, "error") for index in range(max(seen_choice_indexes) + 1)
-            ]
-            span.set_attribute("gen_ai.response.finish_reasons", finish_reasons)
+        reasons = [finish_reasons_by_index[index] for index in sorted(finish_reasons_by_index)]
+        if reasons:
+            codes = {_MISTRAL_FINISH_REASON_MAP.get(r, "_OTHER") for r in reasons}
+            status_code = next(c for c in _STATUS_CODE_PRECEDENCE if c in codes)
+            status_reason = reasons[0] if len(set(reasons)) == 1 else ",".join(reasons)
+            span.set_attribute("gen_ai.response.status_code", status_code)
+            span.set_attribute("gen_ai.response.status_reason", status_reason)
+            if status_code == "failed":
+                span.set_status(StatusCode.ERROR)
+                span.set_attribute("error.type", status_reason)
         if input_tokens is not None:
             span.set_attribute("gen_ai.usage.input_tokens", input_tokens)
         if output_tokens is not None:
