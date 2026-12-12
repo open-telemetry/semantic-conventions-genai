@@ -40,7 +40,7 @@ Run `uv run update-reports` to regenerate.
 | [Embeddings](reports/embeddings-span.md) | aws-bedrock, azure-ai-inference, azure-openai, cohere, google-genai, litellm, mistralai, openai |
 | [Retrieval](reports/retrieval-span.md) | haystack, langchain, llamaindex |
 | [Fetch Response](reports/fetch-response-span.md) | openai |
-| [Memory](reports/memory-span.md) | aws-bedrock-agentcore, google-adk |
+| [Memory](reports/memory-span.md) | aws-bedrock-agentcore |
 | [Execute Tool](reports/execute-tool-span.md) | agent-framework, autogen, crewai, google-adk, google-genai, langchain, llamaindex, openai-agents, openai-assistants, pydantic-ai, vertexai |
 
 ### Events
@@ -76,7 +76,7 @@ Run `uv run update-reports` to regenerate.
 | [Client Inference Operation Input Tokens](reports/gen-ai-client-inference-operation-input-tokens-metric.md) | anthropic, azure-openai, google-genai, groq, openai, openai-agents |
 | [Client Inference Operation Output Tokens](reports/gen-ai-client-inference-operation-output-tokens-metric.md) | anthropic, azure-openai, google-genai, groq, openai, openai-agents |
 | [Client Operation Cost](reports/gen-ai-client-operation-cost-metric.md) | litellm |
-| [Client Operation Duration](reports/gen-ai-client-operation-duration-metric.md) | (none) |
+| [Client Operation Duration](reports/gen-ai-client-operation-duration-metric.md) | openai |
 | [Client Inference Duration](reports/gen-ai-client-inference-duration-metric.md) | anthropic, groq, openai-agents |
 | [Client Inference Time To First Chunk](reports/gen-ai-client-inference-time-to-first-chunk-metric.md) | anthropic, openai, openai-agents |
 | [Client Inference Time Per Output Chunk](reports/gen-ai-client-inference-time-per-output-chunk-metric.md) | openai, openai-agents |
