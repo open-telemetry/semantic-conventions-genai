@@ -180,8 +180,12 @@ attribute_groups:
       - ref: gen_ai.response.model
         brief: The model name returned in the response.
         requirement_level: recommended
-      - ref: gen_ai.response.finish_reasons
-        requirement_level: recommended
+      - ref: gen_ai.response.status_code
+        requirement_level:
+          conditionally_required: If a response is received.
+      - ref: gen_ai.response.status_reason
+        requirement_level:
+          recommended: When returned by the provider.
       - ref: gen_ai.response.service_tier
         requirement_level:
           conditionally_required: If and only if returned by the provider.
@@ -241,7 +245,7 @@ spans:
       - ref_group: attributes.gen_ai.address_and_port
       - ref_group: attributes.gen_ai.request.params
       - ref_group: attributes.gen_ai.content
-      - ref_group: attributes.gen_ai.error
+      - ref_group: attributes.gen_ai.inference.error
       - ref_group: attributes.gen_ai.client.inference.common
       - ref: gen_ai.tool.definitions
         brief: The list of tool definitions supplied to the model for this inference operation.
@@ -299,7 +303,7 @@ spans:
       - ref_group: attributes.gen_ai.address_and_port
       - ref_group: attributes.gen_ai.usage
       - ref_group: attributes.gen_ai.usage.breakdown
-      - ref_group: attributes.gen_ai.error
+      - ref_group: attributes.gen_ai.inference.error
       - ref_group: attributes.gen_ai.realtime_session
       - ref: gen_ai.system_instructions
         requirement_level: opt_in
@@ -345,8 +349,12 @@ spans:
           recommended: When available.
       - ref: gen_ai.response.model
         requirement_level: recommended
-      - ref: gen_ai.response.finish_reasons
-        requirement_level: recommended
+      - ref: gen_ai.response.status_code
+        requirement_level:
+          conditionally_required: If a response is received.
+      - ref: gen_ai.response.status_reason
+        requirement_level:
+          recommended: When returned by the provider.
       - ref: gen_ai.usage.reasoning.output_tokens
         requirement_level:
           recommended: When applicable.
@@ -576,22 +584,21 @@ spans:
         brief: The list of tool definitions supplied to the model request that generated the fetched response.
       - ref: gen_ai.response.model
         requirement_level: recommended
-      - ref: gen_ai.response.status
-        requirement_level: recommended
+      - ref: gen_ai.response.status_code
+        requirement_level:
+          conditionally_required: If a response is received.
         note: >
-          The lifecycle status of the fetched response as reported by the provider, mapped onto the
-          cross-provider enum. For a background or streamed response this conveys whether generation
-          is still queued or in progress, or has reached a terminal state such as completed, failed,
-          or cancelled.
-      - ref: gen_ai.response.finish_reasons
-        requirement_level: recommended
+          The normalized status code of the fetched response. Unlike inference spans,
+          a fetched response with status `cancelled`, `failed`, or `refusal` SHOULD NOT
+          mark the `fetch_response` span as an error; only set span status `Error` if
+          the fetch request itself fails or is cancelled.
+      - ref: gen_ai.response.status_reason
+        requirement_level:
+          recommended: When returned by the provider.
         note: >
-          When the fetched response has a final status, the finish reason describes the
-          original generation. A completed generation maps to its stop reason, an incomplete
-          one to why it was cut short (for example `length` or `content_filter`), a failed
-          generation to `error`, and a cancelled generation to `interrupted`.
-          If a fetched stream ends before a final status arrives, report `interrupted`
-          for a caller close without an error and `error` for an unexpected ending.
+          The raw lifecycle status or finish reason of the fetched response as returned
+          by the provider (for example `queued`, `in_progress`, `max_output_tokens`, or
+          `content_filter`).
 
   - type: gen_ai.memory.client
     requirement_level: recommended
@@ -1077,18 +1084,25 @@ span_refinements:
         requirement_level: recommended
         note: >
           For this operation `openai.api.type` SHOULD be set to `responses`.
-      - ref: gen_ai.response.status
-        requirement_level: recommended
+      - ref: gen_ai.response.status_code
+        requirement_level:
+          conditionally_required: If a response is received.
+        note: |
+          Derived from the fetched response `status` (and `incomplete_details.reason`
+          when `status` is `incomplete`):
+
+          - `queued`, `in_progress` -> `in_progress`
+          - `completed` -> `completed` (or `tool_call` when output contains function calls)
+          - `incomplete` with `content_filter` -> `refusal`
+          - `incomplete` with `max_output_tokens` -> `limit_reached`
+          - `failed` -> `failed`
+          - `cancelled` -> `cancelled`
+      - ref: gen_ai.response.status_reason
+        requirement_level:
+          recommended: When returned by the provider.
         note: >
-          Set from the fetched response `status` field, whose values (`queued`, `in_progress`,
-          `completed`, `incomplete`, `failed`, `cancelled`) map directly onto this attribute.
-      - ref: gen_ai.response.finish_reasons
-        requirement_level: recommended
-        note: >
-          Derived from the fetched response `status`: a `completed` response maps to its stop
-          reason, a `failed` response to `error`, a `cancelled` response to `interrupted`, and an
-          `incomplete` response to its `incomplete_details.reason` (for example `max_output_tokens`
-          maps to `length` and `content_filter` to `content_filter`).
+          Set from `incomplete_details.reason` when `status` is `incomplete`, or from
+          the response `status` field otherwise.
       - ref: gen_ai.response.service_tier
         requirement_level:
           conditionally_required: If and only if returned by the provider.

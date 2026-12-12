@@ -15,6 +15,7 @@
 | --- | --- |
 | gen_ai.agent.name | [openai-agents] |
 | gen_ai.request.model | [anthropic], [groq], [openai-agents] |
+| gen_ai.response.status_code | (none) |
 | server.port | [anthropic], [groq], [openai-agents] |
 
 ## Recommended
@@ -23,6 +24,7 @@
 | --- | --- |
 | gen_ai.response.model | [anthropic], [groq], [openai-agents] |
 | gen_ai.response.service_tier | [groq], [openai-agents] |
+| gen_ai.response.status_reason | (none) |
 | server.address | [anthropic], [groq], [openai-agents] |
 
 [anthropic]: ../scenarios/anthropic/scenario.py

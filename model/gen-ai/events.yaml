@@ -72,7 +72,7 @@ events:
       - ref_group: attributes.gen_ai.address_and_port
       - ref_group: attributes.gen_ai.request.params
       - ref_group: attributes.gen_ai.content
-      - ref_group: attributes.gen_ai.error
+      - ref_group: attributes.gen_ai.inference.error
       - ref_group: attributes.gen_ai.client.inference.common
       - ref: gen_ai.tool.definitions
         brief: The list of tool definitions supplied to the model for this inference operation.
