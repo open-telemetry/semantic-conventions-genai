@@ -6,21 +6,21 @@
 
 | Attribute | Supporting Libraries |
 | --- | --- |
-| gen_ai.operation.name | [adk_a2a] |
+| gen_ai.operation.name | [openai] |
 
 ## Conditionally Required
 
 | Attribute | Supporting Libraries |
 | --- | --- |
-| gen_ai.provider.name | [adk_a2a] |
-| gen_ai.request.model | [adk_a2a] |
-| server.port | (none) |
+| gen_ai.provider.name | [openai] |
+| gen_ai.request.model | (none) |
+| server.port | [openai] |
 
 ## Recommended
 
 | Attribute | Supporting Libraries |
 | --- | --- |
-| gen_ai.response.model | [adk_a2a] |
-| server.address | (none) |
+| gen_ai.response.model | [openai] |
+| server.address | [openai] |
 
-[adk_a2a]: ../scenarios/adk_a2a/scenario.py
+[openai]: ../scenarios/openai/scenario.py

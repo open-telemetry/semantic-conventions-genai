@@ -4,8 +4,10 @@
 """
 
 import base64
+import json
 import os
 from tempfile import mkdtemp
+from time import perf_counter
 
 import anthropic
 from opentelemetry.trace import SpanKind, StatusCode
@@ -14,13 +16,14 @@ from opentelemetry.util.genai.handler import get_telemetry_handler
 from opentelemetry.util.genai.types import (
     Blob,
     FunctionToolDefinition,
-    GenericToolDefinition,
     InputMessage,
     OutputMessage,
     Text,
     ToolCallRequest,
+    ToolCallResponse,
 )
 from reference_shared import (
+    ObservedStream,
     flush_and_shutdown,
     inference_duration_view,
     mock_server_host_port,
@@ -32,6 +35,12 @@ from reference_shared import (
 MOCK_BASE_URL = os.environ["MOCK_LLM_URL"]
 
 _reference_meter = reference_meter()
+
+_time_to_first_chunk = _reference_meter.create_histogram(
+    "gen_ai.client.inference.time_to_first_chunk",
+    unit="s",
+    description="Time to receive the first output chunk of a streaming inference operation.",
+)
 
 _operation_input_tokens = _reference_meter.create_histogram(
     "gen_ai.client.inference.operation.input_tokens",
@@ -82,10 +91,13 @@ def usage_metric_attributes(inv, request_model, server_address, server_port):
         attributes["server.address"] = server_address
     if server_port is not None:
         attributes["server.port"] = server_port
+    service_tier = inv.attributes.get("gen_ai.response.service_tier")
+    if service_tier is not None:
+        attributes["gen_ai.response.service_tier"] = service_tier
     return attributes
 
 
-def record_inference_usage(inv, request_model, server_address, server_port):
+def record_inference_usage(inv, request_model, server_address, server_port, *, error=None):
     """Record the usage instruments from the same values the span carries.
 
     The Messages API reports no per-modality token breakdown - not even for the
@@ -94,6 +106,8 @@ def record_inference_usage(inv, request_model, server_address, server_port):
     separate count, so there is no reasoning counter to record.
     """
     metric_attributes = usage_metric_attributes(inv, request_model, server_address, server_port)
+    if error is not None:
+        metric_attributes["error.type"] = f"{type(error).__module__}.{type(error).__qualname__}"
     modality_attributes = {**metric_attributes, "gen_ai.token.modality": "unknown"}
     if inv.input_tokens is not None:
         _operation_input_tokens.record(inv.input_tokens, metric_attributes)
@@ -116,6 +130,7 @@ def run_chat(handler):
     request_model = "claude-sonnet-4-20250514"
     request_max_tokens = 100
     request_reasoning_level = "medium"
+    request_service_tier = "auto"
     system_instruction = "Answer briefly."
     messages = [{"role": "user", "content": "Say hello."}]
     tool = {
@@ -138,6 +153,7 @@ def run_chat(handler):
     ) as inv:
         inv.max_tokens = request_max_tokens  # -> gen_ai.request.max_tokens
         inv.attributes["gen_ai.request.reasoning.level"] = request_reasoning_level  # -> gen_ai.request.reasoning.level
+        inv.attributes["gen_ai.request.service_tier"] = request_service_tier  # -> gen_ai.request.service_tier
         inv.system_instruction = [Text(content=system_instruction)]  # -> gen_ai.system_instructions
         inv.tool_definitions = [  # -> gen_ai.tool.definitions
             FunctionToolDefinition(
@@ -156,6 +172,7 @@ def run_chat(handler):
             max_tokens=request_max_tokens,
             messages=messages,
             output_config={"effort": request_reasoning_level},
+            service_tier=request_service_tier,
             system=system_instruction,
             tools=[tool],
         )
@@ -165,6 +182,9 @@ def run_chat(handler):
         inv.finish_reasons = [resp.stop_reason]  # -> gen_ai.response.finish_reasons
 
         if resp.usage:
+            service_tier = resp.usage.service_tier
+            if service_tier is not None:
+                inv.attributes["gen_ai.response.service_tier"] = service_tier  # -> gen_ai.response.service_tier
             cache_creation = getattr(resp.usage, "cache_creation_input_tokens", None) or 0
             cache_read = getattr(resp.usage, "cache_read_input_tokens", None) or 0
             inv.input_tokens = resp.usage.input_tokens + cache_creation + cache_read  # -> gen_ai.usage.input_tokens
@@ -201,6 +221,297 @@ def run_chat(handler):
         print(f"    -> tool_call: {first_block.name}")
     else:
         print(f"    -> {first_block.type}")
+
+
+def run_chat_with_tool_result(handler):
+    """Scenario: tool_result block sent in a `user` message, next to user text."""
+    print("  [chat_tool_result] chat with tool_result in a user message (util-genai handler)")
+    request_model = "claude-sonnet-4-20250514"
+    request_max_tokens = 100
+    messages = [
+        {"role": "user", "content": "What's the weather in Seattle?"},
+        {
+            "role": "assistant",
+            "content": [
+                {"type": "tool_use", "id": "toolu_weather_1", "name": "get_weather", "input": {"location": "Seattle"}}
+            ],
+        },
+        {
+            "role": "user",
+            "content": [
+                {"type": "tool_result", "tool_use_id": "toolu_weather_1", "content": "Rainy, 14 C"},
+                {"type": "text", "text": "Should I take an umbrella?"},
+            ],
+        },
+    ]
+    client = anthropic.Anthropic(base_url=MOCK_BASE_URL, api_key="mock-key")
+
+    host, port = mock_server_host_port(MOCK_BASE_URL)
+    with handler.inference(
+        provider="anthropic",
+        request_model=request_model,
+        server_address=host,
+        server_port=port,
+    ) as inv:
+        inv.max_tokens = request_max_tokens  # -> gen_ai.request.max_tokens
+        input_messages = []
+        for message in messages:
+            content = message["content"]
+            if isinstance(content, str):
+                content = [{"type": "text", "text": content}]
+            parts = []
+            for block in content:
+                if block["type"] == "text":
+                    parts.append(Text(content=block["text"]))
+                elif block["type"] == "tool_use":
+                    parts.append(ToolCallRequest(id=block["id"], name=block["name"], arguments=block["input"]))
+                elif block["type"] == "tool_result":
+                    parts.append(ToolCallResponse(id=block["tool_use_id"], response=block["content"]))
+            input_messages.append(InputMessage(role=message["role"], parts=parts))
+        inv.input_messages = input_messages  # -> gen_ai.input.messages
+
+        resp = client.messages.create(
+            model=request_model,
+            max_tokens=request_max_tokens,
+            messages=messages,
+        )
+
+        inv.response_model_name = resp.model  # -> gen_ai.response.model
+        inv.response_id = resp.id  # -> gen_ai.response.id
+        inv.finish_reasons = [resp.stop_reason]  # -> gen_ai.response.finish_reasons
+
+        if resp.usage:
+            inv.input_tokens = resp.usage.input_tokens  # -> gen_ai.usage.input_tokens
+            inv.output_tokens = resp.usage.output_tokens  # -> gen_ai.usage.output_tokens
+
+        output_parts = [Text(content=block.text) for block in resp.content if hasattr(block, "text")]
+        if output_parts:
+            inv.output_messages = [  # -> gen_ai.output.messages
+                OutputMessage(role=resp.role, parts=output_parts)
+            ]
+        record_inference_usage(inv, request_model, host, port)
+
+    print(f"    -> {resp.content[0].type}")
+
+
+def run_chat_streaming_close(handler, client, *, close_early=True):
+    """Scenario: leave the Messages stream context after its first text delta."""
+    print("  [chat_streaming_close] caller closes before the final message")
+    request_model = "claude-sonnet-4-20250514"
+    request_max_tokens = 100
+    messages = [{"role": "user", "content": "Tell me a story."}]
+    host, port = mock_server_host_port(MOCK_BASE_URL)
+    with handler.inference(
+        provider="anthropic",
+        request_model=request_model,
+        server_address=host,
+        server_port=port,
+    ) as inv:
+        inv.attributes["gen_ai.request.stream"] = True
+        inv.max_tokens = request_max_tokens
+        inv.input_messages = [InputMessage(role="user", parts=[Text(content=messages[0]["content"])])]
+        text = ""
+        started_at = perf_counter()
+        stream = ObservedStream(
+            client.messages.stream(model=request_model, max_tokens=request_max_tokens, messages=messages)
+        )
+        try:
+            with stream:
+                for event in stream:
+                    received_at = perf_counter()
+                    if event.type == "message_start":
+                        message = event.message
+                        inv.response_id = message.id
+                        inv.response_model_name = message.model
+                        cache_read = message.usage.cache_read_input_tokens or 0
+                        cache_write = message.usage.cache_creation_input_tokens or 0
+                        inv.input_tokens = message.usage.input_tokens + cache_read + cache_write
+                        inv.cache_read_input_tokens = cache_read or None
+                        if cache_write:
+                            inv.attributes["gen_ai.usage.cache_write.input_tokens"] = cache_write
+                        inv.output_tokens = message.usage.output_tokens
+                    elif event.type == "message_delta":
+                        if event.delta.stop_reason:
+                            inv.finish_reasons = [event.delta.stop_reason]
+                        inv.output_tokens = event.usage.output_tokens
+                    elif event.type == "content_block_delta" and event.delta.type == "text_delta" and event.delta.text:
+                        if not text:
+                            ttfc = received_at - started_at
+                            inv.attributes["gen_ai.response.time_to_first_chunk"] = ttfc
+                            _time_to_first_chunk.record(ttfc, usage_metric_attributes(inv, request_model, host, port))
+                        text += event.delta.text
+                        if close_early:
+                            break
+        finally:
+            if not inv.finish_reasons:
+                inv.finish_reasons = [stream.finish_reason]
+            if text:
+                inv.output_messages = [OutputMessage(role="assistant", parts=[Text(content=text)])]
+            record_inference_usage(inv, request_model, host, port, error=stream.error)
+            print(f"    -> {inv.finish_reasons[0]}, input tokens: {inv.input_tokens}")
+
+
+def run_chat_streaming_checks():
+    """Check stream endings and first-chunk timing through the SDK."""
+    from unittest.mock import patch
+
+    import httpx2
+    from opentelemetry.sdk._logs import LoggerProvider
+    from opentelemetry.sdk.metrics import MeterProvider
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+    from opentelemetry.util.genai.handler import TelemetryHandler
+
+    def check_stream(*, close_early=False, stop_reason=None, stream_error=False, include_text=True):
+        observed = []
+        responses = []
+        now = 0.0
+        stream_type = ObservedStream
+
+        def observe(manager):
+            stream = stream_type(manager)
+            observed.append(stream)
+            return stream
+
+        def events():
+            nonlocal now
+            payloads = [
+                {
+                    "type": "message_start",
+                    "message": {
+                        "id": "msg-stream",
+                        "type": "message",
+                        "role": "assistant",
+                        "model": "claude-sonnet-4-20250514",
+                        "content": [],
+                        "stop_reason": None,
+                        "usage": {"input_tokens": 10, "output_tokens": 1, "cache_read_input_tokens": 2},
+                    },
+                },
+                {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}},
+                {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": ""}},
+            ]
+            if include_text:
+                payloads.extend(
+                    {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": text}}
+                    for text in ("Hello", " world")
+                )
+            payloads.extend(
+                (
+                    {"type": "content_block_stop", "index": 0},
+                    {"type": "message_delta", "delta": {"stop_reason": stop_reason}, "usage": {"output_tokens": 3}},
+                )
+            )
+            if stream_error:
+                payloads.append({"type": "error", "error": {"type": "overloaded_error", "message": "stream failed"}})
+            else:
+                payloads.append({"type": "message_stop"})
+            for payload in payloads:
+                now += 0.125
+                yield f"event: {payload['type']}\ndata: {json.dumps(payload)}\n\n".encode()
+
+        def respond(request):
+            nonlocal now
+            assert request.url.path == "/v1/messages"
+            request_body = json.loads(request.content)
+            assert request_body["stream"] is True
+            assert request_body["max_tokens"] == 100
+            now += 0.5
+            response = httpx2.Response(200, headers={"content-type": "text/event-stream"}, content=events())
+            responses.append(response)
+            return response
+
+        exporter = InMemorySpanExporter()
+        tracer_provider = TracerProvider()
+        tracer_provider.add_span_processor(SimpleSpanProcessor(exporter))
+        meter_provider = MeterProvider()
+        logger_provider = LoggerProvider()
+        try:
+            handler = TelemetryHandler(
+                tracer_provider=tracer_provider, meter_provider=meter_provider, logger_provider=logger_provider
+            )
+            with (
+                patch(f"{__name__}.ObservedStream", side_effect=observe),
+                patch(f"{__name__}.perf_counter", side_effect=lambda: now),
+                patch(f"{__name__}._time_to_first_chunk") as histogram,
+                patch(f"{__name__}._operation_input_tokens") as input_histogram,
+                patch(f"{__name__}._operation_output_tokens") as output_histogram,
+                patch(f"{__name__}._input_tokens") as input_counter,
+                patch(f"{__name__}._output_tokens") as output_counter,
+                anthropic.Anthropic(
+                    api_key="mock-key",
+                    base_url=MOCK_BASE_URL,
+                    max_retries=0,
+                    http_client=httpx2.Client(transport=httpx2.MockTransport(respond)),
+                ) as client,
+            ):
+                try:
+                    run_chat_streaming_close(handler, client, close_early=close_early)
+                except anthropic.APIError:
+                    if not stream_error:
+                        raise
+                else:
+                    assert not stream_error, "expected the Anthropic SDK to raise"
+
+            (span,) = exporter.get_finished_spans()
+            (stream,) = observed
+            (http_response,) = responses
+            assert stream.closed_early == (close_early or stream_error)
+            assert stream.exhausted == (not (close_early or stream_error))
+            assert http_response.is_closed
+            expected_reason = "interrupted" if close_early else stop_reason or "error"
+            assert span.attributes["gen_ai.response.finish_reasons"] == (expected_reason,)
+            assert span.attributes["gen_ai.request.max_tokens"] == 100
+            if include_text:
+                assert span.attributes["gen_ai.response.time_to_first_chunk"] == 1.0
+                host, port = mock_server_host_port(MOCK_BASE_URL)
+                histogram.record.assert_called_once_with(
+                    1.0,
+                    {
+                        "gen_ai.operation.name": "chat",
+                        "gen_ai.provider.name": "anthropic",
+                        "gen_ai.request.model": "claude-sonnet-4-20250514",
+                        "gen_ai.response.model": "claude-sonnet-4-20250514",
+                        "server.address": host,
+                        "server.port": port,
+                    },
+                )
+            else:
+                assert "gen_ai.response.time_to_first_chunk" not in span.attributes
+                histogram.record.assert_not_called()
+            assert span.attributes["gen_ai.usage.input_tokens"] == 12
+            assert span.attributes["gen_ai.usage.output_tokens"] == (1 if close_early else 3)
+            assert span.status.status_code == (StatusCode.ERROR if stream_error else StatusCode.UNSET)
+            assert ("error.type" in span.attributes) == stream_error
+            host, port = mock_server_host_port(MOCK_BASE_URL)
+            attributes = {
+                "gen_ai.operation.name": "chat",
+                "gen_ai.provider.name": "anthropic",
+                "gen_ai.request.model": "claude-sonnet-4-20250514",
+                "gen_ai.response.model": "claude-sonnet-4-20250514",
+                "server.address": host,
+                "server.port": port,
+            }
+            if stream_error:
+                attributes["error.type"] = span.attributes["error.type"]
+            counter_attributes = {**attributes, "gen_ai.token.modality": "unknown"}
+            input_histogram.record.assert_called_once_with(12, attributes)
+            output_histogram.record.assert_called_once_with(1 if close_early else 3, attributes)
+            input_counter.add.assert_called_once_with(12, counter_attributes)
+            output_counter.add.assert_called_once_with(1 if close_early else 3, counter_attributes)
+        finally:
+            tracer_provider.shutdown()
+            meter_provider.shutdown()
+            logger_provider.shutdown()
+
+    check_stream()
+    check_stream(close_early=True)
+    check_stream(stop_reason="end_turn")
+    check_stream(stream_error=True)
+    check_stream(stop_reason="end_turn", stream_error=True)
+    check_stream(stop_reason="end_turn", include_text=False)
+    print("    -> chat streaming checks passed")
 
 
 def _has_compaction_block_in_input(messages):
@@ -485,8 +796,9 @@ def run_chat_with_image_input(handler):
 def run_chat_with_search_result_input(handler):
     """Scenario: chat with a search result block and a built-in web search tool.
 
-    Search result blocks and built-in tools have no defined semconv type, so
-    both are recorded with `type` prefixed by `gen_ai.provider.name` (`anthropic.`).
+    Search result blocks, built-in tools, and server tool use and result blocks
+    aren't documented by semantic conventions, so they're recorded as `_OTHER`
+    with `type_original`.
     """
     print("  [chat_search_result] chat with search result block (util-genai handler)")
     request_model = "claude-sonnet-4-20250514"
@@ -516,18 +828,18 @@ def run_chat_with_search_result_input(handler):
         server_port=port,
     ) as inv:
         inv.max_tokens = request_max_tokens  # -> gen_ai.request.max_tokens
-        # util-genai has no type for provider-specific parts, so pass a plain dict.
+        # util-genai has no type for `_OTHER` parts, so pass plain dicts.
         inv.input_messages = [  # -> gen_ai.input.messages
             InputMessage(
                 role="user",
                 parts=[
                     Text(content=instruction),
-                    {**search_result, "type": f"anthropic.{search_result['type']}"},
+                    {"type": "_OTHER", "type_original": search_result["type"]},
                 ],
             )
         ]
         inv.tool_definitions = [  # -> gen_ai.tool.definitions
-            GenericToolDefinition(name=t["name"], type=f"anthropic.{t['type']}") for t in tools
+            {"type": "_OTHER", "type_original": t["type"]} for t in tools
         ]
 
         resp = client.messages.create(
@@ -545,7 +857,27 @@ def run_chat_with_search_result_input(handler):
             inv.input_tokens = resp.usage.input_tokens  # -> gen_ai.usage.input_tokens
             inv.output_tokens = resp.usage.output_tokens  # -> gen_ai.usage.output_tokens
 
-        output_parts = [Text(content=block.text) for block in resp.content if hasattr(block, "text")]
+        output_parts = []
+        for block in resp.content:
+            if block.type == "text":
+                output_parts.append(Text(content=block.text))
+            elif block.type == "server_tool_use":
+                output_parts.append(
+                    {
+                        "type": "server_tool_call",
+                        "id": block.id,
+                        "name": block.name,
+                        "server_tool_call": {"type": "_OTHER", "type_original": block.type},
+                    }
+                )
+            elif block.type == "web_search_tool_result":
+                output_parts.append(
+                    {
+                        "type": "server_tool_call_response",
+                        "id": block.tool_use_id,
+                        "server_tool_call_response": {"type": "_OTHER", "type_original": block.type},
+                    }
+                )
         if output_parts:
             inv.output_messages = [  # -> gen_ai.output.messages
                 OutputMessage(role="assistant", parts=output_parts)
@@ -598,9 +930,12 @@ def run_create_agent():
             raise
 
 
-def main():
+def main(*, caller_close=False):
     """Run all Anthropic reference scenarios."""
     print("=== Reference Implementation: Anthropic (util-genai) ===")
+
+    # Keep controlled-clock checks separate from the OTLP-exported reference run.
+    run_chat_streaming_checks()
 
     os.environ["OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"] = "SPAN_AND_EVENT"
     os.environ["OTEL_INSTRUMENTATION_GENAI_EMIT_EVENT"] = "true"
@@ -615,7 +950,14 @@ def main():
         completion_hook=load_completion_hook(),
     )
 
+    if caller_close:
+        with anthropic.Anthropic(base_url=MOCK_BASE_URL, api_key="mock-key") as client:
+            run_chat_streaming_close(handler, client)
+        flush_and_shutdown(tp, lp, mp)
+        return
+
     run_chat(handler)
+    run_chat_with_tool_result(handler)
     run_compaction(handler)
     run_chat_with_document_input(handler)
     run_chat_with_image_input(handler)

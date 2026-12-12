@@ -25,19 +25,17 @@ _embeddings_duration = _reference_meter.create_histogram(
     description="GenAI client embeddings operation duration.",
     explicit_bucket_boundaries_advisory=[
         0.01,
-        0.02,
-        0.04,
-        0.08,
-        0.16,
-        0.32,
-        0.64,
-        1.28,
-        2.56,
-        5.12,
-        10.24,
-        20.48,
-        40.96,
-        81.92,
+        0.025,
+        0.05,
+        0.1,
+        0.25,
+        0.5,
+        1,
+        2.5,
+        5,
+        10,
+        30,
+        60,
     ],
 )
 _embeddings_input_tokens = _reference_meter.create_histogram(
@@ -77,14 +75,25 @@ def create_bedrock_client():
 
 
 def run_converse_reference(client):
-    """Scenario: Bedrock Converse API with reference implementation."""
+    """Scenario: Bedrock Converse API with reference implementation.
+
+    The `cachePoint` system block has no semantic conventions type, so it is
+    recorded as `_OTHER` with its block key as `type_original`.
+    """
     print("  [converse] Bedrock Converse API (reference implementation)")
     request_model = "anthropic.claude-3-haiku-20240307-v1:0"
+    system = [{"text": "You are a helpful bot."}, {"cachePoint": {"type": "default"}}]
     messages = [
         {
             "role": "user",
             "content": [{"text": "Say hello."}],
         }
+    ]
+    system_instructions = [
+        {"type": "text", "content": block["text"]}
+        if "text" in block
+        else {"type": "_OTHER", "type_original": next(iter(block))}
+        for block in system
     ]
     host, port = mock_server_host_port(MOCK_BASE_URL)
     span_attributes = {
@@ -99,12 +108,14 @@ def run_converse_reference(client):
     with _reference_tracer.start_as_current_span(
         "chat anthropic.claude-3-haiku-20240307-v1:0", kind=SpanKind.CLIENT, attributes=span_attributes
     ) as span:
+        span.set_attribute("gen_ai.system_instructions", system_instructions)
         span.set_attribute(
             "gen_ai.input.messages",
             [{"role": m["role"], "parts": [{"type": "text", "content": m["content"][0]["text"]}]} for m in messages],
         )
         response = client.converse(
             modelId=request_model,
+            system=system,
             messages=messages,
         )
         stop_reason = response.get("stopReason")
@@ -131,6 +142,7 @@ def run_converse_reference(client):
             "gen_ai.operation.name": "chat",
             "gen_ai.provider.name": "aws.bedrock",
             "gen_ai.request.model": request_model,
+            "gen_ai.system_instructions": system_instructions,
             "gen_ai.input.messages": [
                 {"role": m["role"], "parts": [{"type": "text", "content": m["content"][0]["text"]}]} for m in messages
             ],

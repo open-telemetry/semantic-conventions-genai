@@ -2,10 +2,11 @@
 
 import os
 import re
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlparse
 
-from opentelemetry import metrics, trace
+from opentelemetry import context, metrics, trace
 from opentelemetry._logs import get_logger_provider, set_logger_provider
 from opentelemetry.exporter.otlp.proto.grpc._log_exporter import OTLPLogExporter
 from opentelemetry.exporter.otlp.proto.grpc.metric_exporter import OTLPMetricExporter
@@ -13,7 +14,7 @@ from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExport
 from opentelemetry.sdk._logs import LoggerProvider
 from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
 from opentelemetry.sdk.metrics import MeterProvider
-from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
+from opentelemetry.sdk.metrics.export import MetricReader, PeriodicExportingMetricReader
 from opentelemetry.sdk.metrics.view import DropAggregation, View
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
@@ -51,6 +52,28 @@ def reference_meter(name: str = GENAI_REFERENCE_INSTRUMENTATION) -> metrics.Mete
     return metrics.get_meter(name, schema_url=_SCHEMA_URL)
 
 
+# Active invoke_* invocations, tracked independently of span recording.
+_INVOCATION_KEY = context.create_key("gen_ai.invocation")
+
+
+@contextmanager
+def invocation_scope():
+    """Mark an invoke_* invocation as active for the code it runs."""
+    token = context.attach(context.set_value(_INVOCATION_KEY, True))
+    try:
+        yield
+    finally:
+        context.detach(token)
+
+
+def is_root_invocation() -> bool:
+    """Return whether no tracked invoke_* invocation is active in the current context.
+
+    Callers set ``gen_ai.agent.invocation.root`` inline when this returns ``True``.
+    """
+    return not context.get_value(_INVOCATION_KEY)
+
+
 def inference_duration_view() -> View:
     """Publish inference-only client duration measurements under their semantic name."""
     return View(
@@ -71,7 +94,12 @@ def mock_server_host_port(url: str) -> tuple[str | None, int | None]:
     return parsed.hostname, parsed.port
 
 
-def setup_otel(resource: Resource | None = None, *, metric_views: tuple[View, ...] = ()):
+def setup_otel(
+    resource: Resource | None = None,
+    *,
+    metric_views: tuple[View, ...] = (),
+    metric_readers: tuple[MetricReader, ...] = (),
+):
     """Configure OTel SDK with OTLP exporters.
 
     Returns (TracerProvider, LoggerProvider, MeterProvider).
@@ -93,7 +121,7 @@ def setup_otel(resource: Resource | None = None, *, metric_views: tuple[View, ..
         export_interval_millis=5000,
     )
     mp = MeterProvider(
-        metric_readers=[reader],
+        metric_readers=[reader, *metric_readers],
         resource=resource,
         views=[
             *metric_views,
@@ -126,3 +154,43 @@ def flush_and_shutdown(tp, lp, mp):
     lp.shutdown()
     mp.shutdown()
     print("Done.")
+
+
+class ObservedStream:
+    """Observe SDK iteration and closure without relying on the caller's loop."""
+
+    def __init__(self, manager):
+        self._manager = manager
+        self.exhausted = False
+        self.closed_early = False
+        self.error = None
+
+    def __enter__(self):
+        try:
+            self._stream = self._manager.__enter__()
+        except Exception as exc:
+            self.error = exc
+            raise
+        return self
+
+    def __iter__(self):
+        yield from self._stream
+        self.exhausted = True
+
+    def __exit__(self, exc_type, exc, tb):
+        self.closed_early = not self.exhausted
+        if exc is not None:
+            self.error = exc
+        try:
+            return self._manager.__exit__(exc_type, exc, tb)
+        except Exception as error:
+            self.error = error
+            raise
+
+    @property
+    def finish_reason(self):
+        if self.error is not None or self.exhausted:
+            return "error"
+        if self.closed_early:
+            return "interrupted"
+        return None

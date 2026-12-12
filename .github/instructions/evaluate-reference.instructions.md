@@ -12,6 +12,10 @@ Scenario authoring rules and examples live in
 [.github/skills/reference/SKILL.md](../skills/reference/SKILL.md).
 Flag each violation.
 
+Apply the [scenario scope](../../reference/CONTRIBUTING.md#scenario-scope)
+guidance in reviews. Do not request production defensive hardening or coverage
+of SDK failure modes outside the behavior a scenario demonstrates.
+
 ## Trace every value
 
 Instrumentation lives inside the library and sees only the library's own API, so
@@ -28,13 +32,18 @@ Flag the field when:
   exception, or library state behind it
 
 Each of these means the field is not demonstrated, however many attribute reads
-sit between the literal and the emission. Ask for the emission to be dropped.
+sit between the literal and the emission. Ask to use a library source available
+in the demonstrated operation, or to drop the emission if none exists.
 
 Finding the attribute name in a scenario or in `data.json` proves only that a
 string was emitted.
 
 ## Also flag
 
+- [native telemetry from the library under test](../../reference/CONTRIBUTING.md#reference-telemetry)
+- a standalone test suite for a reference scenario. Keep checks in the
+  conformance run as described in the
+  [reference authoring instructions](../../reference/AGENTS.md).
 - a scenario that does not apply to a specific library
 - a scenario that instruments an arbitrary group of methods (i.e. span boundaries don't match specific library API)
 - a scenario that could emit an attribute or a signal but does not

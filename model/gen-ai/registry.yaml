@@ -102,7 +102,7 @@ attributes:
   - key: gen_ai.request.model
     type: string
     brief: The name of the GenAI model a request is being made to.
-    examples: 'gpt-4'
+    examples: ['gpt-4']
     stability: development
   - key: gen_ai.request.max_tokens
     type: int
@@ -201,6 +201,17 @@ attributes:
       or `last_event_id` in the [Google GenAI Interactions API](https://ai.google.dev/api/interactions-api).
     examples: ['42', 'event-abc123']
     stability: development
+  - key: gen_ai.request.service_tier
+    type: string
+    brief: The service tier requested for the inference operation.
+    note: |
+      The service tier affects processing priority, latency, and price of the operation.
+      The value SHOULD be the one passed to the provider.
+      For example, `service_tier` in [OpenAI](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)
+      and [Anthropic](https://platform.claude.com/docs/en/api/service-tiers),
+      or `serviceTier.type` in [Amazon Bedrock](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_Converse.html).
+    examples: ['auto', 'flex', 'priority']
+    stability: development
   - key: gen_ai.response.id
     type: string
     brief: The unique identifier for the completion.
@@ -222,10 +233,10 @@ attributes:
       provider-reported interruption reason when available and `interrupted` otherwise.
 
       Each position SHOULD contain the finish reason for the corresponding
-      choice/candidate. If a finish reason was expected but not received, for
-      example because generation failed, was cancelled, or a stream ended before
-      the final event, instrumentations SHOULD report `error` for that position
-      instead of omitting it.
+      choice/candidate. If an expected finish reason is missing, instrumentations
+      SHOULD report `interrupted` when the caller closes or disposes of the
+      stream without an error, and `error` if generation fails or the stream
+      ends unexpectedly.
 
       `error` indicates that the generation ended abnormally, whether reported
       by the provider or inferred by the instrumentation.
@@ -233,6 +244,7 @@ attributes:
       - [stop]
       - [stop, length]
       - [stop, length, error]
+      - [interrupted]
     stability: development
   - key: gen_ai.response.status
     type:
@@ -274,6 +286,17 @@ attributes:
       values map to this attribute.
     examples: ['completed', 'in_progress']
     stability: development
+  - key: gen_ai.response.service_tier
+    type: string
+    brief: The service tier that processed the inference operation.
+    note: |
+      The value SHOULD be the one returned by the provider. It can differ from
+      `gen_ai.request.service_tier` when `auto` is requested.
+      For example, `service_tier` in [OpenAI](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create),
+      `usage.service_tier` in [Anthropic](https://platform.claude.com/docs/en/api/service-tiers),
+      or [`usageMetadata.trafficType`](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/rest/v1/GenerateContentResponse#UsageMetadata.FIELDS.traffic_type) in Vertex AI.
+    examples: ['default', 'priority', 'ON_DEMAND']
+    stability: development
   - key: gen_ai.response.time_to_first_chunk
     type: double
     brief: >
@@ -307,6 +330,9 @@ attributes:
       - `gen_ai.usage.text.input_tokens`: 100
       - `gen_ai.usage.text.cache_read.input_tokens`: 40
       - `gen_ai.usage.image.input_tokens`: 200
+
+      The same tokens can be reported on multiple types of spans. See
+      [how to aggregate token usage](/docs/gen-ai/gen-ai-token-metrics.md#how-to-aggregate-token-usage).
     examples: [100]
     stability: development
   - key: gen_ai.usage.cache_read.input_tokens
@@ -354,6 +380,9 @@ attributes:
       token counts (for example, Cohere exposes both `usage.billed_units` and
       `usage.tokens`), instrumentations SHOULD report the billed count so the
       value matches the units the customer is charged for.
+
+      The same tokens can be reported on multiple types of spans. See
+      [how to aggregate token usage](/docs/gen-ai/gen-ai-token-metrics.md#how-to-aggregate-token-usage).
     examples: [180]
     stability: development
   - key: gen_ai.usage.reasoning.output_tokens
@@ -529,6 +558,28 @@ attributes:
     brief: The version of the GenAI agent.
     examples: ["1.0.0", "2025-05-01"]
     stability: development
+  - key: gen_ai.agent.invocation.root
+    type: boolean
+    brief: Whether this is the outermost agent invocation.
+    note: |
+      `true` when the invocation does not run within another invocation in the same
+      process (described by `gen_ai.invoke_agent.internal`, whether or not its span is
+      recorded).
+
+      Each language ecosystem SHOULD provide a shared API with two operations
+      on OpenTelemetry Context:
+
+      - Given a Context, return whether it reports an active invocation.
+      - Given a Context, return a Context that reports an active invocation
+        and preserves all other values.
+
+      Instrumentations SHOULD use this API to track active invocations.
+
+      Instrumentations SHOULD NOT set the attribute to `false`. They SHOULD
+      leave it unset when the invocation is nested or when they cannot reliably
+      determine whether it is nested.
+    examples: [true]
+    stability: development
   - key: gen_ai.transfer.mode
     type:
       members:
@@ -625,6 +676,9 @@ attributes:
       It's expected to be an object - in case a serialized string is available
       to the instrumentation, the instrumentation SHOULD do the best effort to
       deserialize it to an object.
+
+      See [Recording content on attributes](/docs/gen-ai/gen-ai-spans.md#recording-content-on-attributes)
+      section for more details.
     examples:
       - |
         {
@@ -634,7 +688,7 @@ attributes:
     stability: development
   - key: gen_ai.tool.call.result
     type: any
-    brief: The result returned by the tool call (if any and if execution was successful).
+    brief: The result returned by the tool call, if any, including results that indicate an error.
     annotations:
       type:
         json_schema: model/gen-ai/gen-ai-tool-call-result.json
@@ -647,6 +701,9 @@ attributes:
       It's expected to be an object - in case a serialized string is available
       to the instrumentation, the instrumentation SHOULD do the best effort to
       deserialize it to an object.
+
+      See [Recording content on attributes](/docs/gen-ai/gen-ai-spans.md#recording-content-on-attributes)
+      section for more details.
     examples:
       - |
         {
@@ -670,9 +727,11 @@ attributes:
       > [!WARNING]
       > This attribute may contain sensitive information.
 
-      Since this attribute could be large, it's NOT RECOMMENDED to populate
-      non-required properties by default. Instrumentations MAY provide a way
-      to enable populating optional properties.
+      Instrumentations SHOULD populate fields when values are available,
+      unless the field description says otherwise.
+
+      See [Recording content on attributes](/docs/gen-ai/gen-ai-spans.md#recording-content-on-attributes)
+      section for more details.
     examples:
       - |
         [
@@ -753,8 +812,6 @@ attributes:
         - id: fetch_response
           value: "fetch_response"
           brief: 'Fetch a previously generated model response by its identifier, without performing inference, such as [OpenAI Get a model response](https://platform.openai.com/docs/api-reference/responses/get)'
-          note: >
-             Instrumentations SHOULD NOT report token usage (as attributes or metrics) for this operation.
           stability: development
         - id: create_agent
           value: "create_agent"
@@ -864,6 +921,9 @@ attributes:
     note: |
       Each document object SHOULD contain the following properties when available:
       `id` (string): A unique identifier for the document, `score` (double): The relevance score of the document
+
+      See [Recording content on attributes](/docs/gen-ai/gen-ai-spans.md#recording-content-on-attributes)
+      section for more details.
     examples:
       - |
         [
@@ -944,8 +1004,14 @@ attributes:
       Instrumentations SHOULD NOT capture this attribute by default. Capture SHOULD be gated
       by an explicit user opt-in via [content capture configuration](/docs/gen-ai/gen-ai-spans.md#content-capture-configuration).
 
+      Instrumentations SHOULD populate fields when values are available,
+      unless the field description says otherwise.
+
       > [!Warning]
       > This attribute may contain sensitive information including user/PII data.
+
+      See [Recording content on attributes](/docs/gen-ai/gen-ai-spans.md#recording-content-on-attributes)
+      section for more details.
     examples:
       - |
         [
@@ -980,6 +1046,9 @@ attributes:
 
       Instructions that are part of the chat history SHOULD be recorded in
       `gen_ai.input.messages` attribute instead.
+
+      Instrumentations SHOULD populate fields when values are available,
+      unless the field description says otherwise.
 
       Instrumentations MAY provide a way for users to filter or truncate
       system instructions.
@@ -1036,6 +1105,10 @@ attributes:
         unbounded_size: true
     note: |
       Messages MUST be provided in the order they were sent to the model.
+
+      Instrumentations SHOULD populate fields when values are available,
+      unless the field description says otherwise.
+
       Instrumentations MAY provide a way for users to filter or truncate
       input messages.
 
@@ -1110,6 +1183,9 @@ attributes:
       the model. Each message corresponds to exactly one generation
       (choice/candidate) and vice versa - one choice cannot be split across
       multiple messages or one message cannot contain parts from multiple choices.
+
+      Instrumentations SHOULD populate fields when values are available,
+      unless the field description says otherwise.
 
       Instrumentations MAY provide a way for users to filter or truncate
       output messages. `gen_ai.response.finish_reasons` remains aligned with the
@@ -1227,6 +1303,9 @@ attributes:
       Prompt templates are parameterized with variables that are filled in
       at runtime. This attribute records the map of variable names to their
       values passed to the template.
+
+      See [Recording content on attributes](/docs/gen-ai/gen-ai-spans.md#recording-content-on-attributes)
+      section for more details.
     examples:
       - |
         {
