@@ -68,6 +68,11 @@
       "gen_ai.response.status_reason",
       "gen_ai.system_instructions",
       "gen_ai.tool.definitions",
+      "gen_ai.usage.cache_read.input_tokens",
+      "gen_ai.usage.cache_write.input_tokens",
+      "gen_ai.usage.input_tokens",
+      "gen_ai.usage.output_tokens",
+      "gen_ai.usage.reasoning.output_tokens",
       "openai.api.type",
       "server.address",
       "server.port"
@@ -227,6 +232,14 @@
       "gen_ai.response.service_tier",
       "server.address",
       "server.port"
+    ],
+    "gen_ai.client.operation.duration": [
+      "error.type",
+      "gen_ai.operation.name",
+      "gen_ai.provider.name",
+      "gen_ai.response.model",
+      "server.address",
+      "server.port"
     ]
   },
   "entities": {},
@@ -299,6 +312,36 @@
       "context": {
         "missing_attribute": "gen_ai.usage.input_tokens",
         "operation": "embeddings"
+      }
+    },
+    {
+      "id": "genai_expected_attribute_missing",
+      "message": "Span 'fetch_response' (operation 'fetch_response') is missing expected attribute 'gen_ai.response.model'",
+      "signal_type": "span",
+      "signal_name": "fetch_response",
+      "context": {
+        "missing_attribute": "gen_ai.response.model",
+        "operation": "fetch_response"
+      }
+    },
+    {
+      "id": "genai_expected_attribute_missing",
+      "message": "Span 'fetch_response' (operation 'fetch_response') is missing expected attribute 'gen_ai.usage.input_tokens'",
+      "signal_type": "span",
+      "signal_name": "fetch_response",
+      "context": {
+        "missing_attribute": "gen_ai.usage.input_tokens",
+        "operation": "fetch_response"
+      }
+    },
+    {
+      "id": "genai_expected_attribute_missing",
+      "message": "Span 'fetch_response' (operation 'fetch_response') is missing expected attribute 'gen_ai.usage.output_tokens'",
+      "signal_type": "span",
+      "signal_name": "fetch_response",
+      "context": {
+        "missing_attribute": "gen_ai.usage.output_tokens",
+        "operation": "fetch_response"
       }
     }
   ]
