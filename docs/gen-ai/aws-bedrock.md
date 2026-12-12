@@ -58,7 +58,7 @@ Semantic conventions for individual GenAI systems and frameworks MAY specify dif
 | [`gen_ai.request.service_tier`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` If and only if provided in the request. | string | The service tier requested for the inference operation. [11] | `auto`; `flex`; `priority` |
 | [`gen_ai.request.stream`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` [12] | boolean | Indicates whether the GenAI request was made in streaming mode. | |
 | [`gen_ai.response.service_tier`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` If and only if returned by the provider. | string | The service tier that processed the inference operation. [13] | `default`; `priority`; `ON_DEMAND` |
-| [`gen_ai.response.status_code`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` If a response is received. | string | The normalized status code of the GenAI response. [14] | `completed`; `tool_call`; `limit_reached`; `refusal` |
+| [`gen_ai.response.status_code`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` If available in the response. | string | The normalized status code of the GenAI response. [14] | `completed`; `tool_call`; `limit_reached`; `refusal` |
 | [`server.port`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/server.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Conditionally Required` If `server.address` is set. | int | GenAI server port. [15] | `80`; `8080`; `443` |
 | [`aws.bedrock.knowledge_base.id`](/docs/registry/attributes/aws.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string | The unique identifier of the AWS Bedrock Knowledge base. A [knowledge base](https://docs.aws.amazon.com/bedrock/latest/userguide/knowledge-base.html) is a bank of information that can be queried by models to generate more relevant responses and augment prompts. | `XFWUPB9PAW` |
 | [`gen_ai.conversation.compacted`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` when available | boolean | Indicates whether the effective conversation context used for this operation is a compacted view of a prior conversation. [16] | `true` |
@@ -189,11 +189,12 @@ the closest member of this enum. Semantic conventions for individual GenAI
 providers SHOULD document how their values map to this attribute.
 
 Instrumentations SHOULD leave this attribute unset when no provider response is
-received.
+received, including when a streaming response is closed early by the caller
+before the provider reports a finish reason or status.
 
 If multiple choices are returned with different outcomes, instrumentations SHOULD
 record the first applicable status in this order: `failed`, `cancelled`, `refusal`,
-`limit_reached`, `tool_call`, `completed`.
+`limit_reached`, `in_progress`, `tool_call`, `completed`.
 
 **[15] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
 

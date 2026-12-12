@@ -76,7 +76,7 @@ Semantic conventions for individual GenAI systems and frameworks MAY specify dif
 | [`gen_ai.request.stream`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` [11] | boolean | Indicates whether the GenAI request was made in streaming mode. | |
 | [`gen_ai.request.top_k`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` If applicable. | int | The top-K sampling setting for the GenAI request: restricts token generation at each step to the K most likely next tokens. [12] | `40` |
 | [`gen_ai.response.service_tier`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` If and only if returned by the provider. | string | The service tier that processed the inference operation. [13] | `default`; `priority`; `ON_DEMAND` |
-| [`gen_ai.response.status_code`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` If a response is received. | string | The normalized status code of the GenAI response. [14] | `completed`; `tool_call`; `limit_reached`; `refusal` |
+| [`gen_ai.response.status_code`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` If available in the response. | string | The normalized status code of the GenAI response. [14] | `completed`; `tool_call`; `limit_reached`; `refusal` |
 | [`server.port`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/server.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Conditionally Required` If `server.address` is set. | int | GenAI server port. [15] | `80`; `8080`; `443` |
 | [`gen_ai.conversation.compacted`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` when available | boolean | Indicates whether the effective conversation context used for this operation is a compacted view of a prior conversation. [16] | `true` |
 | [`gen_ai.request.frequency_penalty`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | double | The frequency penalty setting for the GenAI request. | `0.1` |
@@ -196,16 +196,16 @@ For example, `service_tier` in [OpenAI](https://developers.openai.com/api/refere
 `usage.service_tier` in [Anthropic](https://platform.claude.com/docs/en/api/service-tiers),
 or [`usageMetadata.trafficType`](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/rest/v1/GenerateContentResponse#UsageMetadata.FIELDS.traffic_type) in Vertex AI.
 
-**[14] `gen_ai.response.status_code`:** Instrumentations SHOULD map the provider's finish reason or response status onto
-the closest member of this enum. Semantic conventions for individual GenAI
-providers SHOULD document how their values map to this attribute.
+**[14] `gen_ai.response.status_code`:** For Chat Completions, map `finish_reason` (`stop` -> `completed`, `tool_calls`
+or `function_call` -> `tool_call`, `length` -> `limit_reached`, `content_filter`
+-> `refusal`); if a choice contains `message.refusal`, map to `refusal`.
 
-Instrumentations SHOULD leave this attribute unset when no provider response is
-received.
-
-If multiple choices are returned with different outcomes, instrumentations SHOULD
-record the first applicable status in this order: `failed`, `cancelled`, `refusal`,
-`limit_reached`, `tool_call`, `completed`.
+For Responses, map `status` and `incomplete_details.reason` (`queued`,
+`in_progress` -> `in_progress`, `completed` -> `completed`, `tool_call` when
+output contains function calls, or `refusal` when output contains a `refusal`
+content item; `incomplete` with `content_filter` -> `refusal`, `incomplete`
+with `max_output_tokens` -> `limit_reached`, `failed` -> `failed`, `cancelled`
+-> `cancelled`).
 
 **[15] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
 
@@ -222,17 +222,12 @@ or `previous_interaction_id` in [Google GenAI Interactions API](https://ai.googl
 
 **[19] `gen_ai.request.reasoning.level`:** Corresponds to the [`reasoning.effort`](https://platform.openai.com/docs/guides/reasoning#reasoning-effort) request parameter.
 
-**[20] `gen_ai.response.status_reason`:** Instrumentations SHOULD set this attribute to the low-cardinality finish reason
-or lifecycle status exactly as returned by the provider, without normalization.
-Instrumentations MUST NOT populate this attribute with free-form error messages
-or unbounded text.
+**[20] `gen_ai.response.status_reason`:** For Chat Completions, record the raw `finish_reason` (including `stop` when
+`message.refusal` is set).
 
-If multiple choices are returned and all have the same finish reason,
-instrumentations SHOULD record that single value. If the finish reasons differ,
-instrumentations SHOULD record them as a comma-separated list in choice order.
-
-Instrumentations SHOULD NOT set this attribute when no response is received or
-when the provider does not return a finish reason or status.
+For Responses, set from `incomplete_details.reason` when `status` is
+`incomplete`, `error.code` when `status` is `failed` and an error code is
+present, or from `status` otherwise.
 
 **[21] `gen_ai.response.time_to_first_chunk`:** A chunk is a decoded provider stream event carrying new, non-empty output: text, refusals, reasoning (including opaque payloads), audio, images, or tool-call names or arguments. Instrumentations MUST NOT treat empty start events or events carrying only usage, roles, IDs, signatures, keep-alives, progress/status updates, or end markers as chunks. Chunk boundaries follow provider events, not TCP reads, HTTP frames, or extra SDK callbacks.
 
@@ -544,7 +539,7 @@ Semantic conventions for individual GenAI providers MAY specify a different span
 | [`gen_ai.request.stream`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` [4] | boolean | Indicates whether the GenAI request was made in streaming mode. | |
 | [`gen_ai.request.stream_cursor`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` [5] | string | The cursor identifying the last streamed event already received, used to resume a streamed response from that position. [6] | `42`; `event-abc123` |
 | [`gen_ai.response.service_tier`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` If and only if returned by the provider. | string | The service tier that processed the inference operation. [7] | `default`; `priority`; `ON_DEMAND` |
-| [`gen_ai.response.status_code`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` If a response is received. | string | The normalized status code of the GenAI response. [8] | `completed`; `tool_call`; `limit_reached`; `refusal` |
+| [`gen_ai.response.status_code`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` If available in the response. | string | The normalized status code of the GenAI response. [8] | `completed`; `tool_call`; `limit_reached`; `refusal` |
 | [`server.port`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/server.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Conditionally Required` If `server.address` is set. | int | GenAI server port. [9] | `80`; `8080`; `443` |
 | [`gen_ai.response.model`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string | The name of the model that generated the response. | `gpt-4-0613` |
 | [`gen_ai.response.status_reason`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` When returned by the provider. | string | The raw finish reason or status returned by the GenAI provider. [10] | `stop`; `end_turn`; `max_tokens`; `tool_calls`; `stop,length` |
@@ -578,7 +573,7 @@ or [`usageMetadata.trafficType`](https://docs.cloud.google.com/gemini-enterprise
 when `status` is `incomplete`):
 
 - `queued`, `in_progress` -> `in_progress`
-- `completed` -> `completed` (or `tool_call` when output contains function calls)
+- `completed` -> `completed` (or `tool_call` when output contains function calls, or `refusal` when output contains a `refusal` content item)
 - `incomplete` with `content_filter` -> `refusal`
 - `incomplete` with `max_output_tokens` -> `limit_reached`
 - `failed` -> `failed`
@@ -586,7 +581,7 @@ when `status` is `incomplete`):
 
 **[9] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
 
-**[10] `gen_ai.response.status_reason`:** Set from `incomplete_details.reason` when `status` is `incomplete`, or from the response `status` field otherwise.
+**[10] `gen_ai.response.status_reason`:** Set from `incomplete_details.reason` when `status` is `incomplete`, `error.code` when `status` is `failed` and an error code is present, or from the response `status` field otherwise.
 
 **[11] `openai.api.type`:** For this operation `openai.api.type` SHOULD be set to `responses`.
 
@@ -1792,7 +1787,7 @@ This metric SHOULD be specified with [ExplicitBucketBoundaries](https://github.c
 | [`error.type`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/error.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Conditionally Required` If the operation ended in an error. | string | Describes a class of error the operation ended with. [3] | `timeout`; `java.net.UnknownHostException`; `server_certificate_invalid`; `500` |
 | [`gen_ai.agent.name`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` If available. | string | The human-readable name of the agent that makes the inference request. When agents are nested, this is the name of the innermost agent active for that request. If that agent is unnamed, leave the attribute unset. [4] | `Math Tutor`; `Fiction Writer` |
 | [`gen_ai.request.model`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` If available. | string | The name of the GenAI model a request is being made to. [5] | `gpt-4` |
-| [`gen_ai.response.status_code`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` If a response is received. | string | The normalized status code of the GenAI response. [6] | `completed`; `tool_call`; `limit_reached`; `refusal` |
+| [`gen_ai.response.status_code`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` If available in the response. | string | The normalized status code of the GenAI response. [6] | `completed`; `tool_call`; `limit_reached`; `refusal` |
 | [`server.port`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/server.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Conditionally Required` If `server.address` is set. | int | GenAI server port. [7] | `80`; `8080`; `443` |
 | [`gen_ai.response.model`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string | The name of the model that generated the response. | `gpt-4-0613` |
 | [`gen_ai.response.service_tier`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string | The service tier that processed the inference operation. [8] | `default`; `priority`; `ON_DEMAND` |
@@ -1848,11 +1843,12 @@ the closest member of this enum. Semantic conventions for individual GenAI
 providers SHOULD document how their values map to this attribute.
 
 Instrumentations SHOULD leave this attribute unset when no provider response is
-received.
+received, including when a streaming response is closed early by the caller
+before the provider reports a finish reason or status.
 
 If multiple choices are returned with different outcomes, instrumentations SHOULD
 record the first applicable status in this order: `failed`, `cancelled`, `refusal`,
-`limit_reached`, `tool_call`, `completed`.
+`limit_reached`, `in_progress`, `tool_call`, `completed`.
 
 **[7] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
 

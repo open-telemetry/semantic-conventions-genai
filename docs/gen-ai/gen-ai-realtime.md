@@ -75,7 +75,7 @@ Semantic conventions for individual GenAI systems and frameworks MAY specify dif
 | [`gen_ai.output.type`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` [6] | string | Represents the content type requested by the client. [7] | `text`; `json`; `image` |
 | [`gen_ai.realtime_session.id`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` [8] | string | The unique identifier for a realtime, bidirectional streaming session. [9] | `sess_5j66UpCpwteGg4YSxUnt7lPY` |
 | [`gen_ai.request.model`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` If available. | string | The name of the GenAI model a request is being made to. [10] | `gpt-4` |
-| [`gen_ai.response.status_code`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` If a response is received. | string | The normalized status code of the GenAI response. [11] | `completed`; `tool_call`; `limit_reached`; `refusal` |
+| [`gen_ai.response.status_code`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` If available in the response. | string | The normalized status code of the GenAI response. [11] | `completed`; `tool_call`; `limit_reached`; `refusal` |
 | [`server.port`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/server.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Conditionally Required` If `server.address` is set. | int | GenAI server port. [12] | `80`; `8080`; `443` |
 | [`gen_ai.request.max_tokens`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | int | The maximum number of tokens the model generates for a request. | `100` |
 | [`gen_ai.request.reasoning.level`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` When applicable. | string | The reasoning or thinking effort level requested for a GenAI model. [13] | `low`; `medium`; `high` |
@@ -188,11 +188,12 @@ the closest member of this enum. Semantic conventions for individual GenAI
 providers SHOULD document how their values map to this attribute.
 
 Instrumentations SHOULD leave this attribute unset when no provider response is
-received.
+received, including when a streaming response is closed early by the caller
+before the provider reports a finish reason or status.
 
 If multiple choices are returned with different outcomes, instrumentations SHOULD
 record the first applicable status in this order: `failed`, `cancelled`, `refusal`,
-`limit_reached`, `tool_call`, `completed`.
+`limit_reached`, `in_progress`, `tool_call`, `completed`.
 
 **[12] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
 

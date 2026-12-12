@@ -358,11 +358,12 @@ the closest member of this enum. Semantic conventions for individual GenAI
 providers SHOULD document how their values map to this attribute.
 
 Instrumentations SHOULD leave this attribute unset when no provider response is
-received.
+received, including when a streaming response is closed early by the caller
+before the provider reports a finish reason or status.
 
 If multiple choices are returned with different outcomes, instrumentations SHOULD
 record the first applicable status in this order: `failed`, `cancelled`, `refusal`,
-`limit_reached`, `tool_call`, `completed`.
+`limit_reached`, `in_progress`, `tool_call`, `completed`.
 
 **[35] `gen_ai.response.status_reason`:** Instrumentations SHOULD set this attribute to the low-cardinality finish reason
 or lifecycle status exactly as returned by the provider, without normalization.

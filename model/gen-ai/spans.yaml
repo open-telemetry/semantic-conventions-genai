@@ -182,7 +182,7 @@ attribute_groups:
         requirement_level: recommended
       - ref: gen_ai.response.status_code
         requirement_level:
-          conditionally_required: If a response is received.
+          conditionally_required: If available in the response.
       - ref: gen_ai.response.status_reason
         requirement_level:
           recommended: When returned by the provider.
@@ -351,7 +351,7 @@ spans:
         requirement_level: recommended
       - ref: gen_ai.response.status_code
         requirement_level:
-          conditionally_required: If a response is received.
+          conditionally_required: If available in the response.
       - ref: gen_ai.response.status_reason
         requirement_level:
           recommended: When returned by the provider.
@@ -586,7 +586,7 @@ spans:
         requirement_level: recommended
       - ref: gen_ai.response.status_code
         requirement_level:
-          conditionally_required: If a response is received.
+          conditionally_required: If available in the response.
         note: >
           The normalized status code of the fetched response. Unlike inference spans,
           a fetched response with status `cancelled`, `failed`, or `refusal` SHOULD NOT
@@ -1059,6 +1059,26 @@ span_refinements:
         requirement_level: recommended
       - ref: openai.api.type
         requirement_level: recommended
+      - ref: gen_ai.response.status_code
+        note: |
+          For Chat Completions, map `finish_reason` (`stop` -> `completed`, `tool_calls`
+          or `function_call` -> `tool_call`, `length` -> `limit_reached`, `content_filter`
+          -> `refusal`); if a choice contains `message.refusal`, map to `refusal`.
+
+          For Responses, map `status` and `incomplete_details.reason` (`queued`,
+          `in_progress` -> `in_progress`, `completed` -> `completed`, `tool_call` when
+          output contains function calls, or `refusal` when output contains a `refusal`
+          content item; `incomplete` with `content_filter` -> `refusal`, `incomplete`
+          with `max_output_tokens` -> `limit_reached`, `failed` -> `failed`, `cancelled`
+          -> `cancelled`).
+      - ref: gen_ai.response.status_reason
+        note: |
+          For Chat Completions, record the raw `finish_reason` (including `stop` when
+          `message.refusal` is set).
+
+          For Responses, set from `incomplete_details.reason` when `status` is
+          `incomplete`, `error.code` when `status` is `failed` and an error code is
+          present, or from `status` otherwise.
 
   - id: openai.fetch_response.client
     ref: gen_ai.fetch_response.client
@@ -1086,13 +1106,13 @@ span_refinements:
           For this operation `openai.api.type` SHOULD be set to `responses`.
       - ref: gen_ai.response.status_code
         requirement_level:
-          conditionally_required: If a response is received.
+          conditionally_required: If available in the response.
         note: |
           Derived from the fetched response `status` (and `incomplete_details.reason`
           when `status` is `incomplete`):
 
           - `queued`, `in_progress` -> `in_progress`
-          - `completed` -> `completed` (or `tool_call` when output contains function calls)
+          - `completed` -> `completed` (or `tool_call` when output contains function calls, or `refusal` when output contains a `refusal` content item)
           - `incomplete` with `content_filter` -> `refusal`
           - `incomplete` with `max_output_tokens` -> `limit_reached`
           - `failed` -> `failed`
@@ -1101,8 +1121,9 @@ span_refinements:
         requirement_level:
           recommended: When returned by the provider.
         note: >
-          Set from `incomplete_details.reason` when `status` is `incomplete`, or from
-          the response `status` field otherwise.
+          Set from `incomplete_details.reason` when `status` is `incomplete`,
+          `error.code` when `status` is `failed` and an error code is present, or
+          from the response `status` field otherwise.
       - ref: gen_ai.response.service_tier
         requirement_level:
           conditionally_required: If and only if returned by the provider.
