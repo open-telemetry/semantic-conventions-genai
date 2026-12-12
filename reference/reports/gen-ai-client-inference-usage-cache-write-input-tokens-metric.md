@@ -16,6 +16,7 @@
 | --- | --- |
 | gen_ai.agent.name | [openai-agents] |
 | gen_ai.request.model | [anthropic], [openai], [openai-agents] |
+| gen_ai.token.cache_ttl | [anthropic] |
 | server.port | [anthropic], [openai], [openai-agents] |
 
 ## Recommended
