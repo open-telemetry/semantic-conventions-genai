@@ -108,7 +108,8 @@ Semantic conventions for individual GenAI systems and frameworks MAY specify dif
 
 **[2] `error.type`:** For inference operations, the following `gen_ai.response.status_code` values SHOULD be treated as errors:
 
-- `failed` and `cancelled`.
+- `failed`.
+- `cancelled` when reported by the provider or caused by an exception (not when a streaming response is not read to the end by the caller without an error).
 - `refusal` when no output content was produced.
 
 `error.type` SHOULD be set to the first applicable value from the following list:
@@ -453,7 +454,7 @@ reported following their own conventions.
 | `failed` | The response generation failed with an error. | ![Development](https://img.shields.io/badge/-development-blue) |
 | `in_progress` | The response is queued or still being generated, for example an asynchronous or background response. | ![Development](https://img.shields.io/badge/-development-blue) |
 | `limit_reached` | The response stopped before completing due to a limit, such as maximum output tokens or context window. | ![Development](https://img.shields.io/badge/-development-blue) |
-| `refusal` | The model or provider refused to generate a response, for example due to a safety or content filter. | ![Development](https://img.shields.io/badge/-development-blue) |
+| `refusal` | The response was refused or filtered, for example due to a safety or content filter. | ![Development](https://img.shields.io/badge/-development-blue) |
 | `tool_call` | The model stopped to request one or more tool calls. | ![Development](https://img.shields.io/badge/-development-blue) |
 
 <!-- prettier-ignore-end -->

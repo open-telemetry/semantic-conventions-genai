@@ -313,7 +313,7 @@ attributes:
           stability: development
         - id: refusal
           value: "refusal"
-          brief: The model or provider refused to generate a response, for example due to a safety or content filter.
+          brief: The response was refused or filtered, for example due to a safety or content filter.
           stability: development
         - id: in_progress
           value: "in_progress"
@@ -339,8 +339,8 @@ attributes:
       attribute.
 
       Instrumentations SHOULD leave this attribute unset when no provider response is
-      received, including when a streaming response is closed early by the caller
-      before the provider reports a finish reason or status.
+      received, except when a streaming response is not read to the end by the caller,
+      in which case `cancelled` SHOULD be recorded.
 
       If multiple choices are returned with different outcomes, instrumentations SHOULD
       record the first applicable status in this order: `failed`, `cancelled`, `refusal`,

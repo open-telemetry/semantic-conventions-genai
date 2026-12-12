@@ -359,8 +359,8 @@ for individual GenAI providers SHOULD document how their values map to this
 attribute.
 
 Instrumentations SHOULD leave this attribute unset when no provider response is
-received, including when a streaming response is closed early by the caller
-before the provider reports a finish reason or status.
+received, except when a streaming response is not read to the end by the caller,
+in which case `cancelled` SHOULD be recorded.
 
 If multiple choices are returned with different outcomes, instrumentations SHOULD
 record the first applicable status in this order: `failed`, `cancelled`, `refusal`,
@@ -675,7 +675,7 @@ reported following their own conventions.
 | `failed` | The response generation failed with an error. | ![Development](https://img.shields.io/badge/-development-blue) |
 | `in_progress` | The response is queued or still being generated, for example an asynchronous or background response. | ![Development](https://img.shields.io/badge/-development-blue) |
 | `limit_reached` | The response stopped before completing due to a limit, such as maximum output tokens or context window. | ![Development](https://img.shields.io/badge/-development-blue) |
-| `refusal` | The model or provider refused to generate a response, for example due to a safety or content filter. | ![Development](https://img.shields.io/badge/-development-blue) |
+| `refusal` | The response was refused or filtered, for example due to a safety or content filter. | ![Development](https://img.shields.io/badge/-development-blue) |
 | `tool_call` | The model stopped to request one or more tool calls. | ![Development](https://img.shields.io/badge/-development-blue) |
 
 ---

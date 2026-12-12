@@ -225,7 +225,7 @@ and SHOULD be provided **at span creation time** (if provided at all):
 | `failed` | The response generation failed with an error. | ![Development](https://img.shields.io/badge/-development-blue) |
 | `in_progress` | The response is queued or still being generated, for example an asynchronous or background response. | ![Development](https://img.shields.io/badge/-development-blue) |
 | `limit_reached` | The response stopped before completing due to a limit, such as maximum output tokens or context window. | ![Development](https://img.shields.io/badge/-development-blue) |
-| `refusal` | The model or provider refused to generate a response, for example due to a safety or content filter. | ![Development](https://img.shields.io/badge/-development-blue) |
+| `refusal` | The response was refused or filtered, for example due to a safety or content filter. | ![Development](https://img.shields.io/badge/-development-blue) |
 | `tool_call` | The model stopped to request one or more tool calls. | ![Development](https://img.shields.io/badge/-development-blue) |
 
 <!-- prettier-ignore-end -->
