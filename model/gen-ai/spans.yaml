@@ -1190,6 +1190,18 @@ span_refinements:
         note: >
           Anthropic reports this separately from `input_tokens`.
           This value MUST be added to the Anthropic `input_tokens` to compute `gen_ai.usage.input_tokens`.
+      - ref: gen_ai.response.status_code
+        note: |
+          Derived from Anthropic `stop_reason`:
+
+          - `end_turn`, `stop_sequence` -> `completed`
+          - `tool_use` -> `tool_call`
+          - `max_tokens`, `model_context_window_exceeded`, `pause_turn` -> `limit_reached`
+          - `refusal` -> `refusal`
+          - `compaction` (or other unrecognized values) -> `_OTHER`
+      - ref: gen_ai.response.status_reason
+        note: >
+          Set to the raw Anthropic `stop_reason` value.
 
   - id: aws.bedrock.gen_ai.client.inference
     ref: gen_ai.client.inference
@@ -1210,6 +1222,22 @@ span_refinements:
         requirement_level: required
       - ref: aws.bedrock.knowledge_base.id
         requirement_level: recommended
+      - ref: gen_ai.response.status_code
+        note: |
+          Derived from Bedrock `stopReason`:
+
+          - `end_turn`, `stop_sequence` -> `completed`
+          - `tool_use` -> `tool_call`
+          - `max_tokens`, `model_context_window_exceeded` -> `limit_reached`
+          - `guardrail_intervened`, `content_filtered` -> `refusal`
+          - `malformed_model_output`, `malformed_tool_use` -> `failed`
+
+          For `RetrieveAndGenerate` (which does not return `stopReason`), map
+          `guardrailAction` of `INTERVENED` to `refusal`, and `completed` otherwise.
+      - ref: gen_ai.response.status_reason
+        note: >
+          Set to the raw Bedrock `stopReason` value (or `guardrailAction` when
+          `INTERVENED` on `RetrieveAndGenerate`).
 
   - id: gen_ai.execute_tool.transfer
     ref: gen_ai.execute_tool

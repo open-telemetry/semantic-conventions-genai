@@ -184,8 +184,9 @@ For example, `service_tier` in [OpenAI](https://developers.openai.com/api/refere
 or [`usageMetadata.trafficType`](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/rest/v1/GenerateContentResponse#UsageMetadata.FIELDS.traffic_type) in Vertex AI.
 
 **[14] `gen_ai.response.status_code`:** Instrumentations SHOULD map the provider's finish reason or response status onto
-the closest member of this enum. Semantic conventions for individual GenAI
-providers SHOULD document how their values map to this attribute.
+the closest member of this enum, or `_OTHER` if none apply. Semantic conventions
+for individual GenAI providers SHOULD document how their values map to this
+attribute.
 
 Instrumentations SHOULD leave this attribute unset when no provider response is
 received, including when a streaming response is closed early by the caller
@@ -193,7 +194,7 @@ before the provider reports a finish reason or status.
 
 If multiple choices are returned with different outcomes, instrumentations SHOULD
 record the first applicable status in this order: `failed`, `cancelled`, `refusal`,
-`limit_reached`, `in_progress`, `tool_call`, `completed`.
+`limit_reached`, `in_progress`, `tool_call`, `_OTHER`, `completed`.
 
 **[15] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
 
@@ -490,6 +491,7 @@ reported following their own conventions.
 
 | Value | Description | Stability |
 | --- | --- | --- |
+| `_OTHER` | A response status not covered by the other well-known values. | ![Development](https://img.shields.io/badge/-development-blue) |
 | `cancelled` | The response generation was cancelled before it completed. | ![Development](https://img.shields.io/badge/-development-blue) |
 | `completed` | The response finished generating normally. | ![Development](https://img.shields.io/badge/-development-blue) |
 | `failed` | The response generation failed with an error. | ![Development](https://img.shields.io/badge/-development-blue) |

@@ -327,11 +327,16 @@ attributes:
           value: "failed"
           brief: The response generation failed with an error.
           stability: development
+        - id: other
+          value: "_OTHER"
+          brief: A response status not covered by the other well-known values.
+          stability: development
     brief: The normalized status code of the GenAI response.
     note: |
       Instrumentations SHOULD map the provider's finish reason or response status onto
-      the closest member of this enum. Semantic conventions for individual GenAI
-      providers SHOULD document how their values map to this attribute.
+      the closest member of this enum, or `_OTHER` if none apply. Semantic conventions
+      for individual GenAI providers SHOULD document how their values map to this
+      attribute.
 
       Instrumentations SHOULD leave this attribute unset when no provider response is
       received, including when a streaming response is closed early by the caller
@@ -339,7 +344,7 @@ attributes:
 
       If multiple choices are returned with different outcomes, instrumentations SHOULD
       record the first applicable status in this order: `failed`, `cancelled`, `refusal`,
-      `limit_reached`, `in_progress`, `tool_call`, `completed`.
+      `limit_reached`, `in_progress`, `tool_call`, `_OTHER`, `completed`.
     examples: ['completed', 'tool_call', 'limit_reached', 'refusal']
     stability: development
   - key: gen_ai.response.status_reason

@@ -184,17 +184,16 @@ For example, `service_tier` in [OpenAI](https://developers.openai.com/api/refere
 `usage.service_tier` in [Anthropic](https://platform.claude.com/docs/en/api/service-tiers),
 or [`usageMetadata.trafficType`](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/rest/v1/GenerateContentResponse#UsageMetadata.FIELDS.traffic_type) in Vertex AI.
 
-**[14] `gen_ai.response.status_code`:** Instrumentations SHOULD map the provider's finish reason or response status onto
-the closest member of this enum. Semantic conventions for individual GenAI
-providers SHOULD document how their values map to this attribute.
+**[14] `gen_ai.response.status_code`:** Derived from Bedrock `stopReason`:
 
-Instrumentations SHOULD leave this attribute unset when no provider response is
-received, including when a streaming response is closed early by the caller
-before the provider reports a finish reason or status.
+- `end_turn`, `stop_sequence` -> `completed`
+- `tool_use` -> `tool_call`
+- `max_tokens`, `model_context_window_exceeded` -> `limit_reached`
+- `guardrail_intervened`, `content_filtered` -> `refusal`
+- `malformed_model_output`, `malformed_tool_use` -> `failed`
 
-If multiple choices are returned with different outcomes, instrumentations SHOULD
-record the first applicable status in this order: `failed`, `cancelled`, `refusal`,
-`limit_reached`, `in_progress`, `tool_call`, `completed`.
+For `RetrieveAndGenerate` (which does not return `stopReason`), map
+`guardrailAction` of `INTERVENED` to `refusal`, and `completed` otherwise.
 
 **[15] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
 
@@ -214,17 +213,7 @@ Semantic conventions for individual providers SHOULD document which input parame
 
 **[20] `gen_ai.request.top_k`:** This is a decoding/sampling parameter (e.g., Anthropic `top_k`, Cohere `k`, Google `topK`), not an output-shaping parameter. In particular, OpenAI's `top_logprobs` controls how many per-token log-probabilities are returned in the response and does not change generation; it MUST NOT be reported as `gen_ai.request.top_k`.
 
-**[21] `gen_ai.response.status_reason`:** Instrumentations SHOULD set this attribute to the low-cardinality finish reason
-or lifecycle status exactly as returned by the provider, without normalization.
-Instrumentations MUST NOT populate this attribute with free-form error messages
-or unbounded text.
-
-If multiple choices are returned and all have the same finish reason,
-instrumentations SHOULD record that single value. If the finish reasons differ,
-instrumentations SHOULD record them as a comma-separated list in choice order.
-
-Instrumentations SHOULD NOT set this attribute when no response is received or
-when the provider does not return a finish reason or status.
+**[21] `gen_ai.response.status_reason`:** Set to the raw Bedrock `stopReason` value (or `guardrailAction` when `INTERVENED` on `RetrieveAndGenerate`).
 
 **[22] `gen_ai.response.time_to_first_chunk`:** A chunk is a decoded provider stream event carrying new, non-empty output: text, refusals, reasoning (including opaque payloads), audio, images, or tool-call names or arguments. Instrumentations MUST NOT treat empty start events or events carrying only usage, roles, IDs, signatures, keep-alives, progress/status updates, or end markers as chunks. Chunk boundaries follow provider events, not TCP reads, HTTP frames, or extra SDK callbacks.
 
@@ -492,6 +481,7 @@ reported following their own conventions.
 
 | Value | Description | Stability |
 | --- | --- | --- |
+| `_OTHER` | A response status not covered by the other well-known values. | ![Development](https://img.shields.io/badge/-development-blue) |
 | `cancelled` | The response generation was cancelled before it completed. | ![Development](https://img.shields.io/badge/-development-blue) |
 | `completed` | The response finished generating normally. | ![Development](https://img.shields.io/badge/-development-blue) |
 | `failed` | The response generation failed with an error. | ![Development](https://img.shields.io/badge/-development-blue) |

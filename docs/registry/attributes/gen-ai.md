@@ -354,8 +354,9 @@ or [`usageMetadata.trafficType`](https://docs.cloud.google.com/gemini-enterprise
 The value SHOULD be the provider's response status mapped onto the closest member of this enum or a provider-specific value when none of these apply. Semantic conventions for individual GenAI providers SHOULD document how their status values map to this attribute.
 
 **[34] `gen_ai.response.status_code`:** Instrumentations SHOULD map the provider's finish reason or response status onto
-the closest member of this enum. Semantic conventions for individual GenAI
-providers SHOULD document how their values map to this attribute.
+the closest member of this enum, or `_OTHER` if none apply. Semantic conventions
+for individual GenAI providers SHOULD document how their values map to this
+attribute.
 
 Instrumentations SHOULD leave this attribute unset when no provider response is
 received, including when a streaming response is closed early by the caller
@@ -363,7 +364,7 @@ before the provider reports a finish reason or status.
 
 If multiple choices are returned with different outcomes, instrumentations SHOULD
 record the first applicable status in this order: `failed`, `cancelled`, `refusal`,
-`limit_reached`, `in_progress`, `tool_call`, `completed`.
+`limit_reached`, `in_progress`, `tool_call`, `_OTHER`, `completed`.
 
 **[35] `gen_ai.response.status_reason`:** Instrumentations SHOULD set this attribute to the low-cardinality finish reason
 or lifecycle status exactly as returned by the provider, without normalization.
@@ -668,6 +669,7 @@ reported following their own conventions.
 
 | Value | Description | Stability |
 | --- | --- | --- |
+| `_OTHER` | A response status not covered by the other well-known values. | ![Development](https://img.shields.io/badge/-development-blue) |
 | `cancelled` | The response generation was cancelled before it completed. | ![Development](https://img.shields.io/badge/-development-blue) |
 | `completed` | The response finished generating normally. | ![Development](https://img.shields.io/badge/-development-blue) |
 | `failed` | The response generation failed with an error. | ![Development](https://img.shields.io/badge/-development-blue) |
