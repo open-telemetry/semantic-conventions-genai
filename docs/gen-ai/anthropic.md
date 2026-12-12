@@ -32,6 +32,17 @@ The Semantic Conventions for [Anthropic](https://www.anthropic.com/) extend and 
 
 Describes an inference call to [Anthropic](https://www.anthropic.com/).
 
+The span SHOULD cover the logical operation as observed by the caller, including
+automatic retries, until the response is fully received or the operation fails
+or is cancelled.
+
+One client call may involve multiple inference operations. The model provider,
+when instrumented, may record them as nested client inference spans or other
+spans describing its internal processing.
+
+Telemetry consumers should group inference spans by [`service.name`](https://opentelemetry.io/docs/specs/semconv/registry/entities/service/)
+when counting operations or tokens.
+
 **Span name:** MUST follow the overall [guidelines for span names](https://opentelemetry.io/docs/specs/otel/trace/api/#span). It SHOULD be the first of the following for which all attributes are available:
 
 1. `{gen_ai.operation.name} {gen_ai.request.model}`
