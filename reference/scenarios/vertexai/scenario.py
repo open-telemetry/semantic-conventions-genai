@@ -334,7 +334,14 @@ def run_chat():
             }
         ]
         _emit_inference_event(
-            request_model, input_messages, output_messages, response_model, status_code, status_reason, usage, response_id
+            request_model,
+            input_messages,
+            output_messages,
+            response_model,
+            status_code,
+            status_reason,
+            usage,
+            response_id,
         )
 
         print(f"    -> {response.text[:60]}")
@@ -432,7 +439,14 @@ def run_chat_tool_call():
             }
         ]
         _emit_inference_event(
-            request_model, input_messages, output_messages, response_model, status_code, status_reason, usage, response_id
+            request_model,
+            input_messages,
+            output_messages,
+            response_model,
+            status_code,
+            status_reason,
+            usage,
+            response_id,
         )
         print(f"    -> tool_call: {tool_call.name}" if tool_call else f"    -> {response.text[:60]}")
 
@@ -496,7 +510,14 @@ def run_chat_multimodal():
             {"role": response.candidates[0].content.role, "parts": [{"type": "text", "content": response.text}]}
         ]
         _emit_inference_event(
-            request_model, input_messages, output_messages, response_model, status_code, status_reason, usage, response_id
+            request_model,
+            input_messages,
+            output_messages,
+            response_model,
+            status_code,
+            status_reason,
+            usage,
+            response_id,
         )
         print("    -> multimodal usage captured")
 

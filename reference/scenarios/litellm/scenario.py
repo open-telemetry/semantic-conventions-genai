@@ -249,9 +249,7 @@ def run_chat_streaming():
         else:
             ordered_indexes = sorted(seen_choice_indexes)
             raw_reasons = [
-                finish_reasons_by_index[index]
-                for index in ordered_indexes
-                if index in finish_reasons_by_index
+                finish_reasons_by_index[index] for index in ordered_indexes if index in finish_reasons_by_index
             ]
             choice_codes = [
                 "refusal"

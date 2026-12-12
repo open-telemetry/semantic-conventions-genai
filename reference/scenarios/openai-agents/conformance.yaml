@@ -13,6 +13,12 @@ scenarios:
   reference:
     run: uv run --frozen --python 3.12 --project . python scenario.py
     expected_violations:
+      - id: deprecated
+        context:
+          attribute_key: gen_ai.response.finish_reasons
+          deprecation_note: "Use `gen_ai.response.status_code` for the normalized response outcome and `gen_ai.response.status_reason` for the raw provider finish reason or status.\n"
+          deprecation_reason: obsoleted
+        reason: invoke_agent still references deprecated gen_ai.response.finish_reasons until agent status is defined (#729).
       - id: missing_attribute
         context:
           attribute_key: process.executable.name
