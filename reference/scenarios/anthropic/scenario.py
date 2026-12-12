@@ -72,6 +72,11 @@ _cache_write_input_tokens = _reference_meter.create_counter(
     unit="{token}",
     description="The number of input tokens written to a provider-managed cache.",
 )
+_reasoning_output_tokens = _reference_meter.create_counter(
+    "gen_ai.client.inference.usage.reasoning.output_tokens",
+    unit="{token}",
+    description="The number of output tokens used for reasoning.",
+)
 
 
 def usage_metric_attributes(inv, request_model, server_address, server_port):
@@ -101,9 +106,10 @@ def record_inference_usage(inv, request_model, server_address, server_port, *, e
     """Record the usage instruments from the same values the span carries.
 
     The Messages API reports no per-modality token breakdown - not even for the
-    document and image scenarios - so every counter point goes to the `unknown`
-    modality. Anthropic folds thinking tokens into `output_tokens` without a
-    separate count, so there is no reasoning counter to record.
+    document and image scenarios - so the modality counters record `unknown`.
+    The spec defines the reasoning counter without a modality attribute, so it
+    records none. Thinking tokens are part of `output_tokens`, and
+    `usage.output_tokens_details.thinking_tokens` breaks them out.
     """
     metric_attributes = usage_metric_attributes(inv, request_model, server_address, server_port)
     if error is not None:
@@ -122,9 +128,12 @@ def record_inference_usage(inv, request_model, server_address, server_port, *, e
     cache_write = inv.attributes.get("gen_ai.usage.cache_write.input_tokens")
     if cache_write is not None and cache_write > 0:
         _cache_write_input_tokens.add(cache_write, modality_attributes)
+    reasoning = inv.attributes.get("gen_ai.usage.reasoning.output_tokens")
+    if reasoning is not None and reasoning > 0:
+        _reasoning_output_tokens.add(reasoning, metric_attributes)
 
 
-def run_chat(handler):
+def run_chat(handler, client=None):
     """Scenario: basic chat completion with reasoning.level."""
     print("  [chat] basic chat completion (util-genai handler)")
     request_model = "claude-sonnet-4-20250514"
@@ -142,7 +151,7 @@ def run_chat(handler):
             "required": ["location"],
         },
     }
-    client = anthropic.Anthropic(base_url=MOCK_BASE_URL, api_key="mock-key")
+    client = client or anthropic.Anthropic(base_url=MOCK_BASE_URL, api_key="mock-key")
 
     host, port = mock_server_host_port(MOCK_BASE_URL)
     with handler.inference(
@@ -195,6 +204,11 @@ def run_chat(handler):
                 )
             if cache_read:
                 inv.cache_read_input_tokens = cache_read  # -> gen_ai.usage.cache_read.input_tokens
+            details = resp.usage.output_tokens_details
+            if details is not None and details.thinking_tokens:
+                inv.attributes["gen_ai.usage.reasoning.output_tokens"] = (
+                    details.thinking_tokens  # -> gen_ai.usage.reasoning.output_tokens
+                )
 
         output_parts = []
         for block in resp.content:
@@ -294,6 +308,38 @@ def run_chat_with_tool_result(handler):
     print(f"    -> {resp.content[0].type}")
 
 
+def run_chat_with_thinking_tokens(handler):
+    """Scenario: basic chat whose response reports thinking tokens.
+
+    The shared mock server returns no `output_tokens_details`, so a local
+    transport answers with a Messages response that carries it.
+    """
+    import httpx2
+
+    def respond(request):
+        assert request.url.path == "/v1/messages"
+        return httpx2.Response(
+            200,
+            json={
+                "id": "msg-thinking",
+                "type": "message",
+                "role": "assistant",
+                "model": "claude-sonnet-4-20250514",
+                "content": [{"type": "text", "text": "Hello!"}],
+                "stop_reason": "end_turn",
+                "usage": {"input_tokens": 10, "output_tokens": 12, "output_tokens_details": {"thinking_tokens": 7}},
+            },
+        )
+
+    with anthropic.Anthropic(
+        api_key="mock-key",
+        base_url=MOCK_BASE_URL,
+        max_retries=0,
+        http_client=httpx2.Client(transport=httpx2.MockTransport(respond)),
+    ) as client:
+        run_chat(handler, client)
+
+
 def run_chat_streaming_close(handler, client, *, close_early=True):
     """Scenario: leave the Messages stream context after its first text delta."""
     print("  [chat_streaming_close] caller closes before the final message")
@@ -334,6 +380,9 @@ def run_chat_streaming_close(handler, client, *, close_early=True):
                         if event.delta.stop_reason:
                             inv.finish_reasons = [event.delta.stop_reason]
                         inv.output_tokens = event.usage.output_tokens
+                        details = event.usage.output_tokens_details
+                        if details is not None and details.thinking_tokens:
+                            inv.attributes["gen_ai.usage.reasoning.output_tokens"] = details.thinking_tokens
                     elif event.type == "content_block_delta" and event.delta.type == "text_delta" and event.delta.text:
                         if not text:
                             ttfc = received_at - started_at
@@ -400,7 +449,11 @@ def run_chat_streaming_checks():
             payloads.extend(
                 (
                     {"type": "content_block_stop", "index": 0},
-                    {"type": "message_delta", "delta": {"stop_reason": stop_reason}, "usage": {"output_tokens": 3}},
+                    {
+                        "type": "message_delta",
+                        "delta": {"stop_reason": stop_reason},
+                        "usage": {"output_tokens": 3, "output_tokens_details": {"thinking_tokens": 2}},
+                    },
                 )
             )
             if stream_error:
@@ -439,6 +492,7 @@ def run_chat_streaming_checks():
                 patch(f"{__name__}._operation_output_tokens") as output_histogram,
                 patch(f"{__name__}._input_tokens") as input_counter,
                 patch(f"{__name__}._output_tokens") as output_counter,
+                patch(f"{__name__}._reasoning_output_tokens") as reasoning_counter,
                 anthropic.Anthropic(
                     api_key="mock-key",
                     base_url=MOCK_BASE_URL,
@@ -500,6 +554,12 @@ def run_chat_streaming_checks():
             output_histogram.record.assert_called_once_with(1 if close_early else 3, attributes)
             input_counter.add.assert_called_once_with(12, counter_attributes)
             output_counter.add.assert_called_once_with(1 if close_early else 3, counter_attributes)
+            if close_early:
+                assert "gen_ai.usage.reasoning.output_tokens" not in span.attributes
+                reasoning_counter.add.assert_not_called()
+            else:
+                assert span.attributes["gen_ai.usage.reasoning.output_tokens"] == 2
+                reasoning_counter.add.assert_called_once_with(2, attributes)
         finally:
             tracer_provider.shutdown()
             meter_provider.shutdown()
@@ -957,6 +1017,7 @@ def main(*, caller_close=False):
         return
 
     run_chat(handler)
+    run_chat_with_thinking_tokens(handler)
     run_chat_with_tool_result(handler)
     run_compaction(handler)
     run_chat_with_document_input(handler)
