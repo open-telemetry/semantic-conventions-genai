@@ -97,13 +97,16 @@ def usage_metric_attributes(inv, request_model, server_address, server_port):
     return attributes
 
 
-def record_inference_usage(inv, request_model, server_address, server_port, *, error=None):
+def record_inference_usage(inv, request_model, server_address, server_port, *, error=None, cache_creation=None):
     """Record the usage instruments from the same values the span carries.
 
     The Messages API reports no per-modality token breakdown - not even for the
     document and image scenarios - so every counter point goes to the `unknown`
     modality. Anthropic folds thinking tokens into `output_tokens` without a
     separate count, so there is no reasoning counter to record.
+
+    `cache_creation` is the response's `usage.cache_creation`, which splits cache
+    writes by TTL. When it is present, cache writes are recorded once per TTL.
     """
     metric_attributes = usage_metric_attributes(inv, request_model, server_address, server_port)
     if error is not None:
@@ -121,7 +124,15 @@ def record_inference_usage(inv, request_model, server_address, server_port, *, e
         _cache_read_input_tokens.add(inv.cache_read_input_tokens, modality_attributes)
     cache_write = inv.attributes.get("gen_ai.usage.cache_write.input_tokens")
     if cache_write is not None and cache_write > 0:
-        _cache_write_input_tokens.add(cache_write, modality_attributes)
+        if cache_creation is not None:
+            for ttl, tokens in (
+                ("5m", cache_creation.ephemeral_5m_input_tokens),
+                ("1h", cache_creation.ephemeral_1h_input_tokens),
+            ):
+                if tokens:
+                    _cache_write_input_tokens.add(tokens, {**modality_attributes, "gen_ai.token.cache_ttl": ttl})
+        else:
+            _cache_write_input_tokens.add(cache_write, modality_attributes)
 
 
 def run_chat(handler):
@@ -212,7 +223,7 @@ def run_chat(handler):
             inv.output_messages = [  # -> gen_ai.output.messages
                 OutputMessage(role="assistant", parts=output_parts)
             ]
-        record_inference_usage(inv, request_model, host, port)
+        record_inference_usage(inv, request_model, host, port, cache_creation=resp.usage.cache_creation)
 
     first_block = resp.content[0]
     if hasattr(first_block, "text"):
@@ -708,7 +719,7 @@ def run_chat_with_document_input(handler):
             for block in resp.content
             if hasattr(block, "text")
         ]
-        record_inference_usage(inv, request_model, host, port)
+        record_inference_usage(inv, request_model, host, port, cache_creation=resp.usage.cache_creation)
 
     print(f"    -> {resp.content[0].text[:60]}")
 
@@ -788,7 +799,7 @@ def run_chat_with_image_input(handler):
             for block in resp.content
             if hasattr(block, "text")
         ]
-        record_inference_usage(inv, request_model, host, port)
+        record_inference_usage(inv, request_model, host, port, cache_creation=resp.usage.cache_creation)
 
     print(f"    -> {resp.content[0].text[:60]}")
 

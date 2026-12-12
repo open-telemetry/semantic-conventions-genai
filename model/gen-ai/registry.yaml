@@ -469,6 +469,18 @@ attributes:
       `audio` and 200 as `unknown`.
     examples: ['text', 'image', 'audio']
     stability: development
+  - key: gen_ai.token.cache_ttl
+    type: string
+    brief: The time-to-live of the provider-managed cache entry that the tokens were written to.
+    note: |
+      Set it only when the provider reports cache writes per TTL. Use the TTL
+      as a duration with a unit suffix, such as `5m`, `30m`, `1h` or `12h`.
+      For example, Anthropic `usage.cache_creation.ephemeral_1h_input_tokens`
+      and OpenAI `usage.input_tokens_details.cache_write_tokens_details.ttl_12h_tokens`
+      map to `1h` and `12h`, and Amazon Bedrock `usage.cacheDetails[].ttl`
+      is used as reported.
+    examples: ['5m', '1h']
+    stability: development
   - key: gen_ai.conversation.id
     type: string
     brief: The unique identifier for a conversation (session, thread), used to store and correlate messages within this conversation.

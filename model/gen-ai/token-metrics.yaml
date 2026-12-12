@@ -90,6 +90,12 @@ metrics:
 
       When a contribution's modality cannot reliably be determined,
       instrumentation MUST set `gen_ai.token.modality` to `unknown`.
+
+      When the provider reports cache writes per TTL, instrumentation SHOULD
+      record one measurement per TTL with `gen_ai.token.cache_ttl` set, so the
+      measurements still add up to the total. If the provider reports the TTL
+      and modality breakdowns separately, without a joint breakdown, record
+      the TTL breakdown with `gen_ai.token.modality` set to `unknown`.
     stability: development
     annotations:
       code_generation:
@@ -101,6 +107,9 @@ metrics:
         examples: ["chat", "generate_content"]
       - ref: gen_ai.token.modality
         requirement_level: required
+      - ref: gen_ai.token.cache_ttl
+        requirement_level:
+          conditionally_required: when the provider reports cache writes per TTL.
       - ref_group: attributes.gen_ai.error
   - name: gen_ai.client.inference.usage.reasoning.output_tokens
     requirement_level: recommended
