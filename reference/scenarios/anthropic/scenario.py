@@ -133,7 +133,7 @@ def record_inference_usage(inv, request_model, server_address, server_port, *, e
         _reasoning_output_tokens.add(reasoning, metric_attributes)
 
 
-def run_chat(handler):
+def run_chat(handler, client=None):
     """Scenario: basic chat completion with reasoning.level."""
     print("  [chat] basic chat completion (util-genai handler)")
     request_model = "claude-sonnet-4-20250514"
@@ -151,7 +151,7 @@ def run_chat(handler):
             "required": ["location"],
         },
     }
-    client = anthropic.Anthropic(base_url=MOCK_BASE_URL, api_key="mock-key")
+    client = client or anthropic.Anthropic(base_url=MOCK_BASE_URL, api_key="mock-key")
 
     host, port = mock_server_host_port(MOCK_BASE_URL)
     with handler.inference(
@@ -306,6 +306,38 @@ def run_chat_with_tool_result(handler):
         record_inference_usage(inv, request_model, host, port)
 
     print(f"    -> {resp.content[0].type}")
+
+
+def run_chat_with_thinking_tokens(handler):
+    """Scenario: basic chat whose response reports thinking tokens.
+
+    The shared mock server returns no `output_tokens_details`, so a local
+    transport answers with a Messages response that carries it.
+    """
+    import httpx2
+
+    def respond(request):
+        assert request.url.path == "/v1/messages"
+        return httpx2.Response(
+            200,
+            json={
+                "id": "msg-thinking",
+                "type": "message",
+                "role": "assistant",
+                "model": "claude-sonnet-4-20250514",
+                "content": [{"type": "text", "text": "Hello!"}],
+                "stop_reason": "end_turn",
+                "usage": {"input_tokens": 10, "output_tokens": 12, "output_tokens_details": {"thinking_tokens": 7}},
+            },
+        )
+
+    with anthropic.Anthropic(
+        api_key="mock-key",
+        base_url=MOCK_BASE_URL,
+        max_retries=0,
+        http_client=httpx2.Client(transport=httpx2.MockTransport(respond)),
+    ) as client:
+        run_chat(handler, client)
 
 
 def run_chat_streaming_close(handler, client, *, close_early=True):
@@ -985,6 +1017,7 @@ def main(*, caller_close=False):
         return
 
     run_chat(handler)
+    run_chat_with_thinking_tokens(handler)
     run_chat_with_tool_result(handler)
     run_compaction(handler)
     run_chat_with_document_input(handler)
