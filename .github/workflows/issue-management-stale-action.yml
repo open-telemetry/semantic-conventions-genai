@@ -22,7 +22,7 @@ jobs:
       pull-requests: write  # for actions/stale to close stale PRs
     runs-on: ubuntu-latest
     steps:
-      # Handle issues/PRs awaiting author feedback
+      # Handle issues awaiting author feedback
       # - After 14 days inactive: Adds stale label + comment
       # - After 14 more days inactive: Closes
       - uses: actions/stale@4391f3da665fdf50b6810c1a66712fb9ba21aa93 # v11.0.0
@@ -30,6 +30,9 @@ jobs:
           only-labels: "needs author feedback"
           days-before-stale: 14
           days-before-close: 14
+          days-before-pr-stale: -1
+          days-before-pr-close: -1
+          remove-pr-stale-when-updated: false
           stale-issue-label: stale
           stale-issue-message: >
             This issue has been labeled as stale due to lack of activity and needing author feedback.

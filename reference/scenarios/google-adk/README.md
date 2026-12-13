@@ -2,7 +2,7 @@
 
 The Google Agent Development Kit (ADK) is an agent framework. It calls models
 through its model layer (e.g. `google-genai`), so it **delegates inference**. It
-owns the agent, workflow, tool, and memory operations it runs directly.
+owns the agent, workflow, and tool operations it runs directly.
 
 The scenario excludes ADK's native spans, metrics, and logs from the reference capture.
 The agent span and duration use the same interval at `BaseAgent.run_async`.
@@ -34,7 +34,7 @@ The scenario records `process.exit.code` from the skill tool result when a scrip
 | invoke_agent (internal) | Yes — `BaseAgent.run_async` executes each agent | ✅ Span, duration and call counts |
 | invoke_runner | Yes — `Runner.run_async` is the SDK entrypoint | ✅ Span and duration |
 | execute_tool | Yes — ADK runs the tool | ✅ Span and duration |
-| memory | Yes — memory service upsert / search | ✅ Implemented |
+| memory | No — ADK's in-memory memory service runs in the same process, which memory conventions don't cover yet (#782) | ✅ Correctly not emitted |
 | skills | Yes — `SkillToolset` runs the skill tools | ✅ Implemented |
 
 The tool execution error handlers record a correlated
