@@ -149,7 +149,7 @@ def run_chat():
             if choice.message.content
         ]
         span.set_attribute("gen_ai.output.messages", output_messages)
-        if status_code == "failed" or (status_code == "refusal" and not output_messages):
+        if status_code in ("failed", "refusal"):
             error_type = status_reason or status_code
             span.set_status(StatusCode.ERROR, error_type)
             span.set_attribute("error.type", error_type)
@@ -173,7 +173,7 @@ def run_chat():
             event_attrs["gen_ai.response.status_code"] = status_code
         if status_reason:
             event_attrs["gen_ai.response.status_reason"] = status_reason
-        if status_code == "failed" or (status_code == "refusal" and not output_messages):
+        if status_code in ("failed", "refusal"):
             event_attrs["error.type"] = status_reason or status_code
         if resp.usage:
             event_attrs["gen_ai.usage.input_tokens"] = resp.usage.prompt_tokens
@@ -270,7 +270,7 @@ def run_chat_streaming():
             span.set_attribute("gen_ai.response.status_code", status_code)
         if status_reason:
             span.set_attribute("gen_ai.response.status_reason", status_reason)
-        if status_code == "failed" or (status_code == "refusal" and not text):
+        if status_code in ("failed", "refusal"):
             error_type = status_reason or status_code
             span.set_status(StatusCode.ERROR, error_type)
             span.set_attribute("error.type", error_type)
@@ -371,8 +371,7 @@ def run_chat_tool_call():
             span.set_attribute("gen_ai.usage.input_tokens", resp.usage.prompt_tokens)
             span.set_attribute("gen_ai.usage.output_tokens", resp.usage.completion_tokens)
         tool_calls = getattr(resp.choices[0].message, "tool_calls", None)
-        has_output = bool(tool_calls or any(c.message.content for c in resp.choices))
-        if status_code == "failed" or (status_code == "refusal" and not has_output):
+        if status_code in ("failed", "refusal"):
             error_type = status_reason or status_code
             span.set_status(StatusCode.ERROR, error_type)
             span.set_attribute("error.type", error_type)

@@ -139,8 +139,7 @@ def run_chat_reference(client):
                 span.set_attribute("gen_ai.response.status_code", status_code)
             if status_reason is not None:
                 span.set_attribute("gen_ai.response.status_reason", status_reason)
-            has_output = any(c.message.content or c.message.tool_calls for c in resp.choices)
-            if status_code in ("failed", "cancelled") or (status_code == "refusal" and not has_output):
+            if status_code in ("failed", "cancelled", "refusal"):
                 error_type = status_reason or status_code
                 span.set_status(StatusCode.ERROR, error_type)
                 span.set_attribute("error.type", error_type)

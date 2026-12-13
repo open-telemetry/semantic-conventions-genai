@@ -230,7 +230,7 @@ def run_chat(handler):
                 OutputMessage(role="assistant", parts=output_parts)
             ]
         record_inference_usage(inv, request_model, host, port)
-        if status_code == "refusal" and not output_parts:
+        if status_code == "refusal":
             inv.fail(Error(message=None, type=resp.stop_reason))
 
     first_block = resp.content[0]
@@ -314,7 +314,7 @@ def run_chat_with_tool_result(handler):
                 OutputMessage(role=resp.role, parts=output_parts)
             ]
         record_inference_usage(inv, request_model, host, port)
-        if status_code == "refusal" and not output_parts:
+        if status_code == "refusal":
             inv.fail(Error(message=None, type=resp.stop_reason))
 
     print(f"    -> {resp.content[0].type}")
@@ -384,7 +384,7 @@ def run_chat_streaming_close(handler, client, *, close_early=True):
             if text:
                 inv.output_messages = [OutputMessage(role="assistant", parts=[Text(content=text)])]
             record_inference_usage(inv, request_model, host, port, error=stream.error)
-            if status_code == "refusal" and not text and stream.error is None:
+            if status_code == "refusal" and stream.error is None:
                 inv.fail(Error(message=None, type=stop_reason))
             print(f"    -> {status_code}, input tokens: {inv.input_tokens}")
 
@@ -682,7 +682,7 @@ def run_compaction(handler):
                 OutputMessage(role="assistant", parts=output_parts),
             ]
         record_inference_usage(inv, request_model, host, port)
-        if status_code == "refusal" and not output_parts:
+        if status_code == "refusal":
             inv.fail(Error(message=None, type=resp.stop_reason))
 
     print(f"    -> compacted: {conversation_compacted}")
@@ -769,7 +769,7 @@ def run_chat_with_document_input(handler):
             if hasattr(block, "text")
         ]
         record_inference_usage(inv, request_model, host, port)
-        if status_code == "refusal" and not inv.output_messages:
+        if status_code == "refusal":
             inv.fail(Error(message=None, type=resp.stop_reason))
 
     print(f"    -> {resp.content[0].text[:60]}")
@@ -856,7 +856,7 @@ def run_chat_with_image_input(handler):
             if hasattr(block, "text")
         ]
         record_inference_usage(inv, request_model, host, port)
-        if status_code == "refusal" and not inv.output_messages:
+        if status_code == "refusal":
             inv.fail(Error(message=None, type=resp.stop_reason))
 
     print(f"    -> {resp.content[0].text[:60]}")
@@ -957,7 +957,7 @@ def run_chat_with_search_result_input(handler):
                 OutputMessage(role="assistant", parts=output_parts)
             ]
         record_inference_usage(inv, request_model, host, port)
-        if status_code == "refusal" and not output_parts:
+        if status_code == "refusal":
             inv.fail(Error(message=None, type=resp.stop_reason))
 
     print(f"    -> {resp.content[0].type}")

@@ -143,8 +143,7 @@ def run_chat_reference(client):
                 status_reason = reasons[0] if len(set(reasons)) == 1 else ",".join(reasons)
                 span.set_attribute("gen_ai.response.status_code", status_code)
                 span.set_attribute("gen_ai.response.status_reason", status_reason)
-                has_output = any(c.message.content or c.message.tool_calls for c in resp.choices)
-                if status_code == "failed" or (status_code == "refusal" and not has_output):
+                if status_code in ("failed", "refusal"):
                     span.set_status(StatusCode.ERROR)
                     span.set_attribute("error.type", status_reason)
                     metric_attributes["error.type"] = status_reason
@@ -304,7 +303,7 @@ def run_chat_streaming_reference(client):
             if status_reason is not None:
                 span.set_attribute("gen_ai.response.status_reason", status_reason)
                 duration_attributes["gen_ai.response.status_reason"] = status_reason
-            if not provider_stream_error and (status_code == "failed" or (status_code == "refusal" and not text)):
+            if not provider_stream_error and (status_code == "failed" or status_code == "refusal"):
                 error_type = status_reason or status_code
                 span.set_status(StatusCode.ERROR)
                 span.set_attribute("error.type", error_type)
@@ -389,8 +388,7 @@ def run_chat_tool_call_reference(client):
                 status_reason = reasons[0] if len(set(reasons)) == 1 else ",".join(reasons)
                 span.set_attribute("gen_ai.response.status_code", status_code)
                 span.set_attribute("gen_ai.response.status_reason", status_reason)
-                has_output = any(c.message.content or c.message.tool_calls for c in resp.choices)
-                if status_code == "failed" or (status_code == "refusal" and not has_output):
+                if status_code in ("failed", "refusal"):
                     span.set_status(StatusCode.ERROR)
                     span.set_attribute("error.type", status_reason)
                     metric_attributes["error.type"] = status_reason

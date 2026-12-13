@@ -368,32 +368,29 @@ class _ObservedAsyncChatStream:
         if self._finished:
             return
         self._finished = True
-        if not self._exhausted and error_type is None:
-            status_code: str | None = "cancelled"
-            status_reason: str | None = None
-        else:
-            ordered_indexes = sorted(self._seen_choice_indexes)
-            raw_reasons = [
-                self._finish_reasons_by_index[index]
-                for index in ordered_indexes
-                if index in self._finish_reasons_by_index
-            ]
-            choice_codes = [
-                "refusal"
-                if index in self._refusal_indexes
-                else _CHAT_FINISH_REASON_TO_STATUS_CODE.get(self._finish_reasons_by_index[index], "_OTHER")
-                for index in ordered_indexes
-                if index in self._refusal_indexes or index in self._finish_reasons_by_index
-            ]
-            status_code = next((code for code in _STATUS_CODE_PRECEDENCE if code in choice_codes), None)
-            status_reason = (
-                raw_reasons[0]
-                if raw_reasons and len(set(raw_reasons)) == 1
-                else ",".join(raw_reasons)
-                if raw_reasons
-                else None
-            )
-            if error_type is None and (status_code == "failed" or (status_code == "refusal" and not self._has_output)):
+        ordered_indexes = sorted(self._seen_choice_indexes)
+        raw_reasons = [
+            self._finish_reasons_by_index[index] for index in ordered_indexes if index in self._finish_reasons_by_index
+        ]
+        choice_codes = [
+            "refusal"
+            if index in self._refusal_indexes
+            else _CHAT_FINISH_REASON_TO_STATUS_CODE.get(self._finish_reasons_by_index[index], "_OTHER")
+            for index in ordered_indexes
+            if index in self._refusal_indexes or index in self._finish_reasons_by_index
+        ]
+        status_code: str | None = next((code for code in _STATUS_CODE_PRECEDENCE if code in choice_codes), None)
+        status_reason: str | None = (
+            raw_reasons[0]
+            if raw_reasons and len(set(raw_reasons)) == 1
+            else ",".join(raw_reasons)
+            if raw_reasons
+            else None
+        )
+        if status_code is None and not self._exhausted and error_type is None:
+            status_code = "cancelled"
+            status_reason = None
+            if error_type is None and (status_code == "failed" or status_code == "refusal"):
                 error_type = status_reason or status_code
         metric_attributes = _inference_metric_attributes(
             self._request_model,
@@ -452,12 +449,7 @@ def _instrument_openai_client(client: openai.AsyncOpenAI) -> list[str | None]:
             if raw_reasons
             else None
         )
-        has_output = any(choice.message.content or choice.message.tool_calls for choice in response.choices)
-        error_type = (
-            status_reason or status_code
-            if status_code == "failed" or (status_code == "refusal" and not has_output)
-            else None
-        )
+        error_type = status_reason or status_code if status_code in ("failed", "refusal") else None
         metric_attributes = _inference_metric_attributes(
             request_model,
             response.model,
@@ -498,11 +490,6 @@ def _instrument_openai_client(client: openai.AsyncOpenAI) -> list[str | None]:
             for item in output_items
             for part in (getattr(item, "content", None) or [])
         )
-        has_non_refusal_output = has_function_call or any(
-            getattr(part, "type", None) != "refusal"
-            for item in output_items
-            for part in (getattr(item, "content", None) or [])
-        )
         if resp_status in ("queued", "in_progress"):
             status_code = "in_progress"
         elif resp_status == "completed":
@@ -535,7 +522,7 @@ def _instrument_openai_client(client: openai.AsyncOpenAI) -> list[str | None]:
             status_reason = resp_status
         error_type = (
             error_code or status_reason or status_code
-            if status_code in ("failed", "cancelled") or (status_code == "refusal" and not has_non_refusal_output)
+            if status_code in ("failed", "cancelled") or status_code == "refusal"
             else None
         )
         metric_attributes = _inference_metric_attributes(

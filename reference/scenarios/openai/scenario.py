@@ -926,7 +926,6 @@ def run_chat_streaming_reference(client, *, close_early=False):
         response_id = None
         finish_reasons_by_index = {}
         refusal_indexes = set()
-        saw_output = False
         input_tokens = None
         output_tokens = None
         service_tier = None
@@ -954,7 +953,6 @@ def run_chat_streaming_reference(client, *, close_early=False):
                         for choice in chunk.choices
                     )
                     if has_output:
-                        saw_output = True
                         if chunk_attributes is None:
                             chunk_attributes = usage_metric_attributes(request_model, model, host, port)
                             if service_tier is not None:
@@ -1017,7 +1015,7 @@ def run_chat_streaming_reference(client, *, close_early=False):
             elif (
                 status_code == "failed"
                 or (status_code == "cancelled" and not caller_cancelled)
-                or (status_code == "refusal" and not saw_output)
+                or status_code == "refusal"
             ):
                 error_type = status_reason or status_code
                 span.set_status(StatusCode.ERROR, error_type)
@@ -1245,7 +1243,7 @@ def run_chat_streaming_timing_checks():
                 assert spans[0].attributes.get("gen_ai.response.status_reason") == end_reason
             metric_attributes = dict(record_usage.call_args.args[1])
             assert "error.type" not in metric_attributes
-            if stream_error:
+            if stream_error or spans[0].attributes.get("gen_ai.response.status_code") == "refusal":
                 metric_attributes["error.type"] = spans[0].attributes["error.type"]
             counter_attributes = {**metric_attributes, "gen_ai.token.modality": "unknown"}
             for attribute, instrument, counter in (

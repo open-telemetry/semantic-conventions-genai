@@ -90,7 +90,7 @@ async def run_agent_query_reference():
             status_code = _STOP_REASON_TO_STATUS_CODE.get(status_reason, "_OTHER")
             span.set_attribute("gen_ai.response.status_code", status_code)
             span.set_attribute("gen_ai.response.status_reason", status_reason)
-            if status_code == "failed" or (status_code == "refusal" and not output_text):
+            if status_code in ("failed", "refusal"):
                 span.set_status(StatusCode.ERROR, status_reason)
                 span.set_attribute("error.type", status_reason)
         if input_tokens is not None:

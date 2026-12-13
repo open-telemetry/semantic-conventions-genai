@@ -141,7 +141,7 @@ def run_converse_reference(client):
         if usage.get("outputTokens") is not None:
             span.set_attribute("gen_ai.usage.output_tokens", usage["outputTokens"])
         text = response["output"]["message"]["content"][0]["text"]
-        if status_code == "failed" or (status_code == "refusal" and not text):
+        if status_code in ("failed", "refusal"):
             span.set_status(StatusCode.ERROR)
             span.set_attribute("error.type", stop_reason)
         span.set_attribute(
@@ -173,7 +173,7 @@ def run_converse_reference(client):
         if status_code:
             event_attrs["gen_ai.response.status_code"] = status_code
             event_attrs["gen_ai.response.status_reason"] = stop_reason
-        if status_code == "failed" or (status_code == "refusal" and not text):
+        if status_code in ("failed", "refusal"):
             event_attrs["error.type"] = stop_reason
         if usage.get("inputTokens") is not None:
             event_attrs["gen_ai.usage.input_tokens"] = usage["inputTokens"]
@@ -255,7 +255,7 @@ def run_converse_tool_call_reference(client):
         if usage.get("outputTokens") is not None:
             span.set_attribute("gen_ai.usage.output_tokens", usage["outputTokens"])
         content = response["output"]["message"]["content"]
-        if status_code == "failed" or (status_code == "refusal" and not content):
+        if status_code in ("failed", "refusal"):
             span.set_status(StatusCode.ERROR)
             span.set_attribute("error.type", stop_reason)
         if content and "toolUse" in content[0]:
@@ -347,7 +347,7 @@ def run_converse_with_document_input_reference(client):
         if usage.get("outputTokens") is not None:
             span.set_attribute("gen_ai.usage.output_tokens", usage["outputTokens"])
         text = response["output"]["message"]["content"][0]["text"]
-        if status_code == "failed" or (status_code == "refusal" and not text):
+        if status_code in ("failed", "refusal"):
             span.set_status(StatusCode.ERROR)
             span.set_attribute("error.type", stop_reason)
         span.set_attribute(
@@ -411,7 +411,7 @@ def run_converse_with_prompt_template_reference(client):
         if usage.get("outputTokens") is not None:
             span.set_attribute("gen_ai.usage.output_tokens", usage["outputTokens"])
         text = response["output"]["message"]["content"][0]["text"]
-        if status_code == "failed" or (status_code == "refusal" and not text):
+        if status_code in ("failed", "refusal"):
             span.set_status(StatusCode.ERROR)
             span.set_attribute("error.type", stop_reason)
         span.set_attribute(
@@ -440,7 +440,7 @@ def run_converse_with_prompt_template_reference(client):
         if status_code:
             event_attrs["gen_ai.response.status_code"] = status_code
             event_attrs["gen_ai.response.status_reason"] = stop_reason
-        if status_code == "failed" or (status_code == "refusal" and not text):
+        if status_code in ("failed", "refusal"):
             event_attrs["error.type"] = stop_reason
         if usage.get("inputTokens") is not None:
             event_attrs["gen_ai.usage.input_tokens"] = usage["inputTokens"]
