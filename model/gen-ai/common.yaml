@@ -18,7 +18,7 @@ attribute_groups:
         requirement_level:
           conditionally_required: "If the operation ended in an error."
         note: |
-          For inference operations, the following `gen_ai.response.status_code` values SHOULD be treated as errors:
+          The following `gen_ai.response.status_code` values SHOULD be treated as errors:
 
           - `failed` and `refusal`.
           - `cancelled` when reported by the provider or caused by an exception (not when a streaming response is not read to the end by the caller without an error).

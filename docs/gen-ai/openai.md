@@ -122,7 +122,7 @@ Semantic conventions for individual GenAI systems and frameworks MAY specify dif
 
 **[2] `gen_ai.request.model`:** The name of the GenAI model a request is being made to. If the model is supplied by a vendor, then the value must be the exact name of the model requested. If the model is a fine-tuned custom model, the value should have a more specific name than the base model that's been fine-tuned.
 
-**[3] `error.type`:** For inference operations, the following `gen_ai.response.status_code` values SHOULD be treated as errors:
+**[3] `error.type`:** The following `gen_ai.response.status_code` values SHOULD be treated as errors:
 
 - `failed` and `refusal`.
 - `cancelled` when reported by the provider or caused by an exception (not when a streaming response is not read to the end by the caller without an error).
@@ -196,21 +196,28 @@ For example, `service_tier` in [OpenAI](https://developers.openai.com/api/refere
 `usage.service_tier` in [Anthropic](https://platform.claude.com/docs/en/api/service-tiers),
 or [`usageMetadata.trafficType`](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/rest/v1/GenerateContentResponse#UsageMetadata.FIELDS.traffic_type) in Vertex AI.
 
-**[14] `gen_ai.response.status_code`:** For Chat Completions, instrumentations SHOULD map `finish_reason` as follows:
+**[14] `gen_ai.response.status_code`:** For the Responses API, instrumentations SHOULD map `Response.status` and `Response.incomplete_details.reason` as follows:
 
-- `stop` -> `completed`, or `refusal` when the choice contains `message.refusal`
-- `tool_calls`, `function_call` -> `tool_call`
-- `length` -> `limit_reached`
-- `content_filter` -> `refusal`
+| OpenAI `Response.status` | Condition | `gen_ai.response.status_code` |
+| --- | --- | --- |
+| `queued`, `in_progress` | | `in_progress` |
+| `completed` | Output contains function calls | `tool_call` |
+| `completed` | Output contains a `refusal` content item | `refusal` |
+| `completed` | Otherwise | `completed` |
+| `incomplete` | `Response.incomplete_details.reason` is `content_filter` | `refusal` |
+| `incomplete` | `Response.incomplete_details.reason` is `max_output_tokens` | `limit_reached` |
+| `failed` | | `failed` |
+| `cancelled` | | `cancelled` |
 
-For Responses, instrumentations SHOULD map `status` and `incomplete_details.reason` as follows:
+For the Chat Completions API, instrumentations SHOULD map `Choice.finish_reason` as follows:
 
-- `queued`, `in_progress` -> `in_progress`
-- `completed` -> `completed`, `tool_call` when output contains function calls, or `refusal` when output contains a `refusal` content item
-- `incomplete` with `content_filter` -> `refusal`
-- `incomplete` with `max_output_tokens` -> `limit_reached`
-- `failed` -> `failed`
-- `cancelled` -> `cancelled`
+| OpenAI `Choice.finish_reason` | Condition | `gen_ai.response.status_code` |
+| --- | --- | --- |
+| `stop` | `Choice.message.refusal` is set | `refusal` |
+| `stop` | Otherwise | `completed` |
+| `tool_calls`, `function_call` | | `tool_call` |
+| `length` | | `limit_reached` |
+| `content_filter` | | `refusal` |
 
 **[15] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
 
@@ -227,13 +234,13 @@ or `previous_interaction_id` in [Google GenAI Interactions API](https://ai.googl
 
 **[19] `gen_ai.request.reasoning.level`:** Corresponds to the [`reasoning.effort`](https://platform.openai.com/docs/guides/reasoning#reasoning-effort) request parameter.
 
-**[20] `gen_ai.response.status_reason`:** For Chat Completions, instrumentations SHOULD set this attribute to the raw `finish_reason`, including `stop` when `message.refusal` is set.
+**[20] `gen_ai.response.status_reason`:** For the Responses API, instrumentations SHOULD set this attribute to the first applicable value:
 
-For Responses, instrumentations SHOULD set this attribute to the first applicable value:
+- `Response.incomplete_details.reason` when `Response.status` is `incomplete`
+- `Response.error.code` when `Response.status` is `failed` and an error code is present
+- `Response.status` otherwise
 
-- `incomplete_details.reason` when `status` is `incomplete`
-- `error.code` when `status` is `failed` and an error code is present
-- `status` otherwise
+For the Chat Completions API, instrumentations SHOULD set this attribute to the raw `Choice.finish_reason`, including `stop` when `Choice.message.refusal` is set.
 
 **[21] `gen_ai.response.time_to_first_chunk`:** A chunk is a decoded provider stream event carrying new, non-empty output: text, refusals, reasoning (including opaque payloads), audio, images, or tool-call names or arguments. Instrumentations MUST NOT treat empty start events or events carrying only usage, roles, IDs, signatures, keep-alives, progress/status updates, or end markers as chunks. Chunk boundaries follow provider events, not TCP reads, HTTP frames, or extra SDK callbacks.
 
@@ -580,22 +587,26 @@ For example, `service_tier` in [OpenAI](https://developers.openai.com/api/refere
 `usage.service_tier` in [Anthropic](https://platform.claude.com/docs/en/api/service-tiers),
 or [`usageMetadata.trafficType`](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/rest/v1/GenerateContentResponse#UsageMetadata.FIELDS.traffic_type) in Vertex AI.
 
-**[8] `gen_ai.response.status_code`:** Instrumentations SHOULD map the fetched response `status` and `incomplete_details.reason` as follows:
+**[8] `gen_ai.response.status_code`:** Instrumentations SHOULD map `Response.status` and `Response.incomplete_details.reason` as follows:
 
-- `queued`, `in_progress` -> `in_progress`
-- `completed` -> `completed`, `tool_call` when output contains function calls, or `refusal` when output contains a `refusal` content item
-- `incomplete` with `content_filter` -> `refusal`
-- `incomplete` with `max_output_tokens` -> `limit_reached`
-- `failed` -> `failed`
-- `cancelled` -> `cancelled`
+| OpenAI `Response.status` | Condition | `gen_ai.response.status_code` |
+| --- | --- | --- |
+| `queued`, `in_progress` | | `in_progress` |
+| `completed` | Output contains function calls | `tool_call` |
+| `completed` | Output contains a `refusal` content item | `refusal` |
+| `completed` | Otherwise | `completed` |
+| `incomplete` | `Response.incomplete_details.reason` is `content_filter` | `refusal` |
+| `incomplete` | `Response.incomplete_details.reason` is `max_output_tokens` | `limit_reached` |
+| `failed` | | `failed` |
+| `cancelled` | | `cancelled` |
 
 **[9] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
 
 **[10] `gen_ai.response.status_reason`:** Instrumentations SHOULD set this attribute to the first applicable value:
 
-- `incomplete_details.reason` when `status` is `incomplete`
-- `error.code` when `status` is `failed` and an error code is present
-- `status` otherwise
+- `Response.incomplete_details.reason` when `Response.status` is `incomplete`
+- `Response.error.code` when `Response.status` is `failed` and an error code is present
+- `Response.status` otherwise
 
 **[11] `gen_ai.usage.cache_read.input_tokens`:** Corresponds to `usage.input_tokens_details.cached_tokens` on the fetched response.
 
@@ -1825,7 +1836,7 @@ should have the `gen_ai.provider.name` set to `aws.bedrock` and include
 applicable `aws.bedrock.*` attributes and are not expected to include
 `openai.*` attributes.
 
-**[3] `error.type`:** For inference operations, the following `gen_ai.response.status_code` values SHOULD be treated as errors:
+**[3] `error.type`:** The following `gen_ai.response.status_code` values SHOULD be treated as errors:
 
 - `failed` and `refusal`.
 - `cancelled` when reported by the provider or caused by an exception (not when a streaming response is not read to the end by the caller without an error).

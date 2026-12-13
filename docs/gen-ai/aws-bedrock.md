@@ -120,7 +120,7 @@ should have the `gen_ai.provider.name` set to `aws.bedrock` and include
 applicable `aws.bedrock.*` attributes and are not expected to include
 `openai.*` attributes.
 
-**[3] `error.type`:** For inference operations, the following `gen_ai.response.status_code` values SHOULD be treated as errors:
+**[3] `error.type`:** The following `gen_ai.response.status_code` values SHOULD be treated as errors:
 
 - `failed` and `refusal`.
 - `cancelled` when reported by the provider or caused by an exception (not when a streaming response is not read to the end by the caller without an error).
@@ -184,16 +184,15 @@ For example, `service_tier` in [OpenAI](https://developers.openai.com/api/refere
 `usage.service_tier` in [Anthropic](https://platform.claude.com/docs/en/api/service-tiers),
 or [`usageMetadata.trafficType`](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/rest/v1/GenerateContentResponse#UsageMetadata.FIELDS.traffic_type) in Vertex AI.
 
-**[14] `gen_ai.response.status_code`:** Instrumentations SHOULD map Bedrock `stopReason` as follows:
+**[14] `gen_ai.response.status_code`:** Instrumentations SHOULD map `ConverseResponse.stopReason` as follows:
 
-- `end_turn`, `stop_sequence` -> `completed`
-- `tool_use` -> `tool_call`
-- `max_tokens`, `model_context_window_exceeded` -> `limit_reached`
-- `guardrail_intervened`, `content_filtered` -> `refusal`
-- `malformed_model_output`, `malformed_tool_use` -> `failed`
-
-For `RetrieveAndGenerate`, instrumentations SHOULD map `guardrailAction` of
-`INTERVENED` to `refusal`, and `completed` otherwise.
+| Bedrock `ConverseResponse.stopReason` | `gen_ai.response.status_code` |
+| --- | --- |
+| `end_turn`, `stop_sequence` | `completed` |
+| `tool_use` | `tool_call` |
+| `max_tokens`, `model_context_window_exceeded` | `limit_reached` |
+| `guardrail_intervened`, `content_filtered` | `refusal` |
+| `malformed_model_output`, `malformed_tool_use` | `failed` |
 
 **[15] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
 
@@ -213,8 +212,7 @@ Semantic conventions for individual providers SHOULD document which input parame
 
 **[20] `gen_ai.request.top_k`:** This is a decoding/sampling parameter (e.g., Anthropic `top_k`, Cohere `k`, Google `topK`), not an output-shaping parameter. In particular, OpenAI's `top_logprobs` controls how many per-token log-probabilities are returned in the response and does not change generation; it MUST NOT be reported as `gen_ai.request.top_k`.
 
-**[21] `gen_ai.response.status_reason`:** Instrumentations SHOULD set this attribute to the raw Bedrock `stopReason`
-value, or to `guardrailAction` when `INTERVENED` on `RetrieveAndGenerate`.
+**[21] `gen_ai.response.status_reason`:** Instrumentations SHOULD set this attribute to the raw `ConverseResponse.stopReason` value.
 
 **[22] `gen_ai.response.time_to_first_chunk`:** A chunk is a decoded provider stream event carrying new, non-empty output: text, refusals, reasoning (including opaque payloads), audio, images, or tool-call names or arguments. Instrumentations MUST NOT treat empty start events or events carrying only usage, roles, IDs, signatures, keep-alives, progress/status updates, or end markers as chunks. Chunk boundaries follow provider events, not TCP reads, HTTP frames, or extra SDK callbacks.
 

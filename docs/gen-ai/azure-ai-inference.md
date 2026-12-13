@@ -107,7 +107,7 @@ Semantic conventions for individual GenAI systems and frameworks MAY specify dif
 
 **[1] `gen_ai.operation.name`:** If one of the predefined values applies, but specific system uses a different name it's RECOMMENDED to document it in the semantic conventions for specific GenAI system and use system-specific name in the instrumentation. If a different name is not documented, instrumentation libraries SHOULD use applicable predefined value.
 
-**[2] `error.type`:** For inference operations, the following `gen_ai.response.status_code` values SHOULD be treated as errors:
+**[2] `error.type`:** The following `gen_ai.response.status_code` values SHOULD be treated as errors:
 
 - `failed` and `refusal`.
 - `cancelled` when reported by the provider or caused by an exception (not when a streaming response is not read to the end by the caller without an error).

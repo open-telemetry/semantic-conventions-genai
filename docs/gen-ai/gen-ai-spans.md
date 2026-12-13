@@ -125,7 +125,7 @@ Instrumentations SHOULD document the list of errors they report.
 
 **[7] `gen_ai.request.stream_cursor`:** The cursor identifying the last streamed event already received, used to resume a streamed fetch from that position. Maps to `starting_after` in the OpenAI Responses API and `last_event_id` in the Google GenAI Interactions API.
 
-**[8] `gen_ai.response.status_code`:** A fetched response with status `cancelled`, `failed`, or `refusal` SHOULD NOT mark the `fetch_response` span as an error. Instrumentations SHOULD set span status `Error` only if the fetch request itself fails or is cancelled. If a fetched stream is closed early after the provider already reported a status, instrumentations SHOULD preserve that reported status rather than setting `cancelled`.
+**[8] `gen_ai.response.status_code`:** A fetched response with status `cancelled`, `failed`, or `refusal` SHOULD NOT mark the `fetch_response` span as an error. Instrumentations SHOULD set span status `Error` only if the fetch request itself fails or is cancelled. If a fetched stream is closed early after the provider already reported a status, instrumentations SHOULD preserve that reported status.
 
 **[9] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
 

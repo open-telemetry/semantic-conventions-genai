@@ -152,7 +152,7 @@ should have the `gen_ai.provider.name` set to `aws.bedrock` and include
 applicable `aws.bedrock.*` attributes and are not expected to include
 `openai.*` attributes.
 
-**[3] `error.type`:** For inference operations, the following `gen_ai.response.status_code` values SHOULD be treated as errors:
+**[3] `error.type`:** The following `gen_ai.response.status_code` values SHOULD be treated as errors:
 
 - `failed` and `refusal`.
 - `cancelled` when reported by the provider or caused by an exception (not when a streaming response is not read to the end by the caller without an error).
@@ -631,7 +631,7 @@ should have the `gen_ai.provider.name` set to `aws.bedrock` and include
 applicable `aws.bedrock.*` attributes and are not expected to include
 `openai.*` attributes.
 
-**[3] `error.type`:** For inference operations, the following `gen_ai.response.status_code` values SHOULD be treated as errors:
+**[3] `error.type`:** The following `gen_ai.response.status_code` values SHOULD be treated as errors:
 
 - `failed` and `refusal`.
 - `cancelled` when reported by the provider or caused by an exception (not when a streaming response is not read to the end by the caller without an error).
@@ -1192,7 +1192,7 @@ should have the `gen_ai.provider.name` set to `aws.bedrock` and include
 applicable `aws.bedrock.*` attributes and are not expected to include
 `openai.*` attributes.
 
-**[3] `error.type`:** For inference operations, the following `gen_ai.response.status_code` values SHOULD be treated as errors:
+**[3] `error.type`:** The following `gen_ai.response.status_code` values SHOULD be treated as errors:
 
 - `failed` and `refusal`.
 - `cancelled` when reported by the provider or caused by an exception (not when a streaming response is not read to the end by the caller without an error).
