@@ -390,8 +390,8 @@ class _ObservedAsyncChatStream:
         if status_code is None and not self._exhausted and error_type is None:
             status_code = "cancelled"
             status_reason = None
-            if error_type is None and (status_code == "failed" or status_code == "refusal"):
-                error_type = status_reason or status_code
+        if error_type is None and status_code in ("failed", "refusal"):
+            error_type = status_reason or status_code
         metric_attributes = _inference_metric_attributes(
             self._request_model,
             self._response_model,

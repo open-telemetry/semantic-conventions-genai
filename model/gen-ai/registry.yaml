@@ -333,10 +333,8 @@ attributes:
           stability: development
     brief: The normalized status code of the GenAI response.
     note: |
-      Instrumentations SHOULD map the provider's finish reason or response status onto
-      the closest member of this enum, or `_OTHER` if none apply. Semantic conventions
-      for individual GenAI providers SHOULD document how their values map to this
-      attribute.
+      Semantic conventions for individual GenAI providers SHOULD document how their
+      values map to this attribute.
 
       Instrumentations SHOULD leave this attribute unset when no provider response is
       received, except when a streaming response is not read to the end by the caller

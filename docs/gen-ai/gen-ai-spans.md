@@ -79,10 +79,10 @@ Semantic conventions for individual GenAI providers MAY specify a different span
 | [`error.type`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/error.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Conditionally Required` If the operation ended in an error. | string | Describes a class of error the operation ended with. [4] | `timeout`; `java.net.UnknownHostException`; `server_certificate_invalid`; `500` |
 | [`gen_ai.request.stream`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` [5] | boolean | Indicates whether the GenAI request was made in streaming mode. | |
 | [`gen_ai.request.stream_cursor`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` [6] | string | The cursor identifying the last streamed event already received, used to resume a streamed response from that position. [7] | `42`; `event-abc123` |
-| [`gen_ai.response.status_code`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` If available in the response. | string | The normalized status code of the GenAI response. [8] | `completed`; `tool_call`; `limit_reached`; `refusal` |
+| [`gen_ai.response.status_code`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` If available in the response. | string | The normalized status code of the fetched response. [8] | `completed`; `tool_call`; `limit_reached`; `refusal` |
 | [`server.port`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/server.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Conditionally Required` If `server.address` is set. | int | GenAI server port. [9] | `80`; `8080`; `443` |
 | [`gen_ai.response.model`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string | The name of the model that generated the response. | `gpt-4-0613` |
-| [`gen_ai.response.status_reason`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` When returned by the provider. | string | The raw finish reason or status returned by the GenAI provider. [10] | `stop`; `end_turn`; `max_tokens`; `tool_calls`; `stop,length` |
+| [`gen_ai.response.status_reason`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` When returned by the provider. | string | The raw lifecycle status or finish reason of the fetched response. [10] | `stop`; `end_turn`; `max_tokens`; `tool_calls`; `stop,length` |
 | [`gen_ai.usage.cache_read.input_tokens`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` When available and non-zero. | int | The number of input tokens served from a provider-managed cache. [11] | `50` |
 | [`gen_ai.usage.cache_write.input_tokens`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` When available and non-zero. | int | The number of input tokens written to a provider-managed cache. [12] | `25` |
 | [`gen_ai.usage.input_tokens`](/docs/registry/attributes/gen-ai.md) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | int | The total number of input (prompt) tokens across all modalities. [13] | `100` |
@@ -125,11 +125,21 @@ Instrumentations SHOULD document the list of errors they report.
 
 **[7] `gen_ai.request.stream_cursor`:** The cursor identifying the last streamed event already received, used to resume a streamed fetch from that position. Maps to `starting_after` in the OpenAI Responses API and `last_event_id` in the Google GenAI Interactions API.
 
-**[8] `gen_ai.response.status_code`:** The normalized status code of the fetched response. Unlike inference spans, a fetched response with status `cancelled`, `failed`, or `refusal` SHOULD NOT mark the `fetch_response` span as an error; only set span status `Error` if the fetch request itself fails or is cancelled. If a fetched stream is closed early after the provider already reported a status (such as `in_progress`), preserve that reported status rather than overriding it with `cancelled`.
+**[8] `gen_ai.response.status_code`:** A fetched response with status `cancelled`, `failed`, or `refusal` SHOULD NOT mark the `fetch_response` span as an error. Instrumentations SHOULD set span status `Error` only if the fetch request itself fails or is cancelled. If a fetched stream is closed early after the provider already reported a status, instrumentations SHOULD preserve that reported status rather than setting `cancelled`.
 
 **[9] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
 
-**[10] `gen_ai.response.status_reason`:** The raw lifecycle status or finish reason of the fetched response as returned by the provider (for example `queued`, `in_progress`, `max_output_tokens`, or `content_filter`).
+**[10] `gen_ai.response.status_reason`:** Instrumentations SHOULD set this attribute to the low-cardinality finish reason
+or lifecycle status exactly as returned by the provider, without normalization.
+Instrumentations MUST NOT populate this attribute with free-form error messages
+or unbounded text.
+
+If multiple choices are returned and all have the same finish reason,
+instrumentations SHOULD record that single value. If the finish reasons differ,
+instrumentations SHOULD record them as a comma-separated list in choice order.
+
+Instrumentations SHOULD NOT set this attribute when no response is received or
+when the provider does not return a finish reason or status.
 
 **[11] `gen_ai.usage.cache_read.input_tokens`:** The value SHOULD be included in `gen_ai.usage.input_tokens`.
 

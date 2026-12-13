@@ -183,10 +183,8 @@ For example, `service_tier` in [OpenAI](https://developers.openai.com/api/refere
 `usage.service_tier` in [Anthropic](https://platform.claude.com/docs/en/api/service-tiers),
 or [`usageMetadata.trafficType`](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/rest/v1/GenerateContentResponse#UsageMetadata.FIELDS.traffic_type) in Vertex AI.
 
-**[14] `gen_ai.response.status_code`:** Instrumentations SHOULD map the provider's finish reason or response status onto
-the closest member of this enum, or `_OTHER` if none apply. Semantic conventions
-for individual GenAI providers SHOULD document how their values map to this
-attribute.
+**[14] `gen_ai.response.status_code`:** Semantic conventions for individual GenAI providers SHOULD document how their
+values map to this attribute.
 
 Instrumentations SHOULD leave this attribute unset when no provider response is
 received, except when a streaming response is not read to the end by the caller

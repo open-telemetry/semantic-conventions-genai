@@ -354,10 +354,8 @@ or [`usageMetadata.trafficType`](https://docs.cloud.google.com/gemini-enterprise
 **[33] `gen_ai.response.status`:** This attribute captures the lifecycle state of a (possibly background or long-running) generation, such as whether it is queued, still running, or has reached a terminal state. It is distinct from `gen_ai.response.finish_reasons`, which describes why the model stopped once it began producing output.
 The value SHOULD be the provider's response status mapped onto the closest member of this enum or a provider-specific value when none of these apply. Semantic conventions for individual GenAI providers SHOULD document how their status values map to this attribute.
 
-**[34] `gen_ai.response.status_code`:** Instrumentations SHOULD map the provider's finish reason or response status onto
-the closest member of this enum, or `_OTHER` if none apply. Semantic conventions
-for individual GenAI providers SHOULD document how their values map to this
-attribute.
+**[34] `gen_ai.response.status_code`:** Semantic conventions for individual GenAI providers SHOULD document how their
+values map to this attribute.
 
 Instrumentations SHOULD leave this attribute unset when no provider response is
 received, except when a streaming response is not read to the end by the caller

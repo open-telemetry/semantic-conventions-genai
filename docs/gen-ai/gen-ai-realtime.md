@@ -183,7 +183,7 @@ Instrumentations MUST NOT use `gen_ai.conversation.id` as a realtime session ide
 
 **[10] `gen_ai.request.model`:** The name of the GenAI model a request is being made to. If the model is supplied by a vendor, then the value must be the exact name of the model requested. If the model is a fine-tuned custom model, the value should have a more specific name than the base model that's been fine-tuned.
 
-**[11] `gen_ai.response.status_code`:** For realtime inference, instrumentations SHOULD record `interrupted` when generation is interrupted by user speech (barge-in), such as OpenAI Realtime `status=cancelled` with `reason=turn_detected` or Gemini Live `serverContent.interrupted=true`. Unlike `cancelled`, `interrupted` SHOULD NOT be treated as an error.
+**[11] `gen_ai.response.status_code`:** For realtime inference, instrumentations SHOULD record `interrupted` when generation is interrupted by user speech, such as OpenAI Realtime `status=cancelled` with `reason=turn_detected` or Gemini Live `serverContent.interrupted=true`. Instrumentations SHOULD NOT treat `interrupted` as an error.
 
 **[12] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
 

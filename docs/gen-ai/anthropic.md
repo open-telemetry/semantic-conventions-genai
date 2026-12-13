@@ -170,13 +170,13 @@ For example, `service_tier` in [OpenAI](https://developers.openai.com/api/refere
 `usage.service_tier` in [Anthropic](https://platform.claude.com/docs/en/api/service-tiers),
 or [`usageMetadata.trafficType`](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/rest/v1/GenerateContentResponse#UsageMetadata.FIELDS.traffic_type) in Vertex AI.
 
-**[13] `gen_ai.response.status_code`:** Derived from Anthropic `stop_reason`:
+**[13] `gen_ai.response.status_code`:** Instrumentations SHOULD map Anthropic `stop_reason` as follows:
 
 - `end_turn`, `stop_sequence` -> `completed`
 - `tool_use` -> `tool_call`
 - `max_tokens`, `model_context_window_exceeded`, `pause_turn` -> `limit_reached`
 - `refusal` -> `refusal`
-- `compaction` (or other unrecognized values) -> `_OTHER`
+- `compaction` or other unrecognized values -> `_OTHER`
 
 **[14] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
 
@@ -195,7 +195,7 @@ or `previous_interaction_id` in [Google GenAI Interactions API](https://ai.googl
 
 **[19] `gen_ai.request.top_k`:** This is a decoding/sampling parameter (e.g., Anthropic `top_k`, Cohere `k`, Google `topK`), not an output-shaping parameter. In particular, OpenAI's `top_logprobs` controls how many per-token log-probabilities are returned in the response and does not change generation; it MUST NOT be reported as `gen_ai.request.top_k`.
 
-**[20] `gen_ai.response.status_reason`:** Set to the raw Anthropic `stop_reason` value.
+**[20] `gen_ai.response.status_reason`:** Instrumentations SHOULD set this attribute to the raw Anthropic `stop_reason` value.
 
 **[21] `gen_ai.response.time_to_first_chunk`:** A chunk is a decoded provider stream event carrying new, non-empty output: text, refusals, reasoning (including opaque payloads), audio, images, or tool-call names or arguments. Instrumentations MUST NOT treat empty start events or events carrying only usage, roles, IDs, signatures, keep-alives, progress/status updates, or end markers as chunks. Chunk boundaries follow provider events, not TCP reads, HTTP frames, or extra SDK callbacks.
 
