@@ -240,7 +240,7 @@ or `previous_interaction_id` in [Google GenAI Interactions API](https://ai.googl
 - `Response.error.code` when `Response.status` is `failed` and an error code is present
 - `Response.status` otherwise
 
-For the Chat Completions API, instrumentations SHOULD set this attribute to the raw `Choice.finish_reason`, including `stop` when `Choice.message.refusal` is set.
+For the Chat Completions API, instrumentations SHOULD set this attribute to the raw `Choice.finish_reason`.
 
 **[21] `gen_ai.response.time_to_first_chunk`:** A chunk is a decoded provider stream event carrying new, non-empty output: text, refusals, reasoning (including opaque payloads), audio, images, or tool-call names or arguments. Instrumentations MUST NOT treat empty start events or events carrying only usage, roles, IDs, signatures, keep-alives, progress/status updates, or end markers as chunks. Chunk boundaries follow provider events, not TCP reads, HTTP frames, or extra SDK callbacks.
 

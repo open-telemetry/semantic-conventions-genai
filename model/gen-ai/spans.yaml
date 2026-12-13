@@ -1107,7 +1107,7 @@ span_refinements:
           - `Response.error.code` when `Response.status` is `failed` and an error code is present
           - `Response.status` otherwise
 
-          For the Chat Completions API, instrumentations SHOULD set this attribute to the raw `Choice.finish_reason`, including `stop` when `Choice.message.refusal` is set.
+          For the Chat Completions API, instrumentations SHOULD set this attribute to the raw `Choice.finish_reason`.
 
   - id: openai.fetch_response.client
     ref: gen_ai.fetch_response.client
