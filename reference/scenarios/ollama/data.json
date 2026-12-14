@@ -273,6 +273,36 @@
         "missing_attribute": "gen_ai.response.id",
         "operation": "text_completion"
       }
+    },
+    {
+      "id": "genai_expected_attribute_missing",
+      "message": "Span 'text_completion llama3.2' (operation 'text_completion') is missing expected attribute 'gen_ai.response.model'",
+      "signal_type": "span",
+      "signal_name": "text_completion llama3.2",
+      "context": {
+        "missing_attribute": "gen_ai.response.model",
+        "operation": "text_completion"
+      }
+    },
+    {
+      "id": "genai_expected_attribute_missing",
+      "message": "Span 'text_completion llama3.2' (operation 'text_completion') is missing expected attribute 'gen_ai.usage.input_tokens'",
+      "signal_type": "span",
+      "signal_name": "text_completion llama3.2",
+      "context": {
+        "missing_attribute": "gen_ai.usage.input_tokens",
+        "operation": "text_completion"
+      }
+    },
+    {
+      "id": "genai_expected_attribute_missing",
+      "message": "Span 'text_completion llama3.2' (operation 'text_completion') is missing expected attribute 'gen_ai.usage.output_tokens'",
+      "signal_type": "span",
+      "signal_name": "text_completion llama3.2",
+      "context": {
+        "missing_attribute": "gen_ai.usage.output_tokens",
+        "operation": "text_completion"
+      }
     }
   ]
 }

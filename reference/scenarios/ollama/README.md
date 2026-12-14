@@ -16,8 +16,11 @@ streaming chat completion whose scenario-local mock ends the HTTP response
 cleanly without the final done chunk (the premature-close path), chat
 completions exercising the
 `SPAN_ONLY` and `SPAN_AND_EVENT` content capture modes on the span, an embedding
-generation, a text completion against a scenario-local `/api/generate` mock, and
-the failure paths of chat and embeddings.
+generation, a text completion against a scenario-local `/api/generate` mock, the
+failure paths of chat and embeddings, a chat completion whose scenario-local mock
+rejects the request with an HTTP 500 error so the SDK raises `ollama.ResponseError`,
+and a streaming chat completion closed by the caller after the first chunk, recorded
+with the `interrupted` finish reason.
 
 | Operation | Should be instrumented here | Status |
 | --- | --- | --- |
@@ -116,6 +119,13 @@ histograms when a chunk arrived before the failure. The mid-stream failure runs 
 `SPAN_AND_EVENT` capture mode, so its partial output is recorded on the span and, since
 the exception event may only copy attributes captured on the span, also carried by the
 exception event. The run fails if a failure-path call does not raise.
+
+A further chat run points the SDK at a scenario-local mock that rejects the request
+with an HTTP 500 status, so the SDK raises `ollama.ResponseError` and `error.type`
+records its canonical exception type name. A stream closed by the caller after a
+chunk with output is not a failure: per the finish-reason guidance the caller-close
+run records `gen_ai.response.finish_reasons = ["interrupted"]` and leaves the span
+unmarked.
 
 ## Conformance
 

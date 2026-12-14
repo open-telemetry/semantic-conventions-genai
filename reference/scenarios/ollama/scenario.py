@@ -427,6 +427,33 @@ class _PrematureCloseMockHandler(BaseHTTPRequestHandler):
         return
 
 
+class _ErrorResponseMockHandler(BaseHTTPRequestHandler):
+    """Service a /api/chat request that the server rejects with an HTTP error status.
+
+    The ollama SDK raises ollama.ResponseError when the server reports a
+    non-2xx status, so this mock exercises that exception type: the
+    connection-refused runs fail before any HTTP exchange, and the mid-stream
+    and premature-close runs fail inside an otherwise successful response.
+    """
+
+    def do_POST(self):
+        if self.path != "/api/chat":
+            self.send_error(404)
+            return
+        length = int(self.headers.get("Content-Length", 0))
+        self.rfile.read(length)
+        body = json.dumps({"error": "internal server error"}).encode()
+        self.send_response(500)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, format, *args):
+        # Silence per-request stderr output; the scenario prints its own lines.
+        return
+
+
 class _CachedPromptChatMockHandler(BaseHTTPRequestHandler):
     """Serve a canned non-streaming /api/chat response with cached prompt tokens.
 
@@ -502,7 +529,7 @@ class _CacheReadCaptureTransport(httpx.BaseTransport):
         return response
 
 
-def run_chat(client, base_url, *, expect_error=False, capture_mode=None, seed=42):
+def run_chat(client, base_url, *, expect_error=False, capture_mode=None, seed=42, label=None):
     """Scenario: chat completion with reference implementation.
 
     When `expect_error` is set the client points at an unreachable server, so
@@ -516,12 +543,13 @@ def run_chat(client, base_url, *, expect_error=False, capture_mode=None, seed=42
     run for the conformance assertions and exercise the span content capture
     modes.
     """
-    if expect_error:
-        label = "chat failure (unreachable server)"
-    elif capture_mode is not None:
-        label = f"chat completion with {capture_mode} content capture"
-    else:
-        label = "basic chat completion (reference implementation)"
+    if label is None:
+        if expect_error:
+            label = "chat failure (unreachable server)"
+        elif capture_mode is not None:
+            label = f"chat completion with {capture_mode} content capture"
+        else:
+            label = "basic chat completion (reference implementation)"
     print(f"  [chat] {label}")
     mode = _capture_mode() if capture_mode is None else capture_mode
     request_model = "llama3.2"
@@ -1165,6 +1193,7 @@ def run_chat_streaming(
     *,
     expect_error=False,
     expect_premature_end=False,
+    caller_close_after=0,
     tools=None,
     seed=44,
     capture_mode=None,
@@ -1197,12 +1226,18 @@ def run_chat_streaming(
     finish-reason guidance the finish reason falls back to "error", the span
     status is set to ERROR, and error.type carries the documented
     premature-close identifier on the span, the duration and per-operation
-    token histograms, and the operation details event.
+    token histograms, and the operation details event. When
+    `caller_close_after` is set, the caller breaks out of the iteration
+    after that many chunks with output: per the finish-reason guidance the
+    caller-closed stream records the "interrupted" finish reason, and the
+    span is not marked as a failure.
     """
     if expect_error:
         label = "streaming failure (connection dropped mid-stream)"
     elif expect_premature_end:
         label = "streaming premature close (no final frame)"
+    elif caller_close_after:
+        label = "streaming caller close (interrupted)"
     elif tools:
         label = "streaming tool call"
     else:
@@ -1280,6 +1315,7 @@ def run_chat_streaming(
     output_tool_calls = []
     failure = None
     premature_end = False
+    caller_closed = False
     with _reference_tracer.start_as_current_span(
         "chat llama3.2", kind=SpanKind.CLIENT, attributes=span_attributes
     ) as span:
@@ -1324,6 +1360,12 @@ def run_chat_streaming(
                         _time_to_first_chunk.record(chunk_times[0] - started_at, chunk_metric_attributes)
                     else:
                         _time_per_output_chunk.record(chunk_times[-1] - chunk_times[-2], chunk_metric_attributes)
+                    if caller_close_after and len(chunk_times) >= caller_close_after:
+                        # The caller stops consuming the stream: per the
+                        # finish-reason guidance a caller-closed stream is
+                        # recorded as "interrupted", not as an error.
+                        caller_closed = True
+                        break
                     if message.content:
                         content_parts.append(message.content)
                     thinking = getattr(message, "thinking", None)
@@ -1452,13 +1494,20 @@ def run_chat_streaming(
             # guidance, and error.type is recorded on the span and carried by
             # the metrics, per its conditionally required condition when the
             # operation ended in an error.
-            premature_end = not (final_chunk is not None and final_chunk.done_reason)
-            if premature_end:
-                finish_reasons = ["error"]
-                span.set_status(StatusCode.ERROR, "stream ended without a finish reason")
-                span.set_attribute("error.type", _PREMATURE_STREAM_CLOSE)
+            if caller_closed:
+                # The caller stopped consuming the stream, so the generation
+                # ends in the caller-closed state: per the finish-reason
+                # guidance the finish reason is "interrupted", and the span
+                # is not marked as a failure.
+                finish_reasons = ["interrupted"]
             else:
-                finish_reasons = [final_chunk.done_reason]
+                premature_end = not (final_chunk is not None and final_chunk.done_reason)
+                if premature_end:
+                    finish_reasons = ["error"]
+                    span.set_status(StatusCode.ERROR, "stream ended without a finish reason")
+                    span.set_attribute("error.type", _PREMATURE_STREAM_CLOSE)
+                else:
+                    finish_reasons = [final_chunk.done_reason]
             span.set_attribute("gen_ai.response.finish_reasons", finish_reasons)
 
             metric_attributes = {
@@ -1552,6 +1601,8 @@ def run_chat_streaming(
         raise RuntimeError(
             "run_chat_streaming expected a premature stream end, but the stream reported a finish reason"
         )
+    if caller_close_after and not caller_closed:
+        raise RuntimeError("run_chat_streaming expected a caller-closed stream, but the stream ran to completion")
     if failure is not None:
         raise failure
     for part in output_tool_calls:
@@ -1671,7 +1722,7 @@ def run_embed(client, base_url, *, expect_error=False):
     print(f"    -> embedding dim: {dimension}")
 
 
-def run_text_completion():
+def run_text_completion(client=None, base_url=None, *, expect_error=False):
     """Scenario: text completion with reference implementation.
 
     The Ollama SDK exposes `client.generate` for the `/api/generate` endpoint,
@@ -1682,16 +1733,32 @@ def run_text_completion():
     and makes a real SDK call against it. The endpoint supplies no message
     roles, so the recorded messages carry parts only, per the message role
     guidance that instrumentations do not invent roles.
+
+    When `expect_error` is set the client points at an unreachable server, so
+    the SDK call raises after the error attributes, the exception event, the
+    duration, and the zero-valued token histograms have been recorded; the
+    failed span also carries `gen_ai.response.finish_reasons = ["error"]`,
+    per the finish-reason guidance for operations that fail before any
+    generation exists. The exception is re-raised once the span has closed,
+    mirroring the chat failure path.
     """
     print("  [generate] text completion (reference implementation, local /api/generate mock)")
     mode = _capture_mode()
-    server = ThreadingHTTPServer(("127.0.0.1", 0), _GenerateMockHandler)
-    port = server.server_address[1]
-    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
-    server_thread.start()
-    try:
+    local_server = None
+    if client is None or base_url is None:
+        local_server = ThreadingHTTPServer(("127.0.0.1", 0), _GenerateMockHandler)
+        port = local_server.server_address[1]
+        server_thread = threading.Thread(target=local_server.serve_forever, daemon=True)
+        server_thread.start()
         base_url = f"http://127.0.0.1:{port}"
         client = ollama.Client(host=base_url)
+    # The server address and port are read from the base URL the client
+    # actually uses, so the failure-path run against the unreachable server
+    # records its own endpoint.
+    parsed_base_url = urlsplit(base_url)
+    server_host = parsed_base_url.hostname or "127.0.0.1"
+    server_port = parsed_base_url.port
+    try:
         request_model = "llama3.2"
         request_options = {
             "num_ctx": 2048,
@@ -1709,8 +1776,8 @@ def run_text_completion():
             "ollama.request.num_batch": request_options["num_batch"],
             "ollama.request.num_gpu": request_options["num_gpu"],
             "ollama.request.main_gpu": request_options["main_gpu"],
-            "server.address": "127.0.0.1",
-            "server.port": port,
+            "server.address": server_host,
+            "server.port": server_port,
         }
         # Message content is recorded on the span when the SPAN_ONLY or
         # SPAN_AND_EVENT capture mode is enabled, per the content capture
@@ -1725,82 +1792,122 @@ def run_text_completion():
         output_tokens = None
         response_model = None
         content = None
+        failure = None
         with _reference_tracer.start_as_current_span(
             "text_completion llama3.2", kind=SpanKind.CLIENT, attributes=span_attributes
         ) as span:
             started_at = perf_counter()
-            resp = client.generate(model=request_model, prompt=prompt, options=request_options)
-            elapsed = perf_counter() - started_at
-            if resp.model:
-                span.set_attribute("gen_ai.response.model", resp.model)
-                response_model = resp.model
-            # A finish reason is expected for every generation; the registry
-            # fallback reports "error" when the response omits it.
-            span.set_attribute("gen_ai.response.finish_reasons", [resp.done_reason] if resp.done_reason else ["error"])
-            if resp.prompt_eval_count is not None:
-                input_tokens = int(resp.prompt_eval_count)
-                span.set_attribute("gen_ai.usage.input_tokens", input_tokens)
-            if resp.eval_count is not None:
-                output_tokens = int(resp.eval_count)
-                span.set_attribute("gen_ai.usage.output_tokens", output_tokens)
-            if resp.total_duration is not None:
-                span.set_attribute("ollama.response.total_duration", int(resp.total_duration))
-            if resp.load_duration is not None:
-                span.set_attribute("ollama.response.load_duration", int(resp.load_duration))
-
-            metric_attributes = {
-                "gen_ai.operation.name": "text_completion",
-                "gen_ai.provider.name": "ollama",
-                "gen_ai.request.model": request_model,
-            }
-            if response_model:
-                metric_attributes["gen_ai.response.model"] = response_model
-            metric_attributes["server.address"] = "127.0.0.1"
-            metric_attributes["server.port"] = port
-            _inference_duration.record(elapsed, metric_attributes)
-            _operation_input_tokens.record(input_tokens if input_tokens is not None else 0, metric_attributes)
-            _operation_output_tokens.record(output_tokens if output_tokens is not None else 0, metric_attributes)
-            if input_tokens:
-                _input_tokens.add(input_tokens, {**metric_attributes, "gen_ai.token.modality": "unknown"})
-            if output_tokens:
-                _output_tokens.add(output_tokens, {**metric_attributes, "gen_ai.token.modality": "unknown"})
-
-            content = resp.response
-            if _record_span_messages(mode):
-                span.set_attribute(
-                    "gen_ai.output.messages",
-                    [{"parts": [{"type": "text", "content": content}]}],
+            try:
+                resp = client.generate(model=request_model, prompt=prompt, options=request_options)
+            except _SDK_FAILURES as exc:
+                failure = exc
+                elapsed = perf_counter() - started_at
+                error_type = type(exc).__name__
+                span.set_attribute("error.type", error_type)
+                # The operation ended before any generation existed, so the
+                # finish-reason guidance requires an "error" entry.
+                span.set_attribute("gen_ai.response.finish_reasons", ["error"])
+                span.set_status(StatusCode.ERROR, str(exc))
+                metric_attributes = {
+                    "gen_ai.operation.name": "text_completion",
+                    "gen_ai.provider.name": "ollama",
+                    "gen_ai.request.model": request_model,
+                    "error.type": error_type,
+                }
+                metric_attributes["server.address"] = server_host
+                metric_attributes["server.port"] = server_port
+                _inference_duration.record(elapsed, metric_attributes)
+                # The per-operation histograms are recorded for every
+                # operation, so a failure records zero tokens.
+                _operation_input_tokens.record(0, metric_attributes)
+                _operation_output_tokens.record(0, metric_attributes)
+                reference_event_logger().emit(
+                    event_name="gen_ai.client.inference.exception",
+                    severity_number=SeverityNumber.WARN,
+                    body="Inference operation failed",
+                    attributes={
+                        "exception.type": error_type,
+                        "exception.message": str(exc),
+                        "exception.stacktrace": traceback.format_exc(),
+                    },
                 )
-            event_attrs = {
-                "gen_ai.operation.name": "text_completion",
-                "gen_ai.provider.name": "ollama",
-                "gen_ai.request.model": request_model,
-                "gen_ai.response.finish_reasons": [resp.done_reason] if resp.done_reason else ["error"],
-            }
-            if _record_event_messages(mode):
-                event_attrs["gen_ai.input.messages"] = [{"parts": [{"type": "text", "content": prompt}]}]
-                event_attrs["gen_ai.output.messages"] = [
-                    {
-                        "parts": [{"type": "text", "content": content}],
-                    }
-                ]
-            if resp.model:
-                event_attrs["gen_ai.response.model"] = resp.model
-            if input_tokens is not None:
-                event_attrs["gen_ai.usage.input_tokens"] = input_tokens
-            if output_tokens is not None:
-                event_attrs["gen_ai.usage.output_tokens"] = output_tokens
-            event_attrs["server.address"] = "127.0.0.1"
-            event_attrs["server.port"] = port
-            reference_event_logger().emit(
-                event_name="gen_ai.client.inference.operation.details",
-                severity_number=SeverityNumber.DEBUG,
-                body="Inference operation details",
-                attributes=event_attrs,
-            )
+            else:
+                elapsed = perf_counter() - started_at
+                if resp.model:
+                    span.set_attribute("gen_ai.response.model", resp.model)
+                    response_model = resp.model
+                # A finish reason is expected for every generation; the registry
+                # fallback reports "error" when the response omits it.
+                span.set_attribute(
+                    "gen_ai.response.finish_reasons", [resp.done_reason] if resp.done_reason else ["error"]
+                )
+                if resp.prompt_eval_count is not None:
+                    input_tokens = int(resp.prompt_eval_count)
+                    span.set_attribute("gen_ai.usage.input_tokens", input_tokens)
+                if resp.eval_count is not None:
+                    output_tokens = int(resp.eval_count)
+                    span.set_attribute("gen_ai.usage.output_tokens", output_tokens)
+                if resp.total_duration is not None:
+                    span.set_attribute("ollama.response.total_duration", int(resp.total_duration))
+                if resp.load_duration is not None:
+                    span.set_attribute("ollama.response.load_duration", int(resp.load_duration))
+
+                metric_attributes = {
+                    "gen_ai.operation.name": "text_completion",
+                    "gen_ai.provider.name": "ollama",
+                    "gen_ai.request.model": request_model,
+                }
+                if response_model:
+                    metric_attributes["gen_ai.response.model"] = response_model
+                metric_attributes["server.address"] = server_host
+                metric_attributes["server.port"] = server_port
+                _inference_duration.record(elapsed, metric_attributes)
+                _operation_input_tokens.record(input_tokens if input_tokens is not None else 0, metric_attributes)
+                _operation_output_tokens.record(output_tokens if output_tokens is not None else 0, metric_attributes)
+                if input_tokens:
+                    _input_tokens.add(input_tokens, {**metric_attributes, "gen_ai.token.modality": "unknown"})
+                if output_tokens:
+                    _output_tokens.add(output_tokens, {**metric_attributes, "gen_ai.token.modality": "unknown"})
+
+                content = resp.response
+                if _record_span_messages(mode):
+                    span.set_attribute(
+                        "gen_ai.output.messages",
+                        [{"parts": [{"type": "text", "content": content}]}],
+                    )
+                event_attrs = {
+                    "gen_ai.operation.name": "text_completion",
+                    "gen_ai.provider.name": "ollama",
+                    "gen_ai.request.model": request_model,
+                    "gen_ai.response.finish_reasons": [resp.done_reason] if resp.done_reason else ["error"],
+                }
+                if _record_event_messages(mode):
+                    event_attrs["gen_ai.input.messages"] = [{"parts": [{"type": "text", "content": prompt}]}]
+                    event_attrs["gen_ai.output.messages"] = [
+                        {
+                            "parts": [{"type": "text", "content": content}],
+                        }
+                    ]
+                if resp.model:
+                    event_attrs["gen_ai.response.model"] = resp.model
+                if input_tokens is not None:
+                    event_attrs["gen_ai.usage.input_tokens"] = input_tokens
+                if output_tokens is not None:
+                    event_attrs["gen_ai.usage.output_tokens"] = output_tokens
+                event_attrs["server.address"] = server_host
+                event_attrs["server.port"] = server_port
+                reference_event_logger().emit(
+                    event_name="gen_ai.client.inference.operation.details",
+                    severity_number=SeverityNumber.DEBUG,
+                    body="Inference operation details",
+                    attributes=event_attrs,
+                )
     finally:
-        server.shutdown()
-        server.server_close()
+        if local_server is not None:
+            local_server.shutdown()
+            local_server.server_close()
+    if failure is not None:
+        raise failure
     if content:
         print(f"    -> {content[:60]}")
 
@@ -2039,6 +2146,36 @@ def run_chat_streaming_premature_close():
         server.server_close()
 
 
+def run_chat_response_error():
+    """Scenario: chat completion whose server rejects the request with an HTTP error status.
+
+    A scenario-local /api/chat mock responds with HTTP 500, so the SDK raises
+    ollama.ResponseError: the failure path records the canonical exception
+    type name on error.type, the "error" finish reason, the ERROR span
+    status, the duration and zero-valued token histograms, and the exception
+    event, and re-raises. The run fails unless ollama.ResponseError is the
+    exception the SDK raised.
+    """
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _ErrorResponseMockHandler)
+    port = server.server_address[1]
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+    try:
+        base_url = f"http://127.0.0.1:{port}"
+        client = ollama.Client(host=base_url)
+        try:
+            run_chat(client, base_url, expect_error=True, seed=54, label="chat failure (HTTP 500 response error)")
+        except _SDK_FAILURES as exc:
+            if not isinstance(exc, ollama.ResponseError):
+                raise RuntimeError(f"run_chat_response_error expected ollama.ResponseError, got {type(exc).__name__}")
+            print("    -> failed as expected (ResponseError)")
+        else:
+            raise RuntimeError("run_chat_response_error unexpectedly succeeded against the 500 mock")
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 def run_chat_streaming_failure():
     """Scenario: streaming chat completion that fails mid-stream.
 
@@ -2114,12 +2251,23 @@ def main():
     # final done chunk, so the finish reason falls back to "error" and the
     # span is marked ERROR with error.type, without any exception path.
     run_chat_streaming_premature_close()
+    # The caller-close run covers the interrupted end of the streaming
+    # spectrum: the caller stops consuming the stream after the first chunk
+    # with output, so per the finish-reason guidance the generation ends in
+    # the "interrupted" state without being marked as a failure.
+    run_chat_streaming(client, MOCK_BASE_URL, caller_close_after=1, seed=55)
+    # The response-error run covers the HTTP error status of the failure
+    # spectrum: the scenario-local mock rejects the request with a 500, so
+    # the SDK raises ollama.ResponseError and error.type records its
+    # canonical exception type name.
+    run_chat_response_error()
 
     # The failure paths point the SDK at a server that accepts no
     # connections: error spans, exception events, and zero-valued metrics are
-    # recorded and the SDK exception is re-raised.
+    # recorded and the SDK exception is re-raised; text completion exercises
+    # the same path.
     failing_client = ollama.Client(host=UNREACHABLE_BASE_URL)
-    for operation in (run_chat, run_embed):
+    for operation in (run_chat, run_embed, run_text_completion):
         _require_failure(operation, failing_client, UNREACHABLE_BASE_URL)
 
     flush_and_shutdown(tp, lp, mp)

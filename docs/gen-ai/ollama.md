@@ -130,6 +130,10 @@ to `error`, and since the operation has ended in an error, the span is set to
 `ERROR` and `error.type` records a documented low-cardinality identifier
 (`premature_stream_close` in the reference scenario) alongside the duration.
 
+When the caller closes or disposes of the stream before its final chunk, the
+generation ends in the caller-closed state: per the generic finish-reason guidance
+the finish reason is `interrupted`, and the span is not marked as an error.
+
 ## Spans
 
 Ollama refines the standard GenAI client spans with the Ollama-specific attributes
