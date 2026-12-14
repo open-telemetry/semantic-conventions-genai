@@ -122,7 +122,11 @@ events, and re-raise the SDK exception. A failed streaming chat preserves
 histograms when a chunk arrived before the failure. The mid-stream failure runs with the
 `SPAN_AND_EVENT` capture mode, so its partial output is recorded on the span and, since
 the exception event may only copy attributes captured on the span, also carried by the
-exception event. The run fails if a failure-path call does not raise.
+exception event. On these paths `error.type` records the canonical name of the
+exception raised by the client library, so the conformance suite asserts presence
+rather than pinning the transport-dependent name; the HTTP 500 case is the
+deterministic exception and is pinned as `ResponseError`. The run fails if a
+failure-path call does not raise.
 
 A further chat run points the SDK at a scenario-local mock that rejects the request
 with an HTTP 500 status, so the SDK raises `ollama.ResponseError` and `error.type`
