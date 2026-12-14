@@ -153,6 +153,164 @@ def run_tool_call():
             raise
 
 
+# --- Authorization decision cases -------------------------------------------
+#
+# Pydantic AI defers a tool call that requires approval: the run ends with a
+# DeferredToolRequests output and only continues when the caller supplies a
+# ToolApproved / ToolDenied result per call. The reference instrumentation
+# records one gen_ai.authorization.decision log event per decision evaluation
+# and carries the decision id on the execute_tool span of an approved call, so
+# the decision joins the dispatch it governed. A FunctionModel scripts the
+# model's tool calls; the approval flow, deferral and tool execution are the
+# library's own.
+
+_DECISION_BY_CALL_ID: dict[str, str] = {}
+_MODEL_SUPPLIES_CALL_ID: dict[str, bool] = {}
+
+
+def _emit_decision(decision_id, outcome, tool_call_id, model_supplies_id):
+    attributes = {
+        "gen_ai.authorization.decision.id": decision_id,
+        "gen_ai.authorization.decision.outcome": outcome,
+        "gen_ai.tool.name": "get_weather",
+        "gen_ai.authorization.decider.type": "human",
+    }
+    if model_supplies_id:
+        attributes["gen_ai.tool.call.id"] = tool_call_id
+    reference_event_logger().emit(
+        event_name="gen_ai.authorization.decision",
+        severity_number=SeverityNumber.INFO,
+        attributes=attributes,
+    )
+
+
+def _approval_agent(call_ids):
+    from pydantic_ai import Agent, DeferredToolRequests, RunContext, Tool
+    from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
+    from pydantic_ai.models.function import FunctionModel
+
+    state = {"calls_made": False}
+
+    def model_fn(messages, info):
+        # First model response: the tool calls. Every later response (after
+        # the deferred calls are resolved and the tool results return): text.
+        if state["calls_made"]:
+            return ModelResponse(parts=[TextPart("done")])
+        state["calls_made"] = True
+        return ModelResponse(
+            parts=[
+                ToolCallPart("get_weather", {"location": f"City {i}"}, tool_call_id=cid)
+                for i, cid in enumerate(call_ids)
+            ]
+        )
+
+    def get_weather(ctx: RunContext[None], location: str) -> str:
+        """Get the current weather for a location."""
+        attributes = {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "get_weather",
+            "gen_ai.tool.type": "function",
+        }
+        if _MODEL_SUPPLIES_CALL_ID.get(ctx.tool_call_id):
+            attributes["gen_ai.tool.call.id"] = ctx.tool_call_id
+        decision_id = _DECISION_BY_CALL_ID.get(ctx.tool_call_id)
+        if decision_id:
+            attributes["gen_ai.authorization.decision.id"] = decision_id
+        with _reference_tracer.start_as_current_span(
+            "execute_tool get_weather", attributes=attributes, record_exception=False
+        ):
+            return "Sunny, 72°F"
+
+    return Agent(
+        FunctionModel(model_fn),
+        tools=[Tool(get_weather, requires_approval=True)],
+        name="weather_agent",
+        output_type=[str, DeferredToolRequests],
+    )
+
+
+def _run_approval_case(label, outcomes, model_supplies_ids, decision_ids, resume=True, decide_after_span_end=False):
+    """Run one approval case.
+
+    outcomes / model_supplies_ids / decision_ids are parallel lists, one entry
+    per tool call the model makes. Denied calls produce no execute_tool span.
+    """
+    from opentelemetry import context as otel_context
+    from opentelemetry import trace
+    from pydantic_ai import DeferredToolRequests, DeferredToolResults, ToolApproved, ToolDenied
+
+    print(f"  [authorization_decision] {label}")
+    call_ids = [f"{label}_call_{i}" for i in range(len(outcomes))]
+    agent = _approval_agent(call_ids)
+    agent_span = _reference_tracer.start_span(
+        "invoke_agent weather_agent",
+        attributes={
+            "gen_ai.operation.name": "invoke_agent",
+            "gen_ai.agent.name": "weather_agent",
+        },
+    )
+    approvals = {}
+    with trace.use_span(agent_span, end_on_exit=False):
+        result = agent.run_sync("What's the weather?")
+        assert isinstance(result.output, DeferredToolRequests)
+        for call, outcome, supplies, decision_id in zip(
+            result.output.approvals, outcomes, model_supplies_ids, decision_ids, strict=True
+        ):
+            _DECISION_BY_CALL_ID[call.tool_call_id] = decision_id
+            _MODEL_SUPPLIES_CALL_ID[call.tool_call_id] = supplies
+            approvals[call.tool_call_id] = ToolApproved() if outcome == "approved" else ToolDenied()
+            if not decide_after_span_end:
+                _emit_decision(decision_id, outcome, call.tool_call_id, supplies)
+        message_history = result.all_messages()
+    agent_span.end()
+    if decide_after_span_end:
+        # The decision arrives after the enclosing agent span has ended; the
+        # log event is emitted with the original trace context.
+        token = otel_context.attach(trace.set_span_in_context(agent_span))
+        try:
+            for call, outcome, supplies, decision_id in zip(
+                result.output.approvals, outcomes, model_supplies_ids, decision_ids, strict=True
+            ):
+                _emit_decision(decision_id, outcome, call.tool_call_id, supplies)
+        finally:
+            otel_context.detach(token)
+    if resume:
+        agent.run_sync(
+            message_history=message_history,
+            deferred_tool_results=DeferredToolResults(approvals=approvals),
+        )
+
+
+def run_authorization_decisions():
+    """Scenario: authorization decisions on tool calls (deferred approval)."""
+    # Approved call with a model-supplied call id.
+    _run_approval_case("approved_with_call_id", ["approved"], [True], ["decision_a1"])
+    # Denied call: decision event only, no execute_tool span.
+    _run_approval_case("denied_no_tool_span", ["denied"], [True], ["decision_d1"])
+    # Approved call without a model-supplied call id: the decision id on the
+    # tool span is the only join.
+    _run_approval_case("approved_without_call_id", ["approved"], [False], ["decision_a2"])
+    # Two parallel calls to the same tool, no model-supplied call ids, one
+    # approved and one denied.
+    _run_approval_case(
+        "parallel_same_tool_no_ids",
+        ["approved", "denied"],
+        [False, False],
+        ["decision_p1", "decision_p2"],
+    )
+    # Retry of the same request with a newly evaluated decision.
+    _run_approval_case("retry_new_decision_first", ["approved"], [True], ["decision_r1"])
+    _run_approval_case("retry_new_decision_second", ["approved"], [True], ["decision_r2"])
+    # Retry reusing the prior decision id: both dispatches carry the same id,
+    # which is exactly what a checker cannot tell apart from one decision.
+    _run_approval_case("retry_reused_decision_first", ["approved"], [True], ["decision_reused"])
+    _run_approval_case("retry_reused_decision_second", ["approved"], [True], ["decision_reused"])
+    # Async approval that completes after the agent span has ended.
+    _run_approval_case("async_after_agent_span", ["approved"], [True], ["decision_async"], decide_after_span_end=True)
+    # Approved decision with no subsequent execution: event only.
+    _run_approval_case("approved_no_execution", ["approved"], [True], ["decision_a3"], resume=False)
+
+
 def main():
     print("=== Reference Implementation: Pydantic AI Reference Implementation ===")
 
@@ -160,6 +318,7 @@ def main():
     # NO logfire.configure() or Agent.instrument_all() - reference implementation only
 
     run_tool_call()
+    run_authorization_decisions()
 
     flush_and_shutdown(tp, lp, mp)
 
