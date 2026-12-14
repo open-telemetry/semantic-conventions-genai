@@ -642,6 +642,89 @@ attributes:
       if and only if one was supplied.
     examples: ['call_mszuSIzqtI65i1wAUOE8w5H4']
     stability: development
+  - key: gen_ai.authorization.decision.outcome
+    type:
+      members:
+        - id: approved
+          value: "approved"
+          brief: The decision approved the tool call.
+          stability: development
+        - id: denied
+          value: "denied"
+          brief: The decision denied the tool call.
+          stability: development
+    brief: The outcome of an authorization decision for a tool call.
+    examples: ['approved', 'denied']
+    stability: development
+  - key: gen_ai.authorization.decider.type
+    type:
+      members:
+        - id: human
+          value: "human"
+          brief: A person made the decision.
+          stability: development
+        - id: policy_engine
+          value: "policy_engine"
+          brief: A policy engine made the decision.
+          stability: development
+        - id: system
+          value: "system"
+          brief: A platform or default system action made the decision.
+          stability: development
+    brief: The type of decider that made an authorization decision.
+    examples: ['human', 'policy_engine']
+    stability: development
+  - key: gen_ai.authorization.decider.reference
+    type: string
+    brief: An opaque reference to the decider that made an authorization decision.
+    note: |
+      The reference is opaque to consumers. It MUST NOT be a direct personal
+      identifier such as a person's name or email address; a role or an
+      opaque identifier SHOULD be used instead.
+    examples: ['role:on-call-approver']
+    stability: development
+  - key: gen_ai.authorization.policy.version
+    type: string
+    brief: The version of the policy that was evaluated for an authorization decision.
+    note: |
+      The version identifies the rules in effect when the decision was made.
+      It can follow any versioning scheme chosen by the producer.
+    examples: ['3', '2026-11-01']
+    stability: development
+  - key: gen_ai.authorization.decision.id
+    type: string
+    brief: The opaque identifier of an authorization decision.
+    note: |
+      The identifier is an opaque, random join key. It correlates one decision
+      evaluation with the durable decision record, which is written
+      independently of telemetry. It MUST NOT carry embedded JSON, prompts,
+      tool arguments, policy bodies, evidence hashes, or user data.
+    examples: ['decision_01J4Z8K2M9X7Q3W5E6R7T8Y9U0']
+    stability: development
+  - key: gen_ai.authorization.decision.reason
+    type: string
+    brief: A low-cardinality code giving the reason for an authorization decision.
+    note: |
+      The code carries no free text. Producers SHOULD use short snake_case
+      codes from a small, stable vocabulary.
+    examples: ['policy_allow', 'human_approved']
+    stability: development
+  - key: gen_ai.authorization.policy.id
+    type: string
+    brief: The identifier of the policy that was evaluated for an authorization decision.
+    note: |
+      The identifier points to a producer-owned policy record. It MUST NOT
+      carry the policy body or the limit values the policy applied.
+    examples: ['policy:tool-call-approvals']
+    stability: development
+  - key: gen_ai.authorization.request.version
+    type: string
+    brief: An opaque version reference for the request an authorization decision was made on.
+    note: |
+      The reference is an opaque version identifier or a keyed hash of what
+      was decided on. It MUST NOT carry the request content itself.
+    examples: ['req_v42']
+    stability: development
   - key: gen_ai.tool.description
     type: string
     brief: The tool description.

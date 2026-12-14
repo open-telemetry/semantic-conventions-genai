@@ -1,0 +1,1 @@
+Add the `gen_ai.authorization.decision` log event for recording an authorization decision on a tool call, with `gen_ai.authorization.decision.id`, `gen_ai.authorization.decision.outcome`, and decider, policy, and request-version attributes.
