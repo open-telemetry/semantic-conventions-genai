@@ -129,12 +129,14 @@ or lifecycle status exactly as returned by the provider, without normalization.
 Instrumentations MUST NOT populate this attribute with free-form error messages
 or unbounded text.
 
-If multiple choices are returned and all have the same finish reason,
+If multiple choices are observed and all have the same finish reason,
 instrumentations SHOULD record that single value. If the finish reasons differ,
-instrumentations SHOULD record them as a comma-separated list in choice order.
+instrumentations SHOULD record them as a comma-separated list in choice order,
+using an empty string for any observed choice that did not receive a finish
+reason (for example, `stop,`, `,stop`, or `stop,,max_tokens`).
 
 Instrumentations SHOULD NOT set this attribute when no response is received or
-when the provider does not return a finish reason or status.
+when the provider does not return a finish reason or status for any choice.
 
 **[11] `gen_ai.usage.cache_read.input_tokens`:** The value SHOULD be included in `gen_ai.usage.input_tokens`.
 

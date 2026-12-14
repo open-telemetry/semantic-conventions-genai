@@ -205,21 +205,36 @@ def chat_response_status(choices):
     return status_code, status_reason
 
 
-def stream_chat_response_status(finish_reasons_by_index, refusal_indexes):
+def stream_chat_response_status(
+    finish_reasons_by_index,
+    refusal_indexes,
+    observed_indexes=(),
+    *,
+    closed_early=False,
+    has_error=False,
+):
     """Map streamed Chat Completions choice outcomes to (status_code, status_reason)."""
-    indexes = sorted(set(finish_reasons_by_index) | set(refusal_indexes))
+    indexes = sorted(set(finish_reasons_by_index) | set(refusal_indexes) | set(observed_indexes))
     status_codes = []
     reasons = []
     for index in indexes:
         reason = finish_reasons_by_index.get(index)
-        if reason is not None:
-            reasons.append(reason)
+        reasons.append(reason if reason is not None else "")
         if index in refusal_indexes:
             status_codes.append("refusal")
         elif reason is not None:
             status_codes.append(_CHAT_FINISH_REASON_MAP.get(reason, "_OTHER"))
+        elif has_error:
+            status_codes.append("failed")
+        elif closed_early:
+            status_codes.append("cancelled")
     status_code = next((code for code in _STATUS_CODE_PRECEDENCE if code in status_codes), None)
-    status_reason = (reasons[0] if len(set(reasons)) == 1 else ",".join(reasons)) if reasons else None
+    if not any(reasons):
+        status_reason = None
+    elif len(set(reasons)) == 1:
+        status_reason = reasons[0]
+    else:
+        status_reason = ",".join(reasons)
     return status_code, status_reason
 
 
@@ -405,10 +420,15 @@ def run_chat_reference(client):
                 span.set_attribute("gen_ai.response.status_code", status_code)
             if status_reason is not None:
                 span.set_attribute("gen_ai.response.status_reason", status_reason)
+            error_type = None
+            if status_code in ("failed", "cancelled", "refusal"):
+                error_type = status_reason or status_code
+                span.set_status(StatusCode.ERROR, error_type)
+                span.set_attribute("error.type", error_type)
             output_messages = [
                 {
                     "role": c.message.role,
-                    "parts": [{"type": "text", "content": c.message.content}],
+                    "parts": [{"type": "text", "content": c.message.content}] if c.message.content is not None else [],
                 }
                 for c in resp.choices
             ]
@@ -431,7 +451,7 @@ def run_chat_reference(client):
             if resp.service_tier is not None:
                 span.set_attribute("gen_ai.response.service_tier", resp.service_tier)
                 metric_attributes["gen_ai.response.service_tier"] = resp.service_tier
-            record_inference_usage(usage, metric_attributes)
+            record_inference_usage(usage, metric_attributes, error_type=error_type)
 
             # Emit inference operation details event
             event_attrs = {
@@ -448,6 +468,8 @@ def run_chat_reference(client):
                 event_attrs["gen_ai.response.status_code"] = status_code
             if status_reason is not None:
                 event_attrs["gen_ai.response.status_reason"] = status_reason
+            if error_type is not None:
+                event_attrs["error.type"] = error_type
             if resp.service_tier is not None:
                 event_attrs["gen_ai.response.service_tier"] = resp.service_tier
             event_attrs.update(usage)
@@ -461,7 +483,7 @@ def run_chat_reference(client):
                 attributes=event_attrs,
             )
 
-            print(f"    -> {resp.choices[0].message.content[:60]}")
+            print(f"    -> {(resp.choices[0].message.content or '')[:60]}")
         except Exception as e:
             error_type = f"{type(e).__module__}.{type(e).__qualname__}"
             span.set_status(StatusCode.ERROR, str(e))
@@ -926,6 +948,7 @@ def run_chat_streaming_reference(client, *, close_early=False):
         response_id = None
         finish_reasons_by_index = {}
         refusal_indexes = set()
+        observed_indexes = set()
         input_tokens = None
         output_tokens = None
         service_tier = None
@@ -964,6 +987,7 @@ def run_chat_streaming_reference(client, *, close_early=False):
                             _time_per_output_chunk.record(received_at - previous_output_received_at, chunk_attributes)
                         previous_output_received_at = received_at
                     for choice in chunk.choices:
+                        observed_indexes.add(choice.index)
                         if choice.index == 0 and choice.delta.content:
                             text += choice.delta.content
                         if choice.delta.refusal:
@@ -980,9 +1004,15 @@ def run_chat_streaming_reference(client, *, close_early=False):
                 span.set_attribute("gen_ai.response.model", model)
             if response_id:
                 span.set_attribute("gen_ai.response.id", response_id)
-            status_code, status_reason = stream_chat_response_status(finish_reasons_by_index, refusal_indexes)
+            status_code, status_reason = stream_chat_response_status(
+                finish_reasons_by_index,
+                refusal_indexes,
+                observed_indexes,
+                closed_early=stream.closed_early and stream.error is None,
+                has_error=stream.error is not None,
+            )
             caller_cancelled = False
-            if status_code is None and stream.closed_early and stream.error is None:
+            if stream.closed_early and stream.error is None and status_code in (None, "cancelled"):
                 status_code = "cancelled"
                 caller_cancelled = True
             if status_code is not None:
@@ -1215,7 +1245,7 @@ def run_chat_streaming_timing_checks():
             logs = log_exporter.get_finished_logs()
             assert len(logs) == (1 if stream_error else 0)
             if stream_error:
-                expected_code = _CHAT_FINISH_REASON_MAP.get(finish_reason, "_OTHER") if finish_reason else None
+                expected_code = _CHAT_FINISH_REASON_MAP.get(finish_reason, "_OTHER") if finish_reason else "failed"
                 assert spans[0].attributes.get("gen_ai.response.status_code") == expected_code
                 assert spans[0].attributes.get("gen_ai.response.status_reason") == finish_reason
                 assert spans[0].attributes["error.type"] == "openai.APIError"
@@ -2306,10 +2336,88 @@ def run_fetch_response_checks():
     print("    -> fetch response checks passed")
 
 
+def run_chat_mixed_choice_checks():
+    """Check non-streaming mixed stop + content_filter choice status and error handling."""
+    from unittest.mock import patch
+
+    import httpx2
+    import openai
+    from opentelemetry.sdk._logs import LoggerProvider
+    from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter, SimpleLogRecordProcessor
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+    transport = httpx2.MockTransport(
+        lambda request: httpx2.Response(
+            200,
+            json={
+                "id": "chatcmpl-mixed-choice",
+                "object": "chat.completion",
+                "created": 1730000000,
+                "model": "gpt-4o-mini",
+                "choices": [
+                    {
+                        "index": 0,
+                        "message": {"role": "assistant", "content": "Hello!"},
+                        "finish_reason": "stop",
+                    },
+                    {
+                        "index": 1,
+                        "message": {"role": "assistant", "content": None},
+                        "finish_reason": "content_filter",
+                    },
+                ],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
+            },
+        )
+    )
+    exporter = InMemorySpanExporter()
+    tracer_provider = TracerProvider()
+    tracer_provider.add_span_processor(SimpleSpanProcessor(exporter))
+    log_exporter = InMemoryLogRecordExporter()
+    logger_provider = LoggerProvider()
+    logger_provider.add_log_record_processor(SimpleLogRecordProcessor(log_exporter))
+    try:
+        with (
+            patch(f"{__name__}._reference_tracer", tracer_provider.get_tracer("gen_ai.reference")),
+            patch(f"{__name__}.reference_event_logger", return_value=logger_provider.get_logger("gen_ai.reference")),
+            patch(f"{__name__}.record_inference_usage") as record_usage,
+            openai.OpenAI(
+                base_url=MOCK_BASE_URL,
+                api_key="mock-key",
+                max_retries=0,
+                http_client=httpx2.Client(transport=transport),
+            ) as client,
+        ):
+            run_chat_reference(client)
+        (span,) = exporter.get_finished_spans()
+        assert span.attributes["gen_ai.response.status_code"] == "refusal"
+        assert span.attributes["gen_ai.response.status_reason"] == "stop,content_filter"
+        assert span.attributes["error.type"] == "stop,content_filter"
+        assert span.status.status_code == StatusCode.ERROR
+        record_usage.assert_called_once()
+        assert record_usage.call_args.kwargs["error_type"] == "stop,content_filter"
+        (log,) = log_exporter.get_finished_logs()
+        assert log.log_record.attributes["gen_ai.response.status_code"] == "refusal"
+        assert log.log_record.attributes["gen_ai.response.status_reason"] == "stop,content_filter"
+        assert log.log_record.attributes["error.type"] == "stop,content_filter"
+    finally:
+        tracer_provider.shutdown()
+        logger_provider.shutdown()
+    assert stream_chat_response_status({0: "stop"}, set(), {0, 1}) == ("completed", "stop,")
+    assert stream_chat_response_status({1: "stop"}, set(), {0, 1}) == ("completed", ",stop")
+    assert stream_chat_response_status({0: "stop"}, set(), {0, 1}, closed_early=True) == ("cancelled", "stop,")
+    assert stream_chat_response_status({0: "stop"}, set(), {0, 1}, has_error=True) == ("failed", "stop,")
+    assert stream_chat_response_status({0: "stop", 2: "length"}, set(), {0, 1, 2}) == ("limit_reached", "stop,,length")
+    print("    -> mixed choice status checks passed")
+
+
 def main(*, caller_close=False):
     print("=== Reference Implementation: OpenAI Reference Implementation ===")
 
     # Keep controlled-clock checks separate from the OTLP-exported reference run.
+    run_chat_mixed_choice_checks()
     run_chat_streaming_timing_checks()
     run_fetch_response_checks()
 

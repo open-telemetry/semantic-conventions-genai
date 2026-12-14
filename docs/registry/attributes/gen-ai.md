@@ -359,24 +359,33 @@ values map to this attribute.
 
 Instrumentations SHOULD leave this attribute unset when no provider response is
 received, except when a streaming response is not read to the end by the caller
-and no status was already reported by the provider, in which case `cancelled`
+without an error and no status was already reported, in which case `cancelled`
 SHOULD be recorded.
 
-If multiple choices are returned with different outcomes, instrumentations SHOULD
+If multiple choices are observed with different outcomes, instrumentations SHOULD
 record the first applicable status in this order: `failed`, `cancelled`, `refusal`,
 `limit_reached`, `in_progress`, `tool_call`, `_OTHER`, `completed`.
+
+In a streaming response, if an observed choice receives no finish reason before
+the stream ends, treat its outcome as:
+
+- `failed` if the stream ended with an error.
+- `cancelled` if the caller closed the stream early without an error.
+- unset if the stream reached EOF without an error.
 
 **[35] `gen_ai.response.status_reason`:** Instrumentations SHOULD set this attribute to the low-cardinality finish reason
 or lifecycle status exactly as returned by the provider, without normalization.
 Instrumentations MUST NOT populate this attribute with free-form error messages
 or unbounded text.
 
-If multiple choices are returned and all have the same finish reason,
+If multiple choices are observed and all have the same finish reason,
 instrumentations SHOULD record that single value. If the finish reasons differ,
-instrumentations SHOULD record them as a comma-separated list in choice order.
+instrumentations SHOULD record them as a comma-separated list in choice order,
+using an empty string for any observed choice that did not receive a finish
+reason (for example, `stop,`, `,stop`, or `stop,,max_tokens`).
 
 Instrumentations SHOULD NOT set this attribute when no response is received or
-when the provider does not return a finish reason or status.
+when the provider does not return a finish reason or status for any choice.
 
 **[36] `gen_ai.response.time_to_first_chunk`:** A chunk is a decoded provider stream event carrying new, non-empty output: text, refusals, reasoning (including opaque payloads), audio, images, or tool-call names or arguments. Instrumentations MUST NOT treat empty start events or events carrying only usage, roles, IDs, signatures, keep-alives, progress/status updates, or end markers as chunks. Chunk boundaries follow provider events, not TCP reads, HTTP frames, or extra SDK callbacks.
 
