@@ -97,8 +97,11 @@ The native Ollama response fields map to the generic GenAI attributes:
 | `model` | `gen_ai.response.model` |
 
 Ollama servers since 0.33.3 also report `prompt_eval_cached_count`, the number of prompt
-tokens served from the prompt cache. It is a subset of `prompt_eval_count`, consistent
-with the generic convention that `gen_ai.usage.cache_read.input_tokens` is included in
+tokens served from the prompt cache. The server reports it as a subset of `prompt_eval_count`: the [usage
+documentation](https://docs.ollama.com/api/usage) defines `prompt_eval_count` as
+the number of input tokens in the prompt, and `prompt_eval_cached_count` as the
+number of prompt tokens read from the cache. This is consistent with the
+generic convention that `gen_ai.usage.cache_read.input_tokens` is included in
 `gen_ai.usage.input_tokens`. `ollama-python` does not expose the field as of 0.6.3, so
 the reference scenario demonstrates the mapping on a cached prompt-token chat served
 by a scenario-local `/api/chat` mock: a capture transport injected into the SDK's
