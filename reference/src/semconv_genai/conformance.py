@@ -147,7 +147,7 @@ def coverage_model(output: Path = COVERAGE_MODEL) -> Path:
     return output
 
 
-def run(directory: Path, *, report_only: bool, extra_args: list[str] | None = None) -> int:
+def run(directory: Path, *, extra_args: list[str] | None = None) -> int:
     """Run one conformance directory's scenarios; return the runner's exit code."""
     command = [
         _uv(),
@@ -160,7 +160,5 @@ def run(directory: Path, *, report_only: bool, extra_args: list[str] | None = No
         "--registry",
         str(MODEL_ROOT),
     ]
-    if report_only:
-        command.append("--report-only")
     command.extend(extra_args or [])
     return subprocess.run(command, cwd=SEMCONV_ROOT, env=_environment(), check=False).returncode
