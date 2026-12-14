@@ -116,8 +116,7 @@ metrics:
 
       When the entire response is served from a response cache, instrumentations
       SHOULD record the observed duration of the cached call with
-      `gen_ai.response.cached` set to `true`, unless the instrumentation skips
-      client-side or framework cache hits.
+      `gen_ai.response.cached` set to `true`.
     stability: development
     annotations:
       code_generation:
@@ -145,8 +144,7 @@ metrics:
 
       When the entire response is served from a response cache, instrumentations
       SHOULD record the observed duration of the cached call with
-      `gen_ai.response.cached` set to `true`, unless the instrumentation skips
-      client-side or framework cache hits.
+      `gen_ai.response.cached` set to `true`.
     stability: development
     annotations:
       code_generation:

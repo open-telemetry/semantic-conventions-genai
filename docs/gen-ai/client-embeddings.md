@@ -202,7 +202,7 @@ The following metric instruments describe Generative AI embeddings operations.
 
 **[1]:** Represents the end-to-end duration of an embeddings operation, measured from when the client issues the embeddings request to when the response is fully received or the operation ends with an error or cancellation.
 When this metric is reported alongside a `gen_ai.client.embeddings` span, the metric value SHOULD be the same as the span duration.
-When the entire response is served from a response cache, instrumentations SHOULD record the observed duration of the cached call with `gen_ai.response.cached` set to `true`, unless the instrumentation skips client-side or framework cache hits.
+When the entire response is served from a response cache, instrumentations SHOULD record the observed duration of the cached call with `gen_ai.response.cached` set to `true`.
 
 This metric SHOULD be specified with [ExplicitBucketBoundaries](https://github.com/open-telemetry/opentelemetry-specification/blob/v1.55.0/specification/metrics/api.md#instrument-advisory-parameters) of `[0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]`.
 
@@ -324,7 +324,7 @@ not double-count tokens from the original model call.
 
 **[1]:** This metric SHOULD be reported when the count is readily available.
 When systems report both used tokens and billable tokens, instrumentation MUST report billable tokens.
-Instrumentations SHOULD record this metric for each embeddings operation, including failed ones and cached responses (unless client-side or framework cache hits are skipped). The recorded value SHOULD match the token count returned by the provider, or `0` if the entire response was served from a response cache (`gen_ai.response.cached` is `true`), was not received, or did not contain token usage.
+Instrumentations SHOULD record this metric for each embeddings operation, including failed ones and cached responses. The recorded value SHOULD match the token count returned by the provider, or `0` if the entire response was served from a response cache (`gen_ai.response.cached` is `true`), was not received, or did not contain token usage.
 
 This metric SHOULD be specified with [ExplicitBucketBoundaries](https://github.com/open-telemetry/opentelemetry-specification/blob/v1.55.0/specification/metrics/api.md#instrument-advisory-parameters) of `[1, 4, 16, 64, 256, 1024, 4096, 16384, 65536, 262144, 1048576, 4194304, 16777216, 67108864]`.
 

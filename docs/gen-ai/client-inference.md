@@ -580,7 +580,7 @@ Inference token metrics (`gen_ai.client.inference.usage.*` counters and
 
 **[1]:** Represents the end-to-end duration of a model inference operation, measured from when the client issues the inference request to when the response is fully received or the operation ends with an error or cancellation.
 When this metric is reported alongside a `gen_ai.client.inference` span, the metric value SHOULD be the same as the span duration.
-When the entire response is served from a response cache, instrumentations SHOULD record the observed duration of the cached call with `gen_ai.response.cached` set to `true`, unless the instrumentation skips client-side or framework cache hits.
+When the entire response is served from a response cache, instrumentations SHOULD record the observed duration of the cached call with `gen_ai.response.cached` set to `true`.
 
 This metric SHOULD be specified with [ExplicitBucketBoundaries](https://github.com/open-telemetry/opentelemetry-specification/blob/v1.55.0/specification/metrics/api.md#instrument-advisory-parameters) of `[0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]`.
 
