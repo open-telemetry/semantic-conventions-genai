@@ -305,8 +305,16 @@ def run_chat_with_tool_result(handler):
             inv.metric_attributes["gen_ai.response.status_reason"] = resp.stop_reason
 
         if resp.usage:
-            inv.input_tokens = resp.usage.input_tokens  # -> gen_ai.usage.input_tokens
+            cache_creation = getattr(resp.usage, "cache_creation_input_tokens", None) or 0
+            cache_read = getattr(resp.usage, "cache_read_input_tokens", None) or 0
+            inv.input_tokens = resp.usage.input_tokens + cache_creation + cache_read  # -> gen_ai.usage.input_tokens
             inv.output_tokens = resp.usage.output_tokens  # -> gen_ai.usage.output_tokens
+            if cache_creation:
+                inv.attributes["gen_ai.usage.cache_write.input_tokens"] = (
+                    cache_creation  # -> gen_ai.usage.cache_write.input_tokens
+                )
+            if cache_read:
+                inv.cache_read_input_tokens = cache_read  # -> gen_ai.usage.cache_read.input_tokens
 
         output_parts = [Text(content=block.text) for block in resp.content if hasattr(block, "text")]
         if output_parts:
@@ -664,8 +672,16 @@ def run_compaction(handler):
             inv.metric_attributes["gen_ai.response.status_reason"] = resp.stop_reason
 
         if resp.usage:
-            inv.input_tokens = resp.usage.input_tokens  # -> gen_ai.usage.input_tokens
+            cache_creation = getattr(resp.usage, "cache_creation_input_tokens", None) or 0
+            cache_read = getattr(resp.usage, "cache_read_input_tokens", None) or 0
+            inv.input_tokens = resp.usage.input_tokens + cache_creation + cache_read  # -> gen_ai.usage.input_tokens
             inv.output_tokens = resp.usage.output_tokens  # -> gen_ai.usage.output_tokens
+            if cache_creation:
+                inv.attributes["gen_ai.usage.cache_write.input_tokens"] = (
+                    cache_creation  # -> gen_ai.usage.cache_write.input_tokens
+                )
+            if cache_read:
+                inv.cache_read_input_tokens = cache_read  # -> gen_ai.usage.cache_read.input_tokens
 
         output_parts = []
         for block in getattr(resp, "content", []) or []:
@@ -928,8 +944,16 @@ def run_chat_with_search_result_input(handler):
             inv.metric_attributes["gen_ai.response.status_reason"] = resp.stop_reason
 
         if resp.usage:
-            inv.input_tokens = resp.usage.input_tokens  # -> gen_ai.usage.input_tokens
+            cache_creation = getattr(resp.usage, "cache_creation_input_tokens", None) or 0
+            cache_read = getattr(resp.usage, "cache_read_input_tokens", None) or 0
+            inv.input_tokens = resp.usage.input_tokens + cache_creation + cache_read  # -> gen_ai.usage.input_tokens
             inv.output_tokens = resp.usage.output_tokens  # -> gen_ai.usage.output_tokens
+            if cache_creation:
+                inv.attributes["gen_ai.usage.cache_write.input_tokens"] = (
+                    cache_creation  # -> gen_ai.usage.cache_write.input_tokens
+                )
+            if cache_read:
+                inv.cache_read_input_tokens = cache_read  # -> gen_ai.usage.cache_read.input_tokens
 
         output_parts = []
         for block in resp.content:

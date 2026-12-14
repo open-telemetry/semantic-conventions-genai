@@ -204,7 +204,7 @@
         },
         "OtherPart": {
             "additionalProperties": true,
-            "description": "Represents a message part that semantic conventions don't document. See\n[Undocumented types](/docs/gen-ai/gen-ai-spans.md#undocumented-types).",
+            "description": "Represents a message part that semantic conventions don't document. See\n[Undocumented types](/docs/README.md#undocumented-types).",
             "properties": {
                 "type": {
                     "const": "_OTHER",
@@ -227,7 +227,7 @@
         },
         "OtherServerToolCall": {
             "additionalProperties": true,
-            "description": "Represents a server tool call with a type that semantic conventions don't\ndocument. See\n[Undocumented types](/docs/gen-ai/gen-ai-spans.md#undocumented-types).",
+            "description": "Represents a server tool call with a type that semantic conventions don't\ndocument. See\n[Undocumented types](/docs/README.md#undocumented-types).",
             "properties": {
                 "type": {
                     "const": "_OTHER",
@@ -250,7 +250,7 @@
         },
         "OtherServerToolCallResponse": {
             "additionalProperties": true,
-            "description": "Represents a server tool call response with a type that semantic\nconventions don't document. See\n[Undocumented types](/docs/gen-ai/gen-ai-spans.md#undocumented-types).",
+            "description": "Represents a server tool call response with a type that semantic\nconventions don't document. See\n[Undocumented types](/docs/README.md#undocumented-types).",
             "properties": {
                 "type": {
                     "const": "_OTHER",
