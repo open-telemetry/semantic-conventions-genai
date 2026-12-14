@@ -124,6 +124,12 @@ For streaming chat requests, `gen_ai.request.stream` and `gen_ai.response.time_t
 follow the generic GenAI client conventions; the usage counts and the `total_duration` and
 `load_duration` timings are read from the final chunk of the stream.
 
+When a streaming response ends without its final chunk, the generation has ended
+unexpectedly: per the generic finish-reason guidance the finish reason falls back
+to `error`, and since the operation has ended in an error, the span is set to
+`ERROR` and `error.type` records a documented low-cardinality identifier
+(`premature_stream_close` in the reference scenario) alongside the duration.
+
 ## Spans
 
 Ollama refines the standard GenAI client spans with the Ollama-specific attributes

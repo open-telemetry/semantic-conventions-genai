@@ -27,12 +27,12 @@ scenarios:
         context:
           operation: chat
           missing_attribute: gen_ai.usage.input_tokens
-        reason: The failure-path chat operations point the SDK at a server that accepts no connections or drop the connection mid-stream, so no token usage is returned and the span cannot carry gen_ai.usage.input_tokens.
+        reason: The failure-path and premature-close chat operations point the SDK at a server that accepts no connections, drop the connection mid-stream, or end the stream cleanly without the final chunk, so no token usage is returned and the span cannot carry gen_ai.usage.input_tokens.
       - id: genai_expected_attribute_missing
         context:
           operation: chat
           missing_attribute: gen_ai.usage.output_tokens
-        reason: The failure-path chat operations point the SDK at a server that accepts no connections or drop the connection mid-stream, so no token usage is returned and the span cannot carry gen_ai.usage.output_tokens.
+        reason: The failure-path and premature-close chat operations point the SDK at a server that accepts no connections, drop the connection mid-stream, or end the stream cleanly without the final chunk, so no token usage is returned and the span cannot carry gen_ai.usage.output_tokens.
       - id: genai_expected_attribute_missing
         context:
           operation: embeddings
@@ -227,6 +227,27 @@ scenarios:
               present: true
             gen_ai.output.messages:
               present: true
+            error.type:
+              present: true
+      # The premature-close scenario is singled out by its seed: the mock
+      # ends the HTTP response cleanly without the final done chunk, so no
+      # exception path runs, but the generation ended unexpectedly: the
+      # finish reason falls back to "error", the span status is ERROR, and
+      # error.type carries the documented premature-close identifier next to
+      # the time to the chunk that arrived.
+      - match:
+          attributes:
+            gen_ai.operation.name: chat
+            gen_ai.request.seed: 53
+          type: gen_ai.client.inference
+        expect:
+          count: 1
+          attributes:
+            gen_ai.request.stream: true
+            gen_ai.response.time_to_first_chunk:
+              present: true
+            gen_ai.response.model: llama3.2
+            gen_ai.response.finish_reasons: [error]
             error.type:
               present: true
       # The cached prompt-token chat is singled out by its seed: the

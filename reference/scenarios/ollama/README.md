@@ -11,7 +11,9 @@ that offers a tool and receives a tool call, a formatted chat completion request
 JSON output, a streaming chat completion, a streaming tool call served by a
 scenario-local `/api/chat` mock, a cached prompt-token chat served by a scenario-local
 `/api/chat` mock with a raw-response capture workaround, a streaming chat completion
-that fails mid-stream when a scenario-local mock drops the connection, chat
+that fails mid-stream when a scenario-local mock drops the connection, a
+streaming chat completion whose scenario-local mock ends the HTTP response
+cleanly without the final done chunk (the premature-close path), chat
 completions exercising the
 `SPAN_ONLY` and `SPAN_AND_EVENT` content capture modes on the span, an embedding
 generation, a text completion against a scenario-local `/api/generate` mock, and
@@ -97,7 +99,12 @@ time-to-first-chunk timing is preserved.
 
 When a response omits an expected finish reason, for example a stream that ends
 without a final chunk, the fallback required by the generic conventions records
-`gen_ai.response.finish_reasons = ["error"]`.
+`gen_ai.response.finish_reasons = ["error"]`. The streaming premature-close run
+demonstrates the no-exception case: a scenario-local mock ends the HTTP response
+cleanly without the final done chunk, so the generation ends unexpectedly, the
+span is set to `ERROR`, and `error.type` records the documented
+`premature_stream_close` identifier on the span, the duration and per-operation
+token histograms, and the operation details event.
 
 The failure paths point the SDK at a server that accepts no connections, or at a
 scenario-local mock that drops the connection mid-stream: they record

@@ -86,6 +86,14 @@ _WEATHER_TOOL_DEFINITIONS = [
 # recording and re-raise.
 _SDK_FAILURES = (httpx.HTTPError, ConnectionError, ollama.ResponseError)
 
+# error.type values reported by this scenario: the canonical exception type
+# name for SDK failures, and _PREMATURE_STREAM_CLOSE when a stream ends
+# without its final frame. The finish-reason guidance classifies a stream
+# that ends unexpectedly as ending in "error", so the operation ended in an
+# error, but no exception or provider error code exists to name: the
+# documented low-cardinality identifier stands in, per the error.type note.
+_PREMATURE_STREAM_CLOSE = "premature_stream_close"
+
 # Explicit bucket boundaries recommended by docs/gen-ai/client-inference.md,
 # docs/gen-ai/client-embeddings.md, and docs/gen-ai/gen-ai-token-metrics.md
 # for the duration, streaming chunk, and per-operation token histograms:
@@ -373,6 +381,47 @@ class _StreamingFailureMockHandler(BaseHTTPRequestHandler):
         # Closing the connection with the promised body undelivered makes
         # the SDK raise a transport error mid-stream.
         self.close_connection = True
+
+    def log_message(self, format, *args):
+        # Silence per-request stderr output; the scenario prints its own lines.
+        return
+
+
+class _PrematureCloseMockHandler(BaseHTTPRequestHandler):
+    """Serve a /api/chat stream that ends cleanly without its final frame.
+
+    The response is a complete HTTP response delivering two ndjson chunks
+    with output, but the final done chunk is never sent, so the SDK finishes
+    iteration without raising and without a finish reason: no exception path
+    runs, yet the generation ends unexpectedly.
+    """
+
+    def do_POST(self):
+        if self.path != "/api/chat":
+            self.send_error(404)
+            return
+        length = int(self.headers.get("Content-Length", 0))
+        self.rfile.read(length)
+        chunks = [
+            {
+                "model": "llama3.2",
+                "created_at": "2026-01-01T00:00:00Z",
+                "message": {"role": "assistant", "content": "Hel"},
+                "done": False,
+            },
+            {
+                "model": "llama3.2",
+                "created_at": "2026-01-01T00:00:01Z",
+                "message": {"role": "assistant", "content": "lo!"},
+                "done": False,
+            },
+        ]
+        body = ("".join(json.dumps(chunk) + "\n" for chunk in chunks)).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/x-ndjson")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
     def log_message(self, format, *args):
         # Silence per-request stderr output; the scenario prints its own lines.
@@ -1116,6 +1165,7 @@ def run_chat_streaming(
     base_url,
     *,
     expect_error=False,
+    expect_premature_end=False,
     tools=None,
     seed=44,
     capture_mode=None,
@@ -1142,10 +1192,18 @@ def run_chat_streaming(
     a mid-stream failure is recorded on the span when span capture is
     enabled and copied to the exception event only when both span and event
     capture are enabled, since the exception event may only copy attributes
-    captured on the span, before the exception is re-raised.
+    captured on the span, before the exception is re-raised. When
+    `expect_premature_end` is set, the run asserts the stream ended without
+    its final frame: the generation then ends unexpectedly, so per the
+    finish-reason guidance the finish reason falls back to "error", the span
+    status is set to ERROR, and error.type carries the documented
+    premature-close identifier on the span, the duration and per-operation
+    token histograms, and the operation details event.
     """
     if expect_error:
         label = "streaming failure (connection dropped mid-stream)"
+    elif expect_premature_end:
+        label = "streaming premature close (no final frame)"
     elif tools:
         label = "streaming tool call"
     else:
@@ -1222,6 +1280,7 @@ def run_chat_streaming(
     thinking_parts = []
     output_tool_calls = []
     failure = None
+    premature_end = False
     with _reference_tracer.start_as_current_span(
         "chat llama3.2", kind=SpanKind.CLIENT, attributes=span_attributes
     ) as span:
@@ -1382,11 +1441,20 @@ def run_chat_streaming(
                 response_model = stream_model
                 span.set_attribute("gen_ai.response.model", stream_model)
             # A finish reason is expected for every generation; the registry
-            # fallback reports "error" when the stream ends without one.
-            if final_chunk is not None and final_chunk.done_reason:
-                finish_reasons = [final_chunk.done_reason]
-            else:
+            # fallback reports "error" when the stream ends without one. A
+            # stream that ends without its final frame ends unexpectedly, so
+            # the generation ends in "error" per the finish-reason guidance:
+            # the span status is set to ERROR per the recording-errors
+            # guidance, and error.type is recorded on the span and carried by
+            # the metrics, per its conditionally required condition when the
+            # operation ended in an error.
+            premature_end = not (final_chunk is not None and final_chunk.done_reason)
+            if premature_end:
                 finish_reasons = ["error"]
+                span.set_status(StatusCode.ERROR, "stream ended without a finish reason")
+                span.set_attribute("error.type", _PREMATURE_STREAM_CLOSE)
+            else:
+                finish_reasons = [final_chunk.done_reason]
             span.set_attribute("gen_ai.response.finish_reasons", finish_reasons)
 
             metric_attributes = {
@@ -1396,6 +1464,8 @@ def run_chat_streaming(
             }
             if response_model:
                 metric_attributes["gen_ai.response.model"] = response_model
+            if premature_end:
+                metric_attributes["error.type"] = _PREMATURE_STREAM_CLOSE
             if host:
                 metric_attributes["server.address"] = host
             if port is not None:
@@ -1459,6 +1529,8 @@ def run_chat_streaming(
                 event_attrs["gen_ai.response.time_to_first_chunk"] = first_chunk_at - started_at
             if response_model:
                 event_attrs["gen_ai.response.model"] = response_model
+            if premature_end:
+                event_attrs["error.type"] = _PREMATURE_STREAM_CLOSE
             event_attrs["gen_ai.response.finish_reasons"] = finish_reasons
             if input_tokens is not None:
                 event_attrs["gen_ai.usage.input_tokens"] = input_tokens
@@ -1475,6 +1547,10 @@ def run_chat_streaming(
                 attributes=event_attrs,
             )
 
+    if expect_premature_end and not premature_end:
+        raise RuntimeError(
+            "run_chat_streaming expected a premature stream end, but the stream reported a finish reason"
+        )
     if failure is not None:
         raise failure
     for part in output_tool_calls:
@@ -1929,6 +2005,39 @@ def run_chat_streaming_tools(seed=48, capture_mode="SPAN_AND_EVENT"):
         server.server_close()
 
 
+def run_chat_streaming_premature_close():
+    """Scenario: streaming chat completion whose stream ends without its final frame.
+
+    A scenario-local /api/chat mock delivers output chunks and ends the HTTP
+    response cleanly without the final done chunk, so the SDK finishes
+    iteration without raising: no exception path runs, but the generation
+    ended unexpectedly, so per the finish-reason guidance the finish reason
+    falls back to "error", and since the operation ended in an error the span
+    status is set to ERROR and error.type records the documented
+    premature-close identifier on the span, the duration and per-operation
+    token histograms, and the operation details event. The run fails if the
+    stream reports a finish reason.
+    """
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _PrematureCloseMockHandler)
+    port = server.server_address[1]
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+    try:
+        base_url = f"http://127.0.0.1:{port}"
+        client = ollama.Client(host=base_url)
+        run_chat_streaming(
+            client,
+            base_url,
+            expect_premature_end=True,
+            seed=53,
+            mock_host="127.0.0.1",
+            mock_port=port,
+        )
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 def run_chat_streaming_failure():
     """Scenario: streaming chat completion that fails mid-stream.
 
@@ -1999,6 +2108,11 @@ def main():
     run_chat_streaming_tools()
     run_chat_streaming_tools(seed=52, capture_mode=None)
     run_chat_streaming_failure()
+    # The premature-close run covers the no-exception end of the streaming
+    # failure spectrum: the mock ends the HTTP response cleanly without the
+    # final done chunk, so the finish reason falls back to "error" and the
+    # span is marked ERROR with error.type, without any exception path.
+    run_chat_streaming_premature_close()
 
     # The failure paths point the SDK at a server that accepts no
     # connections: error spans, exception events, and zero-valued metrics are
