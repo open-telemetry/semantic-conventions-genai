@@ -330,7 +330,7 @@ spans:
           Instrumentations SHOULD populate fields when values are available,
           unless the field description says otherwise.
 
-          See [Recording content on attributes](/docs/gen-ai/gen-ai-spans.md#recording-content-on-attributes)
+          See [Recording content on attributes](/docs/README.md#recording-content-on-attributes)
           section for more details.
       - ref: gen_ai.request.max_tokens
         requirement_level: recommended
@@ -444,7 +444,7 @@ spans:
           instrumentations SHOULD report the billed count.
 
           The same tokens can be reported on multiple types of spans. See
-          [how to aggregate token usage](/docs/gen-ai/gen-ai-token-metrics.md#how-to-aggregate-token-usage).
+          [how to aggregate token usage](/docs/README.md#how-to-aggregate-token-usage).
       - ref: gen_ai.embeddings.dimension.count
         requirement_level: recommended
 
@@ -866,7 +866,7 @@ spans:
           Instrumentations SHOULD populate fields when values are available,
           unless the field description says otherwise.
 
-          See [Recording content on attributes](/docs/gen-ai/gen-ai-spans.md#recording-content-on-attributes)
+          See [Recording content on attributes](/docs/README.md#recording-content-on-attributes)
           section for more details.
       - ref: gen_ai.operation.name
         annotations:
@@ -1050,7 +1050,7 @@ span_refinements:
           The total input token count is returned by `usage.input_tokens` or a similar property in the model response.
 
           The same tokens can be reported on multiple types of spans. See
-          [how to aggregate token usage](/docs/gen-ai/gen-ai-token-metrics.md#how-to-aggregate-token-usage).
+          [how to aggregate token usage](/docs/README.md#how-to-aggregate-token-usage).
       - ref: gen_ai.usage.cache_read.input_tokens
         note: >
           Corresponds to `usage.input_tokens_details.cached_tokens` or a similar property in the model response.
@@ -1172,7 +1172,7 @@ span_refinements:
           `gen_ai.usage.input_tokens = input_tokens + cache_read_input_tokens + cache_write_input_tokens`
 
           The same tokens can be reported on multiple types of spans. See
-          [how to aggregate token usage](/docs/gen-ai/gen-ai-token-metrics.md#how-to-aggregate-token-usage).
+          [how to aggregate token usage](/docs/README.md#how-to-aggregate-token-usage).
       - ref: gen_ai.usage.cache_read.input_tokens
         note: >
           Anthropic reports this separately from `input_tokens`.
