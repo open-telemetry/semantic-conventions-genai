@@ -76,21 +76,19 @@ def _realtime_ws_url(http_base_url):
 
 def _user_audio_message(audio):
     """The user's spoken input as an audio-modality input message."""
-    return json.dumps(
-        [
-            {
-                "role": "user",
-                "parts": [
-                    {
-                        "type": "blob",
-                        "modality": "audio",
-                        "mime_type": "audio/pcm",
-                        "content": audio,
-                    }
-                ],
-            }
-        ]
-    )
+    return [
+        {
+            "role": "user",
+            "parts": [
+                {
+                    "type": "blob",
+                    "modality": "audio",
+                    "mime_type": "audio/pcm",
+                    "content": audio,
+                }
+            ],
+        }
+    ]
 
 
 def _output_type(output_modalities):
@@ -274,7 +272,7 @@ class _RealtimeDriver:
             f"realtime_inference {self.request_model}", kind=SpanKind.CLIENT, attributes=attributes
         )
         span.set_attribute("gen_ai.input.messages", self._gen["input_messages"])
-        span.set_attribute("gen_ai.tool.definitions", json.dumps(self._gen["tools"]))
+        span.set_attribute("gen_ai.tool.definitions", self._gen["tools"])
         span.set_attribute("gen_ai.response.model", self.response_model)
         self._gen["span"] = span
         self._gen["response_id"] = event.response.id
@@ -319,7 +317,6 @@ class _RealtimeDriver:
         function_call = self._function_call
         output_messages = [
             {
-                "role": "assistant",
                 "parts": [
                     {
                         "type": "tool_call",
@@ -331,7 +328,7 @@ class _RealtimeDriver:
             }
         ]
         span.set_attribute("gen_ai.response.finish_reasons", ["tool_call"])
-        span.set_attribute("gen_ai.output.messages", json.dumps(output_messages))
+        span.set_attribute("gen_ai.output.messages", output_messages)
         self._set_usage(span, usage)
         span.end()
         self._gen = None
@@ -369,7 +366,7 @@ class _RealtimeDriver:
             }
         ]
         span.set_attribute("gen_ai.response.finish_reasons", [finish_reason])
-        span.set_attribute("gen_ai.output.messages", json.dumps(output_messages))
+        span.set_attribute("gen_ai.output.messages", output_messages)
         self._set_usage(span, usage)
         span.end()
         self._gen = None
@@ -429,20 +426,17 @@ def _execute_tool(function_call):
 
 def _tool_result_message(function_call, result):
     """The tool result as the input message for the answer generation."""
-    return json.dumps(
-        [
-            {
-                "role": "tool",
-                "parts": [
-                    {
-                        "type": "tool_call_response",
-                        "id": function_call["call_id"],
-                        "response": result,
-                    }
-                ],
-            }
-        ]
-    )
+    return [
+        {
+            "parts": [
+                {
+                    "type": "tool_call_response",
+                    "id": function_call["call_id"],
+                    "response": result,
+                }
+            ],
+        }
+    ]
 
 
 def _emit_session_ended(session_attributes, error):

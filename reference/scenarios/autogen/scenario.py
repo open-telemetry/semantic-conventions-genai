@@ -24,6 +24,7 @@ _current_tool_call_id = contextvars.ContextVar("autogen_tool_call_id", default=N
 def run_agent_reference():
     """Scenario: basic agent execution via AutoGen with reference implementation."""
     from autogen_agentchat.agents import AssistantAgent, _base_chat_agent
+    from autogen_core.tools import FunctionTool
     from autogen_core.tools import _base as _tool_base
     from autogen_ext.models.openai import OpenAIChatCompletionClient
 
@@ -71,20 +72,7 @@ def run_agent_reference():
                 )
                 raise
 
-    tool_defs = [
-        {
-            "type": "function",
-            "name": "get_weather",
-            "description": "Get the current weather.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "location": {"type": "string", "description": "City name"},
-                },
-                "required": ["location"],
-            },
-        }
-    ]
+    weather_tool = FunctionTool(get_weather, description=get_weather.__doc__ or "")
     model_client = OpenAIChatCompletionClient(
         model=request_model,
         base_url=MOCK_BASE_URL,
@@ -125,7 +113,7 @@ def run_agent_reference():
             model_client=model_client,
             description=agent_description,
             system_message=system_message,
-            tools=[get_weather],
+            tools=[weather_tool],
             max_tool_iterations=2,
         )
 
@@ -157,7 +145,18 @@ def run_agent_reference():
                         "gen_ai.input.messages",
                         [{"role": "user", "parts": [{"type": "text", "content": input_text}]}],
                     )
-                    agent_span.set_attribute("gen_ai.tool.definitions", tool_defs)
+                    tool_schema = weather_tool.schema
+                    agent_span.set_attribute(
+                        "gen_ai.tool.definitions",
+                        [
+                            {
+                                "type": "function",
+                                "name": tool_schema["name"],
+                                "description": tool_schema["description"],
+                                "parameters": tool_schema["parameters"],
+                            }
+                        ],
+                    )
                     # AutoGen delegates the LLM call to the underlying openai client,
                     # whose own instrumentation owns the inference span and the
                     # inference-operation-details event. This scenario emits only the

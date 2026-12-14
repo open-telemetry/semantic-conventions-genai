@@ -12,138 +12,116 @@ scenarios:
   reference:
     run: uv run --frozen --python 3.12 --project . python scenario.py
     expected_violations:
-      - id: instrumentation_scope_schema_url_missing
-        context:
-          actual: null
-          expected:
-            present: true
-        reason: Agent Framework native instrumentation scope agent_framework does not set schema_url.
-      # Weaver provides no event identity in this finding context.
-      - id: missing_event
-        context: {}
-        reason: Agent Framework native instrumentation emits legacy GenAI message events outside the registry.
       - id: genai_span_name_format
         context:
           expected_form: execute_tool load_skill
           keyed_attr: gen_ai.tool.name
           operation: execute_tool
-        reason: The runner does not recognize the span-name refinements for skill and command tools.
+        reason: The runner does not recognize the span-name refinement for load-skill tools.
       - id: genai_span_name_format
         context:
           expected_form: execute_tool read_skill_resource
           keyed_attr: gen_ai.tool.name
           operation: execute_tool
-        reason: The runner does not recognize the span-name refinements for skill and command tools.
+        reason: The runner does not recognize the span-name refinement for skill-resource tools.
       - id: genai_span_name_format
         context:
           expected_form: execute_tool run_skill_script
           keyed_attr: gen_ai.tool.name
           operation: execute_tool
-        reason: The runner does not recognize the span-name refinements for skill and command tools.
-      - id: missing_attribute
-        context:
-          attribute_key: agent_framework.function.invocation.duration
-        reason: Library uses proprietary namespaces not in the registry; fix in library.
-      - id: missing_attribute
-        context:
-          attribute_key: agent_framework.function.name
-        reason: Library uses proprietary namespaces not in the registry; fix in library.
-      - id: missing_attribute
-        context:
-          attribute_key: edge_group.delivered
-        reason: Library uses proprietary namespaces not in the registry; fix in library.
-      - id: missing_attribute
-        context:
-          attribute_key: edge_group.delivery_status
-        reason: Library uses proprietary namespaces not in the registry; fix in library.
-      - id: missing_attribute
-        context:
-          attribute_key: edge_group.id
-        reason: Library uses proprietary namespaces not in the registry; fix in library.
-      - id: missing_attribute
-        context:
-          attribute_key: edge_group.type
-        reason: Library uses proprietary namespaces not in the registry; fix in library.
-      - id: missing_attribute
-        context:
-          attribute_key: executor.id
-        reason: Library uses proprietary namespaces not in the registry; fix in library.
-      - id: missing_attribute
-        context:
-          attribute_key: executor.type
-        reason: Library uses proprietary namespaces not in the registry; fix in library.
-      - id: missing_attribute
-        context:
-          attribute_key: gen_ai.system
-        reason: Library emits the removed gen_ai.system attribute; use gen_ai.provider.name.
-      - id: missing_attribute
-        context:
-          attribute_key: gen_ai.usage.cache_creation.input_tokens
-        reason: Library emits the removed cache_creation attribute; use gen_ai.usage.cache_write.input_tokens.
-      - id: missing_attribute
-        context:
-          attribute_key: gen_ai.workflow.name
-        reason: Library emits the removed gen_ai.workflow.name attribute; fix in library.
-      - id: missing_attribute
-        context:
-          attribute_key: message.payload_type
-        reason: Library uses proprietary namespaces not in the registry; fix in library.
-      - id: missing_attribute
-        context:
-          attribute_key: message.source_id
-        reason: Library uses proprietary namespaces not in the registry; fix in library.
-      - id: missing_attribute
-        context:
-          attribute_key: message.target_id
-        reason: Library uses proprietary namespaces not in the registry; fix in library.
-      - id: missing_attribute
-        context:
-          attribute_key: message.type
-        reason: Library uses proprietary namespaces not in the registry; fix in library.
-      - id: missing_attribute
-        context:
-          attribute_key: workflow.definition
-        reason: Library uses proprietary namespaces not in the registry; fix in library.
-      - id: missing_attribute
-        context:
-          attribute_key: workflow.description
-        reason: Library uses proprietary namespaces not in the registry; fix in library.
-      - id: missing_attribute
-        context:
-          attribute_key: workflow.id
-        reason: Library uses proprietary namespaces not in the registry; fix in library.
-      - id: missing_attribute
-        context:
-          attribute_key: workflow_builder.description
-        reason: Library uses proprietary namespaces not in the registry; fix in library.
-      - id: missing_attribute
-        context:
-          attribute_key: workflow_builder.name
-        reason: Library uses proprietary namespaces not in the registry; fix in library.
-      - id: type_mismatch
-        context:
-          attribute_key: gen_ai.response.finish_reasons
-          attribute_type: string
-          expected: string[]
-        reason: Library sets finish_reasons as string, not string[]; fix in library.
-      # Weaver does not include metric identity in this finding context.
-      - id: missing_metric
-        context: {}
-        reason: Library emits custom metrics outside the registry; fix in library.
+        reason: The runner does not recognize the span-name refinement for command tools.
     spans:
       - match:
+          type: gen_ai.invoke_agent.internal
           attributes:
-            gen_ai.operation.name: chat
-          type: gen_ai.client.inference
-      - match:
+            gen_ai.operation.name: invoke_agent
+        expect:
+          count: 7
+          instrumentation_scope: &reference_scope
+            name: gen_ai.reference
           attributes:
-            gen_ai.operation.name: generate_content
-          type: gen_ai.client.inference
+            gen_ai.request.model: gpt-4o-mini
       - match:
+          type: gen_ai.invoke_agent.internal
           attributes:
-            gen_ai.operation.name: text_completion
-          type: gen_ai.client.inference
+            gen_ai.operation.name: invoke_agent
+            gen_ai.agent.name: WeatherAgent
+        expect:
+          count: 1
+          attributes:
+            gen_ai.input.messages:
+              - role: user
+                parts:
+                  - type: text
+                    content: What's the weather in Seattle?
+            gen_ai.system_instructions:
+              - type: text
+                content: You are a helpful weather agent.
       - match:
+          type: gen_ai.invoke_agent.internal
+          attributes:
+            gen_ai.operation.name: invoke_workflow
+        expect:
+          count: 1
+          instrumentation_scope: *reference_scope
+          attributes:
+            gen_ai.agent.name: slogan_review_workflow
+            gen_ai.agent.invocation.root: true
+            gen_ai.input.messages:
+              - role: user
+                parts:
+                  - type: text
+                    content: Create a slogan for a compact electric van.
+            gen_ai.output.messages:
+              present: true
+      - match:
+          type: gen_ai.execute_tool
           attributes:
             gen_ai.operation.name: execute_tool
+            gen_ai.tool.name: get_weather
+        expect:
+          count: 3
+          instrumentation_scope: *reference_scope
+          attributes:
+            gen_ai.tool.call.id:
+              present: true
+            gen_ai.tool.call.result:
+              present: true
+      - match:
           type: gen_ai.execute_tool
+          attributes:
+            gen_ai.operation.name: execute_tool
+            gen_ai.tool.name: load_skill
+        expect:
+          count: 1
+          instrumentation_scope: *reference_scope
+          attributes:
+            gen_ai.skill.name: code-review
+            gen_ai.skill.source.uri:
+              present: true
+            gen_ai.tool.call.result: &absent
+              present: false
+      - match:
+          type: gen_ai.execute_tool
+          attributes:
+            gen_ai.operation.name: execute_tool
+            gen_ai.tool.name: read_skill_resource
+        expect:
+          count: 1
+          instrumentation_scope: *reference_scope
+          attributes:
+            gen_ai.skill.name: code-review
+            gen_ai.skill.resource.name: references/review_policy.md
+            gen_ai.tool.call.result: *absent
+      - match:
+          type: gen_ai.execute_tool
+          attributes:
+            gen_ai.operation.name: execute_tool
+            gen_ai.tool.name: run_skill_script
+        expect:
+          count: 1
+          instrumentation_scope: *reference_scope
+          attributes:
+            gen_ai.skill.name: code-review
+            gen_ai.skill.resource.name: scripts/run_checks.py
+            gen_ai.tool.call.result: *absent

@@ -19,7 +19,7 @@ scenarios/
 Within each scenario directory:
 
 - `conformance.yaml` — How to run the scenario and what it must produce
-- `scenario.py` — SDK invocation + manual OTel spans
+- `scenario.py` — Library calls and reference instrumentation
 - `pyproject.toml` — Dependencies
 - `uv.lock` — Locked transitive dependency graph (committed)
 - `data.json` — Committed results
@@ -99,10 +99,24 @@ when it is part of that behavior. Fix incorrect telemetry or failures in those
 cases, but do not add guards, fallbacks, or tests for cases outside that scope.
 Unexpected failures should fail the scenario rather than hide missing telemetry.
 
+## Reference telemetry
+
+Disable or suppress the library's native instrumentation, even if its telemetry
+follows the conventions. Record reference telemetry at real library call
+boundaries using arguments, results, exceptions, or library state.
+
+To test whether a library's native instrumentation follows the conventions,
+use the [conformance repository](https://github.com/open-telemetry/semantic-conventions-conformance).
+
+Scenarios can use OpenTelemetry helpers such as `opentelemetry-util-genai`.
+If a convention calls for adding attributes to an existing span, the scenario
+can configure separate instrumentation to create that span.
+
+An `expected_violations` entry records a known violation. It does not
+demonstrate a convention.
+
 ## Contribution expectations
 
-- Keep reference coverage honest. Only emit signals and attributes that the
-  library or reference code can actually produce.
 - Follow the authoring guidelines and patterns in the [reference skill](../.github/skills/reference/SKILL.md).
 - Prefer focused updates to the affected library under `scenarios/<library>/`.
 - After regenerating `scenarios/*/data.json`, run `uv run update-reports` and
@@ -130,10 +144,6 @@ model call in a way no other instrumentable library can observe — it calls the
 REST API directly, embeds a vendored model library, or similar. In that case the
 framework is the only place the inference call is visible, so it SHOULD emit the
 span.
-
-If a library emits unrelated native telemetry that obscures the intended
-validation surface, suppress that library-owned telemetry in the reference
-scenario rather than changing the semantic conventions to match it.
 
 ## Adding or updating a library
 

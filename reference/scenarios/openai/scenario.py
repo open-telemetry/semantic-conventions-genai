@@ -24,6 +24,13 @@ _reference_meter = reference_meter()
 
 _CLIENT_DURATION_BUCKETS = [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]
 
+_fetch_response_duration = _reference_meter.create_histogram(
+    "gen_ai.client.operation.duration",
+    unit="s",
+    description="GenAI operation duration.",
+    explicit_bucket_boundaries_advisory=_CLIENT_DURATION_BUCKETS,
+)
+
 _time_to_first_chunk = _reference_meter.create_histogram(
     "gen_ai.client.inference.time_to_first_chunk",
     unit="s",
@@ -134,15 +141,16 @@ def record_inference_usage(usage, metric_attributes, *, record_missing=False, er
     goes to the `unknown` modality: the API gives no evidence that it is text. Cached
     and cache-written tokens carry no modality breakdown.
     """
-    histogram_attributes = {**metric_attributes, "error.type": error_type} if error_type else metric_attributes
+    if error_type is not None:
+        metric_attributes = {**metric_attributes, "error.type": error_type}
     input_tokens = usage.get("gen_ai.usage.input_tokens")
     if input_tokens is not None or record_missing:
-        _operation_input_tokens.record(input_tokens or 0, histogram_attributes)
+        _operation_input_tokens.record(input_tokens or 0, metric_attributes)
     if input_tokens is not None:
         _add_by_modality(_input_tokens, input_tokens, usage.get("gen_ai.usage.audio.input_tokens"), metric_attributes)
     output_tokens = usage.get("gen_ai.usage.output_tokens")
     if output_tokens is not None or record_missing:
-        _operation_output_tokens.record(output_tokens or 0, histogram_attributes)
+        _operation_output_tokens.record(output_tokens or 0, metric_attributes)
     if output_tokens is not None:
         _add_by_modality(
             _output_tokens, output_tokens, usage.get("gen_ai.usage.audio.output_tokens"), metric_attributes
@@ -188,6 +196,33 @@ def responses_finish_reason(response):
     return "error"
 
 
+def responses_usage_attributes(response):
+    """Map `usage` on a Responses API object to `gen_ai.usage.*` attributes.
+
+    Input and output counts are always set when `usage` is present; cache and
+    reasoning counts only when non-zero. Returns an empty dict without `usage`.
+    """
+    usage = getattr(response, "usage", None)
+    if not usage:
+        return {}
+    attributes = {
+        "gen_ai.usage.input_tokens": usage.input_tokens,
+        "gen_ai.usage.output_tokens": usage.output_tokens,
+    }
+    itd = getattr(usage, "input_tokens_details", None)
+    otd = getattr(usage, "output_tokens_details", None)
+    cached_tokens = getattr(itd, "cached_tokens", None)
+    cache_write_tokens = getattr(itd, "cache_write_tokens", None)
+    reasoning_tokens = getattr(otd, "reasoning_tokens", None)
+    if cached_tokens:
+        attributes["gen_ai.usage.cache_read.input_tokens"] = cached_tokens
+    if cache_write_tokens:
+        attributes["gen_ai.usage.cache_write.input_tokens"] = cache_write_tokens
+    if reasoning_tokens:
+        attributes["gen_ai.usage.reasoning.output_tokens"] = reasoning_tokens
+    return attributes
+
+
 def response_has_compaction_item(response):
     """Return whether the Responses API output includes a ResponseCompactionItem."""
     for item in getattr(response, "output", []) or []:
@@ -198,9 +233,13 @@ def response_has_compaction_item(response):
 
 
 def responses_output_messages(response):
-    """Convert Responses API output items into OTel output messages."""
-    output_messages = []
-    pending_parts = []
+    """Convert Responses API output items into OTel output messages.
+
+    Responses returns one generation as a list of items, so all items go into
+    one output message. Role-less items such as `compaction` become parts of it.
+    """
+    role = None
+    parts = []
     for item in getattr(response, "output", []) or []:
         item_type = item.get("type") if isinstance(item, dict) else getattr(item, "type", None)
         if item_type == "compaction":
@@ -208,17 +247,12 @@ def responses_output_messages(response):
             compaction_id = item.get("id") if isinstance(item, dict) else getattr(item, "id", None)
             if compaction_id:
                 compaction_part["id"] = compaction_id
-            if output_messages and output_messages[-1].get("role") == "assistant":
-                output_messages[-1]["parts"].append(compaction_part)
-            else:
-                pending_parts.append(compaction_part)
+            parts.append(compaction_part)
             continue
         if item_type != "message":
             continue
-        role = item.get("role") if isinstance(item, dict) else getattr(item, "role", None)
+        role = role or (item.get("role") if isinstance(item, dict) else getattr(item, "role", None))
         content = item.get("content", []) if isinstance(item, dict) else getattr(item, "content", [])
-        parts = pending_parts
-        pending_parts = []
         for block in content or []:
             block_type = block.get("type") if isinstance(block, dict) else getattr(block, "type", None)
             if block_type != "output_text":
@@ -226,11 +260,12 @@ def responses_output_messages(response):
             text = block.get("text") if isinstance(block, dict) else getattr(block, "text", None)
             if text:
                 parts.append({"type": "text", "content": text})
-        if parts:
-            output_messages.append({"role": role or "assistant", "parts": parts})
-    if pending_parts:
-        output_messages.append({"role": "assistant", "parts": pending_parts})
-    return output_messages
+    if not parts:
+        return []
+    message = {"parts": parts}
+    if role:
+        message["role"] = role
+    return [message]
 
 
 def run_chat_reference(client):
@@ -395,6 +430,110 @@ def run_chat_error_reference():
             raise AssertionError("Expected the SDK to reject the inference request")
 
 
+def run_chat_parse_error_reference():
+    """Exercise a non-streaming parsing error whose SDK exception retains usage."""
+    import httpx2
+    import openai
+    from pydantic import BaseModel
+
+    class Answer(BaseModel):
+        answer: str
+
+    request_model = "gpt-5.6-sol"
+    request_max_tokens = 32
+    messages = [
+        {
+            "role": "user",
+            "content": "Summarize these notes as JSON:\n" + "Reference note. " * 1024,
+        }
+    ]
+    transport = httpx2.MockTransport(
+        lambda request: httpx2.Response(
+            200,
+            json={
+                "id": "chatcmpl-parse-error",
+                "object": "chat.completion",
+                "created": 1730000000,
+                "model": request_model,
+                "choices": [
+                    {
+                        "index": 0,
+                        "message": {"role": "assistant", "content": '{"answer":"The summary is'},
+                        "finish_reason": "length",
+                    }
+                ],
+                "usage": {
+                    "prompt_tokens": 4096,
+                    "completion_tokens": 32,
+                    "total_tokens": 4128,
+                    "prompt_tokens_details": {"cached_tokens": 2048, "cache_write_tokens": 1024},
+                    "completion_tokens_details": {"reasoning_tokens": 16},
+                },
+            },
+        )
+    )
+    host, port = mock_server_host_port(MOCK_BASE_URL)
+    span_attributes = usage_metric_attributes(request_model, None, host, port)
+    with (
+        openai.OpenAI(
+            base_url=MOCK_BASE_URL,
+            api_key="mock-key",
+            max_retries=0,
+            http_client=httpx2.Client(transport=transport),
+        ) as client,
+        _reference_tracer.start_as_current_span(
+            f"chat {request_model}", kind=SpanKind.CLIENT, attributes=span_attributes, record_exception=False
+        ) as span,
+    ):
+        span.set_attribute("gen_ai.request.max_tokens", request_max_tokens)
+        span.set_attribute("gen_ai.output.type", "json")
+        span.set_attribute(
+            "gen_ai.input.messages",
+            [
+                {"role": message["role"], "parts": [{"type": "text", "content": message["content"]}]}
+                for message in messages
+            ],
+        )
+        try:
+            client.chat.completions.parse(
+                model=request_model,
+                messages=messages,
+                max_completion_tokens=request_max_tokens,
+                response_format=Answer,
+            )
+        except openai.LengthFinishReasonError as error:
+            completion = error.completion
+            error_type = f"{type(error).__module__}.{type(error).__qualname__}"
+            span.set_status(StatusCode.ERROR, str(error))
+            span.set_attribute("error.type", error_type)
+            span.set_attribute("gen_ai.response.id", completion.id)
+            span.set_attribute("gen_ai.response.model", completion.model)
+            span.set_attribute("gen_ai.response.finish_reasons", chat_finish_reasons(completion.choices))
+            usage = {}
+            if completion.usage is not None:
+                usage["gen_ai.usage.input_tokens"] = completion.usage.prompt_tokens
+                usage["gen_ai.usage.output_tokens"] = completion.usage.completion_tokens
+                prompt_details = completion.usage.prompt_tokens_details
+                if prompt_details is not None:
+                    if prompt_details.cached_tokens is not None:
+                        usage["gen_ai.usage.cache_read.input_tokens"] = prompt_details.cached_tokens
+                    if prompt_details.cache_write_tokens is not None:
+                        usage["gen_ai.usage.cache_write.input_tokens"] = prompt_details.cache_write_tokens
+                completion_details = completion.usage.completion_tokens_details
+                if completion_details is not None and completion_details.reasoning_tokens is not None:
+                    usage["gen_ai.usage.reasoning.output_tokens"] = completion_details.reasoning_tokens
+            span.set_attributes(usage)
+            metric_attributes = usage_metric_attributes(request_model, completion.model, host, port)
+            record_inference_usage(usage, metric_attributes, error_type=error_type)
+            reference_event_logger().emit(
+                event_name="gen_ai.client.inference.exception",
+                severity_number=SeverityNumber.WARN,
+                exception=error,
+            )
+        else:
+            raise AssertionError("Expected the SDK to reject the truncated structured output")
+
+
 def run_responses_compaction_reference(client):
     """Scenario: Responses API server-side compaction signal from output items."""
     print("  [responses_compaction] responses with server-side compaction (reference implementation)")
@@ -446,21 +585,7 @@ def run_responses_compaction_reference(client):
         if output_messages:
             span.set_attribute("gen_ai.output.messages", output_messages)
         # Build usage attributes once so the span and the event stay identical.
-        usage = {}
-        if response.usage:
-            usage["gen_ai.usage.input_tokens"] = response.usage.input_tokens
-            usage["gen_ai.usage.output_tokens"] = response.usage.output_tokens
-            itd = response.usage.input_tokens_details
-            otd = response.usage.output_tokens_details
-            cached_tokens = getattr(itd, "cached_tokens", None) if itd else None
-            cache_write_tokens = getattr(itd, "cache_write_tokens", None) if itd else None
-            reasoning_tokens = getattr(otd, "reasoning_tokens", None) if otd else None
-            if cached_tokens:
-                usage["gen_ai.usage.cache_read.input_tokens"] = cached_tokens
-            if cache_write_tokens:
-                usage["gen_ai.usage.cache_write.input_tokens"] = cache_write_tokens
-            if reasoning_tokens:
-                usage["gen_ai.usage.reasoning.output_tokens"] = reasoning_tokens
+        usage = responses_usage_attributes(response)
         for attr, value in usage.items():
             span.set_attribute(attr, value)
         metric_attributes = usage_metric_attributes(request_model, response.model, host, port)
@@ -599,6 +724,82 @@ def run_responses_continuation_reference(client):
         print(f"    -> previous_response_id: {previous_response_id}")
 
 
+def run_responses_roleless_tool_items_reference(client):
+    """Scenario: Responses API function_call and function_call_output input items have no role."""
+    print("  [responses_roleless_tool_items] responses with role-less tool items (reference implementation)")
+    request_model = "gpt-4o-mini"
+    conversation = [
+        {"type": "message", "role": "user", "content": "What's the weather in Seattle?"},
+        {
+            "type": "function_call",
+            "call_id": "call_weather_1",
+            "name": "get_weather",
+            "arguments": json.dumps({"location": "Seattle"}),
+        },
+        {"type": "function_call_output", "call_id": "call_weather_1", "output": "Rainy, 14 C"},
+    ]
+    input_messages = []
+    for item in conversation:
+        if item["type"] == "message":
+            input_messages.append({"role": item["role"], "parts": [{"type": "text", "content": item["content"]}]})
+        elif item["type"] == "function_call":
+            input_messages.append(
+                {
+                    "parts": [
+                        {
+                            "type": "tool_call",
+                            "id": item["call_id"],
+                            "name": item["name"],
+                            "arguments": json.loads(item["arguments"]),
+                        }
+                    ]
+                }
+            )
+        elif item["type"] == "function_call_output":
+            input_messages.append(
+                {"parts": [{"type": "tool_call_response", "id": item["call_id"], "response": item["output"]}]}
+            )
+
+    host, port = mock_server_host_port(MOCK_BASE_URL)
+    span_attributes = {
+        "gen_ai.operation.name": "chat",
+        "gen_ai.provider.name": "openai",
+        "gen_ai.request.model": request_model,
+        "openai.api.type": "responses",
+    }
+    if host:
+        span_attributes["server.address"] = host
+    if port is not None:
+        span_attributes["server.port"] = port
+
+    with _reference_tracer.start_as_current_span(
+        "chat gpt-4o-mini", kind=SpanKind.CLIENT, attributes=span_attributes
+    ) as span:
+        span.set_attribute("gen_ai.input.messages", input_messages)
+        response = client.responses.create(model=request_model, input=conversation)
+
+        span.set_attribute("gen_ai.response.model", response.model)
+        span.set_attribute("gen_ai.response.id", response.id)
+        finish_reason = responses_finish_reason(response)
+        if finish_reason is not None:
+            span.set_attribute("gen_ai.response.finish_reasons", [finish_reason])
+        output_messages = responses_output_messages(response)
+        if output_messages:
+            span.set_attribute("gen_ai.output.messages", output_messages)
+        usage = {}
+        if response.usage:
+            usage["gen_ai.usage.input_tokens"] = response.usage.input_tokens
+            usage["gen_ai.usage.output_tokens"] = response.usage.output_tokens
+        for attr, value in usage.items():
+            span.set_attribute(attr, value)
+        metric_attributes = usage_metric_attributes(request_model, response.model, host, port)
+        if response.service_tier is not None:
+            span.set_attribute("gen_ai.response.service_tier", response.service_tier)
+            metric_attributes["gen_ai.response.service_tier"] = response.service_tier
+        record_inference_usage(usage, metric_attributes)
+        print(f"    -> {response.output_text[:60]}")
+
+
 def run_chat_streaming_reference(client, *, close_early=False):
     """Scenario: streaming chat completion with reference implementation."""
     print("  [chat_streaming] streaming chat completion (reference implementation)")
@@ -639,6 +840,7 @@ def run_chat_streaming_reference(client, *, close_early=False):
         input_tokens = None
         output_tokens = None
         service_tier = None
+        chunk_attributes = None
         previous_output_received_at = None
         try:
             with stream:
@@ -662,10 +864,10 @@ def run_chat_streaming_reference(client, *, close_early=False):
                         for choice in chunk.choices
                     )
                     if has_output:
-                        chunk_attributes = usage_metric_attributes(request_model, model, host, port)
-                        if service_tier is not None:
-                            chunk_attributes["gen_ai.response.service_tier"] = service_tier
-                        if previous_output_received_at is None:
+                        if chunk_attributes is None:
+                            chunk_attributes = usage_metric_attributes(request_model, model, host, port)
+                            if service_tier is not None:
+                                chunk_attributes["gen_ai.response.service_tier"] = service_tier
                             ttfc = received_at - request_started_at
                             span.set_attribute("gen_ai.response.time_to_first_chunk", ttfc)
                             _time_to_first_chunk.record(ttfc, chunk_attributes)
@@ -745,8 +947,8 @@ def run_chat_streaming_timing_checks():
     from opentelemetry.sdk.trace.export import SimpleSpanProcessor
     from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-    def chunk(delta=None, finish_reason=None):
-        return {
+    def chunk(delta=None, finish_reason=None, service_tier=None):
+        event = {
             "id": "chatcmpl-ttfc",
             "object": "chat.completion.chunk",
             "created": 0,
@@ -754,13 +956,17 @@ def run_chat_streaming_timing_checks():
             "choices": [] if delta is None else [{"index": 0, "delta": delta, "finish_reason": finish_reason}],
             "usage": {"prompt_tokens": 1, "completion_tokens": 0, "total_tokens": 1} if delta is None else None,
         }
+        if service_tier is not None:
+            event["service_tier"] = service_tier
+        return event
 
     def check_stream(
-        output_deltas,
+        stream_deltas,
         expected_ttfc,
+        expected_intervals=(),
         *,
-        expected_interval=None,
         retry=False,
+        service_tier_at=None,
         close_early=False,
         finish_reason=None,
         end_reason="stop",
@@ -789,24 +995,33 @@ def run_chat_streaming_timing_checks():
 
         def events():
             # None produces a usage-only event; the other deltas contain only metadata.
-            for delta in (
-                {"role": "assistant", "content": ""},
-                {"tool_calls": [{"index": 0, "id": "call-1", "type": "function"}]},
-                {"audio": {"id": "audio-1"}},
-                {"audio": {"expires_at": 1}},
-                None,
+            for index, delta in enumerate(
+                (
+                    {"role": "assistant", "content": ""},
+                    {"tool_calls": [{"index": 0, "id": "call-1", "type": "function"}]},
+                    {"audio": {"id": "audio-1"}},
+                    {"audio": {"expires_at": 1}},
+                    None,
+                )
             ):
                 if delta is None and not include_initial_usage:
                     continue
                 advance(0.01)
-                event = chunk(delta)
+                tier = "priority" if service_tier_at == "start" and index == 0 else None
+                event = chunk(delta, service_tier=tier)
                 if delta is None:
                     event["usage"]["completion_tokens"] = initial_output_tokens
                     event["usage"]["total_tokens"] = 1 + initial_output_tokens
                 yield f"data: {json.dumps(event)}\n\n".encode()
-            for delta in output_deltas:
+            for index, delta in enumerate(stream_deltas):
                 advance(0.3)
-                yield f"data: {json.dumps(chunk(delta, finish_reason))}\n\n".encode()
+                tier = (
+                    "priority"
+                    if (service_tier_at == "first_chunk" and index == 0) or (service_tier_at == "late" and index == 1)
+                    else None
+                )
+                event = chunk(delta, finish_reason, service_tier=tier)
+                yield f"data: {json.dumps(event)}\n\n".encode()
                 advance(0.1)
                 yield f"data: {json.dumps(chunk({}))}\n\n".encode()
             if stream_error:
@@ -911,32 +1126,31 @@ def run_chat_streaming_timing_checks():
                 assert spans[0].attributes["gen_ai.response.finish_reasons"] == (finish_reason or "interrupted",)
                 assert "error.type" not in spans[0].attributes
                 assert spans[0].status.status_code.name == "UNSET"
-            elif output_deltas:
+            elif stream_deltas:
                 assert spans[0].attributes["gen_ai.response.finish_reasons"] == (end_reason or "error",)
-            histogram_attributes = dict(record_usage.call_args.args[1])
-            assert "error.type" not in histogram_attributes
+            metric_attributes = dict(record_usage.call_args.args[1])
+            assert "error.type" not in metric_attributes
             if stream_error:
-                histogram_attributes["error.type"] = spans[0].attributes["error.type"]
+                metric_attributes["error.type"] = spans[0].attributes["error.type"]
+            counter_attributes = {**metric_attributes, "gen_ai.token.modality": "unknown"}
             for attribute, instrument, counter in (
                 ("gen_ai.usage.input_tokens", input_histogram, input_counter),
                 ("gen_ai.usage.output_tokens", output_histogram, output_counter),
             ):
                 tokens = expected_usage.get(attribute, 0)
-                instrument.record.assert_called_once_with(tokens, histogram_attributes)
+                instrument.record.assert_called_once_with(tokens, metric_attributes)
                 if tokens:
-                    counter.add.assert_called_once_with(
-                        tokens, {**record_usage.call_args.args[1], "gen_ai.token.modality": "unknown"}
-                    )
+                    counter.add.assert_called_once_with(tokens, counter_attributes)
                 else:
                     counter.add.assert_not_called()
                 if attribute not in expected_usage:
                     assert attribute not in spans[0].attributes
             data = reader.get_metrics_data()
-            metrics = (
+            points = (
                 {}
                 if data is None
                 else {
-                    metric.name: metric.data.data_points
+                    metric.name: list(metric.data.data_points)
                     for resource in data.resource_metrics
                     for scope in resource.scope_metrics
                     for metric in scope.metrics
@@ -944,27 +1158,51 @@ def run_chat_streaming_timing_checks():
             )
             if expected_ttfc is None:
                 assert "gen_ai.response.time_to_first_chunk" not in spans[0].attributes
-                assert first_chunk_metric not in metrics
+                assert points == {}
             else:
                 ttfc = spans[0].attributes["gen_ai.response.time_to_first_chunk"]
-                assert isclose(ttfc, expected_ttfc, abs_tol=1e-9), (ttfc, expected_ttfc, output_deltas)
-                (point,) = metrics[first_chunk_metric]
-                assert point.count == 1
-                assert point.sum == ttfc
-                assert point.attributes["gen_ai.response.model"] == "gpt-4o-mini"
-            if expected_interval is None:
-                assert chunk_interval_metric not in metrics
+                assert isclose(ttfc, expected_ttfc, abs_tol=1e-9), (ttfc, expected_ttfc, stream_deltas)
+                ttfc_points = points.pop(first_chunk_metric)
+                assert len(ttfc_points) == 1
+                assert ttfc_points[0].count == 1
+                assert ttfc_points[0].sum == ttfc
+                assert ttfc_points[0].attributes["gen_ai.response.model"] == "gpt-4o-mini"
+                expected_tier = "priority" if service_tier_at in ("start", "first_chunk") else None
+                assert ttfc_points[0].attributes.get("gen_ai.response.service_tier") == expected_tier
+                if service_tier_at is not None:
+                    assert spans[0].attributes["gen_ai.response.service_tier"] == "priority"
+            output_chunk_points = points.pop(chunk_interval_metric, [])
+            if expected_intervals:
+                assert len(output_chunk_points) == 1
+                point = output_chunk_points[0]
+                assert point.count == len(expected_intervals)
+                assert isclose(point.sum, sum(expected_intervals), abs_tol=1e-9)
+                assert isclose(point.min, min(expected_intervals), abs_tol=1e-9)
+                assert isclose(point.max, max(expected_intervals), abs_tol=1e-9)
+                assert point.attributes == ttfc_points[0].attributes
+                assert point.attributes.get("gen_ai.response.service_tier") == expected_tier
             else:
-                (point,) = metrics[chunk_interval_metric]
-                assert point.count == 1
-                assert isclose(point.sum, expected_interval, abs_tol=1e-9)
-                assert point.attributes["gen_ai.response.model"] == "gpt-4o-mini"
+                assert output_chunk_points == []
+            assert points == {}
         finally:
             tracer_provider.shutdown()
             logger_provider.shutdown()
             meter_provider.shutdown()
 
-    check_stream([{"content": "Hello"}, {"content": " world"}], 0.5, expected_interval=0.4)
+    check_stream([{"content": "Hello"}, {"content": " world"}], 0.5, [0.4])
+    check_stream(
+        [
+            {"content": "Hello"},
+            {"role": "assistant", "content": ""},
+            None,
+            {"tool_calls": [{"index": 0, "function": {"name": "lookup", "arguments": "{}"}}]},
+            {},
+            {"refusal": "I cannot help with that."},
+            {"audio": {"data": "YQ=="}},
+        ],
+        0.5,
+        [1.2, 0.8, 0.4],
+    )
     for delta in (
         {"refusal": "I cannot help with that."},
         {"audio": {"data": "YQ=="}},
@@ -975,8 +1213,13 @@ def run_chat_streaming_timing_checks():
     ):
         check_stream([delta], 0.5)
     # Failed attempt: 0.1 s auth + 0.05 s request + 0.2 s SDK backoff.
-    check_stream([{"content": "Hello"}], 0.85, retry=True)
+    check_stream([{"content": "Hello"}, {"content": " world"}], 0.85, [0.4], retry=True)
     check_stream([], None)
+    # A tier known by the first chunk labels every sample; one reported later labels none.
+    three_chunks = [{"content": "Hello"}, {"content": " big"}, {"content": " world"}]
+    check_stream(three_chunks, 0.5, [0.4, 0.4], service_tier_at="start")
+    check_stream(three_chunks, 0.5, [0.4, 0.4], service_tier_at="first_chunk")
+    check_stream(three_chunks, 0.5, [0.4, 0.4], service_tier_at="late")
     check_stream([{"content": "Hello"}, {"content": " world"}], 0.5, close_early=True)
     check_stream([{"content": "Hello"}], 0.5, close_early=True, finish_reason="stop")
     check_stream([{"content": "Hello"}], 0.5, end_reason=None)
@@ -985,7 +1228,7 @@ def run_chat_streaming_timing_checks():
     check_stream([{"content": "Hello"}], 0.5, stream_error=True, finish_reason="stop")
     check_stream([{"content": "Hello"}], 0.49, close_early=True, include_initial_usage=False)
     check_stream([{"content": "Hello"}], 0.49, stream_error=True, include_initial_usage=False)
-    print("    -> TTFC boundary checks passed")
+    print("    -> Streaming timing boundary checks passed")
 
 
 def run_chat_tool_call_reference(client):
@@ -1516,7 +1759,7 @@ def run_responses_with_prompt_template_reference(client):
 
 
 def _emit_fetch_response_span(client, response_id, starting_after=None, stream=False, *, close_early=False):
-    """Fetch a response by id and emit the `gen_ai.fetch_response.client` span.
+    """Fetch a response by id and record its span and duration.
 
     Owns its own span boundary, so all attributes are set inline here. Every
     value is derived from the retrieve-call boundary:
@@ -1537,17 +1780,27 @@ def _emit_fetch_response_span(client, response_id, starting_after=None, stream=F
     - `gen_ai.request.stream_cursor` is the resume cursor (OpenAI `starting_after`),
       a request-side parameter available at the call boundary, recorded only when
       the fetch resumes a streamed response from a prior position.
-    - Token usage is intentionally NOT recorded: no inference happens here, and
-      the fetched response's token counts belong to the original generation.
-      Recording them would double-count tokens when summing spans in a
-      multi-step run.
+    - `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens` and the cache
+      and reasoning details come from `usage` on the fetched response object when
+      present, through `responses_usage_attributes`, shared with the Responses
+      inference span. They describe the original generation identified by
+      `gen_ai.response.id`. A fetched response without `usage`, such as one
+      still `in_progress`, sets none of them. If a streamed fetch fails after a
+      response arrived, the usage of the last one received is kept.
     - `openai.api.type` is `responses`; `gen_ai.response.service_tier` comes from
       the fetched object.
     """
-    host, port = mock_server_host_port(MOCK_BASE_URL)
-    span_attributes = {
+    host, port = mock_server_host_port(str(client.base_url))
+    metric_attributes = {
         "gen_ai.operation.name": "fetch_response",
         "gen_ai.provider.name": "openai",
+    }
+    if host:
+        metric_attributes["server.address"] = host
+    if port is not None:
+        metric_attributes["server.port"] = port
+    span_attributes = {
+        **metric_attributes,
         "gen_ai.response.id": response_id,
         "openai.api.type": "responses",
     }
@@ -1555,17 +1808,15 @@ def _emit_fetch_response_span(client, response_id, starting_after=None, stream=F
         span_attributes["gen_ai.request.stream"] = True
     if starting_after is not None:
         span_attributes["gen_ai.request.stream_cursor"] = str(starting_after)
-    if host:
-        span_attributes["server.address"] = host
-    if port is not None:
-        span_attributes["server.port"] = port
     with _reference_tracer.start_as_current_span(
-        "fetch_response", attributes=span_attributes, record_exception=False
+        "fetch_response", kind=SpanKind.CLIENT, attributes=span_attributes, record_exception=False
     ) as span:
         finish_reason = None
+        duration = None
+        fetched = None
+        start_time = perf_counter()
         try:
             if stream:
-                fetched = None
                 retrieve_kwargs = {"stream": True}
                 if starting_after is not None:
                     retrieve_kwargs["starting_after"] = starting_after
@@ -1578,13 +1829,17 @@ def _emit_fetch_response_span(client, response_id, starting_after=None, stream=F
                             finish_reason = responses_finish_reason(candidate) or finish_reason
                         if close_early:
                             break
+                duration = perf_counter() - start_time
                 finish_reason = finish_reason or fetched_stream.finish_reason
                 if fetched is None:
                     span.set_attribute("gen_ai.response.finish_reasons", [finish_reason])
                     return
             else:
                 fetched = client.responses.retrieve(response_id)
+                duration = perf_counter() - start_time
                 finish_reason = responses_finish_reason(fetched)
+            if fetched.model:
+                metric_attributes["gen_ai.response.model"] = fetched.model
             span.set_attribute("gen_ai.response.id", fetched.id)
             span.set_attribute("gen_ai.response.model", fetched.model)
             status = getattr(fetched, "status", None)
@@ -1614,26 +1869,37 @@ def _emit_fetch_response_span(client, response_id, starting_after=None, stream=F
                     else:
                         tool_definitions.append(
                             {
-                                "type": f"openai.{tool.type}",
-                                "name": getattr(tool, "name", None) or getattr(tool, "server_label", None) or tool.type,
+                                "type": "_OTHER",
+                                "type_original": tool.type,
                             }
                         )
-                span.set_attribute("gen_ai.tool.definitions", json.dumps(tool_definitions))
-            # Token usage is intentionally NOT recorded on this span: no inference
-            # happens on a fetch, and the fetched response's token counts belong to
-            # the original generation (already accounted for on that operation).
+                span.set_attribute("gen_ai.tool.definitions", tool_definitions)
+            span.set_attributes(responses_usage_attributes(fetched))
             print(f"    -> fetched {fetched.id} (status={getattr(fetched, 'status', None)})")
         except Exception as e:
+            if duration is None:
+                duration = perf_counter() - start_time
+            error_type = f"{type(e).__module__}.{type(e).__qualname__}"
+            metric_attributes["error.type"] = error_type
+            fetched_model = getattr(fetched, "model", None)
+            if fetched_model:
+                metric_attributes["gen_ai.response.model"] = fetched_model
             if stream:
                 span.set_attribute("gen_ai.response.finish_reasons", [finish_reason or "error"])
+                if fetched is not None:
+                    # Keep the usage of the last response received before the stream failed.
+                    span.set_attributes(responses_usage_attributes(fetched))
             span.set_status(StatusCode.ERROR, str(e))
-            span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
+            span.set_attribute("error.type", error_type)
             reference_event_logger().emit(
                 event_name="gen_ai.client.fetch_response.exception",
                 severity_number=SeverityNumber.WARN,
                 exception=e,
             )
             raise
+        finally:
+            if duration is not None:
+                _fetch_response_duration.record(duration, metric_attributes)
 
 
 def run_fetch_response_reference(client):
@@ -1641,9 +1907,10 @@ def run_fetch_response_reference(client):
 
     Emits the `gen_ai.fetch_response.client` span (OpenAI `openai.fetch_response.client`
     refinement) around `client.responses.retrieve(...)`. This operation performs
-    no inference: a response is first created with `store=True`, then fetched by
-    id. A background streaming response is then created, consumed until the
-    caller disconnects, and resumed from the last event's cursor to show
+    no inference: a background response is first created with `store=True`, then
+    fetched by id three times: while it is still running, once it has completed,
+    and again later. A background streaming response is then created, consumed
+    until the caller disconnects, and resumed from the last event's cursor to show
     `gen_ai.request.stream_cursor` being recorded. A final fetch retrieves a
     response whose original generation failed, to show that the fetch still
     succeeds and the failure is conveyed through `gen_ai.response.finish_reasons`
@@ -1652,16 +1919,20 @@ def run_fetch_response_reference(client):
     print("  [fetch_response] fetch a stored Responses API result by id (reference implementation)")
     request_model = "gpt-4o-mini"
 
-    # Create a stored response first so there is a real id to fetch. This
+    # Create a background response first so there is a real id to poll. This
     # create call is a separate inference operation and not part of the
-    # fetch_response span below.
+    # fetch_response spans below. The first fetch finds the response
+    # `in_progress`, without usage; the second finds it `completed`, and the
+    # third gets the same response and usage again.
     created = client.responses.create(
         model=request_model,
         instructions="You are a helpful assistant.",
         input="Say hello.",
+        background=True,
         store=True,
     )
-    _emit_fetch_response_span(client, created.id)
+    for _ in range(3):
+        _emit_fetch_response_span(client, created.id)
 
     # Resume a streamed fetch from a real cursor. Only a background response
     # created with streaming can be resumed by id, so create one, consume it
@@ -1821,12 +2092,15 @@ def run_fetch_response_checks():
             return result
 
         exporter.clear()
-        with openai.OpenAI(
-            base_url=MOCK_BASE_URL,
-            api_key="mock-key",
-            max_retries=0,
-            http_client=httpx2.Client(transport=httpx2.MockTransport(respond)),
-        ) as client:
+        with (
+            patch(f"{__name__}._fetch_response_duration") as duration_metric,
+            openai.OpenAI(
+                base_url=MOCK_BASE_URL,
+                api_key="mock-key",
+                max_retries=0,
+                http_client=httpx2.Client(transport=httpx2.MockTransport(respond)),
+            ) as client,
+        ):
             try:
                 _emit_fetch_response_span(client, response["id"], stream=stream, close_early=close_early)
             except openai.APIError:
@@ -1844,7 +2118,15 @@ def run_fetch_response_checks():
         assert span.attributes.get("gen_ai.response.finish_reasons") == ((expected,) if expected else None)
         assert span.status.status_code == (StatusCode.ERROR if stream_error else StatusCode.UNSET)
         assert ("error.type" in span.attributes) == stream_error
-        assert not any(key.startswith("gen_ai.usage.") for key in span.attributes)
+        # Usage mirrors the last fetched response received, even if the stream fails afterwards.
+        usage = {key: value for key, value in span.attributes.items() if key.startswith("gen_ai.usage.")}
+        expected_usage = {"gen_ai.usage.input_tokens": 1, "gen_ai.usage.output_tokens": 0}
+        assert usage == (expected_usage if status is not None else {})
+        # The duration metric keeps the fetched model even when the stream fails afterwards.
+        duration_metric.record.assert_called_once()
+        metric_attributes = duration_metric.record.call_args.args[1]
+        assert ("error.type" in metric_attributes) == stream_error
+        assert metric_attributes.get("gen_ai.response.model") == (response["model"] if status else None)
 
     try:
         with patch(f"{__name__}._reference_tracer", tracer_provider.get_tracer("gen_ai.reference")):
@@ -1885,8 +2167,10 @@ def main(*, caller_close=False):
 
     run_chat_reference(client)
     run_chat_error_reference()
+    run_chat_parse_error_reference()
     run_responses_compaction_reference(client)
     run_responses_continuation_reference(client)
+    run_responses_roleless_tool_items_reference(client)
     run_chat_streaming_reference(client)
     run_chat_tool_call_reference(client)
     run_chat_with_document_input_reference(client)
