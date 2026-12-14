@@ -20,6 +20,11 @@ scenarios:
     expected_violations:
       - id: genai_expected_attribute_missing
         context:
+          missing_attribute: gen_ai.authorization.decision.id
+          operation: execute_tool
+        reason: The reference scenario performs no authorization step for tool calls, so no authorization decision id is recorded.
+      - id: genai_expected_attribute_missing
+        context:
           missing_attribute: gen_ai.response.finish_reasons
           operation: invoke_agent
         reason: The agent response exposes no per-generation finish reason; completion status alone does not supply one.

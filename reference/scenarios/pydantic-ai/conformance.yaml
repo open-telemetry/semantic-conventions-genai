@@ -11,6 +11,27 @@ env:
 scenarios:
   reference:
     run: uv run --frozen --python 3.12 --project . python scenario.py
+    expected_violations:
+      - id: genai_expected_attribute_missing
+        context:
+          missing_attribute: gen_ai.authorization.decision.id
+          operation: execute_tool
+        reason: The base scenario's tool calls have no authorization step; a decision id is recorded only where a decision is evaluated, in the deferred-approval cases.
+      - id: genai_expected_attribute_missing
+        context:
+          missing_attribute: gen_ai.response.finish_reasons
+          operation: invoke_agent
+        reason: The scripted FunctionModel used for the deferred-approval cases produces no finish reasons.
+      - id: genai_expected_attribute_missing
+        context:
+          missing_attribute: gen_ai.usage.input_tokens
+          operation: invoke_agent
+        reason: The scripted FunctionModel used for the deferred-approval cases reports no token usage.
+      - id: genai_expected_attribute_missing
+        context:
+          missing_attribute: gen_ai.usage.output_tokens
+          operation: invoke_agent
+        reason: The scripted FunctionModel used for the deferred-approval cases reports no token usage.
     spans:
       - match:
           attributes:
