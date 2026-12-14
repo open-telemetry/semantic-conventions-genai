@@ -16,6 +16,7 @@ where the content schemas are read from, and the pin is never fetched.
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import shutil
@@ -26,16 +27,13 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from semconv_genai import MODEL_ROOT, REFERENCE_ROOT, SEMCONV_ROOT
+from semconv_genai import MODEL_ROOT, SEMCONV_ROOT
 from semconv_genai.versions import require_pin
 from semconv_genai.weaver import ensure_weaver, path_from_env
 
 logger = logging.getLogger(__name__)
 
 FETCH_TIMEOUT_SECONDS = 120
-
-# The resolved model copied out of the runner process for the reports.
-COVERAGE_MODEL = REFERENCE_ROOT / ".cache" / "coverage-model.json"
 
 
 def cache_root() -> Path:
@@ -106,16 +104,14 @@ def _environment() -> dict[str, str]:
     return env
 
 
-def coverage_model(output: Path = COVERAGE_MODEL) -> Path:
-    """Copy the runner's coverage model for ``model/`` to ``output``.
+def coverage_model() -> dict[str, dict]:
+    """Read the runner's resolved model for the reference reports.
 
-    The runner decides when its cached model can be reused. Its returned
-    path expires when the runner process exits, so copy it before then and
-    replace the report's copy only after the subprocess succeeds.
+    The runner's model can disappear when its process exits. Copy it
+    before that happens and keep only the parsed result.
     """
-    output.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=output.parent, prefix=".coverage-model-") as tmp:
-        staged = Path(tmp) / output.name
+    with tempfile.TemporaryDirectory(prefix=".coverage-model-") as tmp:
+        staged = Path(tmp) / "coverage-model.json"
         command = [
             _uv(),
             "run",
@@ -131,8 +127,7 @@ def coverage_model(output: Path = COVERAGE_MODEL) -> Path:
             str(staged),
         ]
         subprocess.run(command, cwd=SEMCONV_ROOT, env=_environment(), check=True)
-        staged.replace(output)
-    return output
+        return json.loads(staged.read_text(encoding="utf-8"))
 
 
 def run(directory: Path, *, report_only: bool, extra_args: list[str] | None = None) -> int:

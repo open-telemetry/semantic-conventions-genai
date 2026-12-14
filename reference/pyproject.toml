@@ -25,7 +25,6 @@ genai-run-scenario = "semconv_genai.run_scenario:main"
 line-length = 120
 target-version = "py312"
 extend-exclude = [
-    ".cache",
     ".ruff_cache",
     "scenarios/*/results",
 ]

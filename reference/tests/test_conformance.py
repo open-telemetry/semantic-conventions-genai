@@ -1,7 +1,6 @@
 import os
 import subprocess
 import sys
-from pathlib import Path
 from textwrap import dedent
 
 import pytest
@@ -46,28 +45,12 @@ def registry(tmp_path, monkeypatch):
     return registry
 
 
-def test_coverage_model_drops_deleted_metric(registry, tmp_path, monkeypatch):
+def test_coverage_model_drops_deleted_metric(registry):
     definition = registry / "retired.yaml"
     definition.write_bytes(b"{}")
-    monkeypatch.chdir(tmp_path)
-    output = Path("custom model.json")
-    assert conformance.coverage_model(output).read_bytes() == b'{"metrics": {"retired": {}}}'
+    assert conformance.coverage_model() == {"metrics": {"retired": {}}}
     assert not (registry / "process-model.json").exists()
 
     definition.unlink()
-    assert conformance.coverage_model(output) == output
-    assert output.read_bytes() == b'{"metrics": {}}'
+    assert conformance.coverage_model() == {"metrics": {}}
     assert not (registry / "process-model.json").exists()
-    assert not list(tmp_path.glob(".coverage-model-*"))
-
-
-def test_coverage_model_preserves_output_when_resolution_fails(registry, tmp_path):
-    output = tmp_path / "coverage-model.json"
-    output.write_bytes(b'{"metrics": {}}')
-    (registry / "broken.yaml").write_bytes(b"{")
-
-    with pytest.raises(subprocess.CalledProcessError):
-        conformance.coverage_model(output)
-
-    assert output.read_bytes() == b'{"metrics": {}}'
-    assert not list(tmp_path.glob(".coverage-model-*"))
