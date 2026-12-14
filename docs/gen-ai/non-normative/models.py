@@ -108,7 +108,7 @@ class OtherServerToolCall(BaseModel):
     """
     Represents a server tool call with a type that semantic conventions don't
     document. See
-    [Undocumented types](/docs/gen-ai/gen-ai-spans.md#undocumented-types).
+    [Undocumented types](/docs/README.md#undocumented-types).
     """
 
     type: Literal["_OTHER"] = Field(
@@ -125,7 +125,7 @@ class OtherServerToolCallResponse(BaseModel):
     """
     Represents a server tool call response with a type that semantic
     conventions don't document. See
-    [Undocumented types](/docs/gen-ai/gen-ai-spans.md#undocumented-types).
+    [Undocumented types](/docs/README.md#undocumented-types).
     """
 
     type: Literal["_OTHER"] = Field(
@@ -347,7 +347,7 @@ class UriPart(BaseModel):
 class OtherPart(BaseModel):
     """
     Represents a message part that semantic conventions don't document. See
-    [Undocumented types](/docs/gen-ai/gen-ai-spans.md#undocumented-types).
+    [Undocumented types](/docs/README.md#undocumented-types).
     """
 
     type: Literal["_OTHER"] = Field(
@@ -573,7 +573,7 @@ class OtherToolDefinition(BaseModel):
     """
     Represents a tool definition with a type that semantic conventions don't
     document. See
-    [Undocumented types](/docs/gen-ai/gen-ai-spans.md#undocumented-types).
+    [Undocumented types](/docs/README.md#undocumented-types).
     """
 
     type: Literal["_OTHER"] = Field(
