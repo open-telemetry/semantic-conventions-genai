@@ -20,7 +20,9 @@ generation, a text completion against a scenario-local `/api/generate` mock, the
 failure paths of chat and embeddings, a chat completion whose scenario-local mock
 rejects the request with an HTTP 500 error so the SDK raises `ollama.ResponseError`,
 and a streaming chat completion closed by the caller after the first chunk, recorded
-with the `interrupted` finish reason.
+with the `interrupted` finish reason, plus a chat completion whose `num_predict`
+option is negative, so `gen_ai.request.max_tokens` stays unset per the sentinel
+rule.
 
 | Operation | Should be instrumented here | Status |
 | --- | --- | --- |
@@ -88,7 +90,9 @@ with the `interrupted` finish reason.
 Ollama's `num_predict` option is recorded as `gen_ai.request.max_tokens` only for
 non-negative values (negative values are Ollama sentinels, for example `-1` for
 unlimited generation), and the native `prompt_eval_count` and `eval_count` response
-fields as `gen_ai.usage.input_tokens` and `gen_ai.usage.output_tokens`.
+fields as `gen_ai.usage.input_tokens` and `gen_ai.usage.output_tokens`. A chat run
+passes `num_predict = -1`, so the conformance assertions prove
+`gen_ai.request.max_tokens` stays unset on that span.
 
 The cached prompt-token chat additionally records the server's
 `prompt_eval_cached_count` as `gen_ai.usage.cache_read.input_tokens`, a subset of
@@ -123,9 +127,10 @@ exception event. The run fails if a failure-path call does not raise.
 A further chat run points the SDK at a scenario-local mock that rejects the request
 with an HTTP 500 status, so the SDK raises `ollama.ResponseError` and `error.type`
 records its canonical exception type name. A stream closed by the caller after a
-chunk with output is not a failure: per the finish-reason guidance the caller-close
-run records `gen_ai.response.finish_reasons = ["interrupted"]` and leaves the span
-unmarked.
+chunk with output is not a failure: the chunk that triggers the close is buffered
+first, the SDK iterator is closed explicitly so the HTTP stream is released, and
+per the finish-reason guidance the caller-close run records
+`gen_ai.response.finish_reasons = ["interrupted"]` and leaves the span unmarked.
 
 ## Conformance
 

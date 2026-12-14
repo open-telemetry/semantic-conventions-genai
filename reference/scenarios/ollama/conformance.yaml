@@ -76,13 +76,12 @@ scenarios:
     spans:
       # Every chat span that succeeds carries the same request options and the
       # same mock response timings, so the Ollama refinement attributes are
-      # asserted once for all ten scenarios (basic, tool call, formatted,
+      # asserted once for all eleven scenarios (basic, tool call, formatted,
       # streaming, streaming tool call, the two span content capture modes,
-      # the two default-EVENT_ONLY tool-call runs, and the cached
-      # prompt-token chat); the successful finish reason keeps
-      # the mid-stream failure
-      # span out, now that the stream identifies the model before the
-      # connection drops.
+      # the two default-EVENT_ONLY tool-call runs, the cached prompt-token
+      # chat, and the negative num_predict chat); the successful finish
+      # reason keeps the mid-stream failure span out, now that the stream
+      # identifies the model before the connection drops.
       - match:
           attributes:
             gen_ai.operation.name: chat
@@ -90,7 +89,7 @@ scenarios:
             gen_ai.response.finish_reasons: [stop]
           type: gen_ai.client.inference
         expect:
-          count: 10
+          count: 11
           attributes:
             ollama.request.num_ctx: 2048
             ollama.request.num_batch: 512
@@ -313,6 +312,21 @@ scenarios:
             gen_ai.usage.input_tokens: 100
             gen_ai.usage.output_tokens: 17
             gen_ai.usage.cache_read.input_tokens: 23
+      # The negative num_predict chat is singled out by its seed: Ollama
+      # uses negative num_predict values as sentinels (-1 requests
+      # unlimited generation), so gen_ai.request.max_tokens must stay unset
+      # on the span while the remaining request options are recorded.
+      - match:
+          attributes:
+            gen_ai.operation.name: chat
+            gen_ai.request.seed: 56
+          type: gen_ai.client.inference
+        expect:
+          count: 1
+          attributes:
+            gen_ai.request.max_tokens:
+              present: false
+            gen_ai.response.finish_reasons: [stop]
       # The text completion scenario calls client.generate against a
       # scenario-local /api/generate mock (the shared mock server implements
       # /api/chat and /api/embed only), so its span carries the Ollama

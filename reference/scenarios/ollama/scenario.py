@@ -529,7 +529,7 @@ class _CacheReadCaptureTransport(httpx.BaseTransport):
         return response
 
 
-def run_chat(client, base_url, *, expect_error=False, capture_mode=None, seed=42, label=None):
+def run_chat(client, base_url, *, expect_error=False, capture_mode=None, seed=42, num_predict=100, label=None):
     """Scenario: chat completion with reference implementation.
 
     When `expect_error` is set the client points at an unreachable server, so
@@ -541,7 +541,9 @@ def run_chat(client, base_url, *, expect_error=False, capture_mode=None, seed=42
     the OTel SDK does not add exception attributes the GenAI registry does not
     define. The `seed` option and the `capture_mode` override parameterize the
     run for the conformance assertions and exercise the span content capture
-    modes.
+    modes. The `num_predict` override exercises the sentinel rule: a negative
+    value requests unlimited generation, so gen_ai.request.max_tokens stays
+    unset on the span and the operation details event.
     """
     if label is None:
         if expect_error:
@@ -557,7 +559,7 @@ def run_chat(client, base_url, *, expect_error=False, capture_mode=None, seed=42
     # One options object handed to the SDK call; the ollama.request.* and
     # gen_ai.request.* span attributes read their values from it.
     request_options = {
-        "num_predict": 100,
+        "num_predict": num_predict,
         "temperature": 0.5,
         "top_p": 0.9,
         "top_k": 40,
@@ -1228,9 +1230,12 @@ def run_chat_streaming(
     premature-close identifier on the span, the duration and per-operation
     token histograms, and the operation details event. When
     `caller_close_after` is set, the caller breaks out of the iteration
-    after that many chunks with output: per the finish-reason guidance the
-    caller-closed stream records the "interrupted" finish reason, and the
-    span is not marked as a failure.
+    after that many chunks with output: the chunk that triggers the close
+    is buffered first, so the recorded output includes everything received,
+    the SDK iterator is closed explicitly so the underlying HTTP stream is
+    released, and per the finish-reason guidance the caller-closed stream
+    records the "interrupted" finish reason, and the span is not marked as
+    a failure.
     """
     if expect_error:
         label = "streaming failure (connection dropped mid-stream)"
@@ -1360,12 +1365,6 @@ def run_chat_streaming(
                         _time_to_first_chunk.record(chunk_times[0] - started_at, chunk_metric_attributes)
                     else:
                         _time_per_output_chunk.record(chunk_times[-1] - chunk_times[-2], chunk_metric_attributes)
-                    if caller_close_after and len(chunk_times) >= caller_close_after:
-                        # The caller stops consuming the stream: per the
-                        # finish-reason guidance a caller-closed stream is
-                        # recorded as "interrupted", not as an error.
-                        caller_closed = True
-                        break
                     if message.content:
                         content_parts.append(message.content)
                     thinking = getattr(message, "thinking", None)
@@ -1379,6 +1378,18 @@ def run_chat_streaming(
                                 "arguments": call.function.arguments,
                             }
                         )
+                    if caller_close_after and len(chunk_times) >= caller_close_after:
+                        # The caller stops consuming the stream: the chunk
+                        # that triggered the close is buffered first, so the
+                        # recorded output includes everything received. Per
+                        # the finish-reason guidance a caller-closed stream
+                        # is recorded as "interrupted", not as an error.
+                        caller_closed = True
+                        # The SDK iterator is closed explicitly so the
+                        # underlying HTTP stream is released here instead of
+                        # waiting for garbage collection.
+                        stream.close()
+                        break
                 if chunk.done:
                     final_chunk = chunk
         except _SDK_FAILURES as exc:
@@ -1548,6 +1559,8 @@ def run_chat_streaming(
             # The accumulated tool calls are captured as independent parts
             # of the output message, alongside any text of the response.
             output_parts.extend(output_tool_calls)
+            if caller_close_after and not output_parts:
+                raise RuntimeError("run_chat_streaming caller-close buffered no output parts before closing the stream")
             if _record_span_messages(mode):
                 span.set_attribute("gen_ai.output.messages", [{"role": "assistant", "parts": output_parts}])
             event_attrs = {
@@ -2263,6 +2276,12 @@ def main():
     # the SDK raises ollama.ResponseError and error.type records its
     # canonical exception type name.
     run_chat_response_error()
+    # The negative-num_predict run covers the sentinel rule: Ollama uses
+    # negative num_predict values as sentinels (-1 requests unlimited
+    # generation), so gen_ai.request.max_tokens stays unset on the span and
+    # the operation details event while the other request options are still
+    # recorded.
+    run_chat(client, MOCK_BASE_URL, num_predict=-1, seed=56, label="chat completion with negative num_predict sentinel")
 
     # The failure paths point the SDK at a server that accepts no
     # connections: error spans, exception events, and zero-valued metrics are
