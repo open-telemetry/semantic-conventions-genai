@@ -2167,7 +2167,9 @@ def run_chat_response_error():
             run_chat(client, base_url, expect_error=True, seed=54, label="chat failure (HTTP 500 response error)")
         except _SDK_FAILURES as exc:
             if not isinstance(exc, ollama.ResponseError):
-                raise RuntimeError(f"run_chat_response_error expected ollama.ResponseError, got {type(exc).__name__}")
+                raise RuntimeError(
+                    f"run_chat_response_error expected ollama.ResponseError, got {type(exc).__name__}"
+                ) from exc
             print("    -> failed as expected (ResponseError)")
         else:
             raise RuntimeError("run_chat_response_error unexpectedly succeeded against the 500 mock")
