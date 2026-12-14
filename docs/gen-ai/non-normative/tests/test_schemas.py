@@ -75,7 +75,9 @@ def unwrap(error: ValidationError) -> list[ValidationError]:
         b
         for b in non_null
         if not any(
-            list(e.relative_path) == ["type"] or (e.validator == "required" and "'type'" in e.message) for e in b
+            list(e.relative_path) == ["type"]
+            or (e.validator == "required" and not e.relative_path and "'type'" in e.message)
+            for e in b
         )
     ]
     if len(type_matched) == 1:
@@ -89,11 +91,15 @@ def unwrap(error: ValidationError) -> list[ValidationError]:
 
 
 def to_json(value: Any) -> Any:
-    """Serialize like the AnyValue JSON mapping: bytes (YAML `!!binary`) become base64 strings."""
+    """
+    Read the document as a consumer would: bytes (YAML `!!binary`) become base64
+    strings like in the AnyValue JSON mapping, and properties with a null value
+    are dropped since consumers should treat them the same as absent properties.
+    """
     if isinstance(value, bytes):
         return base64.b64encode(value).decode("ascii")
     if isinstance(value, dict):
-        return {k: to_json(v) for k, v in value.items()}
+        return {k: to_json(v) for k, v in value.items() if v is not None}
     if isinstance(value, list):
         return [to_json(v) for v in value]
     return value

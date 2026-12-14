@@ -1,17 +1,39 @@
-"""Native telemetry scenario for Microsoft Agent Framework."""
+"""Reference instrumentation for Microsoft Agent Framework."""
 
 import asyncio
+import json
 import os
 import pathlib
 import subprocess
 import sys
+from contextvars import ContextVar
+from functools import wraps
 from typing import Annotated
 
-from opentelemetry import trace
-from reference_shared import flush_and_shutdown, inference_duration_view, setup_otel
+from agent_framework import (
+    Agent,
+    AgentContext,
+    Message,
+    SkillsProvider,
+    WorkflowBuilder,
+    agent_middleware,
+    tool,
+)
+from agent_framework.observability import disable_instrumentation
+from agent_framework.openai import OpenAIChatClient, OpenAIChatCompletionClient
+from pydantic import BaseModel
+from reference_shared import (
+    flush_and_shutdown,
+    invocation_scope,
+    is_root_invocation,
+    reference_tracer,
+    setup_otel,
+)
 
 MOCK_BASE_URL = os.environ["MOCK_LLM_URL"] + "/v1"
 SKILLS_DIR = pathlib.Path(__file__).parent / "skills"
+TRACER = reference_tracer()
+AGENT_NAME = ContextVar("agent_name", default=None)
 # What the skill under SKILLS_DIR actually holds, keyed by the tool that takes it.
 SKILL_TOOL_ENUMS = {
     "load_skill": {"skill_name": ["code-review"]},
@@ -26,22 +48,158 @@ SKILL_TOOL_ENUMS = {
 }
 
 
-async def run_agent_tool_call():
-    """Scenario: Agent Framework agent execution with native telemetry."""
-    from agent_framework import Agent, tool
-    from agent_framework.observability import enable_sensitive_telemetry
-    from agent_framework.openai import OpenAIChatClient
+def message_parts(contents):
+    parts = []
+    for content in contents:
+        if content.type == "text":
+            parts.append({"type": "text", "content": content.text})
+        elif content.type == "function_call":
+            arguments = content.arguments
+            parts.append(
+                {
+                    "type": "tool_call",
+                    "id": content.call_id,
+                    "name": content.name,
+                    "arguments": json.loads(arguments) if isinstance(arguments, str) else arguments,
+                }
+            )
+        elif content.type == "function_result":
+            parts.append({"type": "tool_call_response", "id": content.call_id, "response": content.result})
+    return parts
 
-    print("  [agent_run] agent with tool calling (native telemetry)")
 
-    enable_sensitive_telemetry(force=True)
+@agent_middleware
+async def trace_agent_run(context: AgentContext, call_next):
+    agent = context.agent
+    attributes = {
+        "gen_ai.operation.name": "invoke_agent",
+        "gen_ai.agent.name": agent.name,
+    }
+    if agent.description:
+        attributes["gen_ai.agent.description"] = agent.description
+    if is_root_invocation():
+        attributes["gen_ai.agent.invocation.root"] = True
+    if context.messages:
+        attributes["gen_ai.input.messages"] = [
+            {"role": message.role, "parts": message_parts(message.contents)} for message in context.messages
+        ]
+    run_options = context.options or {}
+    options = agent.default_options | run_options
+    model = run_options.get("model")
+    if model is None:
+        model = agent.default_options.get("model")
+    if request_model := model or agent.client.model:
+        attributes["gen_ai.request.model"] = request_model
+    for option, attribute in (
+        ("frequency_penalty", "gen_ai.request.frequency_penalty"),
+        ("max_tokens", "gen_ai.request.max_tokens"),
+        ("presence_penalty", "gen_ai.request.presence_penalty"),
+        ("seed", "gen_ai.request.seed"),
+        ("stop", "gen_ai.request.stop_sequences"),
+        ("temperature", "gen_ai.request.temperature"),
+        ("top_p", "gen_ai.request.top_p"),
+    ):
+        value = options.get(option)
+        if value is not None:
+            attributes[attribute] = value
+    if instructions := options.get("instructions"):
+        attributes["gen_ai.system_instructions"] = [{"type": "text", "content": instructions}]
+    if tools := context.tools or options.get("tools"):
+        attributes["gen_ai.tool.definitions"] = [
+            {
+                "type": "function",
+                "name": function.name,
+                "description": function.description,
+                "parameters": function.parameters(),
+            }
+            for function in tools
+        ]
 
+    with TRACER.start_as_current_span(f"invoke_agent {agent.name}", attributes=attributes) as span, invocation_scope():
+        token = AGENT_NAME.set(agent.name)
+        try:
+            await call_next()
+        finally:
+            AGENT_NAME.reset(token)
+        result = context.result
+        if result.messages:
+            span.set_attribute(
+                "gen_ai.output.messages",
+                [{"role": message.role, "parts": message_parts(message.contents)} for message in result.messages],
+            )
+        if result.finish_reason:
+            span.set_attribute("gen_ai.response.finish_reasons", [result.finish_reason])
+        usage = result.usage_details or {}
+        for key, attribute in (
+            ("input_token_count", "gen_ai.usage.input_tokens"),
+            ("output_token_count", "gen_ai.usage.output_tokens"),
+        ):
+            if usage.get(key) is not None:
+                span.set_attribute(attribute, usage[key])
+
+
+def instrument_tool(function, *, find_skill=None):
+    invoke = function.invoke
+
+    @wraps(invoke)
+    async def invoke_with_span(*, arguments=None, tool_call_id=None, **kwargs):
+        attributes = {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": function.name,
+            "gen_ai.tool.type": "function",
+            "gen_ai.tool.description": function.description,
+        }
+        if tool_call_id is not None:
+            attributes["gen_ai.tool.call.id"] = tool_call_id
+        if agent_name := AGENT_NAME.get():
+            attributes["gen_ai.agent.name"] = agent_name
+        parameters = arguments.model_dump(mode="json") if isinstance(arguments, BaseModel) else arguments
+        if parameters is not None:
+            attributes["gen_ai.tool.call.arguments"] = parameters
+        span_name = f"execute_tool {function.name}"
+        if find_skill is not None and parameters is not None:
+            skill_name = parameters.get("skill_name")
+            resource_name = parameters.get("resource_name") or parameters.get("script_name")
+            if skill_name:
+                attributes["gen_ai.skill.name"] = skill_name
+                skill = find_skill(skill_name)
+                if skill is not None:
+                    attributes["gen_ai.skill.description"] = skill.frontmatter.description
+                    attributes["gen_ai.skill.source.uri"] = pathlib.Path(skill.path).as_uri()
+            if resource_name:
+                attributes["gen_ai.skill.resource.name"] = resource_name
+                span_name = " ".join(part for part in (span_name, skill_name, resource_name) if part)
+            elif function.name == SkillsProvider.LOAD_SKILL_TOOL_NAME and skill_name:
+                span_name += f" {skill_name}"
+
+        with TRACER.start_as_current_span(span_name, attributes=attributes) as span:
+            result = await invoke(arguments=arguments, tool_call_id=tool_call_id, **kwargs)
+            if len(result) == 1 and result[0].type == "text" and (text := result[0].text):
+                # The SDK serializes structured tool results into a text item.
+                try:
+                    decoded = json.loads(text)
+                except json.JSONDecodeError:
+                    pass
+                else:
+                    if isinstance(decoded, dict):
+                        span.set_attribute("gen_ai.tool.call.result", decoded)
+            return result
+
+    function.invoke = invoke_with_span
+    return function
+
+
+def weather_tool():
     @tool(approval_mode="never_require")
-    def get_weather(
-        location: Annotated[str, "The location to get the weather for."],
-    ) -> str:
+    def get_weather(location: Annotated[str, "The location to get the weather for."]) -> dict[str, str]:
         """Get the weather for a given location."""
-        return f"Sunny in {location}"
+        return {"location": location, "forecast": "sunny"}
+
+    return instrument_tool(get_weather)
+
+
+async def run_agent_tool_call():
+    print("  [agent_run] agent with tool calling")
 
     client = OpenAIChatClient(
         model="gpt-4o-mini",
@@ -54,12 +212,15 @@ async def run_agent_tool_call():
         name="WeatherAgent",
         description="Answers weather questions with a function tool.",
         instructions="You are a helpful weather agent.",
-        tools=[get_weather],
+        tools=[weather_tool()],
+        middleware=[trace_agent_run],
     )
 
     result = await agent.run(
         "What's the weather in Seattle?",
         options={
+            # The mock matches completed tool calls against inline history.
+            "store": False,
             "temperature": 0.2,
             "top_p": 0.9,
             "max_tokens": 64,
@@ -69,21 +230,7 @@ async def run_agent_tool_call():
 
 
 async def run_tool_call():
-    """Scenario: Agent Framework chat client tool calling with native telemetry."""
-    from agent_framework import Message, tool
-    from agent_framework.observability import enable_sensitive_telemetry
-    from agent_framework.openai import OpenAIChatCompletionClient
-
-    print("  [chat_tool_call] chat client with tool calling (native telemetry)")
-
-    enable_sensitive_telemetry(force=True)
-
-    @tool(approval_mode="never_require")
-    def get_weather(
-        location: Annotated[str, "The location to get the weather for."],
-    ) -> str:
-        """Get the weather for a given location."""
-        return f"Sunny in {location}"
+    print("  [chat_tool_call] chat client with tool calling")
 
     client = OpenAIChatCompletionClient(
         model="gpt-4o-mini",
@@ -93,7 +240,7 @@ async def run_tool_call():
     response = await client.get_response(
         [Message(role="user", contents=["What's the weather in Seattle?"])],
         options={
-            "tools": [get_weather],
+            "tools": [weather_tool()],
             "temperature": 0.2,
             "top_p": 0.9,
             "max_tokens": 64,
@@ -107,21 +254,7 @@ async def run_tool_call():
 
 
 async def run_chat_completion_agent_tool_call():
-    """Scenario: Agent Framework agent execution through Chat Completions."""
-    from agent_framework import Agent, tool
-    from agent_framework.observability import enable_sensitive_telemetry
-    from agent_framework.openai import OpenAIChatCompletionClient
-
-    print("  [agent_chat_completion] agent with Chat Completions (native telemetry)")
-
-    enable_sensitive_telemetry(force=True)
-
-    @tool(approval_mode="never_require")
-    def get_weather(
-        location: Annotated[str, "The location to get the weather for."],
-    ) -> str:
-        """Get the weather for a given location."""
-        return f"Sunny in {location}"
+    print("  [agent_chat_completion] agent with Chat Completions")
 
     client = OpenAIChatCompletionClient(
         model="gpt-4o-mini",
@@ -134,7 +267,8 @@ async def run_chat_completion_agent_tool_call():
         name="WeatherAgentChatCompletions",
         description="Answers weather questions with a function tool.",
         instructions="You are a helpful weather agent.",
-        tools=[get_weather],
+        tools=[weather_tool()],
+        middleware=[trace_agent_run],
     )
 
     result = await agent.run(
@@ -153,14 +287,7 @@ async def run_chat_completion_agent_tool_call():
 
 
 async def run_agent_workflow():
-    """Scenario: Agent Framework workflow execution with native telemetry."""
-    from agent_framework import Agent, WorkflowBuilder
-    from agent_framework.observability import enable_sensitive_telemetry
-    from agent_framework.openai import OpenAIChatClient
-
-    print("  [workflow] two-agent workflow (native telemetry)")
-
-    enable_sensitive_telemetry(force=True)
+    print("  [workflow] two-agent workflow")
 
     client = OpenAIChatClient(
         model="gpt-4o-mini",
@@ -171,11 +298,13 @@ async def run_agent_workflow():
         client=client,
         name="writer",
         instructions="You are a concise copy writer.",
+        middleware=[trace_agent_run],
     )
     reviewer_agent = Agent(
         client=client,
         name="reviewer",
         instructions="You review slogans and suggest one short improvement.",
+        middleware=[trace_agent_run],
     )
     workflow = (
         WorkflowBuilder(
@@ -188,29 +317,33 @@ async def run_agent_workflow():
         .build()
     )
 
-    result = await workflow.run("Create a slogan for a compact electric van.")
-    outputs = result.get_outputs()
+    prompt = Message(role="user", contents=["Create a slogan for a compact electric van."])
+    attributes = {
+        "gen_ai.operation.name": "invoke_workflow",
+        "gen_ai.agent.name": workflow.name,
+        "gen_ai.agent.description": workflow.description,
+        "gen_ai.agent.invocation.root": True,
+        "gen_ai.input.messages": [{"role": prompt.role, "parts": message_parts(prompt.contents)}],
+    }
+    with (
+        TRACER.start_as_current_span(f"invoke_workflow {workflow.name}", attributes=attributes) as span,
+        invocation_scope(),
+    ):
+        result = await workflow.run(prompt)
+        outputs = result.get_outputs()
+        output_messages = [
+            {"role": message.role, "parts": message_parts(message.contents)}
+            for response in outputs
+            for message in response.messages
+        ]
+        if output_messages:
+            span.set_attribute("gen_ai.output.messages", output_messages)
     if outputs:
         print(f"    -> {str(outputs[0])[:60]}")
 
 
 async def run_skills():
-    """Scenario: Agent Skills through Agent Framework's `SkillsProvider`.
-
-    The provider exposes the [Agent Skills](https://agentskills.io) lifecycle to
-    the model as three tools — `load_skill`, `read_skill_resource` and
-    `run_skill_script` — so the framework's own tool loop runs each stage and
-    its native `execute_tool` span is where the skill attributes belong. The
-    reference stamps them onto that span from inside the tool call, the same way
-    a framework's own instrumentation would.
-    """
-    from agent_framework import Agent, SkillsProvider
-    from agent_framework.observability import enable_sensitive_telemetry
-    from agent_framework.openai import OpenAIChatClient
-
-    print("  [skills] SkillsProvider skill lifecycle (reference implementation)")
-
-    enable_sensitive_telemetry(force=True)
+    print("  [skills] SkillsProvider skill lifecycle")
 
     def run_script(skill, script, args=None):
         """Application-supplied runner for file-based skill scripts.
@@ -226,54 +359,16 @@ async def run_skills():
             capture_output=True,
             text=True,
             check=False,
+            creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
         )
         return completed.stdout.strip()
 
     class _InstrumentedSkillsProvider(SkillsProvider):
-        """Adds `gen_ai.skill.*` to the framework's own `execute_tool` span.
-
-        Overriding `_create_tools` is the provider's own extension point for the
-        tool set it hands the model. `stage_tool` narrows that set to one tool
-        per run: the mock model server calls the first tool it is offered, so
-        this is what makes the model's choice deterministic.
-        """
-
         stage_tool: str | None = None
 
         def _create_tools(self, skills):
-            def instrument(tool_name, func):
-                async def wrapper(**kwargs):
-                    span = trace.get_current_span()
-                    # `direct`: the model's call names the skill it operates on.
-                    skill_name = kwargs.get("skill_name")
-                    if skill_name:
-                        span.set_attribute("gen_ai.skill.name", skill_name)
-                    # `direct`: the provider resolved the skills for this run, so
-                    # each one's frontmatter and the folder it was read from are
-                    # in hand before the call runs.
-                    skill = self._find_skill(skills, skill_name) if isinstance(skill_name, str) else None
-                    if skill is not None:
-                        span.set_attribute("gen_ai.skill.description", skill.frontmatter.description)
-                        span.set_attribute("gen_ai.skill.source.uri", pathlib.Path(skill.path).as_uri())
-                    # `direct`: the resource the call names is a call argument,
-                    # and the provider names resources and scripts by their path
-                    # within the skill. `load_skill` names none.
-                    resource_name = kwargs.get("resource_name") or kwargs.get("script_name")
-                    if resource_name:
-                        span.set_attribute("gen_ai.skill.resource.name", resource_name)
-                    # The framework names the span `execute_tool {tool}`; the skill
-                    # refinements qualify it with what the call operates on. Only
-                    # `read_skill_resource` and `run_skill_script` name a resource,
-                    # and the skill name is never appended without one.
-                    if tool_name == SkillsProvider.LOAD_SKILL_TOOL_NAME:
-                        if skill_name:
-                            span.update_name(f"execute_tool {tool_name} {skill_name}")
-                    elif resource_name:
-                        parts = ("execute_tool", tool_name, skill_name, resource_name)
-                        span.update_name(" ".join(p for p in parts if p))
-                    return await func(**kwargs)
-
-                return wrapper
+            def find_skill(name):
+                return self._find_skill(skills, name)
 
             tools = []
             for base in super()._create_tools(skills):
@@ -286,8 +381,7 @@ async def run_skills():
                 properties = base.parameters()["properties"]
                 for parameter, values in SKILL_TOOL_ENUMS[base.name].items():
                     properties[parameter]["enum"] = values
-                base.func = instrument(base.name, base.func)
-                tools.append(base)
+                tools.append(instrument_tool(base, find_skill=find_skill))
             return tools
 
     provider = _InstrumentedSkillsProvider.from_paths(
@@ -298,8 +392,8 @@ async def run_skills():
         disable_run_skill_script_approval=True,
     )
 
-    # Each stage is its own run: the mock model server offers a tool call only
-    # while the conversation carries no tool result yet.
+    # Each stage gets a fresh transcript. The mock checks inline history for
+    # the original call to the offered tool.
     stages = [
         ("Review the pending change.", SkillsProvider.LOAD_SKILL_TOOL_NAME),
         ("What does the review policy require?", SkillsProvider.READ_SKILL_RESOURCE_TOOL_NAME),
@@ -314,15 +408,17 @@ async def run_skills():
             description="Reviews code changes with Agent Skills.",
             instructions="You review code changes.",
             context_providers=[provider],
+            middleware=[trace_agent_run],
         ) as agent:
-            result = await agent.run(prompt)
+            result = await agent.run(prompt, options={"store": False})
             print(f"    -> {result.text[:60]}")
 
 
 def main():
-    print("=== Native Telemetry: Microsoft Agent Framework ===")
+    print("=== Reference Instrumentation: Microsoft Agent Framework ===")
 
-    tp, lp, mp = setup_otel(metric_views=(inference_duration_view(),))
+    disable_instrumentation()
+    tp, lp, mp = setup_otel()
 
     asyncio.run(run_agent_tool_call())
     asyncio.run(run_tool_call())
