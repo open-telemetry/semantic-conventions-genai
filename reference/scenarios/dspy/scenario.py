@@ -236,6 +236,10 @@ def run_chat_cached():
                 if is_cached:
                     span.set_attribute("gen_ai.response.cached", True)
                     event_attrs["gen_ai.response.cached"] = True
+                    metric_attributes["gen_ai.response.cached"] = True
+                    _inference_duration.record(time.perf_counter() - start_time, metric_attributes)
+                    _inference_operation_input_tokens.record(0, metric_attributes)
+                    _inference_operation_output_tokens.record(0, metric_attributes)
                 else:
                     _inference_duration.record(time.perf_counter() - start_time, metric_attributes)
                     usage = last_call_result.usage
@@ -275,9 +279,9 @@ def _assert_cached_telemetry(
     input_tokens: int,
     output_tokens: int,
 ) -> None:
-    """Assert cache hits do not emit duplicate metrics or usage attributes on events."""
+    """Assert cached histogram observations, counter suppression, and event usage omission."""
     metrics_data = metric_reader.get_metrics_data()
-    assert metrics_data is not None, "Expected metrics to be recorded on cache miss"
+    assert metrics_data is not None, "Expected metrics to be recorded"
     points_by_metric = {
         metric.name: list(metric.data.data_points)
         for resource in metrics_data.resource_metrics
@@ -290,12 +294,20 @@ def _assert_cached_telemetry(
         "gen_ai.client.inference.operation.input_tokens": input_tokens,
         "gen_ai.client.inference.operation.output_tokens": output_tokens,
     }
-    for name, expected_sum in expected_histograms.items():
+    for name, expected_miss_sum in expected_histograms.items():
         points = points_by_metric.get(name, [])
-        assert len(points) == 1, f"{name}: expected 1 data point, got {len(points)}"
-        assert points[0].count == 1, f"{name}: expected 1 observation (miss only), got {points[0].count}"
-        if expected_sum is not None:
-            assert points[0].sum == expected_sum, f"{name}: expected sum {expected_sum}, got {points[0].sum}"
+        miss_points = [p for p in points if "gen_ai.response.cached" not in (p.attributes or {})]
+        hit_points = [p for p in points if (p.attributes or {}).get("gen_ai.response.cached") is True]
+        assert len(points) == 2 and len(miss_points) == 1 and len(hit_points) == 1, (
+            f"{name}: expected 1 miss point and 1 cached point, got {len(points)} total"
+        )
+        assert miss_points[0].count == 1, f"{name}: expected 1 miss observation, got {miss_points[0].count}"
+        assert hit_points[0].count == 1, f"{name}: expected 1 cached observation, got {hit_points[0].count}"
+        if expected_miss_sum is not None:
+            assert miss_points[0].sum == expected_miss_sum, (
+                f"{name}: expected miss sum {expected_miss_sum}, got {miss_points[0].sum}"
+            )
+            assert hit_points[0].sum == 0, f"{name}: expected cached sum 0, got {hit_points[0].sum}"
 
     expected_counters = {
         "gen_ai.client.inference.usage.input_tokens": input_tokens,
@@ -304,6 +316,9 @@ def _assert_cached_telemetry(
     for name, expected_total in expected_counters.items():
         points = points_by_metric.get(name, [])
         assert len(points) == 1, f"{name}: expected 1 data point, got {len(points)}"
+        assert "gen_ai.response.cached" not in (points[0].attributes or {}), (
+            f"{name}: counter must not carry gen_ai.response.cached"
+        )
         assert points[0].value == expected_total, f"{name}: expected total {expected_total}, got {points[0].value}"
 
     detail_events = [

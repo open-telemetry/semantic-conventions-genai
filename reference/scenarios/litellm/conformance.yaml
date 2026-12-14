@@ -82,6 +82,8 @@ scenarios:
         expect:
           count: 1
           attributes:
+            gen_ai.response.time_to_first_chunk:
+              present: true
             gen_ai.usage.input_tokens:
               present: false
             gen_ai.usage.output_tokens:

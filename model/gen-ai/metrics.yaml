@@ -114,11 +114,10 @@ metrics:
       When this metric is reported alongside a `gen_ai.client.inference`
       span, the metric value SHOULD be the same as the span duration.
 
-      Instrumentations SHOULD NOT record this metric when the response is served
-      from a client-side or framework cache, because no remote inference call took
-      place and local cache hits would skew latency distributions. When a remote
-      gateway or proxy serves a cached response over the network, instrumentations
-      SHOULD still record the client request duration.
+      When the entire response is served from a response cache, instrumentations
+      SHOULD record the observed duration of the cached call with
+      `gen_ai.response.cached` set to `true`, unless the instrumentation skips
+      client-side or framework cache hits.
     stability: development
     annotations:
       code_generation:
@@ -128,6 +127,9 @@ metrics:
       - ref_group: metric_attributes.gen_ai
       - ref_group: metric_attributes.gen_ai.inference
       - ref_group: attributes.gen_ai.error
+      - ref: gen_ai.response.cached
+        requirement_level:
+          recommended: When the response was served from a response cache.
   - name: gen_ai.client.embeddings.duration
     requirement_level: recommended
     instrument: histogram
@@ -141,11 +143,10 @@ metrics:
       When this metric is reported alongside a `gen_ai.client.embeddings`
       span, the metric value SHOULD be the same as the span duration.
 
-      Instrumentations SHOULD NOT record this metric when the response is served
-      from a client-side or framework cache, because no remote embeddings call took
-      place and local cache hits would skew latency distributions. When a remote
-      gateway or proxy serves a cached response over the network, instrumentations
-      SHOULD still record the client request duration.
+      When the entire response is served from a response cache, instrumentations
+      SHOULD record the observed duration of the cached call with
+      `gen_ai.response.cached` set to `true`, unless the instrumentation skips
+      client-side or framework cache hits.
     stability: development
     annotations:
       code_generation:
@@ -155,6 +156,9 @@ metrics:
       - ref_group: attributes.gen_ai.embeddings
       - ref_group: attributes.gen_ai.address_and_port
       - ref_group: attributes.gen_ai.error
+      - ref: gen_ai.response.cached
+        requirement_level:
+          recommended: When the response was served from a response cache.
   - name: gen_ai.client.invoke_agent.duration
     requirement_level: recommended
     instrument: histogram
@@ -200,7 +204,7 @@ metrics:
 
       The chunk definition and measurement boundaries are the same as for [`gen_ai.response.time_to_first_chunk`](/docs/registry/attributes/gen-ai.md#gen-ai-response-time-to-first-chunk).
 
-      Instrumentations SHOULD NOT record this metric when the response is served from a client-side or framework cache.
+      Instrumentations SHOULD NOT record this metric when the entire response is served from a response cache (`gen_ai.response.cached` is `true`).
     stability: development
     annotations:
       code_generation:
@@ -222,7 +226,7 @@ metrics:
 
       Chunk timestamps SHOULD be taken when each chunk is fully received by the client, before application processing.
 
-      Instrumentations SHOULD NOT record this metric when the response is served from a client-side or framework cache.
+      Instrumentations SHOULD NOT record this metric when the entire response is served from a response cache (`gen_ai.response.cached` is `true`).
     stability: development
     annotations:
       code_generation:

@@ -22,9 +22,8 @@ metrics:
       instrumentation MUST set `gen_ai.token.modality` to `unknown`.
 
       Instrumentations SHOULD NOT record this metric when the entire response is
-      served from a response cache (`gen_ai.response.cached` is `true`), whether
-      client-side, framework-level, or remote gateway, because no model tokens were
-      consumed by the cached call.
+      served from a response cache (`gen_ai.response.cached` is `true`), even if
+      the cached response includes token counts from the original call.
     stability: development
     annotations:
       code_generation:
@@ -71,9 +70,8 @@ metrics:
       instrumentation MUST set `gen_ai.token.modality` to `unknown`.
 
       Instrumentations SHOULD NOT record this metric when the entire response is
-      served from a response cache (`gen_ai.response.cached` is `true`), whether
-      client-side, framework-level, or remote gateway, because no model tokens were
-      consumed by the cached call.
+      served from a response cache (`gen_ai.response.cached` is `true`), even if
+      the cached response includes token counts from the original call.
     stability: development
     annotations:
       code_generation:
@@ -102,9 +100,8 @@ metrics:
       instrumentation MUST set `gen_ai.token.modality` to `unknown`.
 
       Instrumentations SHOULD NOT record this metric when the entire response is
-      served from a response cache (`gen_ai.response.cached` is `true`), whether
-      client-side, framework-level, or remote gateway, because no model tokens were
-      consumed by the cached call.
+      served from a response cache (`gen_ai.response.cached` is `true`), even if
+      the cached response includes token counts from the original call.
     stability: development
     annotations:
       code_generation:
@@ -130,7 +127,8 @@ metrics:
       reasoning token count.
 
       Instrumentations SHOULD NOT record this metric when the entire response is
-      served from a response cache (`gen_ai.response.cached` is `true`).
+      served from a response cache (`gen_ai.response.cached` is `true`), even if
+      the cached response includes token counts from the original call.
     stability: development
     annotations:
       code_generation:
@@ -161,12 +159,11 @@ metrics:
       When systems report both used tokens and billable tokens, instrumentation MUST report billable tokens.
 
       Instrumentations SHOULD record this metric for each inference operation,
-      including failed ones. The recorded value SHOULD match the token count
-      returned by the provider, or `0` if the response was not received or
+      including failed ones and cached responses (unless client-side or framework
+      cache hits are skipped). The recorded value SHOULD match the token count
+      returned by the provider, or `0` if the entire response was served from a
+      response cache (`gen_ai.response.cached` is `true`), was not received, or
       did not contain token usage.
-
-      Instrumentations SHOULD NOT record this metric when the entire response is
-      served from a response cache (`gen_ai.response.cached` is `true`).
     stability: development
     annotations:
       code_generation:
@@ -178,6 +175,9 @@ metrics:
       - ref: gen_ai.operation.name
         examples: ["chat", "generate_content"]
       - ref_group: attributes.gen_ai.error
+      - ref: gen_ai.response.cached
+        requirement_level:
+          recommended: When the response was served from a response cache.
   - name: gen_ai.client.inference.operation.output_tokens
     requirement_level: recommended
     instrument: histogram
@@ -195,6 +195,9 @@ metrics:
       - ref: gen_ai.operation.name
         examples: ["chat", "generate_content"]
       - ref_group: attributes.gen_ai.error
+      - ref: gen_ai.response.cached
+        requirement_level:
+          recommended: When the response was served from a response cache.
   - name: gen_ai.client.embeddings.operation.input_tokens
     requirement_level: recommended
     instrument: histogram
@@ -206,12 +209,11 @@ metrics:
       When systems report both used tokens and billable tokens, instrumentation MUST report billable tokens.
 
       Instrumentations SHOULD record this metric for each embeddings operation,
-      including failed ones. The recorded value SHOULD match the token count
-      returned by the provider, or `0` if the response was not received or
+      including failed ones and cached responses (unless client-side or framework
+      cache hits are skipped). The recorded value SHOULD match the token count
+      returned by the provider, or `0` if the entire response was served from a
+      response cache (`gen_ai.response.cached` is `true`), was not received, or
       did not contain token usage.
-
-      Instrumentations SHOULD NOT record this metric when the entire response is
-      served from a response cache (`gen_ai.response.cached` is `true`).
     stability: development
     annotations:
       code_generation:
@@ -221,6 +223,9 @@ metrics:
       - ref_group: attributes.gen_ai.embeddings
       - ref_group: attributes.gen_ai.address_and_port
       - ref_group: attributes.gen_ai.error
+      - ref: gen_ai.response.cached
+        requirement_level:
+          recommended: When the response was served from a response cache.
 metric_refinements:
   - id: openai.gen_ai.client.inference.usage.input_tokens
     ref: gen_ai.client.inference.usage.input_tokens

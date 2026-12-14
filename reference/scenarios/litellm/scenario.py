@@ -469,12 +469,16 @@ def run_chat_cached():
                     ],
                     "gen_ai.output.messages": output_messages,
                 }
+                if resp.model:
+                    metric_attributes["gen_ai.response.model"] = resp.model
                 if is_cached:
                     span.set_attribute("gen_ai.response.cached", True)
                     event_attrs["gen_ai.response.cached"] = True
+                    metric_attributes["gen_ai.response.cached"] = True
+                    _inference_duration.record(time.perf_counter() - start_time, metric_attributes)
+                    _inference_operation_input_tokens.record(0, metric_attributes)
+                    _inference_operation_output_tokens.record(0, metric_attributes)
                 else:
-                    if resp.model:
-                        metric_attributes["gen_ai.response.model"] = resp.model
                     _inference_duration.record(time.perf_counter() - start_time, metric_attributes)
                     assert resp.usage is not None
                     assert resp.usage.prompt_tokens > 0
@@ -568,19 +572,21 @@ def run_chat_streaming_cached():
                     has_output = any(choice.delta.content for choice in chunk.choices)
                     if has_output:
                         output_chunks += 1
-                        if not is_cached:
-                            if chunk_attributes is None:
+                        if output_chunks == 1:
+                            ttfc = received_at - start_time
+                            span.set_attribute("gen_ai.response.time_to_first_chunk", ttfc)
+                            if not is_cached:
                                 chunk_attributes = dict(metric_attributes)
                                 if response_model:
                                     chunk_attributes["gen_ai.response.model"] = response_model
-                                ttfc = received_at - start_time
-                                span.set_attribute("gen_ai.response.time_to_first_chunk", ttfc)
                                 _inference_time_to_first_chunk.record(ttfc, chunk_attributes)
-                            else:
-                                assert previous_output_received_at is not None
-                                _inference_time_per_output_chunk.record(
-                                    received_at - previous_output_received_at, chunk_attributes
-                                )
+                                previous_output_received_at = received_at
+                        elif not is_cached:
+                            assert chunk_attributes is not None
+                            assert previous_output_received_at is not None
+                            _inference_time_per_output_chunk.record(
+                                received_at - previous_output_received_at, chunk_attributes
+                            )
                             previous_output_received_at = received_at
                     for choice in chunk.choices:
                         seen_choice_indexes.add(choice.index)
@@ -603,13 +609,17 @@ def run_chat_streaming_cached():
                     [{"role": "assistant", "parts": [{"type": "text", "content": text}]}],
                 )
 
+                if response_model:
+                    metric_attributes["gen_ai.response.model"] = response_model
                 if is_cached:
                     hit_output_chunks = output_chunks
                     span.set_attribute("gen_ai.response.cached", True)
+                    metric_attributes["gen_ai.response.cached"] = True
+                    _inference_duration.record(time.perf_counter() - start_time, metric_attributes)
+                    _inference_operation_input_tokens.record(0, metric_attributes)
+                    _inference_operation_output_tokens.record(0, metric_attributes)
                 else:
                     miss_output_chunks = output_chunks
-                    if response_model:
-                        metric_attributes["gen_ai.response.model"] = response_model
                     _inference_duration.record(time.perf_counter() - start_time, metric_attributes)
                     assert usage is not None
                     assert usage.prompt_tokens > 0
@@ -681,6 +691,9 @@ def run_embeddings_cached():
                     span.set_attribute("gen_ai.embeddings.dimension.count", len(resp.data[0]["embedding"]))
                 if is_cached:
                     span.set_attribute("gen_ai.response.cached", True)
+                    metric_attributes["gen_ai.response.cached"] = True
+                    _embeddings_duration.record(time.perf_counter() - start_time, metric_attributes)
+                    _embeddings_input_tokens.record(0, metric_attributes)
                 else:
                     assert resp.usage is not None
                     assert resp.usage.prompt_tokens > 0
@@ -706,9 +719,9 @@ def _assert_cached_telemetry(
     stream_output_chunks: int,
     embed_input_tokens: int,
 ) -> None:
-    """Assert cache hits do not emit duplicate metrics or usage attributes on events."""
+    """Assert cached histogram observations, counter/streaming-timing suppression, and event usage omission."""
     metrics_data = metric_reader.get_metrics_data()
-    assert metrics_data is not None, "Expected metrics to be recorded on cache miss"
+    assert metrics_data is not None, "Expected metrics to be recorded"
     points_by_metric = {
         metric.name: list(metric.data.data_points)
         for resource in metrics_data.resource_metrics
@@ -716,23 +729,44 @@ def _assert_cached_telemetry(
         for metric in scope.metrics
     }
 
-    expected_histograms = {
+    expected_operation_histograms = {
         "gen_ai.client.inference.duration": (2, None),
         "gen_ai.client.inference.operation.input_tokens": (2, chat_input_tokens + stream_input_tokens),
         "gen_ai.client.inference.operation.output_tokens": (2, chat_output_tokens + stream_output_tokens),
-        "gen_ai.client.inference.time_to_first_chunk": (1, None),
-        "gen_ai.client.inference.time_per_output_chunk": (stream_output_chunks - 1, None),
         "gen_ai.client.embeddings.duration": (1, None),
         "gen_ai.client.embeddings.operation.input_tokens": (1, embed_input_tokens),
     }
-    for name, (expected_count, expected_sum) in expected_histograms.items():
+    for name, (expected_count, expected_miss_sum) in expected_operation_histograms.items():
+        points = points_by_metric.get(name, [])
+        miss_points = [p for p in points if "gen_ai.response.cached" not in (p.attributes or {})]
+        hit_points = [p for p in points if (p.attributes or {}).get("gen_ai.response.cached") is True]
+        assert len(miss_points) >= 1 and len(hit_points) >= 1 and len(miss_points) + len(hit_points) == len(points), (
+            f"{name}: expected only miss and cached=True points, got "
+            f"{[(dict(p.attributes or {}), p.count, p.sum) for p in points]}"
+        )
+        miss_count = sum(p.count for p in miss_points)
+        hit_count = sum(p.count for p in hit_points)
+        assert miss_count == expected_count, f"{name}: expected {expected_count} miss observation(s), got {miss_count}"
+        assert hit_count == expected_count, f"{name}: expected {expected_count} cached observation(s), got {hit_count}"
+        if expected_miss_sum is not None:
+            miss_sum = sum(p.sum for p in miss_points)
+            hit_sum = sum(p.sum for p in hit_points)
+            assert miss_sum == expected_miss_sum, f"{name}: expected miss sum {expected_miss_sum}, got {miss_sum}"
+            assert hit_sum == 0, f"{name}: expected cached sum 0, got {hit_sum}"
+
+    expected_miss_only_histograms = {
+        "gen_ai.client.inference.time_to_first_chunk": 1,
+        "gen_ai.client.inference.time_per_output_chunk": stream_output_chunks - 1,
+    }
+    for name, expected_count in expected_miss_only_histograms.items():
         points = points_by_metric.get(name, [])
         assert len(points) == 1, f"{name}: expected 1 data point, got {len(points)}"
+        assert "gen_ai.response.cached" not in (points[0].attributes or {}), (
+            f"{name}: streaming timing metric must not record cached observations"
+        )
         assert points[0].count == expected_count, (
             f"{name}: expected {expected_count} observation(s) (miss only), got {points[0].count}"
         )
-        if expected_sum is not None:
-            assert points[0].sum == expected_sum, f"{name}: expected sum {expected_sum}, got {points[0].sum}"
 
     expected_counters = {
         "gen_ai.client.inference.usage.input_tokens": chat_input_tokens + stream_input_tokens,
@@ -741,6 +775,9 @@ def _assert_cached_telemetry(
     for name, expected_total in expected_counters.items():
         points = points_by_metric.get(name, [])
         assert len(points) == 1, f"{name}: expected 1 data point, got {len(points)}"
+        assert "gen_ai.response.cached" not in (points[0].attributes or {}), (
+            f"{name}: counter must not carry gen_ai.response.cached"
+        )
         assert points[0].value == expected_total, f"{name}: expected total {expected_total}, got {points[0].value}"
 
     detail_events = [
