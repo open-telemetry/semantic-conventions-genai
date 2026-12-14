@@ -24,7 +24,7 @@
         },
         "OtherPart": {
             "additionalProperties": true,
-            "description": "Represents a message part that semantic conventions don't document. See\n[Undocumented types](/docs/gen-ai/gen-ai-spans.md#undocumented-types).",
+            "description": "Represents a message part that semantic conventions don't document. See\n[Undocumented types](/docs/README.md#undocumented-types).",
             "properties": {
                 "type": {
                     "const": "_OTHER",
