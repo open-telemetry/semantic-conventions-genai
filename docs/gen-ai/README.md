@@ -26,7 +26,9 @@ Technology specific semantic conventions are defined for the following GenAI sys
 * [Anthropic](./anthropic.md): Semantic Conventions for Anthropic.
 * [Azure AI Inference](./azure-ai-inference.md): Semantic Conventions for Azure AI Inference.
 * [AWS Bedrock](./aws-bedrock.md): Semantic Conventions for AWS Bedrock.
+* [Gemini](./gemini.md): Semantic Conventions for the Gemini Developer API.
 * [OpenAI](./openai.md): Semantic Conventions for OpenAI.
+* [Vertex AI](./vertex-ai.md): Semantic Conventions for Vertex AI.
 
 See also:
 
