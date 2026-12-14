@@ -118,6 +118,7 @@ For more information about the maintainer role, see the [community repository](h
 ### Approvers
 
 - [Aaron Abbott](https://github.com/aabmass), Google
+- [Aditya Reddy](https://github.com/adityareddy-dev), Independent
 - [Alex Hall](https://github.com/alexmojaki), Pydantic
 - [Ankit Singhal](https://github.com/singankit), Microsoft
 - [Dylan Russell](https://github.com/DylanRussell), Google
