@@ -74,7 +74,7 @@ Semantic conventions for individual frameworks MAY specify different span name f
 
 **Entity Associations** The span SHOULD be associated with one of the following entities:
 
-- [`gen_ai.main_agent`](/docs/registry/entities/gen-ai.md#gen-ai-main-agent)
+- [`gen_ai.main_agent`](/docs/gen-ai/registry/entities/gen_ai.main_agent.md)
 
 **Requirement level:** [Recommended](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/signal-requirement-level.md).
 
@@ -262,7 +262,7 @@ Examples include:
 
 **Entity Associations** The span SHOULD be associated with one of the following entities:
 
-- [`gen_ai.main_agent`](/docs/registry/entities/gen-ai.md#gen-ai-main-agent)
+- [`gen_ai.main_agent`](/docs/gen-ai/registry/entities/gen_ai.main_agent.md)
 
 **Requirement level:** [Recommended](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/signal-requirement-level.md).
 
@@ -453,7 +453,7 @@ The skill name SHOULD NOT be appended by itself.
 
 **Entity Associations** The span SHOULD be associated with one of the following entities:
 
-- [`gen_ai.main_agent`](/docs/registry/entities/gen-ai.md#gen-ai-main-agent)
+- [`gen_ai.main_agent`](/docs/gen-ai/registry/entities/gen_ai.main_agent.md)
 
 **Requirement level:** [Recommended](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/signal-requirement-level.md).
 
@@ -660,7 +660,7 @@ The skill name SHOULD NOT be appended without the resource name.
 
 **Entity Associations** The span SHOULD be associated with one of the following entities:
 
-- [`gen_ai.main_agent`](/docs/registry/entities/gen-ai.md#gen-ai-main-agent)
+- [`gen_ai.main_agent`](/docs/gen-ai/registry/entities/gen_ai.main_agent.md)
 
 **Requirement level:** [Recommended](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/signal-requirement-level.md).
 
