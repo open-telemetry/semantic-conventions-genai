@@ -140,6 +140,9 @@ Instead, it SHOULD add MCP-specific attributes to the existing tool execution sp
 Instrumentations that support this behavior MAY provide a configuration
 option to enable it.
 
+Instrumentations SHOULD inject context into the request as described in
+[context propagation](/docs/gen-ai/mcp.md#context-propagation).
+
 **Span name:** MUST follow the overall [guidelines for span names](https://opentelemetry.io/docs/specs/otel/trace/api/#span). It SHOULD be the first of the following for which all attributes are available:
 
 1. `{mcp.method.name} {gen_ai.tool.name}`
@@ -373,6 +376,9 @@ document for details on how to record span status. See also `rpc.status_code` at
 for the details on which values classify as errors.
 
 If the span status is set to `ERROR`, the status description SHOULD match the `JSONRPCError.message` if the message is available.
+
+Instrumentations SHOULD use the context extracted from the request as the parent
+as described in [context propagation](/docs/gen-ai/mcp.md#context-propagation).
 
 **Span name:** MUST follow the overall [guidelines for span names](https://opentelemetry.io/docs/specs/otel/trace/api/#span). It SHOULD be the first of the following for which all attributes are available:
 
