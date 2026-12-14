@@ -179,6 +179,16 @@
       }
     },
     {
+      "id": "genai_expected_attribute_missing",
+      "message": "Span 'execute_tool exec_command bash' (operation 'execute_tool') is missing expected attribute 'gen_ai.authorization.decision.id'",
+      "signal_type": "span",
+      "signal_name": "execute_tool exec_command bash",
+      "context": {
+        "missing_attribute": "gen_ai.authorization.decision.id",
+        "operation": "execute_tool"
+      }
+    },
+    {
       "id": "genai_span_name_format",
       "message": "execute_tool span name should be 'execute_tool exec_command', got 'execute_tool exec_command bash'",
       "signal_type": "span",
@@ -186,6 +196,36 @@
       "context": {
         "expected_form": "execute_tool exec_command",
         "keyed_attr": "gen_ai.tool.name",
+        "operation": "execute_tool"
+      }
+    },
+    {
+      "id": "genai_expected_attribute_missing",
+      "message": "Span 'execute_tool get_weather' (operation 'execute_tool') is missing expected attribute 'gen_ai.authorization.decision.id'",
+      "signal_type": "span",
+      "signal_name": "execute_tool get_weather",
+      "context": {
+        "missing_attribute": "gen_ai.authorization.decision.id",
+        "operation": "execute_tool"
+      }
+    },
+    {
+      "id": "genai_expected_attribute_missing",
+      "message": "Span 'execute_tool transfer_to_agent_b' (operation 'execute_tool') is missing expected attribute 'gen_ai.authorization.decision.id'",
+      "signal_type": "span",
+      "signal_name": "execute_tool transfer_to_agent_b",
+      "context": {
+        "missing_attribute": "gen_ai.authorization.decision.id",
+        "operation": "execute_tool"
+      }
+    },
+    {
+      "id": "genai_expected_attribute_missing",
+      "message": "Span 'execute_tool weather-specialist' (operation 'execute_tool') is missing expected attribute 'gen_ai.authorization.decision.id'",
+      "signal_type": "span",
+      "signal_name": "execute_tool weather-specialist",
+      "context": {
+        "missing_attribute": "gen_ai.authorization.decision.id",
         "operation": "execute_tool"
       }
     },

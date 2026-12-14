@@ -33,5 +33,16 @@
   "events": {},
   "metrics": {},
   "entities": {},
-  "findings": []
+  "findings": [
+    {
+      "id": "genai_expected_attribute_missing",
+      "message": "Span 'execute_tool get_weather' (operation 'execute_tool') is missing expected attribute 'gen_ai.authorization.decision.id'",
+      "signal_type": "span",
+      "signal_name": "execute_tool get_weather",
+      "context": {
+        "missing_attribute": "gen_ai.authorization.decision.id",
+        "operation": "execute_tool"
+      }
+    }
+  ]
 }
