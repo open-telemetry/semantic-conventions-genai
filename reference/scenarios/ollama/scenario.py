@@ -12,7 +12,6 @@ import os
 import threading
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from itertools import pairwise
 from time import perf_counter
 from urllib.parse import urlsplit, urlunsplit
 
@@ -1181,8 +1180,8 @@ def run_chat_streaming(
     arguments - per the chunk definition of the generic attribute, so the
     arrival times are taken from every such chunk, not only text. The
     `time_to_first_chunk` and `time_per_output_chunk` histograms are recorded
-    from the chunk arrival times, also on a failed stream when a chunk
-    arrived, and the usage counts and the native Ollama timings are read from
+    as each chunk arrives, also on a failed stream, and the usage counts and
+    the native Ollama timings are read from
     the final chunk, which carries them like a non-streaming response body.
     When `tools` is passed the request offers the weather tool and the stream
     answers with reasoning followed by a tool call, recorded as reasoning and
@@ -1307,6 +1306,24 @@ def run_chat_streaming(
                     # non-empty output: text, reasoning, or tool-call names
                     # or arguments, per the chunk definition.
                     chunk_times.append(perf_counter())
+                    chunk_metric_attributes = {
+                        "gen_ai.operation.name": "chat",
+                        "gen_ai.provider.name": "ollama",
+                        "gen_ai.request.model": request_model,
+                    }
+                    if host:
+                        chunk_metric_attributes["server.address"] = host
+                    if port is not None:
+                        chunk_metric_attributes["server.port"] = port
+                    if stream_model:
+                        chunk_metric_attributes["gen_ai.response.model"] = stream_model
+                    if len(chunk_times) == 1:
+                        # The metrics note requires the first-chunk point to
+                        # be reported when that chunk is received, not when
+                        # the iteration ends.
+                        _time_to_first_chunk.record(chunk_times[0] - started_at, chunk_metric_attributes)
+                    else:
+                        _time_per_output_chunk.record(chunk_times[-1] - chunk_times[-2], chunk_metric_attributes)
                     if message.content:
                         content_parts.append(message.content)
                     thinking = getattr(message, "thinking", None)
@@ -1338,24 +1355,11 @@ def run_chat_streaming(
                 # to it is preserved on the failed span; it stays unset only
                 # when no chunk was received.
                 span.set_attribute("gen_ai.response.time_to_first_chunk", chunk_times[0] - started_at)
-                # The streaming chunk histograms are recorded whenever a
-                # chunk arrived, including on a failed stream, per their
-                # requirements. The metric refinement carries no error.type:
-                # these points record chunk latencies, not the failure.
-                chunk_metric_attributes = {
-                    "gen_ai.operation.name": "chat",
-                    "gen_ai.provider.name": "ollama",
-                    "gen_ai.request.model": request_model,
-                }
-                if host:
-                    chunk_metric_attributes["server.address"] = host
-                if port is not None:
-                    chunk_metric_attributes["server.port"] = port
-                if stream_model:
-                    chunk_metric_attributes["gen_ai.response.model"] = stream_model
-                _time_to_first_chunk.record(chunk_times[0] - started_at, chunk_metric_attributes)
-                for previous, current in pairwise(chunk_times):
-                    _time_per_output_chunk.record(current - previous, chunk_metric_attributes)
+                # The streaming chunk histograms were already recorded as
+                # each chunk arrived inside the loop, so nothing is recorded
+                # here: the chunk latency points carry no failure marking,
+                # and the error is carried by the span, the duration and
+                # per-operation token histograms, and the exception event.
             span.set_status(StatusCode.ERROR, str(exc))
             metric_attributes = {
                 "gen_ai.operation.name": "chat",
@@ -1477,13 +1481,10 @@ def run_chat_streaming(
                 _input_tokens.add(input_tokens, {**metric_attributes, "gen_ai.token.modality": "unknown"})
             if output_tokens:
                 _output_tokens.add(output_tokens, {**metric_attributes, "gen_ai.token.modality": "unknown"})
-            if chunk_times:
-                # The streaming chunk histograms follow the chunk definition
-                # of gen_ai.response.time_to_first_chunk and are only
-                # recorded when the stream delivered chunks with output.
-                _time_to_first_chunk.record(chunk_times[0] - started_at, metric_attributes)
-                for previous, current in pairwise(chunk_times):
-                    _time_per_output_chunk.record(current - previous, metric_attributes)
+            # The streaming chunk histograms were recorded as each chunk
+            # arrived inside the loop, so nothing is recorded here; the
+            # premature-end error.type is carried by the duration and
+            # per-operation token histograms only.
 
             content = "".join(content_parts)
             output_parts = []
