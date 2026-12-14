@@ -1065,7 +1065,7 @@ classify the failure.
 | `gen_ai.execute_tool.duration` | Histogram | `s` | The duration of a single tool execution. [1] | ![Development](https://img.shields.io/badge/-development-blue) | |
 
 **[1]:** Instrumentation that can reliably bound a single tool call SHOULD
-record this metric for every tool execution they can observe.
+record this metric for every `execute_tool` operation they can observe.
 
 When this metric is reported alongside a `gen_ai.execute_tool` span,
 the metric value SHOULD be the same as the span duration.

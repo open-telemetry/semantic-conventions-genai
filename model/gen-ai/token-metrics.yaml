@@ -25,10 +25,7 @@ metrics:
       code_generation:
         metric_value_type: int
     attributes:
-      - ref_group: metric_attributes.gen_ai
       - ref_group: metric_attributes.gen_ai.inference
-      - ref: gen_ai.operation.name
-        examples: ["chat", "generate_content"]
       - ref: gen_ai.token.modality
         requirement_level: required
       - ref_group: attributes.gen_ai.error
@@ -43,10 +40,7 @@ metrics:
       code_generation:
         metric_value_type: int
     attributes:
-      - ref_group: metric_attributes.gen_ai
       - ref_group: metric_attributes.gen_ai.inference
-      - ref: gen_ai.operation.name
-        examples: ["chat", "generate_content"]
       - ref: gen_ai.token.modality
         requirement_level: required
       - ref_group: attributes.gen_ai.error
@@ -69,10 +63,7 @@ metrics:
       code_generation:
         metric_value_type: int
     attributes:
-      - ref_group: metric_attributes.gen_ai
       - ref_group: metric_attributes.gen_ai.inference
-      - ref: gen_ai.operation.name
-        examples: ["chat", "generate_content"]
       - ref: gen_ai.token.modality
         requirement_level: required
       - ref_group: attributes.gen_ai.error
@@ -95,10 +86,7 @@ metrics:
       code_generation:
         metric_value_type: int
     attributes:
-      - ref_group: metric_attributes.gen_ai
       - ref_group: metric_attributes.gen_ai.inference
-      - ref: gen_ai.operation.name
-        examples: ["chat", "generate_content"]
       - ref: gen_ai.token.modality
         requirement_level: required
       - ref_group: attributes.gen_ai.error
@@ -118,10 +106,7 @@ metrics:
       code_generation:
         metric_value_type: int
     attributes:
-      - ref_group: metric_attributes.gen_ai
       - ref_group: metric_attributes.gen_ai.inference
-      - ref: gen_ai.operation.name
-        examples: ["chat", "generate_content"]
       - ref_group: attributes.gen_ai.error
 
   - name: gen_ai.client.inference.operation.input_tokens
@@ -152,10 +137,7 @@ metrics:
         explicit_bucket_boundaries: [1, 4, 16, 64, 256, 1024, 4096, 16384, 65536, 262144, 1048576, 4194304, 16777216, 67108864]
         metric_value_type: int
     attributes:
-      - ref_group: metric_attributes.gen_ai
       - ref_group: metric_attributes.gen_ai.inference
-      - ref: gen_ai.operation.name
-        examples: ["chat", "generate_content"]
       - ref_group: attributes.gen_ai.error
   - name: gen_ai.client.inference.operation.output_tokens
     requirement_level: recommended
@@ -169,10 +151,7 @@ metrics:
         explicit_bucket_boundaries: [1, 4, 16, 64, 256, 1024, 4096, 16384, 65536, 262144, 1048576, 4194304, 16777216, 67108864]
         metric_value_type: int
     attributes:
-      - ref_group: metric_attributes.gen_ai
       - ref_group: metric_attributes.gen_ai.inference
-      - ref: gen_ai.operation.name
-        examples: ["chat", "generate_content"]
       - ref_group: attributes.gen_ai.error
   - name: gen_ai.client.embeddings.operation.input_tokens
     requirement_level: recommended
