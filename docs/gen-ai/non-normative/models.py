@@ -727,10 +727,10 @@ class ToolCallResult(BaseModel):
         default=None,
         description=(
             "The whole tool call result, or the structured data returned alongside `parts`. "
-            "If the result can't be an object at the point where the instrumentation reads it (for example, "
-            "it can only be a string or content blocks), instrumentations SHOULD try to deserialize a string "
-            "result and otherwise record it as is. If it can be an object, instrumentations SHOULD NOT "
-            "deserialize string results. Text content blocks are recorded in `parts` without deserializing."
+            "If the instrumented library represents tool call results only as strings or content blocks, "
+            "instrumentations SHOULD do the best effort to deserialize a string result and otherwise record "
+            "it as is. Otherwise, instrumentations SHOULD NOT deserialize string results. "
+            "Text content blocks are recorded in `parts` without deserializing."
         ),
     )
     parts: Optional[List[MessagePart]] = Field(

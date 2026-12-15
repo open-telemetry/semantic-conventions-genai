@@ -181,7 +181,7 @@ It's an object with the result recorded in `value`, as message parts in
 `parts`, or both. Instrumentations SHOULD set at least one of them.
 See [examples](/docs/gen-ai/non-normative/examples-llm-calls.md#tool-call-results).
 
-Instrumentations SHOULD set `value` to null when the tool returns null or
+Instrumentations MAY set `value` to null when the tool returns null or
 no value.
 
 See [Recording content on attributes](/docs/README.md#recording-content-on-attributes)
@@ -363,7 +363,7 @@ It's an object with the result recorded in `value`, as message parts in
 `parts`, or both. Instrumentations SHOULD set at least one of them.
 See [examples](/docs/gen-ai/non-normative/examples-llm-calls.md#tool-call-results).
 
-Instrumentations SHOULD set `value` to null when the tool returns null or
+Instrumentations MAY set `value` to null when the tool returns null or
 no value.
 
 See [Recording content on attributes](/docs/README.md#recording-content-on-attributes)
@@ -565,7 +565,7 @@ It's an object with the result recorded in `value`, as message parts in
 `parts`, or both. Instrumentations SHOULD set at least one of them.
 See [examples](/docs/gen-ai/non-normative/examples-llm-calls.md#tool-call-results).
 
-Instrumentations SHOULD set `value` to null when the tool returns null or
+Instrumentations MAY set `value` to null when the tool returns null or
 no value.
 
 See [Recording content on attributes](/docs/README.md#recording-content-on-attributes)
@@ -760,7 +760,7 @@ It's an object with the result recorded in `value`, as message parts in
 `parts`, or both. Instrumentations SHOULD set at least one of them.
 See [examples](/docs/gen-ai/non-normative/examples-llm-calls.md#tool-call-results).
 
-Instrumentations SHOULD set `value` to null when the tool returns null or
+Instrumentations MAY set `value` to null when the tool returns null or
 no value.
 
 See [Recording content on attributes](/docs/README.md#recording-content-on-attributes)
@@ -987,7 +987,7 @@ It's an object with the result recorded in `value`, as message parts in
 `parts`, or both. Instrumentations SHOULD set at least one of them.
 See [examples](/docs/gen-ai/non-normative/examples-llm-calls.md#tool-call-results).
 
-Instrumentations SHOULD set `value` to null when the tool returns null or
+Instrumentations MAY set `value` to null when the tool returns null or
 no value.
 
 See [Recording content on attributes](/docs/README.md#recording-content-on-attributes)
