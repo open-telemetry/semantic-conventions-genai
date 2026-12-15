@@ -330,6 +330,7 @@ def run_chat_streaming_close(handler, client, *, close_early=True):
         inv.max_tokens = request_max_tokens
         inv.input_messages = [InputMessage(role="user", parts=[Text(content=messages[0]["content"])])]
         text = ""
+        cache_creation = None
         started_at = perf_counter()
         stream = ObservedStream(
             client.messages.stream(model=request_model, max_tokens=request_max_tokens, messages=messages)
@@ -348,6 +349,7 @@ def run_chat_streaming_close(handler, client, *, close_early=True):
                         inv.cache_read_input_tokens = cache_read or None
                         if cache_write:
                             inv.attributes["gen_ai.usage.cache_write.input_tokens"] = cache_write
+                        cache_creation = message.usage.cache_creation
                         inv.output_tokens = message.usage.output_tokens
                     elif event.type == "message_delta":
                         if event.delta.stop_reason:
@@ -366,13 +368,13 @@ def run_chat_streaming_close(handler, client, *, close_early=True):
                 inv.finish_reasons = [stream.finish_reason]
             if text:
                 inv.output_messages = [OutputMessage(role="assistant", parts=[Text(content=text)])]
-            record_inference_usage(inv, request_model, host, port, error=stream.error)
+            record_inference_usage(inv, request_model, host, port, error=stream.error, cache_creation=cache_creation)
             print(f"    -> {inv.finish_reasons[0]}, input tokens: {inv.input_tokens}")
 
 
 def run_chat_streaming_checks():
     """Check stream endings and first-chunk timing through the SDK."""
-    from unittest.mock import patch
+    from unittest.mock import call, patch
 
     import httpx2
     from opentelemetry.sdk._logs import LoggerProvider
@@ -382,7 +384,7 @@ def run_chat_streaming_checks():
     from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
     from opentelemetry.util.genai.handler import TelemetryHandler
 
-    def check_stream(*, close_early=False, stop_reason=None, stream_error=False, include_text=True):
+    def check_stream(*, close_early=False, stop_reason=None, stream_error=False, include_text=True, cache_write=False):
         observed = []
         responses = []
         now = 0.0
@@ -395,6 +397,10 @@ def run_chat_streaming_checks():
 
         def events():
             nonlocal now
+            usage = {"input_tokens": 10, "output_tokens": 1, "cache_read_input_tokens": 2}
+            if cache_write:
+                usage["cache_creation_input_tokens"] = 5
+                usage["cache_creation"] = {"ephemeral_5m_input_tokens": 3, "ephemeral_1h_input_tokens": 2}
             payloads = [
                 {
                     "type": "message_start",
@@ -405,7 +411,7 @@ def run_chat_streaming_checks():
                         "model": "claude-sonnet-4-20250514",
                         "content": [],
                         "stop_reason": None,
-                        "usage": {"input_tokens": 10, "output_tokens": 1, "cache_read_input_tokens": 2},
+                        "usage": usage,
                     },
                 },
                 {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}},
@@ -458,6 +464,7 @@ def run_chat_streaming_checks():
                 patch(f"{__name__}._operation_output_tokens") as output_histogram,
                 patch(f"{__name__}._input_tokens") as input_counter,
                 patch(f"{__name__}._output_tokens") as output_counter,
+                patch(f"{__name__}._cache_write_input_tokens") as cache_write_counter,
                 anthropic.Anthropic(
                     api_key="mock-key",
                     base_url=MOCK_BASE_URL,
@@ -499,7 +506,8 @@ def run_chat_streaming_checks():
             else:
                 assert "gen_ai.response.time_to_first_chunk" not in span.attributes
                 histogram.record.assert_not_called()
-            assert span.attributes["gen_ai.usage.input_tokens"] == 12
+            input_tokens = 17 if cache_write else 12
+            assert span.attributes["gen_ai.usage.input_tokens"] == input_tokens
             assert span.attributes["gen_ai.usage.output_tokens"] == (1 if close_early else 3)
             assert span.status.status_code == (StatusCode.ERROR if stream_error else StatusCode.UNSET)
             assert ("error.type" in span.attributes) == stream_error
@@ -515,10 +523,18 @@ def run_chat_streaming_checks():
             if stream_error:
                 attributes["error.type"] = span.attributes["error.type"]
             counter_attributes = {**attributes, "gen_ai.token.modality": "unknown"}
-            input_histogram.record.assert_called_once_with(12, attributes)
+            input_histogram.record.assert_called_once_with(input_tokens, attributes)
             output_histogram.record.assert_called_once_with(1 if close_early else 3, attributes)
-            input_counter.add.assert_called_once_with(12, counter_attributes)
+            input_counter.add.assert_called_once_with(input_tokens, counter_attributes)
             output_counter.add.assert_called_once_with(1 if close_early else 3, counter_attributes)
+            if cache_write:
+                assert span.attributes["gen_ai.usage.cache_write.input_tokens"] == 5
+                assert cache_write_counter.add.call_args_list == [
+                    call(3, {**counter_attributes, "gen_ai.token.cache_ttl": "5m"}),
+                    call(2, {**counter_attributes, "gen_ai.token.cache_ttl": "1h"}),
+                ]
+            else:
+                cache_write_counter.add.assert_not_called()
         finally:
             tracer_provider.shutdown()
             meter_provider.shutdown()
@@ -530,6 +546,7 @@ def run_chat_streaming_checks():
     check_stream(stream_error=True)
     check_stream(stop_reason="end_turn", stream_error=True)
     check_stream(stop_reason="end_turn", include_text=False)
+    check_stream(close_early=True, cache_write=True)
     print("    -> chat streaming checks passed")
 
 
