@@ -12,7 +12,9 @@ events:
       detections.
 
       This event SHOULD be parented to the agent operation span being
-      evaluated (`gen_ai.invoke_agent`, `gen_ai.execute_tool`, etc.) or to a
+      evaluated (for example `gen_ai.client.invoke_agent` for a remote agent
+      invocation, `gen_ai.invoke_agent.internal` for an in-process agent
+      invocation, or `gen_ai.execute_tool`) or to a
       separately-scoped enforcement span owned by the detection layer when
       the detection happened outside a provider span (e.g. forward proxy,
       MCP proxy, CI wrapper).
