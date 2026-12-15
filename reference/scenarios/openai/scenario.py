@@ -717,17 +717,14 @@ def run_responses_continuation_reference(client):
         output_messages = responses_output_messages(response)
         if output_messages:
             span.set_attribute("gen_ai.output.messages", output_messages)
-        usage = {}
-        if response.usage:
-            usage["gen_ai.usage.input_tokens"] = response.usage.input_tokens
-            usage["gen_ai.usage.output_tokens"] = response.usage.output_tokens
+        usage = responses_usage_attributes(response)
         for attr, value in usage.items():
             span.set_attribute(attr, value)
         metric_attributes = usage_metric_attributes(request_model, response.model, host, port)
         if response.service_tier is not None:
             span.set_attribute("gen_ai.response.service_tier", response.service_tier)
             metric_attributes["gen_ai.response.service_tier"] = response.service_tier
-        record_inference_usage(usage, metric_attributes)
+        record_inference_usage(usage, metric_attributes, cache_write_by_ttl=responses_cache_write_by_ttl(response))
 
         event_attrs = {
             "gen_ai.operation.name": "chat",
@@ -821,17 +818,14 @@ def run_responses_roleless_tool_items_reference(client):
         output_messages = responses_output_messages(response)
         if output_messages:
             span.set_attribute("gen_ai.output.messages", output_messages)
-        usage = {}
-        if response.usage:
-            usage["gen_ai.usage.input_tokens"] = response.usage.input_tokens
-            usage["gen_ai.usage.output_tokens"] = response.usage.output_tokens
+        usage = responses_usage_attributes(response)
         for attr, value in usage.items():
             span.set_attribute(attr, value)
         metric_attributes = usage_metric_attributes(request_model, response.model, host, port)
         if response.service_tier is not None:
             span.set_attribute("gen_ai.response.service_tier", response.service_tier)
             metric_attributes["gen_ai.response.service_tier"] = response.service_tier
-        record_inference_usage(usage, metric_attributes)
+        record_inference_usage(usage, metric_attributes, cache_write_by_ttl=responses_cache_write_by_ttl(response))
         print(f"    -> {response.output_text[:60]}")
 
 
@@ -1743,17 +1737,14 @@ def run_responses_with_prompt_template_reference(client):
                     }
                 ],
             )
-        usage = {}
-        if resp.usage:
-            usage["gen_ai.usage.input_tokens"] = resp.usage.input_tokens
-            usage["gen_ai.usage.output_tokens"] = resp.usage.output_tokens
+        usage = responses_usage_attributes(resp)
         for attr, value in usage.items():
             span.set_attribute(attr, value)
         metric_attributes = usage_metric_attributes(request_model, resp.model, host, port)
         if resp.service_tier is not None:
             span.set_attribute("gen_ai.response.service_tier", resp.service_tier)
             metric_attributes["gen_ai.response.service_tier"] = resp.service_tier
-        record_inference_usage(usage, metric_attributes)
+        record_inference_usage(usage, metric_attributes, cache_write_by_ttl=responses_cache_write_by_ttl(resp))
         finish_reason = responses_finish_reason(resp)
         if finish_reason is not None:
             span.set_attribute("gen_ai.response.finish_reasons", [finish_reason])
@@ -2221,6 +2212,22 @@ def run_cache_write_ttl_checks():
     print("    -> cache write TTL checks passed")
 
 
+def run_with_cache_write_ttl_check(scenario, client):
+    """Run a Responses scenario and check its cache writes were recorded once per TTL.
+
+    The mock reports 8 cache-write tokens: 5 with a 30m TTL and 3 with a 12h TTL.
+    """
+    from unittest.mock import patch
+
+    with patch(f"{__name__}._cache_write_input_tokens", wraps=_cache_write_input_tokens) as counter:
+        scenario(client)
+    recorded = sorted(
+        (recorded_call.args[1].get("gen_ai.token.cache_ttl"), recorded_call.args[0])
+        for recorded_call in counter.add.call_args_list
+    )
+    assert recorded == [("12h", 3), ("30m", 5)], (scenario.__name__, recorded)
+
+
 def main(*, caller_close=False):
     print("=== Reference Implementation: OpenAI Reference Implementation ===")
 
@@ -2243,15 +2250,15 @@ def main(*, caller_close=False):
     run_chat_reference(client)
     run_chat_error_reference()
     run_chat_parse_error_reference()
-    run_responses_compaction_reference(client)
-    run_responses_continuation_reference(client)
-    run_responses_roleless_tool_items_reference(client)
+    run_with_cache_write_ttl_check(run_responses_compaction_reference, client)
+    run_with_cache_write_ttl_check(run_responses_continuation_reference, client)
+    run_with_cache_write_ttl_check(run_responses_roleless_tool_items_reference, client)
     run_chat_streaming_reference(client)
     run_chat_tool_call_reference(client)
     run_chat_with_document_input_reference(client)
     run_chat_image_reference(client)
     run_chat_audio_reference(client)
-    run_responses_with_prompt_template_reference(client)
+    run_with_cache_write_ttl_check(run_responses_with_prompt_template_reference, client)
     run_fetch_response_reference(client)
     run_fetch_response_with_tools_reference()
     run_fetch_response_error_reference()
