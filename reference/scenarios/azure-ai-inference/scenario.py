@@ -4,7 +4,7 @@ import os
 import time
 from contextlib import contextmanager
 
-from opentelemetry._logs import SeverityNumber
+from opentelemetry.logs import SeverityNumber
 from opentelemetry.trace import SpanKind, StatusCode
 from reference_shared import (
     flush_and_shutdown,
@@ -67,14 +67,19 @@ def _inference_token_metrics(span, span_attributes):
     try:
         yield metric
     except Exception as exc:
-        error_type = type(exc).__qualname__
+        error_type = f"{type(exc).__module__}.{type(exc).__qualname__}"
         span.set_attribute("error.type", error_type)
         metric["attributes"]["error.type"] = error_type
+        reference_event_logger().emit(
+            event_name="gen_ai.client.inference.exception",
+            severity_number=SeverityNumber.WARN,
+            exception=exc,
+        )
         raise
     finally:
         usage = metric["usage"]
-        _operation_input_tokens.record((usage.prompt_tokens if usage else None) or 0, metric["attributes"])
-        _operation_output_tokens.record((usage.completion_tokens if usage else None) or 0, metric["attributes"])
+        _operation_input_tokens.record(usage.prompt_tokens if usage else 0, metric["attributes"])
+        _operation_output_tokens.record(usage.completion_tokens if usage else 0, metric["attributes"])
 
 
 def run_chat_reference(client):
@@ -95,7 +100,7 @@ def run_chat_reference(client):
         span_attributes["server.port"] = port
     with (
         _reference_tracer.start_as_current_span(
-            "chat gpt-4o-mini", kind=SpanKind.CLIENT, attributes=span_attributes
+            "chat gpt-4o-mini", kind=SpanKind.CLIENT, attributes=span_attributes, record_exception=False
         ) as span,
         _inference_token_metrics(span, span_attributes) as metric,
     ):
@@ -183,7 +188,7 @@ def run_chat_tool_call_reference(client):
         span_attributes_2["server.port"] = port
     with (
         _reference_tracer.start_as_current_span(
-            "chat gpt-4o-mini", kind=SpanKind.CLIENT, attributes=span_attributes_2
+            "chat gpt-4o-mini", kind=SpanKind.CLIENT, attributes=span_attributes_2, record_exception=False
         ) as span,
         _inference_token_metrics(span, span_attributes_2) as metric,
     ):
@@ -237,7 +242,10 @@ def run_chat_streaming_reference(client):
         span_attributes_3["server.port"] = port
     with (
         _reference_tracer.start_as_current_span(
-            "chat gpt-4o-mini", kind=SpanKind.CLIENT, attributes={**span_attributes_3, "gen_ai.request.stream": True}
+            "chat gpt-4o-mini",
+            kind=SpanKind.CLIENT,
+            attributes={**span_attributes_3, "gen_ai.request.stream": True},
+            record_exception=False,
         ) as span,
         _inference_token_metrics(span, span_attributes_3) as metric,
         client.complete(
@@ -285,11 +293,17 @@ def run_chat_streaming_reference(client):
 def check_streaming_usage_on_error():
     """Keep the last usage update if the next SSE read fails before [DONE]."""
     import json
+    from contextlib import ExitStack
     from unittest.mock import MagicMock, patch
 
     from azure.ai.inference import ChatCompletionsClient
     from azure.core.credentials import AzureKeyCredential
     from azure.core.exceptions import ServiceResponseError
+    from opentelemetry.sdk.logs import LoggerProvider
+    from opentelemetry.sdk.logs.export import InMemoryLogRecordExporter, SimpleLogRecordProcessor
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
     def interrupted_stream():
         for output_tokens in (2, 9):
@@ -308,13 +322,24 @@ def check_streaming_usage_on_error():
     response.status_code = 200
     response.headers = {"content-type": "text/event-stream"}
     response.iter_bytes.return_value = interrupted_stream()
+    span_exporter = InMemorySpanExporter()
+    tracer_provider = TracerProvider()
+    tracer_provider.add_span_processor(SimpleSpanProcessor(span_exporter))
+    log_exporter = InMemoryLogRecordExporter()
+    logger_provider = LoggerProvider()
+    logger_provider.add_log_record_processor(SimpleLogRecordProcessor(log_exporter))
     with (
+        ExitStack() as cleanup,
         ChatCompletionsClient(
             endpoint=MOCK_BASE_URL, credential=AzureKeyCredential("mock-key"), transport=transport
         ) as client,
+        patch(f"{__name__}._reference_tracer", tracer_provider.get_tracer("gen_ai.reference")),
+        patch(f"{__name__}.reference_event_logger", return_value=logger_provider.get_logger("gen_ai.reference")),
         patch.object(_operation_input_tokens, "record") as record_input,
         patch.object(_operation_output_tokens, "record") as record_output,
     ):
+        cleanup.callback(tracer_provider.shutdown)
+        cleanup.callback(logger_provider.shutdown)
         try:
             run_chat_streaming_reference(client)
         except ServiceResponseError:
@@ -323,11 +348,23 @@ def check_streaming_usage_on_error():
             raise AssertionError("Expected the SDK to propagate the stream error")
 
     response.close.assert_called_once()
+    error_type = "azure.core.exceptions.ServiceResponseError"
+    (span,) = span_exporter.get_finished_spans()
+    assert span.status.status_code == StatusCode.ERROR
+    assert span.attributes["error.type"] == error_type
+    assert not any(event.name == "exception" for event in span.events)
+    (recorded_log,) = log_exporter.get_finished_logs()
+    log = recorded_log.log_record
+    assert log.event_name == "gen_ai.client.inference.exception"
+    assert log.severity_number == SeverityNumber.WARN
+    assert log.trace_id == span.context.trace_id
+    assert log.span_id == span.context.span_id
+    assert log.attributes["exception.type"] == error_type
     for record, expected in ((record_input, 17), (record_output, 9)):
         record.assert_called_once()
         count, attributes = record.call_args.args
         assert count == expected, (count, expected)
-        assert attributes["error.type"] == "ServiceResponseError"
+        assert attributes["error.type"] == error_type
         assert attributes["gen_ai.response.model"] == "gpt-4o-mini-2024-07-18"
 
 
