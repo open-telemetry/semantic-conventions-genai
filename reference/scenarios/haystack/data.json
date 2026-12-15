@@ -1,5 +1,9 @@
 {
   "spans": {
+    "gen_ai.invoke_agent.internal": [
+      "gen_ai.agent.invocation.root",
+      "gen_ai.operation.name"
+    ],
     "gen_ai.retrieval": [
       "gen_ai.operation.name",
       "gen_ai.retrieval.documents",
@@ -9,6 +13,10 @@
   },
   "events": {},
   "metrics": {
+    "gen_ai.invoke_agent.duration": [
+      "gen_ai.agent.invocation.root",
+      "gen_ai.operation.name"
+    ],
     "gen_ai.retrieval.duration": [
       "gen_ai.operation.name"
     ]
