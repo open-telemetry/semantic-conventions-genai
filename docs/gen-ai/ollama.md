@@ -137,8 +137,7 @@ When the operation fails through an exception, `error.type` records the canonica
 name of the exception raised by the client library: a refused connection reports
 the builtin `ConnectionError`, which `ollama-python` raises in place of the
 underlying `httpx.ConnectError`, a non-2xx status is collapsed by `ollama-python`
-into
-`ResponseError`, and a mid-stream transport failure reports the transport
+into `ResponseError`, and a mid-stream transport failure reports the transport
 exception raised at that point. The names follow the client library's exception
 hierarchy, so the reference conformance suite pins only the deterministic
 `ResponseError` case and asserts presence for the transport-dependent ones.
