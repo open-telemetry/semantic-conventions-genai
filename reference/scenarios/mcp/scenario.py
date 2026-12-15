@@ -23,7 +23,7 @@ from mcp.shared._otel import extract_trace_context
 from mcp.shared.exceptions import MCPError
 from mcp.shared.jsonrpc_dispatcher import JSONRPCDispatcher
 from mcp.shared.message import SessionMessage
-from mcp_types import INVALID_PARAMS, CallToolResult
+from mcp_types import INVALID_PARAMS, CallToolResult, Implementation
 from opentelemetry import trace
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
@@ -135,6 +135,14 @@ class ReferenceMCPServerMiddleware(ServerMiddleware[Any]):
             if ctx.request.client:
                 span_attrs["client.address"] = ctx.request.client.host
                 span_attrs["client.port"] = ctx.request.client.port
+        # The client describes itself in `initialize` (or in the per-request
+        # clientInfo metadata on stateless protocol versions); the SDK keeps it
+        # on the connection.
+        client_params = ctx.session.client_params
+        if client_params is not None:
+            span_attrs["mcp.client.name"] = client_params.client_info.name
+            if client_params.client_info.version:
+                span_attrs["mcp.client.version"] = client_params.client_info.version
 
         start_time = time.perf_counter()
         with _reference_tracer.start_as_current_span(
@@ -253,6 +261,9 @@ async def _serve_mcp(mcp_server: MCPServer) -> AsyncIterator[str]:
         await serving
 
 
+_CLIENT_INFO = Implementation(name="weather-agent", version="1.2.0")
+
+
 class ReferenceMCPClientSession(ClientSession):
     """MCP client session that emits `mcp.client` spans and `mcp.client.operation.duration` per request."""
 
@@ -265,7 +276,7 @@ class ReferenceMCPClientSession(ClientSession):
         host: str | None,
         port: int | None,
     ) -> None:
-        super().__init__(read_stream, write_stream)
+        super().__init__(read_stream, write_stream, client_info=_CLIENT_INFO)
         self._transport = transport
         self._host = host
         self._port = port
@@ -522,6 +533,12 @@ def main() -> None:
         if s.parent
     }
     assert client_ids == server_ids, f"Mismatched client/server request IDs: {client_ids} != {server_ids}"
+
+    for server_span in server_spans:
+        assert server_span.attributes["mcp.client.name"] == _CLIENT_INFO.name
+        assert server_span.attributes["mcp.client.version"] == _CLIENT_INFO.version
+    for client_span in client_spans:
+        assert "mcp.client.name" not in client_span.attributes
 
     prompt_spans = [s for s in finished_spans if s.attributes and s.attributes.get("mcp.method.name") == "prompts/get"]
     assert len(prompt_spans) == 2, f"Expected client and server prompts/get spans, got {len(prompt_spans)}"
