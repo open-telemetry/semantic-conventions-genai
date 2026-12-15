@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=../case.schema.json
+description: Null optional properties are accepted, while a null `type` discriminator is reported as missing
+schema: gen-ai-input-messages.json
+document: [
+  {
+    "role": "user",
+    "name": null,
+    "parts": [
+      { "type": "text", "content": null },
+      { "type": "tool_call", "id": null, "name": "get_weather", "arguments": null },
+      { "type": "tool_call_response", "id": null, "response": null },
+      { "type": "blob", "modality": "image", "mime_type": null, "content": null },
+      { "type": "uri", "modality": "image", "mime_type": null, "uri": null },
+      { "type": "server_tool_call", "id": null, "name": null, "server_tool_call": null },
+      { "type": null, "content": "hi" }
+    ]
+  },
+  { "role": "assistant", "parts": null }
+]
+# Regenerate with `uv run pytest --update-snapshots`, do not edit by hand.
+errors:
+  - path: $[0].parts[6]
+    keyword: required
+    message: "'type' is a required property"
