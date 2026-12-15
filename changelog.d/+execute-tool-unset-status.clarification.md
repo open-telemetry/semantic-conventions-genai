@@ -1,0 +1,1 @@
+Clarify that a receiver must not read an unset `gen_ai.execute_tool` span status and a missing `error.type` as success unless the instrumentation records failures and the pipeline preserves those signals.

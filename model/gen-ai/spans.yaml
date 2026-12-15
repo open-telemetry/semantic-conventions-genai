@@ -936,6 +936,11 @@ spans:
 
       `gen_ai.operation.name` SHOULD be `execute_tool`.
 
+      A receiver SHOULD NOT read an unset span status and the absence of `error.type`
+      as success unless it can rely on the instrumentation to record failures and on
+      the pipeline to preserve those signals: a dropped or never captured error leaves
+      the same bytes as a success.
+
       GenAI instrumentations that can instrument tool execution calls SHOULD do so,
       unless another instrumentation can reliably cover all supported tool types.
       MCP tool executions may also be traced by the
