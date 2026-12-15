@@ -229,6 +229,12 @@ spans:
       automatic retries, until the response is fully received or the operation fails
       or is cancelled.
 
+      For streaming responses, the span ends when the stream completes, fails, or is
+      closed by the caller. Instrumentation SHOULD set the `gen_ai.usage.*` attributes
+      from the token usage the provider reported before then, including usage reported
+      after the last output chunk. If the stream ends early, these counts can be lower
+      than the tokens actually used.
+
       One client call may involve multiple inference operations. The model provider,
       when instrumented, may record them as nested client inference spans or other
       spans describing its internal processing.
