@@ -214,7 +214,7 @@ Instrumentations SHOULD set this attribute when the first chunk is received and 
 **[28] `gen_ai.usage.image.output_tokens`:** The value SHOULD be included in `gen_ai.usage.output_tokens`.
 
 **[29] `gen_ai.usage.input_tokens`:** Anthropic `input_tokens` excludes cached tokens. Compute:
-`gen_ai.usage.input_tokens = input_tokens + cache_read_input_tokens + cache_write_input_tokens`
+`gen_ai.usage.input_tokens = input_tokens + cache_read_input_tokens + cache_creation_input_tokens`
 
 The same tokens can be reported on multiple types of spans. See
 [how to aggregate token usage](/docs/README.md#how-to-aggregate-token-usage).
