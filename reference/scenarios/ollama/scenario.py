@@ -629,6 +629,7 @@ def run_chat(client, base_url, *, expect_error=False, capture_mode=None, seed=42
             failure = exc
             elapsed = perf_counter() - started_at
             error_type = type(exc).__name__
+            exception_type = f"{type(exc).__module__}.{type(exc).__qualname__}"
             span.set_attribute("error.type", error_type)
             # The operation ended before any generation existed, so the
             # finish-reason guidance requires an "error" entry.
@@ -654,7 +655,7 @@ def run_chat(client, base_url, *, expect_error=False, capture_mode=None, seed=42
                 severity_number=SeverityNumber.WARN,
                 body="Inference operation failed",
                 attributes={
-                    "exception.type": error_type,
+                    "exception.type": exception_type,
                     "exception.message": str(exc),
                     "exception.stacktrace": traceback.format_exc(),
                 },
@@ -853,6 +854,7 @@ def run_chat_with_tools(client, base_url, *, capture_mode=None, seed=43):
             failure = exc
             elapsed = perf_counter() - started_at
             error_type = type(exc).__name__
+            exception_type = f"{type(exc).__module__}.{type(exc).__qualname__}"
             span.set_attribute("error.type", error_type)
             span.set_attribute("gen_ai.response.finish_reasons", ["error"])
             span.set_status(StatusCode.ERROR, str(exc))
@@ -874,7 +876,7 @@ def run_chat_with_tools(client, base_url, *, capture_mode=None, seed=43):
                 severity_number=SeverityNumber.WARN,
                 body="Inference operation failed",
                 attributes={
-                    "exception.type": error_type,
+                    "exception.type": exception_type,
                     "exception.message": str(exc),
                     "exception.stacktrace": traceback.format_exc(),
                 },
@@ -1070,6 +1072,7 @@ def run_chat_formatted(client, base_url):
             failure = exc
             elapsed = perf_counter() - started_at
             error_type = type(exc).__name__
+            exception_type = f"{type(exc).__module__}.{type(exc).__qualname__}"
             span.set_attribute("error.type", error_type)
             span.set_attribute("gen_ai.response.finish_reasons", ["error"])
             span.set_status(StatusCode.ERROR, str(exc))
@@ -1091,7 +1094,7 @@ def run_chat_formatted(client, base_url):
                 severity_number=SeverityNumber.WARN,
                 body="Inference operation failed",
                 attributes={
-                    "exception.type": error_type,
+                    "exception.type": exception_type,
                     "exception.message": str(exc),
                     "exception.stacktrace": traceback.format_exc(),
                 },
@@ -1361,7 +1364,11 @@ def run_chat_streaming(
                     if len(chunk_times) == 1:
                         # The metrics note requires the first-chunk point to
                         # be reported when that chunk is received, not when
-                        # the iteration ends.
+                        # the iteration ends, and the registry requires the
+                        # span attribute to be set when the first chunk is
+                        # received, so the active span carries the measured
+                        # latency for the rest of the stream.
+                        span.set_attribute("gen_ai.response.time_to_first_chunk", chunk_times[0] - started_at)
                         _time_to_first_chunk.record(chunk_times[0] - started_at, chunk_metric_attributes)
                     else:
                         _time_per_output_chunk.record(chunk_times[-1] - chunk_times[-2], chunk_metric_attributes)
@@ -1396,6 +1403,7 @@ def run_chat_streaming(
             failure = exc
             elapsed = perf_counter() - started_at
             error_type = type(exc).__name__
+            exception_type = f"{type(exc).__module__}.{type(exc).__qualname__}"
             span.set_attribute("error.type", error_type)
             span.set_attribute("gen_ai.response.finish_reasons", ["error"])
             if stream_model:
@@ -1449,7 +1457,7 @@ def run_chat_streaming(
             if _record_span_messages(mode) and partial_parts:
                 span.set_attribute("gen_ai.output.messages", [{"role": "assistant", "parts": partial_parts}])
             exception_event_attributes = {
-                "exception.type": error_type,
+                "exception.type": exception_type,
                 "exception.message": str(exc),
                 "exception.stacktrace": traceback.format_exc(),
             }
@@ -1677,6 +1685,7 @@ def run_embed(client, base_url, *, expect_error=False):
             failure = exc
             elapsed = perf_counter() - started_at
             error_type = type(exc).__name__
+            exception_type = f"{type(exc).__module__}.{type(exc).__qualname__}"
             span.set_attribute("error.type", error_type)
             span.set_status(StatusCode.ERROR, str(exc))
             metric_attributes = {
@@ -1698,7 +1707,7 @@ def run_embed(client, base_url, *, expect_error=False):
                 severity_number=SeverityNumber.WARN,
                 body="Embeddings operation failed",
                 attributes={
-                    "exception.type": error_type,
+                    "exception.type": exception_type,
                     "exception.message": str(exc),
                     "exception.stacktrace": traceback.format_exc(),
                 },
@@ -1816,6 +1825,7 @@ def run_text_completion(client=None, base_url=None, *, expect_error=False):
                 failure = exc
                 elapsed = perf_counter() - started_at
                 error_type = type(exc).__name__
+                exception_type = f"{type(exc).__module__}.{type(exc).__qualname__}"
                 span.set_attribute("error.type", error_type)
                 # The operation ended before any generation existed, so the
                 # finish-reason guidance requires an "error" entry.
@@ -1839,7 +1849,7 @@ def run_text_completion(client=None, base_url=None, *, expect_error=False):
                     severity_number=SeverityNumber.WARN,
                     body="Inference operation failed",
                     attributes={
-                        "exception.type": error_type,
+                        "exception.type": exception_type,
                         "exception.message": str(exc),
                         "exception.stacktrace": traceback.format_exc(),
                     },
