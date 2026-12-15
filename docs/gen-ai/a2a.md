@@ -28,6 +28,15 @@ tenant routing, A2A
 [`contextId`](https://a2a-protocol.org/latest/specification/#341-context-identifier-semantics)
 correlation, and streaming response behavior.
 
+The span conventions on this page apply only to A2A requests. Instrumentations
+SHOULD NOT emit A2A spans or `a2a.*` attributes solely because multiple agents
+collaborate.
+
+Agent frameworks can record `gen_ai.task.id` and
+`gen_ai.request.reference_task_ids` on internal `invoke_agent` spans even
+when they do not use A2A. See
+[Task correlation in multi-agent systems](gen-ai-agent-spans.md#task-correlation-in-multi-agent-systems).
+
 ## Spans
 
 ### Client

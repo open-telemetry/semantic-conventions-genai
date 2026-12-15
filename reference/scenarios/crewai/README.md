@@ -13,12 +13,13 @@ and is captured as a child span.
 | plan | Yes — `CrewPlanner` planning phase | ✅ Implemented |
 | execute_tool | Yes — CrewAI runs the tool | ✅ Implemented |
 
-Each `Agent.execute_task` invocation records its own `Task.id` as
-`gen_ai.task.id`. The travel planner receives the weather report implicitly.
+The crew runs locally without A2A. Each `Agent.execute_task` invocation
+records its own `Task.id` as `gen_ai.task.id` and the configured LLM seed.
+The travel planner receives the weather report implicitly.
 Only the editor explicitly selects the research and planning tasks in
 `Task.context`, so only its span records both IDs in
 `gen_ai.request.reference_task_ids`. The workflow and the text-only
-`Agent.kickoff` call record neither attribute.
+`Agent.kickoff` call record neither task attribute.
 
 The tool execution error handlers record a correlated
 `gen_ai.execute_tool.exception` WARN log. This scenario does not exercise those paths.

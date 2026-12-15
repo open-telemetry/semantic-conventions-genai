@@ -97,6 +97,24 @@ scenarios:
             a2a.task.state: {present: false}
       - match:
           attributes:
+            a2a.method.name: SendMessage
+            a2a.tenant: billing-http
+            a2a.message.id: msg-missing-task
+            http.request.method: POST
+            http.response.status_code: 200
+            error.type: TASK_NOT_FOUND
+          kind: server
+          type: a2a.server
+        expect:
+          count: 1
+          attributes:
+            gen_ai.task.id: missing-task
+            gen_ai.request.reference_task_ids: [task-calendar-prior]
+            a2a.task.id: {present: false}
+            a2a.message.reference_task_ids: {present: false}
+            a2a.task.state: {present: false}
+      - match:
+          attributes:
             a2a.method.name: SendStreamingMessage
             a2a.tenant: billing-http
             http.request.method: POST

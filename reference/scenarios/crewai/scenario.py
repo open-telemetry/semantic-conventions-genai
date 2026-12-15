@@ -82,6 +82,7 @@ def run_crew():
                 raise
 
     tools = [get_weather]
+    agent_spans = {}
 
     class TracedAgent(Agent):
         def execute_task(self, task: Task, context=None, tools=None):
@@ -91,6 +92,8 @@ def run_crew():
                 "gen_ai.request.model": self.llm.model,
                 "gen_ai.task.id": str(task.id),
             }
+            if self.llm.seed is not None:
+                attributes["gen_ai.request.seed"] = self.llm.seed
             # CrewAI also passes rendered context for implicit sequential inputs.
             # Only Task.context identifies tasks explicitly selected by the caller.
             if isinstance(task.context, list) and task.context:
@@ -112,7 +115,8 @@ def run_crew():
                 usage = self.llm.get_token_usage_summary().delta_since(before)
                 span.set_attribute("gen_ai.usage.input_tokens", usage.prompt_tokens)
                 span.set_attribute("gen_ai.usage.output_tokens", usage.completion_tokens)
-                return result
+            agent_spans[self.role] = span
+            return result
 
     researcher = TracedAgent(
         role="Weather researcher",
@@ -171,6 +175,11 @@ def run_crew():
             ],
         )
         print(f"    -> {str(result)[:60]}")
+
+    # CrewAI assigns the IDs at runtime, so compare them with the finished spans here.
+    for assigned in crew.tasks:
+        assert agent_spans[assigned.agent.role].attributes["gen_ai.task.id"] == str(assigned.id)
+    assert agent_spans[editor.role].attributes["gen_ai.request.reference_task_ids"] == (str(task.id), str(plan.id))
 
 
 def run_agent():
