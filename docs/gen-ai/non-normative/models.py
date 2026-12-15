@@ -742,7 +742,10 @@ class ToolCallResult(BaseModel):
         ),
     )
 
-    model_config = ConfigDict(extra="allow")
+    model_config = ConfigDict(
+        extra="allow",
+        json_schema_extra={"anyOf": [{"required": ["value"]}, {"required": ["parts"]}]},
+    )
 
 
 # --------------------------------------------------------------------------

@@ -500,6 +500,18 @@
         }
     },
     "additionalProperties": true,
+    "anyOf": [
+        {
+            "required": [
+                "value"
+            ]
+        },
+        {
+            "required": [
+                "parts"
+            ]
+        }
+    ],
     "description": "The result returned by a tool call.",
     "properties": {
         "value": {
