@@ -15,6 +15,8 @@ from a2a.server.routes.rest_dispatcher import RestDispatcher
 from a2a.utils.constants import VERSION_HEADER, TransportProtocol
 from agent import agent_card, request_handler
 from opentelemetry.instrumentation.asgi import OpenTelemetryMiddleware
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import SpanKind, StatusCode, get_current_span, use_span
 from reference_shared import (
     flush_and_shutdown,
@@ -117,9 +119,9 @@ class ReferenceJsonRpcDispatcher(JsonRpcDispatcher):
         if message.get("messageId"):
             span_attrs["a2a.message.id"] = message["messageId"]
         if message.get("referenceTaskIds"):
-            span_attrs["a2a.message.reference_task_ids"] = message["referenceTaskIds"]
-        if params.get("id"):
-            span_attrs["a2a.task.id"] = params["id"]
+            span_attrs["gen_ai.request.reference_task_ids"] = message["referenceTaskIds"]
+        if task_id := message.get("taskId") or params.get("id"):
+            span_attrs["gen_ai.task.id"] = task_id
         if request.client:
             span_attrs["client.address"] = request.client.host
             span_attrs["client.port"] = request.client.port
@@ -144,10 +146,16 @@ class ReferenceJsonRpcDispatcher(JsonRpcDispatcher):
                 span.set_attribute("error.type", _a2a_error_reason(error.get("data")) or str(error["code"]))
             else:
                 result = payload.get("result") or {}
-                task = result.get("task") or result
-                span.set_attribute("a2a.task.id", task["id"])
-                span.set_attribute("a2a.task.state", task["status"]["state"])
-                span.set_attribute("gen_ai.conversation.id", task["contextId"])
+                if reply := result.get("message"):
+                    if reply.get("taskId"):
+                        span.set_attribute("gen_ai.task.id", reply["taskId"])
+                    if reply.get("contextId"):
+                        span.set_attribute("gen_ai.conversation.id", reply["contextId"])
+                else:
+                    task = result.get("task") or result
+                    span.set_attribute("gen_ai.task.id", task["id"])
+                    span.set_attribute("a2a.task.state", task["status"]["state"])
+                    span.set_attribute("gen_ai.conversation.id", task["contextId"])
             if not self._enrich_transport_span:
                 span.end()
             return response
@@ -180,7 +188,7 @@ class ReferenceJsonRpcDispatcher(JsonRpcDispatcher):
                     yield event
             finally:
                 if len(task_ids) == 1:
-                    span.set_attribute("a2a.task.id", next(iter(task_ids)))
+                    span.set_attribute("gen_ai.task.id", next(iter(task_ids)))
                 if len(task_states) == 1:
                     span.set_attribute("a2a.task.state", next(iter(task_states)))
                 if len(context_ids) == 1:
@@ -209,7 +217,7 @@ class ReferenceRestDispatcher(RestDispatcher):
             {
                 "a2a.method.name": "GetTask",
                 "a2a.protocol.version": interface.protocol_version,
-                "a2a.task.id": request.path_params["id"],
+                "gen_ai.task.id": request.path_params["id"],
                 "a2a.tenant": request.path_params["tenant"],
                 "gen_ai.agent.name": self._card.name,
                 "gen_ai.agent.description": self._card.description,
@@ -302,7 +310,7 @@ async def run_message_send_reference(card: a2a_types.AgentCard) -> str:
         message=_message(
             "Summarize my calendar.",
             message_id="msg-user-1",
-            reference_task_ids=["task-calendar-prior"],
+            reference_task_ids=["task-calendar-prior", "task-calendar-other"],
         ),
     )
 
@@ -312,11 +320,14 @@ async def run_message_send_reference(card: a2a_types.AgentCard) -> str:
         "a2a.protocol.version": interface.protocol_version,
         "a2a.tenant": request.tenant,
         "a2a.message.id": request.message.message_id,
-        "a2a.message.reference_task_ids": request.message.reference_task_ids,
         "gen_ai.agent.name": card.name,
         "gen_ai.agent.description": card.description,
         "gen_ai.agent.version": card.version,
     }
+    if request.message.task_id:
+        span_attrs["gen_ai.task.id"] = request.message.task_id
+    if request.message.reference_task_ids:
+        span_attrs["gen_ai.request.reference_task_ids"] = list(request.message.reference_task_ids)
     if host:
         span_attrs["server.address"] = host
     if port is not None:
@@ -326,7 +337,7 @@ async def run_message_send_reference(card: a2a_types.AgentCard) -> str:
             response = await anext(client.send_message(request))
         task = response.task
         task_state = _task_state_value(task.status.state)
-        span.set_attribute("a2a.task.id", task.id)
+        span.set_attribute("gen_ai.task.id", task.id)
         span.set_attribute("a2a.task.state", task_state)
         span.set_attribute("gen_ai.conversation.id", task.context_id)
     print(f"    -> {task.id} {task_state}")
@@ -357,6 +368,10 @@ async def run_message_stream_reference(card: a2a_types.AgentCard) -> None:
         "gen_ai.agent.description": card.description,
         "gen_ai.agent.version": card.version,
     }
+    if request.message.task_id:
+        span_attrs["gen_ai.task.id"] = request.message.task_id
+    if request.message.reference_task_ids:
+        span_attrs["gen_ai.request.reference_task_ids"] = list(request.message.reference_task_ids)
     if host:
         span_attrs["server.address"] = host
     if port is not None:
@@ -381,7 +396,7 @@ async def run_message_stream_reference(card: a2a_types.AgentCard) -> None:
         assert task_states
         assert context_ids
         if len(task_ids) == 1:
-            span.set_attribute("a2a.task.id", next(iter(task_ids)))
+            span.set_attribute("gen_ai.task.id", next(iter(task_ids)))
         if len(task_states) == 1:
             span.set_attribute("a2a.task.state", next(iter(task_states)))
         if len(context_ids) == 1:
@@ -401,7 +416,7 @@ async def run_tasks_get_reference(card: a2a_types.AgentCard, task_id: str) -> No
         "a2a.method.name": method,
         "a2a.protocol.version": interface.protocol_version,
         "a2a.tenant": request.tenant,
-        "a2a.task.id": request.id,
+        "gen_ai.task.id": request.id,
         "gen_ai.agent.name": card.name,
         "gen_ai.agent.description": card.description,
         "gen_ai.agent.version": card.version,
@@ -430,10 +445,20 @@ async def run_server_over_http_reference(card: a2a_types.AgentCard) -> None:
     interface = _jsonrpc_interface(card)
     send = a2a_types.SendMessageRequest(
         tenant=interface.tenant,
-        message=_message("Summarize my calendar.", message_id="msg-user-3"),
+        message=_message(
+            "Summarize my calendar.",
+            message_id="msg-user-3",
+            reference_task_ids=["task-calendar-prior", "task-calendar-other"],
+        ),
     )
     async with await _create_a2a_client(card, streaming=False) as client:
         task = (await anext(client.send_message(send))).task
+        follow_up = a2a_types.SendMessageRequest(
+            tenant=interface.tenant,
+            message=_message("Can you update this summary?", message_id="msg-user-5", reference_task_ids=[task.id]),
+        )
+        reply = await anext(client.send_message(follow_up))
+        assert reply.HasField("message") and not reply.message.task_id
 
     stream = a2a_types.SendMessageRequest(
         tenant=interface.tenant,
@@ -446,33 +471,42 @@ async def run_server_over_http_reference(card: a2a_types.AgentCard) -> None:
     print(f"    -> {task.id} {_task_state_value(task.status.state)}, {events} streamed events")
 
 
-async def run_scenarios() -> None:
+async def run_scenarios() -> str:
     async with serve_agents() as (standalone, over_http):
         task_id = await run_message_send_reference(standalone)
         await run_message_stream_reference(standalone)
         await run_tasks_get_reference(standalone, task_id)
         await run_server_over_http_reference(over_http)
         await run_server_error_reference(over_http)
+        return task_id
 
 
 async def run_server_error_reference(card: a2a_types.AgentCard) -> None:
     """The SDK returns a JSON-RPC error over HTTP 200 for an unknown task."""
     interface = _jsonrpc_interface(card)
+    message = {
+        "messageId": "msg-missing-task",
+        "role": "ROLE_USER",
+        "parts": [{"text": "Continue the summary."}],
+        "taskId": "missing-task",
+        "referenceTaskIds": ["task-calendar-prior"],
+    }
     async with httpx.AsyncClient() as client:
-        response = await client.post(
-            interface.url,
-            headers={VERSION_HEADER: interface.protocol_version},
-            json={
-                "jsonrpc": "2.0",
-                "id": "missing-task-request",
-                "method": "GetTask",
-                "params": {"id": "missing-task", "tenant": interface.tenant},
-            },
-        )
-    assert response.status_code == 200
-    error = response.json()["error"]
-    assert error["code"] == -32001
-    print(f"  [server_error] HTTP {response.status_code}, A2A error {error['code']}")
+        for method, params in (("GetTask", {"id": "missing-task"}), ("SendMessage", {"message": message})):
+            response = await client.post(
+                interface.url,
+                headers={VERSION_HEADER: interface.protocol_version},
+                json={
+                    "jsonrpc": "2.0",
+                    "id": "missing-task-request",
+                    "method": method,
+                    "params": {"tenant": interface.tenant, **params},
+                },
+            )
+            assert response.status_code == 200
+            error = response.json()["error"]
+            assert error["code"] == -32001
+            print(f"  [server_error] {method} HTTP {response.status_code}, A2A error {error['code']}")
 
     rest_interface = next(i for i in card.supported_interfaces if i.protocol_binding == TransportProtocol.HTTP_JSON)
     async with httpx.AsyncClient() as client:
@@ -492,7 +526,24 @@ def main() -> None:
 
     tp, lp, mp = setup_otel()
 
-    asyncio.run(run_scenarios())
+    exporter = InMemorySpanExporter()
+    tp.add_span_processor(SimpleSpanProcessor(exporter))
+    task_id = asyncio.run(run_scenarios())
+
+    # Compare SDK-assigned IDs across spans, which conformance.yaml cannot express.
+    spans = exporter.get_finished_spans()
+    for kind in (SpanKind.CLIENT, SpanKind.SERVER):
+        operations = {
+            span.name: span for span in spans if span.kind == kind and span.attributes.get("a2a.tenant") == TENANT
+        }
+        send, poll = operations["SendMessage"], operations["GetTask"]
+        assert send.attributes["gen_ai.task.id"] == poll.attributes["gen_ai.task.id"] == task_id
+        assert send.context.trace_id != poll.context.trace_id
+
+    messages = {
+        span.attributes.get("a2a.message.id"): span.attributes for span in spans if span.kind == SpanKind.SERVER
+    }
+    assert messages["msg-user-5"]["gen_ai.request.reference_task_ids"] == (messages["msg-user-3"]["gen_ai.task.id"],)
 
     flush_and_shutdown(tp, lp, mp)
 

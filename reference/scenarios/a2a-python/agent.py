@@ -7,7 +7,7 @@ Only agent-side plumbing lives here -- the Agent Card, the executor, and the
 
 from __future__ import annotations
 
-from a2a.helpers import new_task_from_user_message
+from a2a.helpers import new_task_from_user_message, new_text_message
 from a2a.server.agent_execution import AgentExecutor, RequestContext
 from a2a.server.events import EventQueue
 from a2a.server.request_handlers import DefaultRequestHandlerV2, RequestHandler
@@ -51,9 +51,12 @@ def agent_card(url: str, *, tenant: str) -> AgentCard:
 
 
 class CalendarAgentExecutor(AgentExecutor):
-    """Submits the task, works it, publishes an artifact, then completes."""
+    """Answer a follow-up directly or produce a calendar summary as a task."""
 
     async def execute(self, context: RequestContext, event_queue: EventQueue) -> None:
+        if context.get_user_input() == "Can you update this summary?":
+            await event_queue.enqueue_event(new_text_message("Yes. Which dates?", context_id=context.context_id))
+            return
         if context.current_task is None:
             await event_queue.enqueue_event(new_task_from_user_message(context.message))
         updater = TaskUpdater(event_queue, context.task_id, context.context_id)
