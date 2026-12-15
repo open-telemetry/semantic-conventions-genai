@@ -139,6 +139,8 @@ def run(directory: Path, *, report_only: bool, extra_args: list[str] | None = No
         str(directory),
         "--registry",
         str(MODEL_ROOT),
+        "--weaver-config",
+        str(REFERENCE_ROOT / "weaver.toml"),
     ]
     if report_only:
         command.append("--report-only")

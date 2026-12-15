@@ -1,0 +1,48 @@
+# Copyright The OpenTelemetry Authors
+# SPDX-License-Identifier: Apache-2.0
+
+[registry]
+v2 = true
+
+# The conformance runner replaces its default config rather than merging it.
+# Keep its filters for telemetry outside the GenAI registry.
+[[live-check.finding_filters]]
+signal_type = "resource"
+exclude_samples = [
+  "service.name",
+  "service.instance.id",
+  "telemetry.sdk.language",
+  "telemetry.sdk.name",
+  "telemetry.sdk.version",
+  "telemetry.auto.version",
+]
+
+[[live-check.finding_filters]]
+signal_type = "span"
+exclude_samples = [
+  "cloud.region",
+  "rpc.method",
+  "http.request.method",
+  "http.response.status_code",
+  "http.route",
+  "url.full",
+  "url.path",
+  "url.scheme",
+]
+
+[[live-check.finding_filters]]
+signal_type = "resource"
+exclude_samples = [
+  "host.arch",
+  "host.id",
+  "host.name",
+  "process.command",
+  "process.command_args",
+  "process.executable.name",
+  "process.executable.path",
+  "process.owner",
+  "process.pid",
+  "process.runtime.description",
+  "process.runtime.name",
+  "process.runtime.version",
+]

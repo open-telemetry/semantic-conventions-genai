@@ -2,3 +2,4 @@
 # well as the A2A conventions in this repository.
 [registry]
 include_unreferenced = true
+v2 = true
