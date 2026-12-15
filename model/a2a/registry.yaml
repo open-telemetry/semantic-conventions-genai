@@ -105,6 +105,9 @@ attributes:
   - key: a2a.task.id
     type: string
     brief: The unique identifier of an A2A task.
+    deprecated:
+      reason: renamed
+      renamed_to: gen_ai.task.id
     note: >
       See the A2A specification for the
       [Task](https://a2a-protocol.org/latest/specification/#411-task)

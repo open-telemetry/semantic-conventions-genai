@@ -469,6 +469,23 @@ attributes:
       `audio` and 200 as `unknown`.
     examples: ['text', 'image', 'audio']
     stability: development
+  - key: gen_ai.task.id
+    type: string
+    brief: The identifier of the task targeted by the operation.
+    note: |
+      A task is a unit of work assigned to one or more agents. Its identifier
+      is scoped to the system that manages the task. Multiple invocations
+      or traces can relate to the same task.
+
+      Instrumentations SHOULD use the identifier assigned by the application,
+      framework, or protocol. For example, use the `id` of the CrewAI `Task`
+      passed to `Agent.execute_task` or the `id` of an A2A `Task`.
+
+      Instrumentations SHOULD omit this attribute when they cannot identify
+      a single task. They SHOULD NOT generate an ID or substitute a conversation
+      ID, trace ID, execution attempt ID, or the ID of a referenced task.
+    examples: ["task-5f2a7c7d9f8e4d2a", "org/repo#123"]
+    stability: development
   - key: gen_ai.conversation.id
     type: string
     brief: The unique identifier for a conversation (session, thread), used to store and correlate messages within this conversation.

@@ -883,6 +883,9 @@ spans:
         requirement_level:
           conditionally_required: If and only if the invocation is not nested.
         sampling_relevant: true
+      - ref: gen_ai.task.id
+        requirement_level:
+          recommended: When `gen_ai.operation.name` is `invoke_agent` and the identifier of a single task is available.
       - ref: gen_ai.request.max_tokens
         requirement_level:
           recommended: When `gen_ai.operation.name` is `invoke_agent`.

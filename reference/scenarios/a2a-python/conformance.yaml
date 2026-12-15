@@ -21,34 +21,44 @@ scenarios:
             a2a.method.name: SendMessage
           kind: client
           type: a2a.client
+        expect: &single_task
+          count: 1
+          attributes:
+            gen_ai.task.id: {present: true}
+            a2a.task.id: {present: false}
       - match:
           attributes:
             a2a.method.name: SendStreamingMessage
           kind: client
           type: a2a.client
+        expect: *single_task
       - match:
           attributes:
             a2a.method.name: GetTask
           kind: client
           type: a2a.client
+        expect: *single_task
       - match:
           attributes:
             a2a.method.name: SendMessage
             a2a.tenant: billing
           kind: server
           type: a2a.server
+        expect: *single_task
       - match:
           attributes:
             a2a.method.name: SendStreamingMessage
             a2a.tenant: billing
           kind: server
           type: a2a.server
+        expect: *single_task
       - match:
           attributes:
             a2a.method.name: GetTask
             a2a.tenant: billing
           kind: server
           type: a2a.server
+        expect: *single_task
       # The same A2A server spans, hosted on the transport span rather than
       # reported standalone (the a2a.http.server refinement). The runner has no
       # type for a refinement, so they are declared as the A2A server spans they are.
@@ -59,6 +69,7 @@ scenarios:
             http.request.method: POST
           kind: server
           type: a2a.server
+        expect: *single_task
       - match:
           attributes:
             a2a.method.name: SendStreamingMessage
@@ -66,6 +77,7 @@ scenarios:
             http.request.method: POST
           kind: server
           type: a2a.server
+        expect: *single_task
       - match:
           attributes:
             a2a.method.name: GetTask
@@ -75,6 +87,11 @@ scenarios:
             error.type: TASK_NOT_FOUND
           kind: server
           type: a2a.server
+        expect: &missing_task
+          count: 1
+          attributes:
+            gen_ai.task.id: missing-task
+            a2a.task.id: {present: false}
       - match:
           attributes:
             a2a.method.name: GetTask
@@ -84,3 +101,4 @@ scenarios:
             error.type: TASK_NOT_FOUND
           kind: server
           type: a2a.server
+        expect: *missing_task

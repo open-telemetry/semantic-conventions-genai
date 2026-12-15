@@ -13,13 +13,13 @@
 | Attribute | Supporting Libraries |
 | --- | --- |
 | a2a.message.id | [a2a-python] |
-| a2a.task.id | [a2a-python] |
 | a2a.task.state | [a2a-python] |
 | a2a.tenant | [a2a-python] |
 | gen_ai.agent.description | [a2a-python] |
 | gen_ai.agent.name | [a2a-python] |
 | gen_ai.agent.version | [a2a-python] |
 | gen_ai.conversation.id | [a2a-python] |
+| gen_ai.task.id | [a2a-python] |
 
 ## Recommended
 

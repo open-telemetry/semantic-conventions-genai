@@ -130,13 +130,13 @@ def run_crew():
         print(f"    -> {str(result)[:60]}")
 
 
-def run_agent():
-    """Scenario: basic agent task execution without crew with reference implementation."""
-    print("  [agent] basic agent task execution (reference implementation)")
+def run_agent(*, with_task: bool):
+    """Invoke an agent with a CrewAI Task or a plain text prompt."""
+    print("  [agent] Agent.execute_task" if with_task else "  [agent] Agent.kickoff")
     os.environ["CREWAI_DISABLE_TELEMETRY"] = "true"
     os.environ["CREWAI_DISABLE_TRACKING"] = "true"
     os.environ["CREWAI_TRACING_ENABLED"] = "false"
-    from crewai import LLM, Agent
+    from crewai import LLM, Agent, Task
     from crewai.tools import tool
 
     request_model = "gpt-4o-mini"
@@ -198,7 +198,7 @@ def run_agent():
 
     tools = [get_weather]
 
-    researcher_role = "Researcher"
+    researcher_role = "Weather researcher" if with_task else "Researcher"
     researcher = Agent(
         role=researcher_role,
         goal="Find information",
@@ -210,12 +210,17 @@ def run_agent():
     )
 
     task_description = "Use the get_weather tool to report the weather in Seattle."
+    task = None
+    if with_task:
+        task = Task(description=task_description, expected_output="The current weather.", agent=researcher)
 
     agent_span_attributes = {
         "gen_ai.operation.name": "invoke_agent",
         "gen_ai.request.model": request_model,
         "gen_ai.agent.name": researcher_role,
     }
+    if task is not None:
+        agent_span_attributes["gen_ai.task.id"] = str(task.id)
 
     with _reference_tracer.start_as_current_span(
         f"invoke_agent {researcher_role}", attributes=agent_span_attributes, record_exception=False
@@ -256,7 +261,7 @@ def run_agent():
 
             researcher.llm._client.chat.completions.create = _capture_completion
             try:
-                result = researcher.kickoff(task_description)
+                result = researcher.execute_task(task) if task is not None else researcher.kickoff(task_description)
             finally:
                 researcher.llm._client.chat.completions.create = original_create
 
@@ -456,7 +461,8 @@ def main():
     # NO instrument() call - reference implementation only
 
     run_crew()
-    run_agent()
+    run_agent(with_task=False)
+    run_agent(with_task=True)
     run_crew_planning()
     run_crew_planning_multi_call()
 

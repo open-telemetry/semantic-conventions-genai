@@ -119,7 +119,7 @@ class ReferenceJsonRpcDispatcher(JsonRpcDispatcher):
         if message.get("referenceTaskIds"):
             span_attrs["a2a.message.reference_task_ids"] = message["referenceTaskIds"]
         if params.get("id"):
-            span_attrs["a2a.task.id"] = params["id"]
+            span_attrs["gen_ai.task.id"] = params["id"]
         if request.client:
             span_attrs["client.address"] = request.client.host
             span_attrs["client.port"] = request.client.port
@@ -145,7 +145,7 @@ class ReferenceJsonRpcDispatcher(JsonRpcDispatcher):
             else:
                 result = payload.get("result") or {}
                 task = result.get("task") or result
-                span.set_attribute("a2a.task.id", task["id"])
+                span.set_attribute("gen_ai.task.id", task["id"])
                 span.set_attribute("a2a.task.state", task["status"]["state"])
                 span.set_attribute("gen_ai.conversation.id", task["contextId"])
             if not self._enrich_transport_span:
@@ -180,7 +180,7 @@ class ReferenceJsonRpcDispatcher(JsonRpcDispatcher):
                     yield event
             finally:
                 if len(task_ids) == 1:
-                    span.set_attribute("a2a.task.id", next(iter(task_ids)))
+                    span.set_attribute("gen_ai.task.id", next(iter(task_ids)))
                 if len(task_states) == 1:
                     span.set_attribute("a2a.task.state", next(iter(task_states)))
                 if len(context_ids) == 1:
@@ -209,7 +209,7 @@ class ReferenceRestDispatcher(RestDispatcher):
             {
                 "a2a.method.name": "GetTask",
                 "a2a.protocol.version": interface.protocol_version,
-                "a2a.task.id": request.path_params["id"],
+                "gen_ai.task.id": request.path_params["id"],
                 "a2a.tenant": request.path_params["tenant"],
                 "gen_ai.agent.name": self._card.name,
                 "gen_ai.agent.description": self._card.description,
@@ -326,7 +326,7 @@ async def run_message_send_reference(card: a2a_types.AgentCard) -> str:
             response = await anext(client.send_message(request))
         task = response.task
         task_state = _task_state_value(task.status.state)
-        span.set_attribute("a2a.task.id", task.id)
+        span.set_attribute("gen_ai.task.id", task.id)
         span.set_attribute("a2a.task.state", task_state)
         span.set_attribute("gen_ai.conversation.id", task.context_id)
     print(f"    -> {task.id} {task_state}")
@@ -381,7 +381,7 @@ async def run_message_stream_reference(card: a2a_types.AgentCard) -> None:
         assert task_states
         assert context_ids
         if len(task_ids) == 1:
-            span.set_attribute("a2a.task.id", next(iter(task_ids)))
+            span.set_attribute("gen_ai.task.id", next(iter(task_ids)))
         if len(task_states) == 1:
             span.set_attribute("a2a.task.state", next(iter(task_states)))
         if len(context_ids) == 1:
@@ -401,7 +401,7 @@ async def run_tasks_get_reference(card: a2a_types.AgentCard, task_id: str) -> No
         "a2a.method.name": method,
         "a2a.protocol.version": interface.protocol_version,
         "a2a.tenant": request.tenant,
-        "a2a.task.id": request.id,
+        "gen_ai.task.id": request.id,
         "gen_ai.agent.name": card.name,
         "gen_ai.agent.description": card.description,
         "gen_ai.agent.version": card.version,

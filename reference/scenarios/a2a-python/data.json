@@ -5,13 +5,13 @@
       "a2a.message.reference_task_ids",
       "a2a.method.name",
       "a2a.protocol.version",
-      "a2a.task.id",
       "a2a.task.state",
       "a2a.tenant",
       "gen_ai.agent.description",
       "gen_ai.agent.name",
       "gen_ai.agent.version",
       "gen_ai.conversation.id",
+      "gen_ai.task.id",
       "server.address",
       "server.port"
     ],
@@ -20,7 +20,6 @@
       "a2a.message.reference_task_ids",
       "a2a.method.name",
       "a2a.protocol.version",
-      "a2a.task.id",
       "a2a.task.state",
       "a2a.tenant",
       "client.address",
@@ -30,6 +29,7 @@
       "gen_ai.agent.name",
       "gen_ai.agent.version",
       "gen_ai.conversation.id",
+      "gen_ai.task.id",
       "server.address",
       "server.port"
     ]
