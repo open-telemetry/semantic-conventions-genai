@@ -25,6 +25,7 @@
       "gen_ai.usage.cache_write.input_tokens",
       "gen_ai.usage.input_tokens",
       "gen_ai.usage.output_tokens",
+      "gen_ai.user.id",
       "server.address",
       "server.port"
     ],
@@ -67,6 +68,7 @@
       "gen_ai.usage.cache_write.input_tokens",
       "gen_ai.usage.input_tokens",
       "gen_ai.usage.output_tokens",
+      "gen_ai.user.id",
       "server.address",
       "server.port"
     ]

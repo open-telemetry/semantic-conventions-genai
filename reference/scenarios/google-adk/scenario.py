@@ -97,13 +97,14 @@ def _record_span_duration(span, start_time, start, histogram, attributes):
 
 
 @contextlib.contextmanager
-def _runner_span():
+def _runner_span(user_id):
     attributes = {"gen_ai.operation.name": "invoke_runner"}
     if is_root_invocation():
         attributes["gen_ai.agent.invocation.root"] = True
     start_time = time.time_ns()
     start = time.perf_counter_ns()
     span = _reference_tracer.start_span("invoke_runner", attributes=attributes, start_time=start_time)
+    span.set_attribute("gen_ai.user.id", user_id)
     try:
         with _trace.use_span(span), invocation_scope():
             yield span
@@ -145,7 +146,7 @@ def _suppress_adk_native_telemetry():
 
 @contextlib.contextmanager
 def _instrument_agent_invocations():
-    from google.adk.agents import BaseAgent
+    from google.adk.agents import BaseAgent, SequentialAgent
     from google.adk.models.google_llm import Gemini
     from google.adk.tools.function_tool import FunctionTool
 
@@ -153,14 +154,22 @@ def _instrument_agent_invocations():
     original_generate = Gemini.generate_content_async
 
     async def trace_agent_run(agent, parent_context):
-        count_attributes = {"gen_ai.operation.name": "invoke_agent", "gen_ai.agent.name": agent.name}
-        duration_attributes = {**count_attributes, "gen_ai.request.model": agent.model.model}
+        is_workflow = isinstance(agent, SequentialAgent)
+        operation = "invoke_workflow" if is_workflow else "invoke_agent"
+        count_attributes = {"gen_ai.operation.name": operation, "gen_ai.agent.name": agent.name}
+        duration_attributes = count_attributes.copy()
+        if not is_workflow:
+            duration_attributes["gen_ai.request.model"] = agent.model.model
         if is_root_invocation() and _agent_calls.get() is None:
             duration_attributes["gen_ai.agent.invocation.root"] = True
-        span_attributes = {**duration_attributes, "gen_ai.conversation.id": parent_context.session.id}
+        span_attributes = {
+            **duration_attributes,
+            "gen_ai.conversation.id": parent_context.session.id,
+            "gen_ai.user.id": parent_context.session.user_id,
+        }
         if agent.description:
             span_attributes["gen_ai.agent.description"] = agent.description
-        if isinstance(agent.instruction, str) and agent.instruction:
+        if not is_workflow and isinstance(agent.instruction, str) and agent.instruction:
             span_attributes["gen_ai.system_instructions"] = [{"type": "text", "content": agent.instruction}]
         user_content = parent_context.user_content
         if user_content and user_content.parts:
@@ -168,7 +177,7 @@ def _instrument_agent_invocations():
             if parts:
                 span_attributes["gen_ai.input.messages"] = [{"role": user_content.role, "parts": parts}]
 
-        config = agent.generate_content_config
+        config = None if is_workflow else agent.generate_content_config
         if config is not None:
             span_attributes.update(
                 {
@@ -184,7 +193,7 @@ def _instrument_agent_invocations():
             if config.top_k is not None and config.top_k.is_integer():
                 span_attributes["gen_ai.request.top_k"] = int(config.top_k)
         tool_definitions = []
-        for tool in agent.tools:
+        for tool in () if is_workflow else agent.tools:
             if isinstance(tool, FunctionTool):
                 declaration = tool._get_declaration()
                 if declaration and declaration.parameters_json_schema:
@@ -203,7 +212,7 @@ def _instrument_agent_invocations():
         start_time = time.time_ns()
         start = time.perf_counter_ns()
         span = _reference_tracer.start_span(
-            f"invoke_agent {agent.name}", attributes=span_attributes, start_time=start_time
+            f"{operation} {agent.name}", attributes=span_attributes, start_time=start_time
         )
         input_tokens = None
         output_tokens = None
@@ -264,7 +273,8 @@ def _instrument_agent_invocations():
             if output_tokens is not None:
                 span.set_attribute("gen_ai.usage.output_tokens", output_tokens)
             _record_span_duration(span, start_time, start, _invoke_duration, duration_attributes)
-            _inference_calls.record(calls.inference, count_attributes)
+            if not is_workflow:
+                _inference_calls.record(calls.inference, count_attributes)
             if calls.can_call_tools:
                 _tool_calls.record(calls.tool, count_attributes)
 
@@ -352,6 +362,7 @@ def run_agent_reference():
             }
             with _tool_span(f"execute_tool {self.name}", tool_span_attributes) as (tool_span, _):
                 tool_span.set_attribute("gen_ai.conversation.id", tool_context.session.id)
+                tool_span.set_attribute("gen_ai.user.id", tool_context.session.user_id)
                 tool_span.set_attribute("gen_ai.tool.description", self.description)
                 if tool_context.function_call_id:
                     tool_span.set_attribute("gen_ai.tool.call.id", tool_context.function_call_id)
@@ -386,7 +397,7 @@ def run_agent_reference():
             app_name="test_app",
             user_id="test_user",
         )
-        with _runner_span() as runner_span:
+        with _runner_span(session.user_id) as runner_span:
             runner_span.set_attribute("gen_ai.conversation.id", session.id)
             runner_span.set_attribute(
                 "gen_ai.input.messages",
@@ -456,6 +467,7 @@ def run_multi_agent_delegation_reference():
             "gen_ai.tool.name": agent_tool.name,
             "gen_ai.tool.type": "function",
             "gen_ai.conversation.id": tool_context.session.id,
+            "gen_ai.user.id": tool_context.session.user_id,
             **transfer_attributes,
         }
         with _tool_span(f"execute_tool {agent_tool.name}", tool_span_attributes) as (tool_span, _):
@@ -495,7 +507,7 @@ def run_multi_agent_delegation_reference():
 
 def run_multi_agent_handoff_reference():
     """Pass control with ADK's built-in transfer tool and sub-agent runner."""
-    from google.adk.agents import Agent
+    from google.adk.agents import Agent, SequentialAgent
     from google.adk.models.google_llm import Gemini
     from google.adk.runners import Runner
     from google.adk.sessions import InMemorySessionService
@@ -520,7 +532,8 @@ def run_multi_agent_handoff_reference():
         sub_agents=[specialist],
     )
     session_service = InMemorySessionService()
-    runner = Runner(agent=root_agent, app_name="handoff_app", session_service=session_service)
+    workflow = SequentialAgent(name="weather_workflow", sub_agents=[root_agent])
+    runner = Runner(agent=workflow, app_name="handoff_app", session_service=session_service)
     original_tool_run = TransferToAgentTool.run_async
 
     async def traced_tool_run(tool, *, args, tool_context):
@@ -530,6 +543,7 @@ def run_multi_agent_handoff_reference():
             "gen_ai.tool.type": "function",
             "gen_ai.agent.name": tool_context.agent_name,
             "gen_ai.conversation.id": tool_context.session.id,
+            "gen_ai.user.id": tool_context.session.user_id,
         }
         with _tool_span(f"execute_tool {tool.name}", attributes) as (span, _):
             if tool_context.function_call_id:
@@ -546,7 +560,7 @@ def run_multi_agent_handoff_reference():
 
     async def run():
         session = await session_service.create_session(app_name=runner.app_name, user_id="test_user")
-        with _runner_span():
+        with _runner_span(session.user_id):
             async for event in runner.run_async(
                 user_id=session.user_id,
                 session_id=session.id,
@@ -624,6 +638,7 @@ def run_skills_reference():
                 "gen_ai.tool.name": self.name,
                 "gen_ai.tool.type": "function",
                 "gen_ai.agent.name": tool_context.agent_name,
+                "gen_ai.user.id": tool_context.session.user_id,
             }
             if skill_name:
                 attributes["gen_ai.skill.name"] = skill_name
