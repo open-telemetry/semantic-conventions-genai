@@ -23,7 +23,14 @@ from mcp.shared._otel import extract_trace_context
 from mcp.shared.exceptions import MCPError
 from mcp.shared.jsonrpc_dispatcher import JSONRPCDispatcher
 from mcp.shared.message import SessionMessage
-from mcp_types import INVALID_PARAMS, CallToolResult, Implementation
+from mcp_types import (
+    CLIENT_CAPABILITIES_META_KEY,
+    CLIENT_INFO_META_KEY,
+    INVALID_PARAMS,
+    PROTOCOL_VERSION_META_KEY,
+    CallToolResult,
+    Implementation,
+)
 from opentelemetry import trace
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
@@ -141,7 +148,7 @@ class ReferenceMCPServerMiddleware(ServerMiddleware[Any]):
         client_params = ctx.session.client_params
         if client_params is not None:
             span_attrs["mcp.client.name"] = client_params.client_info.name
-            if client_params.client_info.version:
+            if client_params.client_info.version is not None:
                 span_attrs["mcp.client.version"] = client_params.client_info.version
 
         start_time = time.perf_counter()
@@ -494,6 +501,39 @@ async def run_tool_call_error_reference(session: ReferenceMCPClientSession) -> N
         raise AssertionError(f"Expected MCPError for {missing_uri}")
 
 
+_MODERN_PROTOCOL_VERSION = "2026-07-28"
+
+
+async def run_modern_envelope_reference(url: str) -> None:
+    """Scenario: 2026-07-28 requests, where the client describes itself per request.
+
+    There is no `initialize` handshake. The first request carries
+    `io.modelcontextprotocol/clientInfo` in its `_meta` envelope; the second
+    omits it, as the protocol allows, so its server span must not carry the
+    client identity of an earlier request.
+    """
+    print("  [tools/list 2026-07-28] with and without clientInfo in the request envelope")
+    async with create_mcp_http_client() as http_client:
+        for request_id, client_info in ((1, _CLIENT_INFO), (2, None)):
+            meta: dict[str, Any] = {
+                PROTOCOL_VERSION_META_KEY: _MODERN_PROTOCOL_VERSION,
+                CLIENT_CAPABILITIES_META_KEY: {},
+            }
+            if client_info is not None:
+                meta[CLIENT_INFO_META_KEY] = client_info.model_dump(by_alias=True, mode="json", exclude_none=True)
+            response = await http_client.post(
+                url,
+                json={"jsonrpc": "2.0", "id": request_id, "method": "tools/list", "params": {"_meta": meta}},
+                headers={
+                    "MCP-Protocol-Version": _MODERN_PROTOCOL_VERSION,
+                    "Mcp-Method": "tools/list",
+                    "Accept": "application/json, text/event-stream",
+                },
+            )
+            response.raise_for_status()
+            print(f"    -> clientInfo {'sent' if client_info else 'omitted'}: HTTP {response.status_code}")
+
+
 async def run_scenarios() -> None:
     mcp_server = _build_mcp_server()
     async with _serve_mcp(mcp_server) as url:
@@ -504,6 +544,7 @@ async def run_scenarios() -> None:
             await run_prompt_get_reference(session)
             await run_resource_read_reference(session)
             await run_tool_call_error_reference(session)
+        await run_modern_envelope_reference(url)
 
 
 def main() -> None:
@@ -516,7 +557,12 @@ def main() -> None:
 
     finished_spans = span_exporter.get_finished_spans()
     client_spans = [s for s in finished_spans if s.kind == SpanKind.CLIENT and s.attributes]
-    server_spans = [s for s in finished_spans if s.kind == SpanKind.SERVER and s.attributes]
+    all_server_spans = [s for s in finished_spans if s.kind == SpanKind.SERVER and s.attributes]
+    # The 2026-07-28 requests are sent without a reference client span; check them on their own.
+    modern_server_spans = [
+        s for s in all_server_spans if s.attributes.get("mcp.protocol.version") == _MODERN_PROTOCOL_VERSION
+    ]
+    server_spans = [s for s in all_server_spans if s not in modern_server_spans]
     assert len(client_spans) == len(server_spans), (
         f"Expected 1:1 client/server spans, got {len(client_spans)} client and {len(server_spans)} server"
     )
@@ -539,6 +585,13 @@ def main() -> None:
         assert server_span.attributes["mcp.client.version"] == _CLIENT_INFO.version
     for client_span in client_spans:
         assert "mcp.client.name" not in client_span.attributes
+
+    modern_by_id = {s.attributes["jsonrpc.request.id"]: s for s in modern_server_spans}
+    assert sorted(modern_by_id) == ["1", "2"], f"Expected two 2026-07-28 server spans, got {sorted(modern_by_id)}"
+    assert modern_by_id["1"].attributes["mcp.client.name"] == _CLIENT_INFO.name
+    assert modern_by_id["1"].attributes["mcp.client.version"] == _CLIENT_INFO.version
+    assert "mcp.client.name" not in modern_by_id["2"].attributes
+    assert "mcp.client.version" not in modern_by_id["2"].attributes
 
     prompt_spans = [s for s in finished_spans if s.attributes and s.attributes.get("mcp.method.name") == "prompts/get"]
     assert len(prompt_spans) == 2, f"Expected client and server prompts/get spans, got {len(prompt_spans)}"
