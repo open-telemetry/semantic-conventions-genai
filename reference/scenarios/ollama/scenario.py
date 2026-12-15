@@ -769,8 +769,10 @@ def run_chat_with_tools(client, base_url, *, capture_mode=None, seed=43):
     EVENT_ONLY runs keep the definitions off the span while the events
     carry them. The event records
     the model's answer as `tool_call` parts of the output message, keeping any
-    text of the same response as an independent part. Ollama tool calls carry
-    no identifier, which the output message parts permit.
+    text of the same response as an independent part. The Ollama API defines
+    an optional tool-call identifier (`ToolCall.ID`); the mock omits it and
+    the current SDK release does not expose the field, so the part is
+    recorded without an id, which the output message parts permit.
     """
     print("  [chat] tool call (reference implementation)")
     mode = _capture_mode() if capture_mode is None else capture_mode
