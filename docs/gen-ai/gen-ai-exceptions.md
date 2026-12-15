@@ -8,6 +8,9 @@ linkTitle: Exceptions
 
 This document defines semantic conventions for recording exceptions on Generative AI operations.
 
+For these exception events, `exception.type` is RECOMMENDED when `exception.message` is set,
+and `exception.message` is RECOMMENDED when `exception.type` is set.
+
 <!-- toc -->
 
 - [Operation-specific exception events](#operation-specific-exception-events)
