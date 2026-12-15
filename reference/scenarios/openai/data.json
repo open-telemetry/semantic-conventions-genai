@@ -195,6 +195,7 @@
       "gen_ai.request.model",
       "gen_ai.response.model",
       "gen_ai.response.service_tier",
+      "gen_ai.token.cache_ttl",
       "gen_ai.token.modality",
       "server.address",
       "server.port"
