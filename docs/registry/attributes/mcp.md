@@ -16,8 +16,12 @@
 
 
 **[1] `mcp.client.name`:** The value of `clientInfo.name` that the client sends in the `initialize` request, or in the `io.modelcontextprotocol/clientInfo` request metadata when the protocol version has no `initialize` handshake.
+The value is self-reported by the client and is not verified. It MUST NOT be treated as an authenticated identity or as a security principal.
+Instrumentations SHOULD record the value as the client sent it, without normalizing it.
 
 **[2] `mcp.client.version`:** The value of `clientInfo.version` from the same source as `mcp.client.name`.
+The value is self-reported by the client and is not verified. It MUST NOT be treated as an authenticated identity or as a security principal.
+Instrumentations SHOULD record the value as the client sent it, without normalizing it.
 
 **[3] `mcp.resource.uri`:** This is a URI of the resource provided in the following requests or notifications: `resources/read`, `resources/subscribe`, `resources/unsubscribe`, or `notifications/resources/updated`.
 
