@@ -54,7 +54,7 @@ import websockets
 _event_counter = itertools.count(1)
 _connection_counter = itertools.count(1)
 _OUTPUT_AUDIO_CHUNKS = (b"mock-assistant", b"-audio")
-_UNATTRIBUTED_AUDIO_B64 = "bW9jay11bmF0dHJpYnV0ZWQtYXVkaW8="
+_UNATTRIBUTED_AUDIO_B64 = "bm8tdmFk"
 
 
 def _event_id():

@@ -61,7 +61,7 @@ _reference_tracer = reference_tracer()
 # decode them; they only need to be valid base64 audio payloads.
 INPUT_AUDIO_B64 = "bW9jay11c2VyLWF1ZGlv"
 BARGE_IN_AUDIO_B64 = "bW9jay1iYXJnZS1pbi1hdWRpbw=="
-UNATTRIBUTED_AUDIO_B64 = "bW9jay11bmF0dHJpYnV0ZWQtYXVkaW8="
+UNATTRIBUTED_AUDIO_B64 = "bm8tdmFk"
 OVERSIZED_INPUT_AUDIO_B64 = base64.b64encode(b"0123456789abcdef-not-captured").decode()
 MAX_CAPTURED_INPUT_AUDIO_BYTES = 16
 
@@ -165,9 +165,7 @@ class _RealtimeDriver:
         # an attributed answer, an interrupted answer, the interrupted turn's
         # follow-up answer, an oversized capture, a turn with no reliable
         # boundaries, then a tool call.
-        self._behaviors = deque(
-            ["attributed", "interrupted", "complete", "oversized", "unattributed", "function_call"]
-        )
+        self._behaviors = deque(["attributed", "interrupted", "complete", "oversized", "unattributed", "function_call"])
         self._new_turn_audio = deque(
             [
                 INPUT_AUDIO_B64,

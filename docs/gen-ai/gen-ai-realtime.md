@@ -249,7 +249,20 @@ The same tokens can be reported on multiple types of spans. See
 
 **[28] `server.address`:** When observed from the client side, and when communicating through an intermediary, `server.address` SHOULD represent the server address behind any intermediaries, for example proxies, if it's available.
 
-**[29] `gen_ai.input.messages`:** This attribute represents the input that initiated the generation. It SHOULD NOT include intermediate events that occur while the generation is active, such as a tool result sent in response to a tool call.
+**[29] `gen_ai.input.messages`:** This attribute represents the input that initiated the generation. It SHOULD NOT
+include intermediate events that occur while the generation is active, such as a
+tool result sent in response to a tool call.
+
+When the input includes audio, instrumentation SHOULD record raw audio only when it
+can reliably determine speech boundaries and can slice and correlate the buffered
+audio to this generation. For example, instrumentation can use provider-supplied
+audio offsets and commit identifiers, or reliable client recording boundaries and
+generation correlation.
+
+Instrumentation SHOULD keep audio capture buffers bounded and SHOULD NOT attach an
+entire microphone stream to a generation. If the audio cannot be sliced or correlated
+reliably, instrumentation SHOULD omit the raw audio. Instrumentation MAY record only
+an attributable transcript and omit raw audio even when audio boundaries are available.
 
 This attribute MUST be recorded as an [AnyValue](https://opentelemetry.io/docs/specs/otel/common/#anyvalue) conforming to its [JSON schema](/model/gen-ai/gen-ai-input-messages.json).
 
