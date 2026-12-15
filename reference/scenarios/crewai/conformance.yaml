@@ -16,29 +16,49 @@ scenarios:
           attributes:
             gen_ai.operation.name: invoke_workflow
           type: gen_ai.invoke_agent.internal
-        expect:
+        expect: &no_task
           count: 1
           attributes:
             gen_ai.task.id: {present: false}
+            gen_ai.request.reference_task_ids: {present: false}
+            a2a.task.id: {present: false}
+            a2a.message.reference_task_ids: {present: false}
       - match:
           attributes:
             gen_ai.operation.name: invoke_agent
             gen_ai.agent.name: Weather researcher
           type: gen_ai.invoke_agent.internal
+        expect: &no_references
+          count: 1
+          attributes:
+            gen_ai.task.id: {present: true}
+            gen_ai.request.reference_task_ids: {present: false}
+            a2a.task.id: {present: false}
+            a2a.message.reference_task_ids: {present: false}
+      - match:
+          attributes:
+            gen_ai.operation.name: invoke_agent
+            gen_ai.agent.name: Travel planner
+          type: gen_ai.invoke_agent.internal
+        expect: *no_references
+      - match:
+          attributes:
+            gen_ai.operation.name: invoke_agent
+            gen_ai.agent.name: Editor
+          type: gen_ai.invoke_agent.internal
         expect:
           count: 1
           attributes:
             gen_ai.task.id: {present: true}
+            gen_ai.request.reference_task_ids: {present: true}
             a2a.task.id: {present: false}
+            a2a.message.reference_task_ids: {present: false}
       - match:
           attributes:
             gen_ai.operation.name: invoke_agent
             gen_ai.agent.name: Researcher
           type: gen_ai.invoke_agent.internal
-        expect:
-          count: 1
-          attributes:
-            gen_ai.task.id: {present: false}
+        expect: *no_task
       - match:
           attributes:
             gen_ai.operation.name: plan

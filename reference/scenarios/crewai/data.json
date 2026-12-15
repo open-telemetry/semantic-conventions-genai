@@ -18,6 +18,7 @@
       "gen_ai.request.max_tokens",
       "gen_ai.request.model",
       "gen_ai.request.presence_penalty",
+      "gen_ai.request.reference_task_ids",
       "gen_ai.request.seed",
       "gen_ai.request.stop_sequences",
       "gen_ai.request.temperature",

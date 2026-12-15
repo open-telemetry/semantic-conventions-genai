@@ -95,6 +95,9 @@ attributes:
   - key: a2a.message.reference_task_ids
     type: string[]
     brief: Task IDs referenced by the A2A request message.
+    deprecated:
+      reason: renamed
+      renamed_to: gen_ai.request.reference_task_ids
     note: >
       See the A2A specification for the
       [Message](https://a2a-protocol.org/latest/specification/#414-message)

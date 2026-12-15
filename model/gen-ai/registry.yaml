@@ -183,6 +183,20 @@ attributes:
       which input parameter maps to this attribute.
     examples: ['low', 'medium', 'high']
     stability: development
+  - key: gen_ai.request.reference_task_ids
+    type: string[]
+    brief: Identifiers of tasks explicitly referenced by the request for additional context.
+    note: |
+      Record only explicit references, such as the tasks listed in CrewAI
+      `Task.context` or the IDs in an A2A message's `referenceTaskIds`.
+      Instrumentations SHOULD omit this attribute when no references are
+      supplied, even if the framework automatically includes prior outputs.
+
+      References can be present without a current `gen_ai.task.id`. They do
+      not imply a parent task, a dependency, or a retry.
+    examples:
+      - ["task-research", "task-analysis"]
+    stability: development
   - key: gen_ai.request.previous_response.id
     type: string
     brief: The unique identifier of a previous response or interaction used to provide context for the current operation.

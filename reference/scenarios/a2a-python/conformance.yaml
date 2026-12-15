@@ -21,17 +21,25 @@ scenarios:
             a2a.method.name: SendMessage
           kind: client
           type: a2a.client
-        expect: &single_task
+        expect: &referencing_task
           count: 1
           attributes:
             gen_ai.task.id: {present: true}
+            gen_ai.request.reference_task_ids: [task-calendar-prior, task-calendar-other]
             a2a.task.id: {present: false}
+            a2a.message.reference_task_ids: {present: false}
       - match:
           attributes:
             a2a.method.name: SendStreamingMessage
           kind: client
           type: a2a.client
-        expect: *single_task
+        expect: &single_task
+          count: 1
+          attributes:
+            gen_ai.task.id: {present: true}
+            gen_ai.request.reference_task_ids: {present: false}
+            a2a.task.id: {present: false}
+            a2a.message.reference_task_ids: {present: false}
       - match:
           attributes:
             a2a.method.name: GetTask
@@ -44,7 +52,7 @@ scenarios:
             a2a.tenant: billing
           kind: server
           type: a2a.server
-        expect: *single_task
+        expect: *referencing_task
       - match:
           attributes:
             a2a.method.name: SendStreamingMessage
@@ -66,10 +74,27 @@ scenarios:
           attributes:
             a2a.method.name: SendMessage
             a2a.tenant: billing-http
+            a2a.message.id: msg-user-3
             http.request.method: POST
           kind: server
           type: a2a.server
-        expect: *single_task
+        expect: *referencing_task
+      - match:
+          attributes:
+            a2a.method.name: SendMessage
+            a2a.tenant: billing-http
+            a2a.message.id: msg-user-5
+            http.request.method: POST
+          kind: server
+          type: a2a.server
+        expect:
+          count: 1
+          attributes:
+            gen_ai.task.id: {present: false}
+            gen_ai.request.reference_task_ids: {present: true}
+            a2a.task.id: {present: false}
+            a2a.message.reference_task_ids: {present: false}
+            a2a.task.state: {present: false}
       - match:
           attributes:
             a2a.method.name: SendStreamingMessage
@@ -91,7 +116,9 @@ scenarios:
           count: 1
           attributes:
             gen_ai.task.id: missing-task
+            gen_ai.request.reference_task_ids: {present: false}
             a2a.task.id: {present: false}
+            a2a.message.reference_task_ids: {present: false}
       - match:
           attributes:
             a2a.method.name: GetTask

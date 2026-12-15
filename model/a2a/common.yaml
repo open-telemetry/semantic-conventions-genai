@@ -15,9 +15,13 @@ attribute_groups:
       - ref: a2a.message.id
         requirement_level:
           conditionally_required: When the A2A request contains a message.
-      - ref: a2a.message.reference_task_ids
+      - ref: gen_ai.request.reference_task_ids
         requirement_level:
           recommended: When the request message references task IDs.
+        note: >
+          Set from `referenceTaskIds` on the request
+          [Message](https://a2a-protocol.org/latest/specification/#414-message),
+          even when `gen_ai.task.id` is absent.
       - ref: gen_ai.task.id
         brief: The unique identifier of the [A2A task](https://a2a-protocol.org/latest/specification/#411-task).
         requirement_level:

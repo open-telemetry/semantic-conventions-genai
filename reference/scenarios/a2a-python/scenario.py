@@ -117,7 +117,7 @@ class ReferenceJsonRpcDispatcher(JsonRpcDispatcher):
         if message.get("messageId"):
             span_attrs["a2a.message.id"] = message["messageId"]
         if message.get("referenceTaskIds"):
-            span_attrs["a2a.message.reference_task_ids"] = message["referenceTaskIds"]
+            span_attrs["gen_ai.request.reference_task_ids"] = message["referenceTaskIds"]
         if params.get("id"):
             span_attrs["gen_ai.task.id"] = params["id"]
         if request.client:
@@ -144,10 +144,16 @@ class ReferenceJsonRpcDispatcher(JsonRpcDispatcher):
                 span.set_attribute("error.type", _a2a_error_reason(error.get("data")) or str(error["code"]))
             else:
                 result = payload.get("result") or {}
-                task = result.get("task") or result
-                span.set_attribute("gen_ai.task.id", task["id"])
-                span.set_attribute("a2a.task.state", task["status"]["state"])
-                span.set_attribute("gen_ai.conversation.id", task["contextId"])
+                if reply := result.get("message"):
+                    if reply.get("taskId"):
+                        span.set_attribute("gen_ai.task.id", reply["taskId"])
+                    if reply.get("contextId"):
+                        span.set_attribute("gen_ai.conversation.id", reply["contextId"])
+                else:
+                    task = result.get("task") or result
+                    span.set_attribute("gen_ai.task.id", task["id"])
+                    span.set_attribute("a2a.task.state", task["status"]["state"])
+                    span.set_attribute("gen_ai.conversation.id", task["contextId"])
             if not self._enrich_transport_span:
                 span.end()
             return response
@@ -302,7 +308,7 @@ async def run_message_send_reference(card: a2a_types.AgentCard) -> str:
         message=_message(
             "Summarize my calendar.",
             message_id="msg-user-1",
-            reference_task_ids=["task-calendar-prior"],
+            reference_task_ids=["task-calendar-prior", "task-calendar-other"],
         ),
     )
 
@@ -312,11 +318,12 @@ async def run_message_send_reference(card: a2a_types.AgentCard) -> str:
         "a2a.protocol.version": interface.protocol_version,
         "a2a.tenant": request.tenant,
         "a2a.message.id": request.message.message_id,
-        "a2a.message.reference_task_ids": request.message.reference_task_ids,
         "gen_ai.agent.name": card.name,
         "gen_ai.agent.description": card.description,
         "gen_ai.agent.version": card.version,
     }
+    if request.message.reference_task_ids:
+        span_attrs["gen_ai.request.reference_task_ids"] = list(request.message.reference_task_ids)
     if host:
         span_attrs["server.address"] = host
     if port is not None:
@@ -357,6 +364,8 @@ async def run_message_stream_reference(card: a2a_types.AgentCard) -> None:
         "gen_ai.agent.description": card.description,
         "gen_ai.agent.version": card.version,
     }
+    if request.message.reference_task_ids:
+        span_attrs["gen_ai.request.reference_task_ids"] = list(request.message.reference_task_ids)
     if host:
         span_attrs["server.address"] = host
     if port is not None:
@@ -430,10 +439,20 @@ async def run_server_over_http_reference(card: a2a_types.AgentCard) -> None:
     interface = _jsonrpc_interface(card)
     send = a2a_types.SendMessageRequest(
         tenant=interface.tenant,
-        message=_message("Summarize my calendar.", message_id="msg-user-3"),
+        message=_message(
+            "Summarize my calendar.",
+            message_id="msg-user-3",
+            reference_task_ids=["task-calendar-prior", "task-calendar-other"],
+        ),
     )
     async with await _create_a2a_client(card, streaming=False) as client:
         task = (await anext(client.send_message(send))).task
+        follow_up = a2a_types.SendMessageRequest(
+            tenant=interface.tenant,
+            message=_message("Can you update this summary?", message_id="msg-user-5", reference_task_ids=[task.id]),
+        )
+        reply = await anext(client.send_message(follow_up))
+        assert reply.HasField("message") and not reply.message.task_id
 
     stream = a2a_types.SendMessageRequest(
         tenant=interface.tenant,
