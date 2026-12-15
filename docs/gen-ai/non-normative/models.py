@@ -108,7 +108,7 @@ class OtherServerToolCall(BaseModel):
     """
     Represents a server tool call with a type that semantic conventions don't
     document. See
-    [Undocumented types](/docs/gen-ai/gen-ai-spans.md#undocumented-types).
+    [Undocumented types](/docs/README.md#undocumented-types).
     """
 
     type: Literal["_OTHER"] = Field(
@@ -125,7 +125,7 @@ class OtherServerToolCallResponse(BaseModel):
     """
     Represents a server tool call response with a type that semantic
     conventions don't document. See
-    [Undocumented types](/docs/gen-ai/gen-ai-spans.md#undocumented-types).
+    [Undocumented types](/docs/README.md#undocumented-types).
     """
 
     type: Literal["_OTHER"] = Field(
@@ -298,6 +298,9 @@ class BlobPart(BaseModel):
         description="Raw bytes of the attached data. Instrumentations MAY omit it, for example to avoid recording large binary payloads inline.",
     )
 
+    model_config = ConfigDict(extra="allow")
+
+
 class FilePart(BaseModel):
     """Represents an external referenced file sent to the model by file id"""
 
@@ -347,7 +350,7 @@ class UriPart(BaseModel):
 class OtherPart(BaseModel):
     """
     Represents a message part that semantic conventions don't document. See
-    [Undocumented types](/docs/gen-ai/gen-ai-spans.md#undocumented-types).
+    [Undocumented types](/docs/README.md#undocumented-types).
     """
 
     type: Literal["_OTHER"] = Field(
@@ -573,7 +576,7 @@ class OtherToolDefinition(BaseModel):
     """
     Represents a tool definition with a type that semantic conventions don't
     document. See
-    [Undocumented types](/docs/gen-ai/gen-ai-spans.md#undocumented-types).
+    [Undocumented types](/docs/README.md#undocumented-types).
     """
 
     type: Literal["_OTHER"] = Field(

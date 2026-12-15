@@ -12,8 +12,10 @@ JSON schemas they generate, and the
 
 - Only structural union `type` discriminators and `type_original` on `_OTHER`
   types may be required in `models.py` or the generated JSON schemas.
-- Declare every other field as `Optional[...] = Field(default=None, ...)` in
-  `models.py` so producers can redact values or omit fields they no longer use.
+- In `models.py`, all fields except union `type` discriminators and
+  `type_original` on `_OTHER` types must accept `None` and use
+  `Field(default=None, ...)` so producers can redact values or omit fields they
+  no longer use.
 - Put attribute-level producer rules in the spec docs.
 - Put field- or type-specific producer rules in `models.py` descriptions, not
   in JSON Schema `required`.
