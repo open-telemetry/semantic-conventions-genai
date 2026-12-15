@@ -78,7 +78,6 @@ See [Evaluation](/docs/gen-ai/gen-ai-events.md) for Generative AI evaluation res
 * [Azure AI Inference](/docs/gen-ai/azure-ai-inference.md)
 * [AWS Bedrock](/docs/gen-ai/aws-bedrock.md)
 * [Ollama](/docs/gen-ai/ollama.md)
-* [Ollama](/docs/gen-ai/ollama.md)
 * [OpenAI](/docs/gen-ai/openai.md)
 
 ## Attributes shared across operations
