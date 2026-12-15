@@ -43,6 +43,38 @@ scenarios:
           kind: client
           type: gen_ai.realtime_inference.client
       - match:
+          type: gen_ai.realtime_inference.client
+          attributes:
+            gen_ai.response.id: resp_mock_attributed_001
+        expect:
+          count: 1
+          attributes:
+            gen_ai.input.messages:
+              - role: user
+                parts:
+                  - type: blob
+                    modality: audio
+                    mime_type: audio/pcm
+                    content: bW9jay11c2VyLWF1ZGlv
+      - match:
+          type: gen_ai.realtime_inference.client
+          attributes:
+            gen_ai.response.id: resp_mock_oversized_001
+        expect:
+          count: 1
+          attributes:
+            gen_ai.input.messages:
+              present: false
+      - match:
+          type: gen_ai.realtime_inference.client
+          attributes:
+            gen_ai.response.id: resp_mock_unattributed_001
+        expect:
+          count: 1
+          attributes:
+            gen_ai.input.messages:
+              present: false
+      - match:
           attributes:
             gen_ai.operation.name: user_speech
           kind: internal

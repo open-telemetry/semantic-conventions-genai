@@ -57,10 +57,13 @@ MOCK_BASE_URL = os.environ["MOCK_LLM_URL"] + "/v1"
 
 _reference_tracer = reference_tracer()
 
-# Tiny base64 stand-in for the PCM16 audio the user "speaks". The mock does not
-# decode it; it only needs to be a valid base64 audio payload.
+# Tiny base64 stand-ins for the PCM16 audio the user "speaks". The mock does not
+# decode them; they only need to be valid base64 audio payloads.
 INPUT_AUDIO_B64 = "bW9jay11c2VyLWF1ZGlv"
 BARGE_IN_AUDIO_B64 = "bW9jay1iYXJnZS1pbi1hdWRpbw=="
+UNATTRIBUTED_AUDIO_B64 = "bW9jay11bmF0dHJpYnV0ZWQtYXVkaW8="
+OVERSIZED_INPUT_AUDIO_B64 = base64.b64encode(b"0123456789abcdef-not-captured").decode()
+MAX_CAPTURED_INPUT_AUDIO_BYTES = 16
 
 
 def _realtime_ws_url(http_base_url):
@@ -159,21 +162,31 @@ class _RealtimeDriver:
         self.output_type = output_type
         self.session_tools = [tool.model_dump(exclude_none=True) for tool in session_tools or []]
         # What the mock should do for each committed user utterance, in order:
-        # a normal answer, an interrupted answer, the interrupted turn's follow-up
-        # answer, then a tool call.
-        self._behaviors = deque(["complete", "interrupted", "complete", "function_call"])
-        # User turns still to be started after a spoken answer completes.
-        self._turns_remaining = 2
+        # an attributed answer, an interrupted answer, the interrupted turn's
+        # follow-up answer, an oversized capture, a turn with no reliable
+        # boundaries, then a tool call.
+        self._behaviors = deque(
+            ["attributed", "interrupted", "complete", "oversized", "unattributed", "function_call"]
+        )
+        self._new_turn_audio = deque(
+            [
+                INPUT_AUDIO_B64,
+                INPUT_AUDIO_B64,
+                OVERSIZED_INPUT_AUDIO_B64,
+                UNATTRIBUTED_AUDIO_B64,
+                INPUT_AUDIO_B64,
+            ]
+        )
         self._speech_span = None
         self._gen = None
         self._function_call = None
-        self._pending_user_inputs = deque()
+        self._pending_audio_captures = deque()
         self._done = False
 
     def run(self):
         # The user speaks first; every span boundary after this is driven by the
         # received events.
-        self._send_user_audio(INPUT_AUDIO_B64)
+        self._send_user_audio(self._new_turn_audio.popleft())
         try:
             for event in self.conn:
                 self._dispatch(event)
@@ -197,7 +210,17 @@ class _RealtimeDriver:
     def _send_user_audio(self, audio):
         # Streaming audio makes the server emit its own voice-activity events;
         # there is no manual commit in server-VAD mode.
-        self._pending_user_inputs.append(_user_audio_message(audio))
+        audio_bytes = base64.b64decode(audio)
+        input_messages = None
+        if len(audio_bytes) <= MAX_CAPTURED_INPUT_AUDIO_BYTES:
+            input_messages = _user_audio_message(audio)
+        self._pending_audio_captures.append(
+            {
+                "input_messages": input_messages,
+                "speech_started": False,
+                "speech_stopped": False,
+            }
+        )
         self.conn.send({"type": "input_audio_buffer.append", "audio": audio})
 
     def _dispatch(self, event):
@@ -216,6 +239,8 @@ class _RealtimeDriver:
             handler(event)
 
     def _on_speech_started(self, event):
+        if self._pending_audio_captures:
+            self._pending_audio_captures[0]["speech_started"] = True
         attributes = {
             "gen_ai.operation.name": "user_speech",
             "gen_ai.provider.name": self.provider,
@@ -228,16 +253,24 @@ class _RealtimeDriver:
         self._speech_span = _reference_tracer.start_span("user_speech", attributes=attributes)
 
     def _on_speech_stopped(self, event):
+        if self._pending_audio_captures:
+            self._pending_audio_captures[0]["speech_stopped"] = True
         self._speech_span.end()
         self._speech_span = None
 
     def _on_committed(self, event):
         # The user finished an utterance; ask the model to respond to it.
         behavior = self._behaviors.popleft()
+        capture = self._pending_audio_captures.popleft()
+        input_messages = (
+            capture["input_messages"]
+            if capture["speech_started"] and capture["speech_stopped"] and capture["input_messages"] is not None
+            else None
+        )
         # The tool-call turn inherits the session tools; the spoken turns disable them.
         self._start_generation(
             behavior,
-            self._pending_user_inputs.popleft(),
+            input_messages,
             tools=None if behavior == "function_call" else [],
         )
 
@@ -271,7 +304,8 @@ class _RealtimeDriver:
         span = _reference_tracer.start_span(
             f"realtime_inference {self.request_model}", kind=SpanKind.CLIENT, attributes=attributes
         )
-        span.set_attribute("gen_ai.input.messages", self._gen["input_messages"])
+        if self._gen["input_messages"] is not None:
+            span.set_attribute("gen_ai.input.messages", self._gen["input_messages"])
         span.set_attribute("gen_ai.tool.definitions", self._gen["tools"])
         span.set_attribute("gen_ai.response.model", self.response_model)
         self._gen["span"] = span
@@ -376,9 +410,8 @@ class _RealtimeDriver:
         # still in flight and is answered when it commits, so no new turn starts
         # here. Only a normal completion advances to the next user turn.
         if status == "completed":
-            if self._turns_remaining > 0:
-                self._turns_remaining -= 1
-                self._send_user_audio(INPUT_AUDIO_B64)
+            if self._new_turn_audio:
+                self._send_user_audio(self._new_turn_audio.popleft())
             else:
                 self._done = True
 

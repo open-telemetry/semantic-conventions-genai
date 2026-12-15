@@ -23,6 +23,10 @@ The scenario selects the per-turn behavior by setting
 ``response.metadata.mock_behavior`` on the ``response.create`` client event:
 
 - ``complete``      -> the turn finishes normally (``response.done`` completed).
+- ``attributed``    -> a normal answer used for the attributable-input case.
+- ``oversized``     -> a normal answer after input exceeds the capture bound.
+- ``unattributed``  -> a normal answer after an input committed without reliable
+  speech boundaries.
 - ``function_call`` -> the generation emits a function-call output item and ends
   (``response.done`` completed); the scenario then runs the tool and asks for a
   second ``complete`` response.
@@ -50,6 +54,7 @@ import websockets
 _event_counter = itertools.count(1)
 _connection_counter = itertools.count(1)
 _OUTPUT_AUDIO_CHUNKS = (b"mock-assistant", b"-audio")
+_UNATTRIBUTED_AUDIO_B64 = "bW9jay11bmF0dHJpYnV0ZWQtYXVkaW8="
 
 
 def _event_id():
@@ -72,7 +77,11 @@ def _usage():
 
 
 async def _run_response(ws, behavior, tools, barge_in_received=None):
-    response_id = "resp_mock_realtime_001"
+    response_id = {
+        "attributed": "resp_mock_attributed_001",
+        "oversized": "resp_mock_oversized_001",
+        "unattributed": "resp_mock_unattributed_001",
+    }.get(behavior, "resp_mock_realtime_001")
     item_id = "item_mock_assistant_001"
 
     if behavior == "function_call":
@@ -332,6 +341,15 @@ async def _handler(ws):
                     if audio == previous_audio:
                         raise RuntimeError("Barge-in audio must differ from the preceding utterance")
                     barge_in_received.set()
+                elif audio == _UNATTRIBUTED_AUDIO_B64:
+                    await _send(
+                        ws,
+                        {
+                            "type": "input_audio_buffer.committed",
+                            "event_id": _event_id(),
+                            "item_id": "item_mock_user_unattributed",
+                        },
+                    )
                 else:
                     await _emit_user_vad(ws)
                 previous_audio = audio

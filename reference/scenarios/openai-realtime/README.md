@@ -11,6 +11,11 @@ through the `gen_ai.client.realtime_session.started` / `.ended` events. The
 scenario also records an SDK-visible connection failure on active speech,
 generation, and session signals.
 
+The first voice turn demonstrates speech-attributed audio capture. Later turns
+demonstrate that `gen_ai.input.messages` is omitted when input exceeds the
+bounded capture limit or when the provider commits audio without reliable
+speech boundaries.
+
 | Operation | Should be instrumented here | Status |
 | --- | --- | --- |
 | realtime_inference | Yes — server-side generation within the Realtime session | ✅ Implemented |
