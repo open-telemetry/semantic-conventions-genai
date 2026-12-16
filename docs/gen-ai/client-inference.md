@@ -352,6 +352,10 @@ when the operation produced output, including partial streamed output.
 Instrumentation SHOULD NOT synthesize output content for a failed
 operation.
 
+A `reasoning` part MAY carry `content_kind`: `raw` when `content` is the
+model's reasoning text, `summary` when it is a summary of it.
+Instrumentations SHOULD set it only when the provider API makes it known.
+
 > [!Warning]
 > This attribute is likely to contain sensitive information including user/PII data.
 
@@ -1304,6 +1308,10 @@ When an operation ends in an error, this attribute SHOULD only be set
 when the operation produced output, including partial streamed output.
 Instrumentation SHOULD NOT synthesize output content for a failed
 operation.
+
+A `reasoning` part MAY carry `content_kind`: `raw` when `content` is the
+model's reasoning text, `summary` when it is a summary of it.
+Instrumentations SHOULD set it only when the provider API makes it known.
 
 > [!Warning]
 > This attribute is likely to contain sensitive information including user/PII data.

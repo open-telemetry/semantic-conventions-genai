@@ -11,4 +11,3 @@
 
 
 **[1] `anthropic.request.thinking.display`:** The value SHOULD be the exact string value sent in the [`thinking.display`](https://platform.claude.com/docs/en/build-with-claude/thinking#controlling-thinking-display) request parameter.
-When the value is `summarized`, instrumentations SHOULD set `content_kind` to `summary` on `reasoning` parts built from thinking blocks.

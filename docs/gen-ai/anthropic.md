@@ -34,6 +34,11 @@ Semantic Conventions for [Anthropic](https://www.anthropic.com/) client spans ex
 
 `gen_ai.provider.name` MUST be set to `"anthropic"` and SHOULD be provided **at span creation time**.
 
+Instrumentations SHOULD set `content_kind` to `summary` on `reasoning`
+parts of `gen_ai.output.messages` built from a `thinking` block with
+non-empty `thinking` text, and leave it unset when the text is empty
+(for example when `thinking.display` is `omitted`).
+
 **Span name:** MUST follow the overall [guidelines for span names](https://opentelemetry.io/docs/specs/otel/trace/api/#span). It SHOULD be the first of the following for which all attributes are available:
 
 1. `{gen_ai.operation.name} {gen_ai.request.model}`
@@ -107,7 +112,6 @@ Semantic conventions for individual GenAI systems and frameworks MAY specify dif
 **[1] `gen_ai.operation.name`:** If one of the predefined values applies, but specific system uses a different name it's RECOMMENDED to document it in the semantic conventions for specific GenAI system and use system-specific name in the instrumentation. If a different name is not documented, instrumentation libraries SHOULD use applicable predefined value.
 
 **[2] `anthropic.request.thinking.display`:** The value SHOULD be the exact string value sent in the [`thinking.display`](https://platform.claude.com/docs/en/build-with-claude/thinking#controlling-thinking-display) request parameter.
-When the value is `summarized`, instrumentations SHOULD set `content_kind` to `summary` on `reasoning` parts built from thinking blocks.
 
 **[3] `error.type`:** The `error.type` SHOULD match the error code returned by the Generative AI provider or the client library,
 the canonical name of exception that occurred, or another low-cardinality error identifier.
@@ -287,6 +291,10 @@ When an operation ends in an error, this attribute SHOULD only be set
 when the operation produced output, including partial streamed output.
 Instrumentation SHOULD NOT synthesize output content for a failed
 operation.
+
+A `reasoning` part MAY carry `content_kind`: `raw` when `content` is the
+model's reasoning text, `summary` when it is a summary of it.
+Instrumentations SHOULD set it only when the provider API makes it known.
 
 > [!Warning]
 > This attribute is likely to contain sensitive information including user/PII data.

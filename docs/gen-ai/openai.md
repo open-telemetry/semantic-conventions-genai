@@ -46,6 +46,11 @@ Semantic Conventions for [OpenAI](https://openai.com/) client spans extend and o
 
 `gen_ai.provider.name` MUST be set to `"openai"` and SHOULD be provided **at span creation time**.
 
+Instrumentations SHOULD set `content_kind` on `reasoning` parts of
+`gen_ai.output.messages` built from a reasoning item: `summary` for text
+from `summary` entries (`summary_text`) and `raw` for text from `content`
+entries (`reasoning_text`).
+
 **Span name:** MUST follow the overall [guidelines for span names](https://opentelemetry.io/docs/specs/otel/trace/api/#span). It SHOULD be the first of the following for which all attributes are available:
 
 1. `{gen_ai.operation.name} {gen_ai.request.model}`
@@ -187,7 +192,6 @@ For example, `service_tier` in [OpenAI](https://developers.openai.com/api/refere
 or [`usageMetadata.trafficType`](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/rest/v1/GenerateContentResponse#GenerateContentResponse.UsageMetadata.FIELDS.traffic_type) in Vertex AI.
 
 **[14] `openai.request.reasoning.summary`:** The value SHOULD be the exact string value sent in the [`reasoning.summary`](https://platform.openai.com/docs/guides/reasoning#reasoning-summaries) request parameter of the Responses API.
-Instrumentations SHOULD set `content_kind` on `reasoning` parts built from a reasoning item: `summary` for text from `summary` entries (`summary_text`) and `raw` for text from `content` entries (`reasoning_text`).
 
 **[15] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
 
@@ -310,6 +314,10 @@ When an operation ends in an error, this attribute SHOULD only be set
 when the operation produced output, including partial streamed output.
 Instrumentation SHOULD NOT synthesize output content for a failed
 operation.
+
+A `reasoning` part MAY carry `content_kind`: `raw` when `content` is the
+model's reasoning text, `summary` when it is a summary of it.
+Instrumentations SHOULD set it only when the provider API makes it known.
 
 > [!Warning]
 > This attribute is likely to contain sensitive information including user/PII data.
@@ -585,6 +593,10 @@ When an operation ends in an error, this attribute SHOULD only be set
 when the operation produced output, including partial streamed output.
 Instrumentation SHOULD NOT synthesize output content for a failed
 operation.
+
+A `reasoning` part MAY carry `content_kind`: `raw` when `content` is the
+model's reasoning text, `summary` when it is a summary of it.
+Instrumentations SHOULD set it only when the provider API makes it known.
 
 > [!Warning]
 > This attribute is likely to contain sensitive information including user/PII data.

@@ -13,7 +13,6 @@
 
 
 **[1] `openai.request.reasoning.summary`:** The value SHOULD be the exact string value sent in the [`reasoning.summary`](https://platform.openai.com/docs/guides/reasoning#reasoning-summaries) request parameter of the Responses API.
-Instrumentations SHOULD set `content_kind` on `reasoning` parts built from a reasoning item: `summary` for text from `summary` entries (`summary_text`) and `raw` for text from `content` entries (`reasoning_text`).
 
 ---
 
