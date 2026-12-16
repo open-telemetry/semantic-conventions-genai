@@ -6,6 +6,7 @@
 import base64
 import json
 import os
+from dataclasses import dataclass
 from tempfile import mkdtemp
 from time import perf_counter
 
@@ -21,6 +22,7 @@ from opentelemetry.util.genai.types import (
     FunctionToolDefinition,
     InputMessage,
     OutputMessage,
+    Reasoning,
     Text,
     ToolCallRequest,
     ToolCallResponse,
@@ -82,6 +84,13 @@ _reasoning_output_tokens = _reference_meter.create_counter(
     unit="{token}",
     description="The number of output tokens used for reasoning.",
 )
+
+
+@dataclass()
+class ReasoningWithKind(Reasoning):
+    """util-genai's reasoning part has no `content_kind` field yet."""
+
+    content_kind: str | None = None
 
 
 def usage_metric_attributes(inv, request_model, server_address, server_port):
@@ -351,6 +360,99 @@ def run_chat_with_thinking_tokens(handler):
         http_client=httpx2.Client(transport=httpx2.MockTransport(respond)),
     ) as client:
         run_chat(handler, client)
+
+
+def run_chat_with_summarized_thinking(handler):
+    """Scenario: chat with `thinking.display: summarized` and a thinking block in the response.
+
+    The shared mock server returns no thinking blocks, so a local transport
+    answers with a Messages response that carries one.
+    """
+    import httpx2
+
+    print("  [chat] summarized thinking (util-genai handler)")
+    request_model = "claude-sonnet-4-20250514"
+    request_max_tokens = 2048
+    request_thinking = {"type": "enabled", "budget_tokens": 1024, "display": "summarized"}
+    messages = [{"role": "user", "content": "What is 17 * 24?"}]
+
+    def respond(request):
+        assert request.url.path == "/v1/messages"
+        assert json.loads(request.content)["thinking"] == request_thinking
+        return httpx2.Response(
+            200,
+            json={
+                "id": "msg-summarized-thinking",
+                "type": "message",
+                "role": "assistant",
+                "model": request_model,
+                "content": [
+                    {"type": "thinking", "thinking": "Multiplied 17 by 24 in two steps.", "signature": "c2ln"},
+                    {"type": "text", "text": "17 * 24 = 408."},
+                ],
+                "stop_reason": "end_turn",
+                "usage": {"input_tokens": 14, "output_tokens": 40, "output_tokens_details": {"thinking_tokens": 31}},
+            },
+        )
+
+    with anthropic.Anthropic(
+        api_key="mock-key",
+        base_url=MOCK_BASE_URL,
+        max_retries=0,
+        http_client=httpx2.Client(transport=httpx2.MockTransport(respond)),
+    ) as client:
+        host, port = mock_server_host_port(MOCK_BASE_URL)
+        with handler.inference(
+            provider="anthropic",
+            request_model=request_model,
+            server_address=host,
+            server_port=port,
+        ) as inv:
+            inv.max_tokens = request_max_tokens  # -> gen_ai.request.max_tokens
+            inv.attributes["anthropic.request.thinking.display"] = request_thinking[
+                "display"
+            ]  # -> anthropic.request.thinking.display
+            (user_message,) = messages
+            inv.input_messages = [  # -> gen_ai.input.messages
+                InputMessage(role=user_message["role"], parts=[Text(content=user_message["content"])])
+            ]
+
+            resp = client.messages.create(
+                model=request_model,
+                max_tokens=request_max_tokens,
+                messages=messages,
+                thinking=request_thinking,
+            )
+
+            inv.response_model_name = resp.model  # -> gen_ai.response.model
+            inv.response_id = resp.id  # -> gen_ai.response.id
+            inv.finish_reasons = [resp.stop_reason]  # -> gen_ai.response.finish_reasons
+            inv.input_tokens = resp.usage.input_tokens  # -> gen_ai.usage.input_tokens
+            inv.output_tokens = resp.usage.output_tokens  # -> gen_ai.usage.output_tokens
+            details = resp.usage.output_tokens_details
+            if details is not None and details.thinking_tokens:
+                inv.attributes["gen_ai.usage.reasoning.output_tokens"] = (
+                    details.thinking_tokens  # -> gen_ai.usage.reasoning.output_tokens
+                )
+
+            output_parts = []
+            for block in resp.content:
+                if block.type == "thinking":
+                    output_parts.append(
+                        ReasoningWithKind(
+                            content=block.thinking,
+                            # summarized display -> summary
+                            content_kind="summary" if request_thinking["display"] == "summarized" else None,
+                        )
+                    )
+                elif block.type == "text":
+                    output_parts.append(Text(content=block.text))
+            inv.output_messages = [  # -> gen_ai.output.messages
+                OutputMessage(role="assistant", parts=output_parts)
+            ]
+            record_inference_usage(inv, request_model, host, port)
+
+    print(f"    -> {resp.content[0].type}")
 
 
 def run_chat_streaming_close(handler, client, *, close_early=True):
@@ -1171,6 +1273,7 @@ def main(*, caller_close=False):
 
     run_chat(handler)
     run_chat_with_thinking_tokens(handler)
+    run_chat_with_summarized_thinking(handler)
     run_chat_with_tool_result(handler)
     run_compaction(handler)
     run_chat_with_document_input(handler)

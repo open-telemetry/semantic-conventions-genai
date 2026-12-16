@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=../case.schema.json
+description: >
+  Reasoning parts that record whether `content` is raw reasoning or a summary,
+  plus a `content_kind` value not defined by this version of semantic
+  conventions
+schema: gen-ai-output-messages.json
+document: [
+  {
+    "role": "assistant",
+    "parts": [
+      { "type": "reasoning", "content": "Check the units first, then convert.", "content_kind": "raw" },
+      { "type": "reasoning", "content": "Converted the units before answering.", "content_kind": "summary" },
+      { "type": "reasoning", "content": "Converted the units before answering.", "content_kind": "provider_defined" },
+      { "type": "text", "content": "42 km is about 26 miles." }
+    ],
+    "finish_reason": "stop"
+  }
+]
+# Regenerate with `uv run pytest --update-snapshots`, do not edit by hand.
+errors: []
