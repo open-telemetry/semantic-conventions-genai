@@ -1,6 +1,6 @@
 # Server Time Per Output Token Metric
 
-> **[Semantic Convention](../../docs/gen-ai/gen-ai-metrics.md#metric-gen_aiservertime_per_output_token)**
+> **[Semantic Convention](../../docs/gen-ai/registry/metrics/gen_ai.server.time_per_output_token.md)**
 
 ## Required
 

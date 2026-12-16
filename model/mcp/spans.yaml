@@ -54,7 +54,7 @@ spans:
 
       If the span status is set to `ERROR`, the status description SHOULD match the `JSONRPCError.message` if the message is available.
 
-      MCP tool call execution spans are compatible with GenAI [execute_tool spans](/docs/gen-ai/execute-tool.md#span-gen_aiexecute_tool).
+      MCP tool call execution spans are compatible with GenAI [execute_tool spans](/docs/gen-ai/registry/spans/gen_ai.execute_tool.md).
 
       If the MCP instrumentation can reliably detect that outer GenAI instrumentation
       is already tracing the tool execution, it SHOULD NOT create a separate span.
@@ -64,8 +64,11 @@ spans:
       option to enable it.
 
       Instrumentations SHOULD inject context into the request as described in
-      [context propagation](/docs/gen-ai/mcp.md#context-propagation).
+      [context propagation](/docs/mcp/README.md#context-propagation).
     stability: development
+    annotations:
+      markdown:
+        operation: mcp.client
     attributes:
       - ref_group: mcp.common.attributes
       - ref_group: mcp.network.protocol.attributes
@@ -95,8 +98,11 @@ spans:
       If the span status is set to `ERROR`, the status description SHOULD match the `JSONRPCError.message` if the message is available.
 
       Instrumentations SHOULD use the context extracted from the request as the parent
-      as described in [context propagation](/docs/gen-ai/mcp.md#context-propagation).
+      as described in [context propagation](/docs/mcp/README.md#context-propagation).
     stability: development
+    annotations:
+      markdown:
+        operation: mcp.server
     attributes:
       - ref_group: mcp.common.attributes
       - ref_group: mcp.network.protocol.attributes
