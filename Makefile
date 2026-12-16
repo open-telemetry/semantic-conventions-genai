@@ -46,9 +46,9 @@ BASELINE_REGISTRY := https://github.com/trask/semantic-conventions-genai.git[mod
 .PHONY: check-policies generate-registry generate-docs generate-json-schemas test-json-schemas generate-all clean package-dev \
 	generate-reference-reports update-upstream-links print-version set-schema-url-dev set-schema-url-unreleased
 
-# Upstream semantic-conventions version, derived from the pinned git tag in the
+# Upstream semantic-conventions version, derived from the release tag in the
 # model/manifest.yaml dependency (the single source of truth for that version).
-SEMCONV_VERSION := $(shell grep -oE 'semantic-conventions\.git@v[0-9]+\.[0-9]+\.[0-9]+' model/manifest.yaml | sed 's/.*@//')
+SEMCONV_VERSION := $(shell grep -oE 'semantic-conventions/releases/download/v[0-9]+\.[0-9]+\.[0-9]+' model/manifest.yaml | sed 's|.*/||')
 
 # Pinned upstream GitHub URL base, passed to templates as `upstream_docs_base`
 # so cross-registry links to upstream pages resolve to the pinned version.

@@ -61,7 +61,7 @@ spans:
 
 span_refinements:
   - id: a2a.http.server
-    ref: http.server
+    ref: http.server.request
     brief: >
       This span describes processing of an A2A request received over an HTTP
       binding (HTTP+JSON or JSON-RPC over HTTP).
@@ -75,7 +75,7 @@ span_refinements:
 
       Instrumentation SHOULD use the additional A2A error context to set the
       span status to `ERROR`, as permitted by the
-      [HTTP span status conventions](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/http/http-spans.md#status),
+      [HTTP span status conventions](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/http/http-spans.md#status),
       and SHOULD set `error.type` according to the
       [A2A error guidance](/docs/gen-ai/a2a.md#server), even when the HTTP response
       indicates success.
@@ -99,7 +99,7 @@ span_refinements:
       - ref_group: a2a.agent.attributes
 
   - id: a2a.grpc.server
-    ref: rpc.grpc.call.server
+    ref: grpc.server.call
     brief: >
       This span describes processing of an A2A request received over the gRPC
       binding.

@@ -6,7 +6,7 @@
 # Model YAML is published and consumed directly by downstream repos, so links
 # in `brief` and `note` text have to be real URLs rather than a template
 # placeholder. That leaves the version duplicated across every link, so this
-# script rewrites them all from the single source of truth: the pinned git tag
+# script rewrites them all from the single source of truth: the pinned release tag
 # in the `model/manifest.yaml` dependency.
 #
 # Run via `make update-upstream-links`, which `make generate-all` includes. CI
