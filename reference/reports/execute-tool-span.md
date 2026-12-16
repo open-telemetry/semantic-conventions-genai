@@ -1,6 +1,6 @@
 # Execute Tool Span
 
-> **[Semantic Convention](../../docs/gen-ai/execute-tool.md#span-gen_aiexecute_tool)**
+> **[Semantic Convention](../../docs/gen-ai/registry/spans/gen_ai.execute_tool.md)**
 
 ## Required
 
