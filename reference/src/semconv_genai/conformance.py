@@ -23,6 +23,7 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -34,6 +35,7 @@ from semconv_genai.weaver import ensure_weaver, path_from_env
 logger = logging.getLogger(__name__)
 
 FETCH_TIMEOUT_SECONDS = 120
+FETCH_ATTEMPTS = 3
 
 
 def cache_root() -> Path:
@@ -42,6 +44,21 @@ def cache_root() -> Path:
 
 def _repo_slug(url: str) -> str:
     return url.removeprefix("https://github.com/").removesuffix(".git")
+
+
+def _download_runner(url: str, archive: Path) -> None:
+    """Restart the transfer on a connection or read timeout."""
+    for attempt in range(1, FETCH_ATTEMPTS + 1):
+        try:
+            with urllib.request.urlopen(url, timeout=FETCH_TIMEOUT_SECONDS) as response, archive.open("wb") as out:
+                shutil.copyfileobj(response, out)
+            return
+        except (TimeoutError, urllib.error.URLError) as exc:
+            cause = exc.reason if isinstance(exc, urllib.error.URLError) else exc
+            if not isinstance(cause, TimeoutError) or attempt == FETCH_ATTEMPTS:
+                raise RuntimeError(f"Failed to fetch the conformance runner from {url}: {exc}") from exc
+            logger.warning("Conformance runner download timed out (attempt %d/%d), retrying", attempt, FETCH_ATTEMPTS)
+            time.sleep(attempt)
 
 
 def checkout() -> Path:
@@ -59,14 +76,7 @@ def checkout() -> Path:
         archive = Path(tmp) / "src.tar.gz"
         extracted = Path(tmp) / "extract"
         extracted.mkdir()
-        try:
-            with (
-                urllib.request.urlopen(url, timeout=FETCH_TIMEOUT_SECONDS) as response,
-                archive.open("wb") as out,
-            ):
-                shutil.copyfileobj(response, out)
-        except (TimeoutError, urllib.error.URLError) as e:
-            raise RuntimeError(f"Failed to fetch the conformance runner from {url}: {e}") from e
+        _download_runner(url, archive)
         with tarfile.open(archive, "r:gz") as tar:
             tar.extractall(extracted, filter="data")
         roots = [entry for entry in extracted.iterdir() if entry.is_dir()]

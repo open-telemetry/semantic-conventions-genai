@@ -1,11 +1,53 @@
 import os
 import subprocess
 import sys
+import tarfile
+import urllib.error
+from io import BytesIO
 from textwrap import dedent
+from unittest.mock import MagicMock, patch
 
 import pytest
 
 from semconv_genai import conformance
+
+
+def test_checkout_retries_timeouts_with_a_fresh_archive(tmp_path, monkeypatch):
+    monkeypatch.setenv("CONFORMANCE_CACHE", str(tmp_path))
+    partial = MagicMock()
+    partial.__enter__.return_value.read.side_effect = [b"partial transfer", TimeoutError("read timed out")]
+    archive = BytesIO()
+    with tarfile.open(fileobj=archive, mode="w:gz") as tar:
+        tar.addfile(tarfile.TarInfo("runner/file"))
+    archive.seek(0)
+
+    with (
+        patch("urllib.request.urlopen", side_effect=[partial, urllib.error.URLError(TimeoutError()), archive]) as fetch,
+        patch("time.sleep") as sleep,
+    ):
+        checkout = conformance.checkout()
+        assert (checkout / "file").is_file()
+        assert conformance.checkout() == checkout
+    assert fetch.call_count == 3
+    assert sleep.call_count == 2
+
+
+@pytest.mark.parametrize(
+    ("error", "attempts"),
+    [(TimeoutError("read timed out"), 3), (urllib.error.HTTPError("url", 404, "Not Found", {}, None), 1)],
+)
+def test_checkout_does_not_cache_failed_downloads(tmp_path, monkeypatch, error, attempts):
+    monkeypatch.setenv("CONFORMANCE_CACHE", str(tmp_path))
+    with (
+        patch("urllib.request.urlopen", side_effect=error) as fetch,
+        patch("time.sleep") as sleep,
+        pytest.raises(RuntimeError, match="Failed to fetch the conformance runner") as failure,
+    ):
+        conformance.checkout()
+    assert failure.value.__cause__ is error
+    assert fetch.call_count == attempts
+    assert sleep.call_count == attempts - 1
+    assert not list(tmp_path.iterdir())
 
 
 @pytest.fixture
