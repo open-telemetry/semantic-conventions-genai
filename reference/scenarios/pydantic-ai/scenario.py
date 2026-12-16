@@ -164,8 +164,10 @@ def run_tool_call():
 # model's tool calls; the approval flow, deferral and tool execution are the
 # library's own.
 
-_DECISION_BY_CALL_ID: dict[str, str] = {}
+_DECISION_BY_LOCATION: dict[str, str] = {}
 _MODEL_SUPPLIES_CALL_ID: dict[str, bool] = {}
+_DECISION_RECORDS: list[dict] = []
+_TOOL_SPAN_RECORDS: list[dict] = []
 
 
 def _emit_decision(decision_id, outcome, tool_call_id, model_supplies_id):
@@ -176,7 +178,12 @@ def _emit_decision(decision_id, outcome, tool_call_id, model_supplies_id):
         "gen_ai.authorization.decider.type": "human",
     }
     if model_supplies_id:
+        assert tool_call_id is not None
         attributes["gen_ai.tool.call.id"] = tool_call_id
+    else:
+        assert tool_call_id is None
+        assert "gen_ai.tool.call.id" not in attributes
+    _DECISION_RECORDS.append(dict(attributes))
     reference_event_logger().emit(
         event_name="gen_ai.authorization.decision",
         severity_number=SeverityNumber.INFO,
@@ -211,14 +218,21 @@ def _approval_agent(call_ids):
             "gen_ai.tool.name": "get_weather",
             "gen_ai.tool.type": "function",
         }
-        if _MODEL_SUPPLIES_CALL_ID.get(ctx.tool_call_id):
+        if _MODEL_SUPPLIES_CALL_ID.get(location):
+            assert ctx.tool_call_id is not None
             attributes["gen_ai.tool.call.id"] = ctx.tool_call_id
-        decision_id = _DECISION_BY_CALL_ID.get(ctx.tool_call_id)
+        else:
+            assert ctx.tool_call_id is None
+            assert "gen_ai.tool.call.id" not in attributes
+        decision_id = _DECISION_BY_LOCATION.get(location)
         if decision_id:
             attributes["gen_ai.authorization.decision.id"] = decision_id
         with _reference_tracer.start_as_current_span(
             "execute_tool get_weather", attributes=attributes, record_exception=False
-        ):
+        ) as tool_span:
+            _TOOL_SPAN_RECORDS.append(
+                {"attributes": dict(attributes), "trace_id": tool_span.get_span_context().trace_id}
+            )
             return "Sunny, 72°F"
 
     return Agent(
@@ -240,7 +254,10 @@ def _run_approval_case(label, outcomes, model_supplies_ids, decision_ids, resume
     from pydantic_ai import DeferredToolRequests, DeferredToolResults, ToolApproved, ToolDenied
 
     print(f"  [authorization_decision] {label}")
-    call_ids = [f"{label}_call_{i}" for i in range(len(outcomes))]
+    call_ids = [
+        f"{label}_call_{i}" if supplies else None
+        for i, supplies in enumerate(model_supplies_ids)
+    ]
     agent = _approval_agent(call_ids)
     agent_span = _reference_tracer.start_span(
         "invoke_agent weather_agent",
@@ -256,8 +273,10 @@ def _run_approval_case(label, outcomes, model_supplies_ids, decision_ids, resume
         for call, outcome, supplies, decision_id in zip(
             result.output.approvals, outcomes, model_supplies_ids, decision_ids, strict=True
         ):
-            _DECISION_BY_CALL_ID[call.tool_call_id] = decision_id
-            _MODEL_SUPPLIES_CALL_ID[call.tool_call_id] = supplies
+            location = call.args["location"]
+            _DECISION_BY_LOCATION[location] = decision_id
+            _MODEL_SUPPLIES_CALL_ID[location] = supplies
+            assert (call.tool_call_id is not None) is supplies
             approvals[call.tool_call_id] = ToolApproved() if outcome == "approved" else ToolDenied()
             if not decide_after_span_end:
                 _emit_decision(decision_id, outcome, call.tool_call_id, supplies)
@@ -290,12 +309,14 @@ def run_authorization_decisions():
     # Approved call without a model-supplied call id: the decision id on the
     # tool span is the only join.
     _run_approval_case("approved_without_call_id", ["approved"], [False], ["decision_a2"])
-    # Two parallel calls to the same tool, no model-supplied call ids, one
-    # approved and one denied.
+    # Two parallel calls to the same tool, one approved without a
+    # model-supplied call id and one denied with one. Pydantic AI requires
+    # unique deferred tool_call_id values, so two unset ids in one deferred
+    # batch are rejected by the library and cannot be represented here.
     _run_approval_case(
-        "parallel_same_tool_no_ids",
+        "parallel_same_tool_mixed_ids",
         ["approved", "denied"],
-        [False, False],
+        [False, True],
         ["decision_p1", "decision_p2"],
     )
     # Retry of the same request with a newly evaluated decision.
