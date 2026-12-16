@@ -15,6 +15,14 @@
 {% macro signal_url(signal, id, refinement=false) -%}
 /docs/{{ signal_path(signal, id, refinement) | trim }}
 {%- endmacro %}
+{#- The base of a refinement, linked when it has a page in this registry. -#}
+{% macro base_link(signal, s) -%}
+{%- if s.refines_local -%}
+[`{{ s.refines }}`]({{ signal_url(signal, s.refines) | trim }})
+{%- else -%}
+`{{ s.refines }}`
+{%- endif -%}
+{%- endmacro %}
 {% macro signal_title(signal) -%}
 {{ {"spans": "Span", "metrics": "Metric", "events": "Event", "entities": "Entity"}[signal] }}
 {%- endmacro %}
