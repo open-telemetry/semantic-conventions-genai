@@ -379,7 +379,6 @@ spans:
         sampling_relevant: true
 
   - type: gen_ai.user_speech.internal
-    requirement_level: opt_in
     kind: internal
     name:
       templates:
@@ -405,6 +404,8 @@ spans:
       The `gen_ai.operation.name` SHOULD be `user_speech`.
     stability: development
     annotations:
+      advisory:
+        opt_in: true
       markdown:
         operation: gen_ai.client.realtime_inference
     attributes:
