@@ -596,7 +596,7 @@ If tool call is [instrumented according to execute-tool span definition](/docs/g
 
 These examples show how the result a tool returns is recorded in the
 `gen_ai.tool.call.result` attribute on the
-[execute tool span](/docs/gen-ai/execute-tool.md#span-gen_aiexecute_tool).
+[execute tool span](/docs/gen-ai/registry/spans/gen_ai.execute_tool.md).
 
 ### Object
 
