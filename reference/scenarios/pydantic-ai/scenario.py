@@ -218,6 +218,9 @@ def _approval_agent(call_ids):
             "gen_ai.tool.name": "get_weather",
             "gen_ai.tool.type": "function",
         }
+        if ctx.agent is not None and ctx.agent.name:
+            attributes["gen_ai.agent.name"] = ctx.agent.name
+        assert attributes.get("gen_ai.agent.name") == "weather_agent"
         if _MODEL_SUPPLIES_CALL_ID.get(location):
             assert ctx.tool_call_id is not None
             attributes["gen_ai.tool.call.id"] = ctx.tool_call_id
