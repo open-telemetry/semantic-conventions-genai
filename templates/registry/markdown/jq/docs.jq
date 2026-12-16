@@ -10,15 +10,21 @@ def _signals:
 
 def _ns: .id | split(".") | first;
 
+# Errors on an empty match instead of silently rendering an empty snippet.
+def _index($signal; $what; $items):
+  if $items == [] then error("no \($signal) found for \($what)")
+  else {signal_index: {signal: $signal, items: $items}} end;
+
 # Snippet: index table of an operation's signals, excluding deprecated ones.
 def operation_index_table($operation; $signal):
-  {signal_overview: [_signals[]
-    | select(.signal == $signal and .deprecated == null
-             and .annotations.markdown.operation == $operation)]};
+  _index($signal; "operation \($operation)";
+    [_signals[] | select(.signal == $signal and .deprecated == null
+                         and .annotations.markdown.operation == $operation)]);
 
 # Snippet: index table of a namespace's signals, excluding deprecated ones.
 def namespace_index_table($namespace; $signal):
-  {signal_overview: [_signals[] | select(.signal == $signal and .deprecated == null and _ns == $namespace)]};
+  _index($signal; "namespace \($namespace)";
+    [_signals[] | select(.signal == $signal and .deprecated == null and _ns == $namespace)]);
 
 # One item per signal page.
 def signal_pages:
