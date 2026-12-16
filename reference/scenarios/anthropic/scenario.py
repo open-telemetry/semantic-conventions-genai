@@ -441,8 +441,8 @@ def run_chat_with_summarized_thinking(handler):
                     output_parts.append(
                         ReasoningWithKind(
                             content=block.thinking,
-                            # summarized display -> summary
-                            content_kind="summary" if request_thinking["display"] == "summarized" else None,
+                            # non-empty thinking text is a summary
+                            content_kind="summary" if block.thinking else None,
                         )
                     )
                 elif block.type == "text":

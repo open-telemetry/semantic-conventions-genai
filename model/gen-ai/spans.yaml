@@ -1104,6 +1104,11 @@ span_refinements:
   - id: openai.gen_ai.client.inference
     ref: gen_ai.client.inference
     brief: Describes an inference call to [OpenAI](https://openai.com/).
+    note: |
+      Instrumentations SHOULD set `content_kind` on `reasoning` parts of
+      `gen_ai.output.messages` built from a reasoning item: `summary` for text
+      from `summary` entries (`summary_text`) and `raw` for text from `content`
+      entries (`reasoning_text`).
     stability: development
     attributes:
       - ref: gen_ai.provider.name
@@ -1220,6 +1225,11 @@ span_refinements:
   - id: anthropic.gen_ai.client.inference
     ref: gen_ai.client.inference
     brief: Describes an inference call to [Anthropic](https://www.anthropic.com/).
+    note: |
+      Instrumentations SHOULD set `content_kind` to `summary` on `reasoning`
+      parts of `gen_ai.output.messages` built from a `thinking` block with
+      non-empty `thinking` text, and leave it unset when the text is empty
+      (for example when `thinking.display` is `omitted`).
     stability: development
     attributes:
       - ref: gen_ai.provider.name
