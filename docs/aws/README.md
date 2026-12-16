@@ -8,9 +8,6 @@ linkTitle: AWS Bedrock
 
 ## AWS Bedrock Spans
 
-The Semantic Conventions for [AWS Bedrock](https://aws.amazon.com/bedrock/) extend and override the semantic conventions
-for [Client Inference](/docs/gen-ai/client-inference.md).
-
 These attributes track input data and metadata for a request to an AWS Bedrock model. The attributes include general Generative AI
 attributes and ones specific the AWS Bedrock.
 
