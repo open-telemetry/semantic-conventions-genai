@@ -39,6 +39,11 @@ Closing a stream without an error does not emit this log.
 `gen_ai.operation.name=fetch_response`. It includes stream consumption for
 streaming fetches, but not the original inference that created the response.
 
+The [background inference example](/docs/gen-ai/non-normative/examples-llm-calls.md#background-inference)
+shows the application observing the full operation. The SDK scenario covers
+the reads alone. The first poll returns no usage. The completed poll and a
+later read both report the original usage without recording token metrics.
+
 Fetch spans record the built-in `web_search` tool with type `_OTHER` and
 `type_original` `web_search`. They record `gen_ai.tool.definitions` as `[]`
 when the stored response includes an empty tool list and omit the attribute

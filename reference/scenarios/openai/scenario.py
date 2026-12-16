@@ -1917,11 +1917,9 @@ def run_fetch_response_reference(client):
     print("  [fetch_response] fetch a stored Responses API result by id (reference implementation)")
     request_model = "gpt-4o-mini"
 
-    # Create a background response first so there is a real id to poll. This
-    # create call is a separate inference operation and not part of the
-    # fetch_response spans below. The first fetch finds the response
-    # `in_progress`, without usage; the second finds it `completed`, and the
-    # third gets the same response and usage again.
+    # The SDK exposes separate create and retrieve calls. This scenario
+    # instruments the reads only. The first returns no usage, and the next
+    # two return the same usage for the original generation.
     created = client.responses.create(
         model=request_model,
         instructions="You are a helpful assistant.",
@@ -2055,7 +2053,7 @@ def run_fetch_response_checks():
     tracer_provider = TracerProvider()
     tracer_provider.add_span_processor(SimpleSpanProcessor(exporter))
 
-    def check_fetch(status, expected, *, stream=True, stream_error=False, close_early=False):
+    def check_fetch(status, expected, *, stream=True, stream_error=False, close_early=False, has_usage=True):
         response = {
             "id": "resp-check",
             "object": "response",
@@ -2066,6 +2064,8 @@ def run_fetch_response_checks():
             "usage": {"input_tokens": 1, "output_tokens": 0, "total_tokens": 1},
             "incomplete_details": {"reason": "max_output_tokens"} if status == "incomplete" else None,
         }
+        if not has_usage:
+            response["usage"] = None
         payloads = []
         if status:
             payloads.append({"type": f"response.{status}", "response": response, "sequence_number": 0})
@@ -2092,6 +2092,7 @@ def run_fetch_response_checks():
         exporter.clear()
         with (
             patch(f"{__name__}._fetch_response_duration") as duration_metric,
+            patch(f"{__name__}.record_inference_usage") as record_usage,
             openai.OpenAI(
                 base_url=MOCK_BASE_URL,
                 api_key="mock-key",
@@ -2119,7 +2120,8 @@ def run_fetch_response_checks():
         # Usage mirrors the last fetched response received, even if the stream fails afterwards.
         usage = {key: value for key, value in span.attributes.items() if key.startswith("gen_ai.usage.")}
         expected_usage = {"gen_ai.usage.input_tokens": 1, "gen_ai.usage.output_tokens": 0}
-        assert usage == (expected_usage if status is not None else {})
+        assert usage == (expected_usage if status is not None and has_usage else {})
+        record_usage.assert_not_called()
         # The duration metric keeps the fetched model even when the stream fails afterwards.
         duration_metric.record.assert_called_once()
         metric_attributes = duration_metric.record.call_args.args[1]
@@ -2139,6 +2141,8 @@ def run_fetch_response_checks():
             check_fetch(None, "error", stream_error=True)
             check_fetch("completed", "stop", stream_error=True)
             check_fetch("in_progress", "interrupted", close_early=True)
+            check_fetch("in_progress", None, stream=False, has_usage=False)
+            check_fetch("completed", "stop", stream=False)
             check_fetch("cancelled", "interrupted", stream=False)
     finally:
         tracer_provider.shutdown()
