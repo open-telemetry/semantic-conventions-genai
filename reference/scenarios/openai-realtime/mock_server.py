@@ -279,7 +279,7 @@ async def _run_failed_session(ws):
         message = json.loads(raw)
         message_type = message.get("type")
         if message_type == "input_audio_buffer.append":
-            await _emit_user_vad(ws)
+            await _emit_user_vad(ws, 0, len(base64.b64decode(message["audio"])) // 48)
         elif message_type == "response.create":
             await _send(
                 ws,
