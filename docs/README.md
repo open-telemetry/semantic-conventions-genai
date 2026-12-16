@@ -352,7 +352,7 @@ sum(gen_ai.usage.input_tokens)
 
 ## Inference token metrics
 
-The [inference token metrics](/docs/gen-ai/gen-ai-token-metrics.md) are specific to Generative AI client
+The [inference token metrics](/docs/gen-ai/client-inference.md#metrics) are specific to Generative AI client
 applications. This section describes how they are reported.
 
 Individual systems may include additional system-specific attributes.
