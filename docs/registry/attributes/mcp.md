@@ -16,6 +16,7 @@
 
 
 **[1] `mcp.client.name`:** The value of `clientInfo.name` that the client sends in the `initialize` request, or in the `io.modelcontextprotocol/clientInfo` request metadata when the protocol version has no `initialize` handshake.
+With an `initialize` handshake, the `clientInfo` from that request applies to every request in the session. Without one, instrumentations SHOULD take the value only from the current request's metadata, and SHOULD NOT set the attribute when that request omits `clientInfo`, even if an earlier request on the same connection carried it.
 The value is self-reported by the client and is not verified. It MUST NOT be treated as an authenticated identity or as a security principal.
 Instrumentations SHOULD record the value as the client sent it, without normalizing it.
 
