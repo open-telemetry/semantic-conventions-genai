@@ -23,6 +23,8 @@ metrics:
       instrumentation MUST set `gen_ai.token.modality` to `unknown`.
     stability: development
     annotations:
+      markdown:
+        operation: gen_ai.client.inference
       code_generation:
         metric_value_type: int
     attributes:
@@ -41,6 +43,8 @@ metrics:
     note: *inference_usage_note
     stability: development
     annotations:
+      markdown:
+        operation: gen_ai.client.inference
       code_generation:
         metric_value_type: int
     attributes:
@@ -68,6 +72,8 @@ metrics:
       instrumentation MUST set `gen_ai.token.modality` to `unknown`.
     stability: development
     annotations:
+      markdown:
+        operation: gen_ai.client.inference
       code_generation:
         metric_value_type: int
     attributes:
@@ -95,6 +101,8 @@ metrics:
       instrumentation MUST set `gen_ai.token.modality` to `unknown`.
     stability: development
     annotations:
+      markdown:
+        operation: gen_ai.client.inference
       code_generation:
         metric_value_type: int
     attributes:
@@ -119,6 +127,8 @@ metrics:
       reasoning token count.
     stability: development
     annotations:
+      markdown:
+        operation: gen_ai.client.inference
       code_generation:
         metric_value_type: int
     attributes:
@@ -153,6 +163,8 @@ metrics:
       not received or did not contain token usage.
     stability: development
     annotations:
+      markdown:
+        operation: gen_ai.client.inference
       code_generation:
         explicit_bucket_boundaries: [1, 4, 16, 64, 256, 1024, 4096, 16384, 65536, 262144, 1048576, 4194304, 16777216, 67108864]
         metric_value_type: int
@@ -170,6 +182,8 @@ metrics:
     note: *token_usage_note
     stability: development
     annotations:
+      markdown:
+        operation: gen_ai.client.inference
       code_generation:
         explicit_bucket_boundaries: [1, 4, 16, 64, 256, 1024, 4096, 16384, 65536, 262144, 1048576, 4194304, 16777216, 67108864]
         metric_value_type: int
@@ -195,6 +209,8 @@ metrics:
       did not contain token usage.
     stability: development
     annotations:
+      markdown:
+        operation: gen_ai.client.embeddings
       code_generation:
         explicit_bucket_boundaries: [1, 4, 16, 64, 256, 1024, 4096, 16384, 65536, 262144, 1048576, 4194304, 16777216, 67108864]
         metric_value_type: int

@@ -3,9 +3,7 @@ scenarios/*/output/
 scenarios/*/results/
 
 # Python
-.cache/
 .ruff_cache/
 __pycache__/
 .venv/
 *.egg-info/
-coverage-model.json

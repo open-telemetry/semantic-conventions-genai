@@ -1,6 +1,6 @@
 # Client Invoke Agent Duration Metric
 
-> **[Semantic Convention](../../docs/gen-ai/client-invoke-agent.md#metric-gen_aiclientinvoke_agentduration)**
+> **[Semantic Convention](../../docs/gen-ai/registry/metrics/gen_ai.client.invoke_agent.duration.md)**
 
 ## Required
 
