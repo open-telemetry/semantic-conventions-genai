@@ -7,6 +7,6 @@
 
 ## Spans
 
-| Span | Stability | Extends | Description |
+| Span refinement | Extends | Stability | Description |
 | --- | --- | --- | --- |
-| [`anthropic.gen_ai.client.inference`](/docs/anthropic/registry/spans/anthropic.gen_ai.client.inference.md) | ![Development](https://img.shields.io/badge/-development-blue) | [`gen_ai.client.inference`](/docs/gen-ai/registry/spans/gen_ai.client.inference.md) | Describes an inference call to [Anthropic](https://www.anthropic.com/). |
+| [`anthropic.gen_ai.client.inference`](/docs/anthropic/registry/spans/refinement.anthropic.gen_ai.client.inference.md) | [`gen_ai.client.inference`](/docs/gen-ai/registry/spans/gen_ai.client.inference.md) | ![Development](https://img.shields.io/badge/-development-blue) | Describes an inference call to [Anthropic](https://www.anthropic.com/). |

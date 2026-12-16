@@ -29,7 +29,7 @@ templates:
   - template: signal_page.md.j2
     filter: signal_pages
     application_mode: each
-    file_name: "{% import 'operations.j2' as ops %}{{ ops.signal_path(ctx.signal, ctx.id) | trim }}"
+    file_name: "{% import 'operations.j2' as ops %}{{ ops.signal_path(ctx.signal, ctx.id, ctx.item.refines) | trim }}"
 
 acronyms:
   - A2A

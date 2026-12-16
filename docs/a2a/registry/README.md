@@ -8,12 +8,15 @@
 
 ## Spans
 
-| Span | Stability | Extends | Description |
+| Span | Stability | Description |
+| --- | --- | --- |
+| [`a2a.client`](/docs/a2a/registry/spans/a2a.client.md) | ![Development](https://img.shields.io/badge/-development-blue) | This span describes an A2A call from the client side. |
+| [`a2a.server`](/docs/a2a/registry/spans/a2a.server.md) | ![Development](https://img.shields.io/badge/-development-blue) | This span describes processing of an A2A request by the server. |
+
+| Span refinement | Extends | Stability | Description |
 | --- | --- | --- | --- |
-| [`a2a.client`](/docs/a2a/registry/spans/a2a.client.md) | ![Development](https://img.shields.io/badge/-development-blue) |  | This span describes an A2A call from the client side. |
-| [`a2a.grpc.server`](/docs/a2a/registry/spans/a2a.grpc.server.md) | ![Development](https://img.shields.io/badge/-development-blue) | `rpc.grpc.call.server` | This span describes processing of an A2A request received over the gRPC binding. |
-| [`a2a.http.server`](/docs/a2a/registry/spans/a2a.http.server.md) | ![Development](https://img.shields.io/badge/-development-blue) | `http.server` | This span describes processing of an A2A request received over an HTTP binding (HTTP+JSON or JSON-RPC over HTTP). |
-| [`a2a.server`](/docs/a2a/registry/spans/a2a.server.md) | ![Development](https://img.shields.io/badge/-development-blue) |  | This span describes processing of an A2A request by the server. |
+| [`a2a.grpc.server`](/docs/a2a/registry/spans/refinement.a2a.grpc.server.md) | `rpc.grpc.call.server` | ![Development](https://img.shields.io/badge/-development-blue) | This span describes processing of an A2A request received over the gRPC binding. |
+| [`a2a.http.server`](/docs/a2a/registry/spans/refinement.a2a.http.server.md) | `http.server` | ![Development](https://img.shields.io/badge/-development-blue) | This span describes processing of an A2A request received over an HTTP binding (HTTP+JSON or JSON-RPC over HTTP). |
 
 ## Attributes
 

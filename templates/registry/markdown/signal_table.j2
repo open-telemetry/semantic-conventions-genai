@@ -1,11 +1,32 @@
 {%- import 'operations.j2' as ops -%}
 {%- import 'stability.j2' as stability -%}
-{#- One row per signal, linking to its generated page. The `Extends` column
-   only shows up when the table lists refinements. -#}
+{#- Index of signals, linking to their generated pages. Refinements get a
+   separate table showing the base span type, metric name, event name or
+   entity type they extend. -#}
+{% macro base_link(signal, s) -%}
+{%- if s.refines_local -%}
+[`{{ s.refines }}`]({{ ops.signal_url(signal, s.refines) | trim }})
+{%- else -%}
+`{{ s.refines }}`
+{%- endif -%}
+{%- endmacro %}
+
 {% macro render(items, signal) -%}
-{%- set has_refinements = items | selectattr("refines") | list | length > 0 -%}
-| {{ ops.signal_title(signal) | trim }} | Stability |{% if has_refinements %} Extends |{% endif %} Description |
-| --- | --- |{% if has_refinements %} --- |{% endif %} --- |
-{% for s in items | sort(attribute="id") %}| [`{{ s.id }}`]({{ ops.signal_url(signal, s.id) | trim }}) | {{ stability.badge(s.stability, s.deprecated) | trim }} |{% if has_refinements %} {% if s.refines %}{{ ops.refines_link(signal, s, false) | trim }}{% endif %} |{% endif %} {{ s.brief | trim | replace("\n", " ") }} |
+{%- set title = ops.signal_title(signal) | trim -%}
+{%- set base = items | rejectattr("refines") | sort(attribute="id") | list -%}
+{%- set refinements = items | selectattr("refines") | sort(attribute="id") | list -%}
+{%- if base -%}
+| {{ title }} | Stability | Description |
+| --- | --- | --- |
+{% for s in base %}| [`{{ s.id }}`]({{ ops.signal_url(signal, s.id) | trim }}) | {{ stability.badge(s.stability, s.deprecated) | trim }} | {{ s.brief | trim | replace("\n", " ") }} |
 {% endfor %}
+{%- endif -%}
+{%- if base and refinements %}
+{% endif -%}
+{%- if refinements -%}
+| {{ title }} refinement | Extends | Stability | Description |
+| --- | --- | --- | --- |
+{% for s in refinements %}| [`{{ s.id }}`]({{ ops.signal_url(signal, s.id, true) | trim }}) | {{ base_link(signal, s) | trim }} | {{ stability.badge(s.stability, s.deprecated) | trim }} | {{ s.brief | trim | replace("\n", " ") }} |
+{% endfor %}
+{%- endif %}
 {%- endmacro %}
