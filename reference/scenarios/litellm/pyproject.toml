@@ -3,7 +3,7 @@ name = "litellm-reference-test"
 version = "0.0.0"
 requires-python = ">=3.12"
 dependencies = [
-    "litellm==1.113.1",
+    "litellm==1.113.5",
     # litellm's response cache hit path transitively imports these optional extras.
     "fastapi>=0.136.3,<1.0",
     "orjson>=3.11.6,<4.0",

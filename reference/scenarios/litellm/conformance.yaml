@@ -28,6 +28,9 @@ scenarios:
           attributes:
             gen_ai.operation.name: embeddings
           type: gen_ai.client.embeddings
+    metrics:
+      - gen_ai.client.embeddings.duration
+      - gen_ai.client.embeddings.operation.input_tokens
 
   cached:
     run: uv run --frozen --python 3.12 --project . python scenario.py --cached
