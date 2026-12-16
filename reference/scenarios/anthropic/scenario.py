@@ -1011,7 +1011,7 @@ def run_create_agent(completion_hook):
             completion_hook.on_completion(
                 inputs=[],
                 outputs=[],
-                system_instruction=[Text(content=getattr(agent, "system", None) or agent_system)],
+                system_instruction=[Text(content=agent_system)],
                 span=span,
             )
             print(f"    -> {agent.id}")

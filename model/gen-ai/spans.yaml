@@ -315,8 +315,7 @@ spans:
       - ref_group: attributes.gen_ai.usage.breakdown
       - ref_group: attributes.gen_ai.error
       - ref_group: attributes.gen_ai.realtime_session
-      - ref: gen_ai.system_instructions
-        requirement_level: opt_in
+      - ref_group: attributes.gen_ai.content
       - ref: gen_ai.input.messages
         requirement_level: opt_in
         note: >
@@ -346,14 +345,6 @@ spans:
 
           See [Recording content on attributes](/docs/README.md#recording-content-on-attributes)
           section for more details.
-      - ref: gen_ai.system_instructions_ref
-        requirement_level: opt_in
-      - ref: gen_ai.input.messages_ref
-        requirement_level: opt_in
-      - ref: gen_ai.output.messages_ref
-        requirement_level: opt_in
-      - ref: gen_ai.tool.definitions_ref
-        requirement_level: opt_in
       - ref: gen_ai.request.max_tokens
         requirement_level: recommended
       - ref: gen_ai.request.reasoning.level
