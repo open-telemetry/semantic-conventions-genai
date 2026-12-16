@@ -1415,7 +1415,7 @@ wheels = [
 
 [[package]]
 name = "transformers"
-version = "5.27.0"
+version = "5.27.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "huggingface-hub" },
@@ -1429,9 +1429,9 @@ dependencies = [
     { name = "tqdm" },
     { name = "typer" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/38/72/8777364cce07ee8b3948302f06862a0540a5e95f4215c9528cc517d635ac/transformers-5.27.0.tar.gz", hash = "sha256:e01dad916e1ac27a24b7d2c3559baf41ed43bfa47541d414fb58fabbe14243dc", size = 11146340, upload-time = "2026-12-07T17:05:13.586Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ff/fd/cdf354c9faffe2f2f1b5b3bc083dd489131472918d5c3a9cca695429ef45/transformers-5.27.1.tar.gz", hash = "sha256:856be8089a0902c0f5e4fdeadd1b45ce214d91b1a4ade4fb7ad99d262e4e0c4f", size = 11146646, upload-time = "2026-12-11T15:38:14.535Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/aa/4a/8685d77929f94747517cb0ecbb0262ebbe9e2888c5655353a97126dad7c3/transformers-5.27.0-py3-none-any.whl", hash = "sha256:ce1887eb0c67d2d2a9fb7638c3f979a4b0619845ac9343a88a0c3bf7068d3b84", size = 14023720, upload-time = "2026-12-07T17:05:09.518Z" },
+    { url = "https://files.pythonhosted.org/packages/07/b3/ddfec4c96dec0665e71b5d3df9137959e934888d392fa491532b90e8ba12/transformers-5.27.1-py3-none-any.whl", hash = "sha256:fa82934c056b7cbec8f5db14b2a9ed6ea80ca9e61594f35e434ce208ed5f3ca8", size = 14024846, upload-time = "2026-12-11T15:38:10.458Z" },
 ]
 
 [package.optional-dependencies]
@@ -1466,7 +1466,7 @@ requires-dist = [
     { name = "httpx", specifier = "==0.29.0" },
     { name = "torch", marker = "sys_platform != 'linux' and sys_platform != 'win32'", specifier = "==2.15.0" },
     { name = "torch", marker = "sys_platform == 'linux' or sys_platform == 'win32'", specifier = "==2.15.0", index = "https://download.pytorch.org/whl/cpu" },
-    { name = "transformers", extras = ["serving"], specifier = "==5.27.0" },
+    { name = "transformers", extras = ["serving"], specifier = "==5.27.1" },
 ]
 
 [[package]]
