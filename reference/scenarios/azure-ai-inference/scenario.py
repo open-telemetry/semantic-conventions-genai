@@ -258,7 +258,6 @@ def run_chat_streaming_reference(client):
         text = ""
         model = None
         response_id = None
-        seen_choice_indexes = set()
         finish_reasons_by_index = {}
         try:
             for chunk in stream:
@@ -267,9 +266,9 @@ def run_chat_streaming_reference(client):
                 if chunk.usage is not None:
                     metric["usage"] = chunk.usage
                 for choice in chunk.choices:
-                    seen_choice_indexes.add(choice.index)
                     if choice.index == 0 and choice.delta and choice.delta.content:
                         text += choice.delta.content
+                    finish_reasons_by_index.setdefault(choice.index, "error")
                     if choice.finish_reason is not None:
                         finish_reasons_by_index[choice.index] = choice.finish_reason
         finally:
@@ -282,9 +281,9 @@ def run_chat_streaming_reference(client):
             if usage is not None:
                 span.set_attribute("gen_ai.usage.input_tokens", usage.prompt_tokens)
                 span.set_attribute("gen_ai.usage.output_tokens", usage.completion_tokens)
-            if seen_choice_indexes:
+            if finish_reasons_by_index:
                 finish_reasons = [
-                    finish_reasons_by_index.get(index, "error") for index in range(max(seen_choice_indexes) + 1)
+                    finish_reasons_by_index.get(index, "error") for index in range(max(finish_reasons_by_index) + 1)
                 ]
                 span.set_attribute("gen_ai.response.finish_reasons", finish_reasons)
         print(f"    -> {text[:60]}")
@@ -293,7 +292,6 @@ def run_chat_streaming_reference(client):
 def check_streaming_usage_on_error():
     """Keep the last usage update if the next SSE read fails before [DONE]."""
     import json
-    from contextlib import ExitStack
     from unittest.mock import MagicMock, patch
 
     from azure.ai.inference import ChatCompletionsClient
@@ -329,7 +327,6 @@ def check_streaming_usage_on_error():
     logger_provider = LoggerProvider()
     logger_provider.add_log_record_processor(SimpleLogRecordProcessor(log_exporter))
     with (
-        ExitStack() as cleanup,
         ChatCompletionsClient(
             endpoint=MOCK_BASE_URL, credential=AzureKeyCredential("mock-key"), transport=transport
         ) as client,
@@ -338,8 +335,6 @@ def check_streaming_usage_on_error():
         patch.object(_operation_input_tokens, "record") as record_input,
         patch.object(_operation_output_tokens, "record") as record_output,
     ):
-        cleanup.callback(tracer_provider.shutdown)
-        cleanup.callback(logger_provider.shutdown)
         try:
             run_chat_streaming_reference(client)
         except ServiceResponseError:
