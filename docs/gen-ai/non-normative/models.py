@@ -298,6 +298,9 @@ class BlobPart(BaseModel):
         description="Raw bytes of the attached data. Instrumentations MAY omit it, for example to avoid recording large binary payloads inline.",
     )
 
+    model_config = ConfigDict(extra="allow")
+
+
 class FilePart(BaseModel):
     """Represents an external referenced file sent to the model by file id"""
 
