@@ -74,6 +74,7 @@ _METRICS = {
     "gen_ai.client.inference.usage.reasoning.output_tokens": "Client Inference Reasoning Output Tokens",
     "gen_ai.client.inference.operation.input_tokens": "Client Inference Operation Input Tokens",
     "gen_ai.client.inference.operation.output_tokens": "Client Inference Operation Output Tokens",
+    "gen_ai.client.operation.cost": "Client Operation Cost",
     "gen_ai.client.operation.duration": "Client Operation Duration",
     "gen_ai.client.inference.duration": "Client Inference Duration",
     "gen_ai.client.inference.time_to_first_chunk": "Client Inference Time To First Chunk",

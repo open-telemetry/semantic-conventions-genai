@@ -8,6 +8,19 @@ attribute_groups:
       - ref: gen_ai.usage.output_tokens
         requirement_level: recommended
 
+  - id: attributes.gen_ai.usage.cost
+    visibility: internal
+    attributes:
+      - ref: gen_ai.usage.cost.amount
+        requirement_level:
+          recommended: When priced.
+      - ref: gen_ai.usage.cost.currency
+        requirement_level:
+          conditionally_required: If `gen_ai.usage.cost.amount` is set.
+      - ref: gen_ai.usage.cost.source
+        requirement_level:
+          conditionally_required: If `gen_ai.usage.cost.amount` is set.
+
   - id: attributes.gen_ai.usage.breakdown
     visibility: internal
     attributes:
@@ -85,6 +98,7 @@ attribute_groups:
   - id: attributes.gen_ai.client.inference.common
     visibility: internal
     attributes:
+      - ref_group: attributes.gen_ai.usage.cost
       - ref: gen_ai.usage.input_tokens
         brief: >
           The number of input tokens reported by the provider for this inference operation.

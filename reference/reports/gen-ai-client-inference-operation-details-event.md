@@ -24,6 +24,8 @@
 | gen_ai.request.stream | [anthropic] |
 | gen_ai.request.top_k | (none) |
 | gen_ai.response.service_tier | [groq], [openai] |
+| gen_ai.usage.cost.currency | [litellm] |
+| gen_ai.usage.cost.source | [litellm] |
 | server.port | [anthropic], [azure-ai-inference], [openai] |
 
 ## Recommended
@@ -48,6 +50,7 @@
 | gen_ai.usage.audio.output_tokens | [google-genai], [openai] |
 | gen_ai.usage.cache_read.input_tokens | [anthropic], [google-genai], [openai], [vertexai] |
 | gen_ai.usage.cache_write.input_tokens | [anthropic], [openai] |
+| gen_ai.usage.cost.amount | [litellm] |
 | gen_ai.usage.image.cache_read.input_tokens | [google-genai], [vertexai] |
 | gen_ai.usage.image.input_tokens | [google-genai], [vertexai] |
 | gen_ai.usage.image.output_tokens | [google-genai] |
