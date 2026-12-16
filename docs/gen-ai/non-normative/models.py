@@ -251,7 +251,7 @@ class ReasoningPart(BaseModel):
         default=None,
         description=(
             "Whether `content` is the model's raw reasoning (`raw`) or a summary of it (`summary`). "
-            "Instrumentations SHOULD set it when the provider API or the request makes it known "
+            "Instrumentations SHOULD set it when the provider API makes it known "
             "and omit it otherwise."
         ),
     )
