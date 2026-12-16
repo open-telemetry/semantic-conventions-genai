@@ -203,7 +203,7 @@ Instrumentations SHOULD set this attribute when the first chunk is received and 
 
 **[23] `gen_ai.usage.audio.output_tokens`:** The value SHOULD be included in `gen_ai.usage.output_tokens`.
 
-**[24] `gen_ai.usage.cache_read.input_tokens`:** Anthropic reports this separately from `input_tokens`. This value MUST be added to the Anthropic `input_tokens` to compute `gen_ai.usage.input_tokens`.
+**[24] `gen_ai.usage.cache_read.input_tokens`:** Corresponds to `usage.cache_read_input_tokens` in the model response. Anthropic reports this separately from `input_tokens`. This value MUST be added to the Anthropic `input_tokens` to compute `gen_ai.usage.input_tokens`.
 
 **[25] `gen_ai.usage.cache_write.input_tokens`:** Corresponds to `usage.cache_creation_input_tokens` in the model response. Anthropic reports this separately from `input_tokens`. This value MUST be added to the Anthropic `input_tokens` to compute `gen_ai.usage.input_tokens`.
 
