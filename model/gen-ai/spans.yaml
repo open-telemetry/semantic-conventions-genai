@@ -989,9 +989,9 @@ spans:
       instrumentation SHOULD apply the corresponding
       [refinement](/docs/gen-ai/execute-tool.md#spans) to the execute-tool
       span. Available refinements include
-      [agents exposed as tools](/docs/gen-ai/registry/spans/gen_ai.execute_tool.transfer.md),
-      [Agent Skills](/docs/gen-ai/registry/spans/gen_ai.execute_tool.load_skill.md), and
-      [command execution](/docs/gen-ai/registry/spans/gen_ai.execute_tool.command.md).
+      [agents exposed as tools](/docs/gen-ai/registry/spans/refinement.gen_ai.execute_tool.transfer.md),
+      [Agent Skills](/docs/gen-ai/registry/spans/refinement.gen_ai.execute_tool.load_skill.md), and
+      [command execution](/docs/gen-ai/registry/spans/refinement.gen_ai.execute_tool.command.md).
     stability: development
     annotations:
       markdown:

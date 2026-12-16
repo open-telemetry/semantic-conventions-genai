@@ -31,9 +31,9 @@ When the library API or state identifies a specialized tool call,
 instrumentation SHOULD apply the corresponding
 [refinement](/docs/gen-ai/execute-tool.md#spans) to the execute-tool
 span. Available refinements include
-[agents exposed as tools](/docs/gen-ai/registry/spans/gen_ai.execute_tool.transfer.md),
-[Agent Skills](/docs/gen-ai/registry/spans/gen_ai.execute_tool.load_skill.md), and
-[command execution](/docs/gen-ai/registry/spans/gen_ai.execute_tool.command.md).
+[agents exposed as tools](/docs/gen-ai/registry/spans/refinement.gen_ai.execute_tool.transfer.md),
+[Agent Skills](/docs/gen-ai/registry/spans/refinement.gen_ai.execute_tool.load_skill.md), and
+[command execution](/docs/gen-ai/registry/spans/refinement.gen_ai.execute_tool.command.md).
 
 **Span name:** MUST follow the overall [guidelines for span names](https://opentelemetry.io/docs/specs/otel/trace/api/#span). It SHOULD be `{gen_ai.operation.name} {gen_ai.tool.name}`.
 Semantic conventions for individual frameworks MAY specify different span name format.
