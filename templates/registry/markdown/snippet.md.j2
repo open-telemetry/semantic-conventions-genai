@@ -27,10 +27,6 @@
 <!-- see templates/registry/markdown/snippet.md.j2 -->
 <!-- prettier-ignore-start -->
 
-{% if _refines is defined -%}
-**Extends and overrides:** `{{ _refines }}` {{ _signal_type }}
-
-{% endif -%}
 {% if signal_index is defined -%}
 {{ st.render(signal_index.items, signal_index.signal) | trim }}
 {% elif _kind %}

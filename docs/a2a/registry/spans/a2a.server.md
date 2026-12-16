@@ -17,8 +17,8 @@ calls and the time to produce the response stream for streaming calls.
 This span is reported when instrumentation cannot detect the transport
 server span the A2A request is handled in. When it can, instrumentation
 SHOULD enrich the transport server span instead - see A2A
-[HTTP](/docs/a2a/README.md#server-over-http) and
-[gRPC](/docs/a2a/README.md#server-over-grpc) server spans.
+[HTTP](/docs/a2a/registry/spans/a2a.http.server.md) and
+[gRPC](/docs/a2a/registry/spans/a2a.grpc.server.md) server spans.
 
 **Span name:** MUST follow the overall [guidelines for span names](https://opentelemetry.io/docs/specs/otel/trace/api/#span). It SHOULD be `{a2a.method.name}`.
 
