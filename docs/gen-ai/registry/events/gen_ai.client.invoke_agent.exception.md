@@ -27,7 +27,7 @@ Instrumentations MAY provide a configuration option to populate this event with 
 | [`exception.type`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/exception.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Conditionally Required` [3] | string | The type of the exception (its fully-qualified class name, if applicable). The dynamic type of the exception should be preferred over the static type in languages that support it. [4] | `java.net.ConnectException`; `OSError` |
 | [`exception.stacktrace`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/exception.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Recommended` | string | A stacktrace as a string in the natural representation for the language runtime. The representation is to be determined and documented by each language SIG. | `Exception in thread "main" java.lang.RuntimeException: Test exception\n at com.example.GenerateTrace.methodB(GenerateTrace.java:13)\n at com.example.GenerateTrace.methodA(GenerateTrace.java:9)\n at com.example.GenerateTrace.main(GenerateTrace.java:5)` |
 
-**[1] `exception.message`:** Required if `exception.type` is not set, recommended otherwise.
+**[1] `exception.message`:** If `exception.type` is not set, recommended otherwise.
 
 **[2] `exception.message`:**
 
@@ -35,7 +35,7 @@ Instrumentations MAY provide a configuration option to populate this event with 
 >
 > This attribute may contain sensitive information.
 
-**[3] `exception.type`:** Required if `exception.message` is not set, recommended otherwise.
+**[3] `exception.type`:** If `exception.message` is not set, recommended otherwise.
 
 **[4] `exception.type`:** If the recorded exception type is a wrapper that is not meaningful for
 failure classification, instrumentation MAY use the type of the inner
