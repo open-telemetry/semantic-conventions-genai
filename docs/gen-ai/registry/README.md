@@ -62,20 +62,24 @@
 
 ## Spans
 
-| Span | Stability | Description |
-| --- | --- | --- |
-| [`gen_ai.client.embeddings`](/docs/gen-ai/registry/spans/gen_ai.client.embeddings.md) | ![Development](https://img.shields.io/badge/-development-blue) | Describes a GenAI embeddings operation - a client call to a model or service that returns embeddings for one or more inputs. |
-| [`gen_ai.client.inference`](/docs/gen-ai/registry/spans/gen_ai.client.inference.md) | ![Development](https://img.shields.io/badge/-development-blue) | This span represents a logical client call to Generative AI model or service that generates a response or requests a tool call based on the input prompt. |
-| [`gen_ai.client.invoke_agent`](/docs/gen-ai/registry/spans/gen_ai.client.invoke_agent.md) | ![Development](https://img.shields.io/badge/-development-blue) | Describes GenAI agent invocation over a remote service. |
-| [`gen_ai.create_agent.client`](/docs/gen-ai/registry/spans/gen_ai.create_agent.client.md) | ![Development](https://img.shields.io/badge/-development-blue) | Describes GenAI agent creation and is usually applicable when working with remote agent services. |
-| [`gen_ai.execute_tool`](/docs/gen-ai/registry/spans/gen_ai.execute_tool.md) | ![Development](https://img.shields.io/badge/-development-blue) | Describes tool execution span. |
-| [`gen_ai.fetch_response.client`](/docs/gen-ai/registry/spans/gen_ai.fetch_response.client.md) | ![Development](https://img.shields.io/badge/-development-blue) | Describes a request to a Generative AI provider that fetches a previously generated model response by its identifier. |
-| [`gen_ai.invoke_agent.internal`](/docs/gen-ai/registry/spans/gen_ai.invoke_agent.internal.md) | ![Development](https://img.shields.io/badge/-development-blue) | Describes an in-process GenAI agent, workflow, or framework entrypoint invocation. |
-| [`gen_ai.memory.client`](/docs/gen-ai/registry/spans/gen_ai.memory.client.md) | ![Development](https://img.shields.io/badge/-development-blue) | Describes a memory operation, including memory store lifecycle operations and memory record operations. |
-| [`gen_ai.plan.internal`](/docs/gen-ai/registry/spans/gen_ai.plan.internal.md) | ![Development](https://img.shields.io/badge/-development-blue) | Represents an agent planning or task decomposition phase. |
-| [`gen_ai.realtime_inference.client`](/docs/gen-ai/registry/spans/gen_ai.realtime_inference.client.md) | ![Development](https://img.shields.io/badge/-development-blue) | This span represents one server-side model generation within a realtime, bidirectional streaming session (such as OpenAI Realtime or Gemini Live). |
-| [`gen_ai.retrieval`](/docs/gen-ai/registry/spans/gen_ai.retrieval.md) | ![Development](https://img.shields.io/badge/-development-blue) | Describes a retrieval operation - an execution of a framework retrieval pipeline that returns documents relevant to a query. |
-| [`gen_ai.user_speech.internal`](/docs/gen-ai/registry/spans/gen_ai.user_speech.internal.md) | ![Development](https://img.shields.io/badge/-development-blue) | This span represents the capture of a user speech utterance. |
+| Span | Stability | Extends | Description |
+| --- | --- | --- | --- |
+| [`gen_ai.client.embeddings`](/docs/gen-ai/registry/spans/gen_ai.client.embeddings.md) | ![Development](https://img.shields.io/badge/-development-blue) |  | Describes a GenAI embeddings operation - a client call to a model or service that returns embeddings for one or more inputs. |
+| [`gen_ai.client.inference`](/docs/gen-ai/registry/spans/gen_ai.client.inference.md) | ![Development](https://img.shields.io/badge/-development-blue) |  | This span represents a logical client call to Generative AI model or service that generates a response or requests a tool call based on the input prompt. |
+| [`gen_ai.client.invoke_agent`](/docs/gen-ai/registry/spans/gen_ai.client.invoke_agent.md) | ![Development](https://img.shields.io/badge/-development-blue) |  | Describes GenAI agent invocation over a remote service. |
+| [`gen_ai.create_agent.client`](/docs/gen-ai/registry/spans/gen_ai.create_agent.client.md) | ![Development](https://img.shields.io/badge/-development-blue) |  | Describes GenAI agent creation and is usually applicable when working with remote agent services. |
+| [`gen_ai.execute_tool`](/docs/gen-ai/registry/spans/gen_ai.execute_tool.md) | ![Development](https://img.shields.io/badge/-development-blue) |  | Describes tool execution span. |
+| [`gen_ai.execute_tool.command`](/docs/gen-ai/registry/spans/gen_ai.execute_tool.command.md) | ![Development](https://img.shields.io/badge/-development-blue) | [`gen_ai.execute_tool`](/docs/gen-ai/registry/spans/gen_ai.execute_tool.md) | Describes a tool call that executes one or more commands. |
+| [`gen_ai.execute_tool.load_skill`](/docs/gen-ai/registry/spans/gen_ai.execute_tool.load_skill.md) | ![Development](https://img.shields.io/badge/-development-blue) | [`gen_ai.execute_tool`](/docs/gen-ai/registry/spans/gen_ai.execute_tool.md) | Describes a tool call that loads a skill into an agent's context. |
+| [`gen_ai.execute_tool.read_skill_resource`](/docs/gen-ai/registry/spans/gen_ai.execute_tool.read_skill_resource.md) | ![Development](https://img.shields.io/badge/-development-blue) | [`gen_ai.execute_tool`](/docs/gen-ai/registry/spans/gen_ai.execute_tool.md) | Describes a tool call that reads a resource belonging to a skill. |
+| [`gen_ai.execute_tool.transfer`](/docs/gen-ai/registry/spans/gen_ai.execute_tool.transfer.md) | ![Development](https://img.shields.io/badge/-development-blue) | [`gen_ai.execute_tool`](/docs/gen-ai/registry/spans/gen_ai.execute_tool.md) | Describes a tool call that transfers work or control to another agent. |
+| [`gen_ai.fetch_response.client`](/docs/gen-ai/registry/spans/gen_ai.fetch_response.client.md) | ![Development](https://img.shields.io/badge/-development-blue) |  | Describes a request to a Generative AI provider that fetches a previously generated model response by its identifier. |
+| [`gen_ai.invoke_agent.internal`](/docs/gen-ai/registry/spans/gen_ai.invoke_agent.internal.md) | ![Development](https://img.shields.io/badge/-development-blue) |  | Describes an in-process GenAI agent, workflow, or framework entrypoint invocation. |
+| [`gen_ai.memory.client`](/docs/gen-ai/registry/spans/gen_ai.memory.client.md) | ![Development](https://img.shields.io/badge/-development-blue) |  | Describes a memory operation, including memory store lifecycle operations and memory record operations. |
+| [`gen_ai.plan.internal`](/docs/gen-ai/registry/spans/gen_ai.plan.internal.md) | ![Development](https://img.shields.io/badge/-development-blue) |  | Represents an agent planning or task decomposition phase. |
+| [`gen_ai.realtime_inference.client`](/docs/gen-ai/registry/spans/gen_ai.realtime_inference.client.md) | ![Development](https://img.shields.io/badge/-development-blue) |  | This span represents one server-side model generation within a realtime, bidirectional streaming session (such as OpenAI Realtime or Gemini Live). |
+| [`gen_ai.retrieval`](/docs/gen-ai/registry/spans/gen_ai.retrieval.md) | ![Development](https://img.shields.io/badge/-development-blue) |  | Describes a retrieval operation - an execution of a framework retrieval pipeline that returns documents relevant to a query. |
+| [`gen_ai.user_speech.internal`](/docs/gen-ai/registry/spans/gen_ai.user_speech.internal.md) | ![Development](https://img.shields.io/badge/-development-blue) |  | This span represents the capture of a user speech utterance. |
 
 ## Attributes
 

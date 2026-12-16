@@ -3,7 +3,14 @@
 
 # AWS registry
 
+- [Spans](#spans)
 - [Attributes](#attributes)
+
+## Spans
+
+| Span | Stability | Extends | Description |
+| --- | --- | --- | --- |
+| [`aws.bedrock.gen_ai.client.inference`](/docs/aws/registry/spans/aws.bedrock.gen_ai.client.inference.md) | ![Development](https://img.shields.io/badge/-development-blue) | [`gen_ai.client.inference`](/docs/gen-ai/registry/spans/gen_ai.client.inference.md) | Describes an inference call to [AWS Bedrock](https://aws.amazon.com/bedrock/). |
 
 ## Attributes
 

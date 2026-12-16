@@ -18,6 +18,14 @@
 {% macro signal_title(signal) -%}
 {{ {"spans": "Span", "metrics": "Metric", "events": "Event", "entities": "Entity"}[signal] }}
 {%- endmacro %}
+{#- The base of a refinement, linked when it has a page in this registry. -#}
+{% macro refines_link(signal, item, with_type=true) -%}
+{%- if item.refines_local -%}
+[`{{ item.refines }}`]({{ signal_url(signal, item.refines) | trim }})
+{%- else -%}
+`{{ item.refines }}`
+{%- endif %}{% if with_type %} {{ signal_title(signal) | trim | lower }}{% endif %}
+{%- endmacro %}
 {#- Operation docs: `gen_ai.client.inference` -> `/docs/gen-ai/client-inference.md`,
    titled `Client Inference`. MCP and A2A document client and server operations
    in their namespace README. -#}

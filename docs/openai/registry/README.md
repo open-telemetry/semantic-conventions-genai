@@ -3,7 +3,29 @@
 
 # OpenAI registry
 
+- [Metrics](#metrics)
+- [Spans](#spans)
 - [Attributes](#attributes)
+
+## Metrics
+
+| Metric | Stability | Extends | Description |
+| --- | --- | --- | --- |
+| [`openai.gen_ai.client.inference.duration`](/docs/openai/registry/metrics/openai.gen_ai.client.inference.duration.md) | ![Development](https://img.shields.io/badge/-development-blue) | [`gen_ai.client.inference.duration`](/docs/gen-ai/registry/metrics/gen_ai.client.inference.duration.md) | OpenAI-specific extension to `gen_ai.client.inference.duration`. Adds `openai.response.system_fingerprint` when the provider is `openai`. |
+| [`openai.gen_ai.client.inference.operation.input_tokens`](/docs/openai/registry/metrics/openai.gen_ai.client.inference.operation.input_tokens.md) | ![Development](https://img.shields.io/badge/-development-blue) | [`gen_ai.client.inference.operation.input_tokens`](/docs/gen-ai/registry/metrics/gen_ai.client.inference.operation.input_tokens.md) | OpenAI-specific extension to `gen_ai.client.inference.operation.input_tokens`. Adds `openai.response.system_fingerprint` when the provider is `openai`. |
+| [`openai.gen_ai.client.inference.operation.output_tokens`](/docs/openai/registry/metrics/openai.gen_ai.client.inference.operation.output_tokens.md) | ![Development](https://img.shields.io/badge/-development-blue) | [`gen_ai.client.inference.operation.output_tokens`](/docs/gen-ai/registry/metrics/gen_ai.client.inference.operation.output_tokens.md) | OpenAI-specific extension to `gen_ai.client.inference.operation.output_tokens`. Adds `openai.response.system_fingerprint` when the provider is `openai`. |
+| [`openai.gen_ai.client.inference.usage.cache_read.input_tokens`](/docs/openai/registry/metrics/openai.gen_ai.client.inference.usage.cache_read.input_tokens.md) | ![Development](https://img.shields.io/badge/-development-blue) | [`gen_ai.client.inference.usage.cache_read.input_tokens`](/docs/gen-ai/registry/metrics/gen_ai.client.inference.usage.cache_read.input_tokens.md) | OpenAI-specific extension to `gen_ai.client.inference.usage.cache_read.input_tokens`. Adds `openai.response.system_fingerprint` when the provider is `openai`. |
+| [`openai.gen_ai.client.inference.usage.cache_write.input_tokens`](/docs/openai/registry/metrics/openai.gen_ai.client.inference.usage.cache_write.input_tokens.md) | ![Development](https://img.shields.io/badge/-development-blue) | [`gen_ai.client.inference.usage.cache_write.input_tokens`](/docs/gen-ai/registry/metrics/gen_ai.client.inference.usage.cache_write.input_tokens.md) | OpenAI-specific extension to `gen_ai.client.inference.usage.cache_write.input_tokens`. Adds `openai.response.system_fingerprint` when the provider is `openai`. |
+| [`openai.gen_ai.client.inference.usage.input_tokens`](/docs/openai/registry/metrics/openai.gen_ai.client.inference.usage.input_tokens.md) | ![Development](https://img.shields.io/badge/-development-blue) | [`gen_ai.client.inference.usage.input_tokens`](/docs/gen-ai/registry/metrics/gen_ai.client.inference.usage.input_tokens.md) | OpenAI-specific extension to `gen_ai.client.inference.usage.input_tokens`. Adds `openai.response.system_fingerprint` when the provider is `openai`. |
+| [`openai.gen_ai.client.inference.usage.output_tokens`](/docs/openai/registry/metrics/openai.gen_ai.client.inference.usage.output_tokens.md) | ![Development](https://img.shields.io/badge/-development-blue) | [`gen_ai.client.inference.usage.output_tokens`](/docs/gen-ai/registry/metrics/gen_ai.client.inference.usage.output_tokens.md) | OpenAI-specific extension to `gen_ai.client.inference.usage.output_tokens`. Adds `openai.response.system_fingerprint` when the provider is `openai`. |
+| [`openai.gen_ai.client.inference.usage.reasoning.output_tokens`](/docs/openai/registry/metrics/openai.gen_ai.client.inference.usage.reasoning.output_tokens.md) | ![Development](https://img.shields.io/badge/-development-blue) | [`gen_ai.client.inference.usage.reasoning.output_tokens`](/docs/gen-ai/registry/metrics/gen_ai.client.inference.usage.reasoning.output_tokens.md) | OpenAI-specific extension to `gen_ai.client.inference.usage.reasoning.output_tokens`. Adds `openai.response.system_fingerprint` when the provider is `openai`. |
+
+## Spans
+
+| Span | Stability | Extends | Description |
+| --- | --- | --- | --- |
+| [`openai.fetch_response.client`](/docs/openai/registry/spans/openai.fetch_response.client.md) | ![Development](https://img.shields.io/badge/-development-blue) | [`gen_ai.fetch_response.client`](/docs/gen-ai/registry/spans/gen_ai.fetch_response.client.md) | Describes an [OpenAI Get a model response](https://platform.openai.com/docs/api-reference/responses/get) call, which fetches a stored response from the Responses API by its identifier. |
+| [`openai.gen_ai.client.inference`](/docs/openai/registry/spans/openai.gen_ai.client.inference.md) | ![Development](https://img.shields.io/badge/-development-blue) | [`gen_ai.client.inference`](/docs/gen-ai/registry/spans/gen_ai.client.inference.md) | Describes an inference call to [OpenAI](https://openai.com/). |
 
 ## Attributes
 
