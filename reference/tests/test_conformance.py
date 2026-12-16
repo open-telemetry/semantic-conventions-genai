@@ -34,7 +34,7 @@ def registry(tmp_path, monkeypatch):
     run = subprocess.run
 
     def run_in_test_environment(command, **kwargs):
-        assert command[-2] == str(registry)
+        assert command[-1] == str(registry)
         return run([sys.executable, *command[command.index("-c") :]], **kwargs)
 
     monkeypatch.setattr(conformance, "MODEL_ROOT", registry)

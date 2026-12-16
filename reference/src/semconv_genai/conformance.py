@@ -107,27 +107,24 @@ def _environment() -> dict[str, str]:
 def coverage_model() -> dict[str, dict]:
     """Read the runner's resolved model for the reference reports.
 
-    The runner's model can disappear when its process exits. Copy it
-    before that happens and keep only the parsed result.
+    The runner removes its process-local file at exit, so the child
+    reads it and sends the JSON to the parent on stdout.
     """
-    with tempfile.TemporaryDirectory(prefix=".coverage-model-") as tmp:
-        staged = Path(tmp) / "coverage-model.json"
-        command = [
-            _uv(),
-            "run",
-            "--project",
-            str(runner_project()),
-            "--locked",
-            "python",
-            "-c",
-            "import shutil, sys; from pathlib import Path; "
-            "from opentelemetry.conformance import coverage_model_for; "
-            "shutil.copyfile(coverage_model_for(Path(sys.argv[1])), sys.argv[2])",
-            str(MODEL_ROOT),
-            str(staged),
-        ]
-        subprocess.run(command, cwd=SEMCONV_ROOT, env=_environment(), check=True)
-        return json.loads(staged.read_text(encoding="utf-8"))
+    command = [
+        _uv(),
+        "run",
+        "--project",
+        str(runner_project()),
+        "--locked",
+        "python",
+        "-c",
+        "import sys; from pathlib import Path; "
+        "from opentelemetry.conformance import coverage_model_for; "
+        "sys.stdout.buffer.write(coverage_model_for(Path(sys.argv[1])).read_bytes())",
+        str(MODEL_ROOT),
+    ]
+    completed = subprocess.run(command, cwd=SEMCONV_ROOT, env=_environment(), check=True, stdout=subprocess.PIPE)
+    return json.loads(completed.stdout)
 
 
 def run(directory: Path, *, report_only: bool, extra_args: list[str] | None = None) -> int:

@@ -3,7 +3,8 @@
 Read from the coverage model: weaver's own resolution of ``model/``, and the
 same view the conformance runner reduces a run against, so the reports and
 ``data.json`` can never disagree about what a signal declares. The report keeps
-the parsed model in memory. The runner decides when to reuse a resolution.
+the parsed model in memory. Because model/manifest.yaml depends
+on a remote registry, the runner resolves it anew on each report run.
 
 Resolving it shells out to weaver and may fetch the conformance checkout, so
 the specs are built on first use rather than at import: importing this module
