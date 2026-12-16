@@ -452,6 +452,113 @@ def run_chat_with_thinking_block(handler, *, response_id, display, thinking_text
     print(f"    -> {resp.content[0].type}")
 
 
+def run_chat_with_thinking_continuation(handler):
+    """Scenario: second turn that passes the prior thinking block back in `messages`.
+
+    A local transport answers the first turn with a thinking block and the
+    second with text. Only the second turn is instrumented, so the thinking
+    block appears as a reasoning part of `gen_ai.input.messages`.
+    """
+    import httpx2
+
+    print("  [chat] thinking block passed back as input (util-genai handler)")
+    request_model = "claude-sonnet-4-20250514"
+    request_max_tokens = 2048
+    request_thinking = {"type": "enabled", "budget_tokens": 1024, "display": "summarized"}
+
+    def respond(request):
+        assert request.url.path == "/v1/messages"
+        first_turn = len(json.loads(request.content)["messages"]) == 1
+        content = (
+            [
+                {"type": "thinking", "thinking": "Multiplied 17 by 24 in two steps.", "signature": "c2ln"},
+                {"type": "text", "text": "17 * 24 = 408."},
+            ]
+            if first_turn
+            else [{"type": "text", "text": "408 / 24 = 17."}]
+        )
+        return httpx2.Response(
+            200,
+            json={
+                "id": "msg-thinking-first-turn" if first_turn else "msg-thinking-continuation",
+                "type": "message",
+                "role": "assistant",
+                "model": request_model,
+                "content": content,
+                "stop_reason": "end_turn",
+                "usage": {"input_tokens": 14, "output_tokens": 40},
+            },
+        )
+
+    with anthropic.Anthropic(
+        api_key="mock-key",
+        base_url=MOCK_BASE_URL,
+        max_retries=0,
+        http_client=httpx2.Client(transport=httpx2.MockTransport(respond)),
+    ) as client:
+        first = client.messages.create(
+            model=request_model,
+            max_tokens=request_max_tokens,
+            messages=[{"role": "user", "content": "What is 17 * 24?"}],
+            thinking=request_thinking,
+        )
+        messages = [
+            {"role": "user", "content": "What is 17 * 24?"},
+            {"role": "assistant", "content": first.content},
+            {"role": "user", "content": "Now divide that by 24."},
+        ]
+
+        host, port = mock_server_host_port(MOCK_BASE_URL)
+        with handler.inference(
+            provider="anthropic",
+            request_model=request_model,
+            server_address=host,
+            server_port=port,
+        ) as inv:
+            inv.max_tokens = request_max_tokens  # -> gen_ai.request.max_tokens
+            inv.attributes["anthropic.request.thinking.display"] = request_thinking[
+                "display"
+            ]  # -> anthropic.request.thinking.display
+            input_messages = []
+            for message in messages:
+                if isinstance(message["content"], str):
+                    input_messages.append(InputMessage(role=message["role"], parts=[Text(content=message["content"])]))
+                    continue
+                parts = []
+                for block in message["content"]:
+                    if block.type == "thinking":
+                        parts.append(
+                            ReasoningWithKind(
+                                content=block.thinking,
+                                # non-empty thinking text is a summary
+                                content_kind="summary" if block.thinking else None,
+                            )
+                        )
+                    elif block.type == "text":
+                        parts.append(Text(content=block.text))
+                input_messages.append(InputMessage(role=message["role"], parts=parts))
+            inv.input_messages = input_messages  # -> gen_ai.input.messages
+
+            resp = client.messages.create(
+                model=request_model,
+                max_tokens=request_max_tokens,
+                messages=messages,
+                thinking=request_thinking,
+            )
+
+            inv.response_model_name = resp.model  # -> gen_ai.response.model
+            inv.response_id = resp.id  # -> gen_ai.response.id
+            inv.finish_reasons = [resp.stop_reason]  # -> gen_ai.response.finish_reasons
+            inv.input_tokens = resp.usage.input_tokens  # -> gen_ai.usage.input_tokens
+            inv.output_tokens = resp.usage.output_tokens  # -> gen_ai.usage.output_tokens
+            inv.output_messages = [  # -> gen_ai.output.messages
+                OutputMessage(role="assistant", parts=[Text(content=block.text) for block in resp.content])
+            ]
+            record_inference_usage(inv, request_model, host, port)
+
+    print(f"    -> {resp.content[0].type}")
+
+
 def run_chat_streaming_close(handler, client, *, close_early=True):
     """Scenario: leave the Messages stream context after its first text delta."""
     print("  [chat_streaming_close] caller closes before the final message")
@@ -1164,6 +1271,7 @@ def main(*, caller_close=False):
         display="omitted",
         thinking_text="",
     )
+    run_chat_with_thinking_continuation(handler)
     run_chat_with_tool_result(handler)
     run_compaction(handler)
     run_chat_with_document_input(handler)

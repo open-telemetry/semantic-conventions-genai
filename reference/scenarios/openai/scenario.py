@@ -732,19 +732,17 @@ def run_responses_continuation_reference(client):
         print(f"    -> previous_response_id: {previous_response_id}")
 
 
-def run_responses_reasoning_reference():
-    """Scenario: Responses API reasoning items with a summary and with raw reasoning text.
+def run_responses_reasoning_reference(*, response_id, request_model, request_reasoning, reasoning_item):
+    """Scenario: Responses API call whose response carries one reasoning item.
 
     The shared mock server returns no reasoning items, so a local transport
-    answers with one reasoning item carrying `summary` entries and one carrying
-    `content` entries (as returned for open-weight models).
+    answers with `reasoning_item`: a `summary` item for a GPT-5 model, or a
+    `content` (raw) item for a gpt-oss model behind a compatible endpoint.
     """
     import httpx2
     import openai
 
-    print("  [responses_reasoning] responses with reasoning.summary (reference implementation)")
-    request_model = "gpt-5-mini"
-    request_reasoning = {"effort": "medium", "summary": "auto"}
+    print(f"  [responses_reasoning] {request_model} reasoning item (reference implementation)")
     conversation = [{"type": "message", "role": "user", "content": "What is 17 * 24?"}]
 
     def respond(request):
@@ -753,23 +751,13 @@ def run_responses_reasoning_reference():
         return httpx2.Response(
             200,
             json={
-                "id": "resp-reasoning-001",
+                "id": response_id,
                 "object": "response",
                 "created_at": 1700000000,
                 "status": "completed",
                 "model": request_model,
                 "output": [
-                    {
-                        "id": "rs_001",
-                        "type": "reasoning",
-                        "summary": [{"type": "summary_text", "text": "Multiplied 17 by 24 in two steps."}],
-                    },
-                    {
-                        "id": "rs_002",
-                        "type": "reasoning",
-                        "summary": [],
-                        "content": [{"type": "reasoning_text", "text": "17 * 24 = 17 * 20 + 17 * 4 = 340 + 68."}],
-                    },
+                    reasoning_item,
                     {
                         "id": "msg_001",
                         "type": "message",
@@ -794,9 +782,10 @@ def run_responses_reasoning_reference():
         "gen_ai.provider.name": "openai",
         "gen_ai.request.model": request_model,
         "gen_ai.request.reasoning.level": request_reasoning["effort"],
-        "openai.request.reasoning.summary": request_reasoning["summary"],
         "openai.api.type": "responses",
     }
+    if "summary" in request_reasoning:
+        span_attributes["openai.request.reasoning.summary"] = request_reasoning["summary"]
     if host:
         span_attributes["server.address"] = host
     if port is not None:
@@ -2277,7 +2266,27 @@ def main(*, caller_close=False):
     run_chat_parse_error_reference()
     run_responses_compaction_reference(client)
     run_responses_continuation_reference(client)
-    run_responses_reasoning_reference()
+    run_responses_reasoning_reference(
+        response_id="resp-reasoning-gpt5",
+        request_model="gpt-5-mini",
+        request_reasoning={"effort": "medium", "summary": "auto"},
+        reasoning_item={
+            "id": "rs_001",
+            "type": "reasoning",
+            "summary": [{"type": "summary_text", "text": "Multiplied 17 by 24 in two steps."}],
+        },
+    )
+    run_responses_reasoning_reference(
+        response_id="resp-reasoning-gpt-oss",
+        request_model="gpt-oss-20b",
+        request_reasoning={"effort": "medium"},
+        reasoning_item={
+            "id": "rs_002",
+            "type": "reasoning",
+            "summary": [],
+            "content": [{"type": "reasoning_text", "text": "17 * 24 = 17 * 20 + 17 * 4 = 340 + 68."}],
+        },
+    )
     run_responses_roleless_tool_items_reference(client)
     run_chat_streaming_reference(client)
     run_chat_tool_call_reference(client)
