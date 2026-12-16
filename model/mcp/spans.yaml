@@ -33,7 +33,6 @@ attribute_groups:
 
 spans:
   - type: mcp.client
-    requirement_level: recommended
     kind: client
     name:
       templates:
@@ -77,7 +76,6 @@ spans:
       - ref_group: mcp.client.status.attributes
 
   - type: mcp.server
-    requirement_level: recommended
     kind: server
     name:
       templates:
