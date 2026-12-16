@@ -2,8 +2,9 @@
 
 Read from the coverage model: weaver's own resolution of ``model/``, and the
 same view the conformance runner reduces a run against, so the reports and
-``data.json`` can never disagree about what a signal declares. It is a build
-artifact, resolved into ``reference/.cache/`` whenever ``model/`` is newer.
+``data.json`` can never disagree about what a signal declares. The report keeps
+the parsed model in memory. Because model/manifest.yaml depends
+on a remote registry, the runner resolves it anew on each report run.
 
 Resolving it shells out to weaver and may fetch the conformance checkout, so
 the specs are built on first use rather than at import: importing this module
@@ -20,7 +21,6 @@ single deterministic order.
 
 from __future__ import annotations
 
-import json
 from functools import cache
 
 from semconv_genai import MODEL_ROOT
@@ -185,7 +185,7 @@ def _entity_spec_from_yaml(registry_id: str, label: str) -> AttributeSpec:
 
 @cache
 def _model() -> dict[str, dict]:
-    return json.loads(coverage_model().read_text(encoding="utf-8"))
+    return coverage_model()
 
 
 @cache
