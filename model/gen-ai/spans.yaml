@@ -243,6 +243,12 @@ spans:
       automatic retries, until the response is fully received or the operation fails
       or is cancelled.
 
+      For streaming responses, the span ends when the stream completes, fails, or is
+      closed by the caller. Instrumentation SHOULD set the `gen_ai.usage.*` attributes
+      from the token usage the provider reported before then, including usage reported
+      after the last output chunk. If the stream ends early, these counts can be lower
+      than the tokens actually used.
+
       One client call may involve multiple inference operations. The model provider,
       when instrumented, may record them as nested client inference spans or other
       spans describing its internal processing.
@@ -344,7 +350,7 @@ spans:
           Instrumentations SHOULD populate fields when values are available,
           unless the field description says otherwise.
 
-          See [Recording content on attributes](/docs/gen-ai/gen-ai-spans.md#recording-content-on-attributes)
+          See [Recording content on attributes](/docs/README.md#recording-content-on-attributes)
           section for more details.
       - ref: gen_ai.request.max_tokens
         requirement_level: recommended
@@ -458,7 +464,7 @@ spans:
           instrumentations SHOULD report the billed count.
 
           The same tokens can be reported on multiple types of spans. See
-          [how to aggregate token usage](/docs/gen-ai/gen-ai-token-metrics.md#how-to-aggregate-token-usage).
+          [how to aggregate token usage](/docs/README.md#how-to-aggregate-token-usage).
       - ref: gen_ai.embeddings.dimension.count
         requirement_level: recommended
 
@@ -880,7 +886,7 @@ spans:
           Instrumentations SHOULD populate fields when values are available,
           unless the field description says otherwise.
 
-          See [Recording content on attributes](/docs/gen-ai/gen-ai-spans.md#recording-content-on-attributes)
+          See [Recording content on attributes](/docs/README.md#recording-content-on-attributes)
           section for more details.
       - ref: gen_ai.operation.name
         annotations:
@@ -1064,7 +1070,7 @@ span_refinements:
           The total input token count is returned by `usage.input_tokens` or a similar property in the model response.
 
           The same tokens can be reported on multiple types of spans. See
-          [how to aggregate token usage](/docs/gen-ai/gen-ai-token-metrics.md#how-to-aggregate-token-usage).
+          [how to aggregate token usage](/docs/README.md#how-to-aggregate-token-usage).
       - ref: gen_ai.usage.cache_read.input_tokens
         note: >
           Corresponds to `usage.input_tokens_details.cached_tokens` or a similar property in the model response.
@@ -1186,7 +1192,7 @@ span_refinements:
           `gen_ai.usage.input_tokens = input_tokens + cache_read_input_tokens + cache_write_input_tokens`
 
           The same tokens can be reported on multiple types of spans. See
-          [how to aggregate token usage](/docs/gen-ai/gen-ai-token-metrics.md#how-to-aggregate-token-usage).
+          [how to aggregate token usage](/docs/README.md#how-to-aggregate-token-usage).
       - ref: gen_ai.usage.cache_read.input_tokens
         note: >
           Anthropic reports this separately from `input_tokens`.
@@ -1195,6 +1201,9 @@ span_refinements:
         note: >
           Anthropic reports this separately from `input_tokens`.
           This value MUST be added to the Anthropic `input_tokens` to compute `gen_ai.usage.input_tokens`.
+      - ref: gen_ai.usage.reasoning.output_tokens
+        note: >
+          Corresponds to `usage.output_tokens_details.thinking_tokens` in the model response.
 
   - id: aws.bedrock.gen_ai.client.inference
     ref: gen_ai.client.inference
