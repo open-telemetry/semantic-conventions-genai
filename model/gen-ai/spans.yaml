@@ -213,7 +213,6 @@ attribute_groups:
 
 spans:
   - type: gen_ai.client.inference
-    requirement_level: recommended
     kind: client
     name:
       templates:
@@ -266,7 +265,6 @@ spans:
         sampling_relevant: true
 
   - type: gen_ai.realtime_inference.client
-    requirement_level: recommended
     kind: client
     name:
       templates:
@@ -420,7 +418,6 @@ spans:
         sampling_relevant: true
 
   - type: gen_ai.client.embeddings
-    requirement_level: recommended
     kind: client
     name:
       templates:
@@ -468,7 +465,6 @@ spans:
         requirement_level: recommended
 
   - type: gen_ai.retrieval.client
-    requirement_level: recommended
     kind: client
     name:
       note: |
@@ -510,7 +506,6 @@ spans:
           conditionally_required: When applicable.
 
   - type: gen_ai.retrieval
-    requirement_level: recommended
     kind: internal
     name:
       templates:
@@ -639,7 +634,6 @@ spans:
           recommended: When available and non-zero.
 
   - type: gen_ai.memory.client
-    requirement_level: recommended
     kind: client
     name:
       templates:
@@ -692,7 +686,6 @@ spans:
         requirement_level: opt_in
 
   - type: gen_ai.create_agent.client
-    requirement_level: recommended
     kind: client
     name:
       templates:
@@ -753,7 +746,6 @@ spans:
 
 
   - type: gen_ai.client.invoke_agent
-    requirement_level: recommended
     kind: client
     name:
       templates:
@@ -832,7 +824,6 @@ spans:
           conditionally_required: When available.
 
   - type: gen_ai.invoke_agent.internal
-    requirement_level: recommended
     kind: internal
     name:
       templates:
@@ -961,7 +952,6 @@ spans:
           recommended: When `gen_ai.operation.name` is `invoke_agent`.
 
   - type: gen_ai.execute_tool
-    requirement_level: recommended
     kind: internal
     name:
       templates:
@@ -1029,7 +1019,6 @@ spans:
         requirement_level: opt_in
 
   - type: gen_ai.plan.internal
-    requirement_level: recommended
     kind: internal
     name:
       templates:
