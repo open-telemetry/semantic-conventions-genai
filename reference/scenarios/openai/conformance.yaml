@@ -103,6 +103,27 @@ scenarios:
           type: gen_ai.client.inference
       - match:
           attributes:
+            gen_ai.operation.name: chat
+            gen_ai.response.id: resp-reasoning-001
+          type: gen_ai.client.inference
+        expect:
+          count: 1
+          attributes:
+            gen_ai.request.reasoning.level: medium
+            openai.request.reasoning.summary: auto
+            gen_ai.output.messages:
+              - role: assistant
+                parts:
+                  - type: reasoning
+                    content: Multiplied 17 by 24 in two steps.
+                    content_kind: summary
+                  - type: reasoning
+                    content: 17 * 24 = 17 * 20 + 17 * 4 = 340 + 68.
+                    content_kind: raw
+                  - type: text
+                    content: 17 * 24 = 408.
+      - match:
+          attributes:
             gen_ai.operation.name: generate_content
           type: gen_ai.client.inference
       - match:
