@@ -504,6 +504,15 @@ async def run_tool_call_error_reference(session: ReferenceMCPClientSession) -> N
 _MODERN_PROTOCOL_VERSION = "2026-07-28"
 
 
+def _jsonrpc_message(response: Any) -> dict[str, Any]:
+    """Return the JSON-RPC message from a JSON or single-event SSE response."""
+    if response.headers.get("content-type", "").startswith("text/event-stream"):
+        data = [line[len("data:") :].strip() for line in response.text.splitlines() if line.startswith("data:")]
+        assert data, f"No data in SSE response: {response.text!r}"
+        return json.loads(data[-1])
+    return response.json()
+
+
 async def run_modern_envelope_reference(url: str) -> None:
     """Scenario: 2026-07-28 requests, where the client describes itself per request.
 
@@ -531,7 +540,14 @@ async def run_modern_envelope_reference(url: str) -> None:
                 },
             )
             response.raise_for_status()
-            print(f"    -> clientInfo {'sent' if client_info else 'omitted'}: HTTP {response.status_code}")
+            # The SDK can answer HTTP 200 with a JSON-RPC error, so check for a real tools/list result.
+            message = _jsonrpc_message(response)
+            assert message.get("id") == request_id, f"Unexpected JSON-RPC response: {message}"
+            assert "error" not in message, f"tools/list failed: {message['error']}"
+            assert isinstance(message.get("result", {}).get("tools"), list), f"No tools/list result: {message}"
+            print(
+                f"    -> clientInfo {'sent' if client_info else 'omitted'}: {len(message['result']['tools'])} tool(s)"
+            )
 
 
 async def run_scenarios() -> None:
@@ -585,6 +601,7 @@ def main() -> None:
         assert server_span.attributes["mcp.client.version"] == _CLIENT_INFO.version
     for client_span in client_spans:
         assert "mcp.client.name" not in client_span.attributes
+        assert "mcp.client.version" not in client_span.attributes
 
     modern_by_id = {s.attributes["jsonrpc.request.id"]: s for s in modern_server_spans}
     assert sorted(modern_by_id) == ["1", "2"], f"Expected two 2026-07-28 server spans, got {sorted(modern_by_id)}"
