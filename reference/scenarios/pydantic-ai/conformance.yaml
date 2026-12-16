@@ -16,7 +16,7 @@ scenarios:
         context:
           missing_attribute: gen_ai.authorization.decision.id
           operation: execute_tool
-        reason: The base scenario's tool calls have no authorization step; a decision id is recorded only where a decision is evaluated, in the deferred-approval cases.
+        reason: The base scenario's unauthorized tool call has no authorization step and therefore no decision id. This waiver would also match an approved deferred-approval span missing its decision id, so scenario.py asserts the exact decision id on every approved span and fails the run if one is absent.
       - id: genai_expected_attribute_missing
         context:
           missing_attribute: gen_ai.response.finish_reasons

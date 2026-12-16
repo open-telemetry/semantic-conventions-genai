@@ -191,6 +191,56 @@ def _emit_decision(decision_id, outcome, tool_call_id, model_supplies_id):
     )
 
 
+def _assert_exact_decision_join(tool_records, expected):
+    """Assert approved tool spans carry exactly the expected decision joins.
+
+    expected is a list of (decision_id, tool_call_id) pairs, with
+    tool_call_id None when the model supplied no call id. Matching is exact:
+    a different decision id, a different call id, a near-miss id, a missing
+    span or an extra span all fail.
+    """
+    actual = sorted(
+        (
+            record["attributes"].get("gen_ai.authorization.decision.id"),
+            record["attributes"].get("gen_ai.tool.call.id"),
+        )
+        for record in tool_records
+    )
+    assert actual == sorted(expected), f"decision join mismatch: {actual} != {sorted(expected)}"
+    for record in tool_records:
+        attributes = record["attributes"]
+        assert attributes.get("gen_ai.agent.name") == "weather_agent"
+        if attributes.get("gen_ai.tool.call.id") is None:
+            assert "gen_ai.tool.call.id" not in attributes
+
+
+def _check_exact_join_rejects_mismatches():
+    """Negative checks: only an exact decision/call join may pass."""
+    good = [
+        {
+            "attributes": {
+                "gen_ai.authorization.decision.id": "decision_a1",
+                "gen_ai.tool.call.id": "call_1",
+                "gen_ai.agent.name": "weather_agent",
+            }
+        }
+    ]
+    _assert_exact_decision_join(good, [("decision_a1", "call_1")])
+    for bad_expected in [
+        [("decision_other", "call_1")],
+        [("decision_a1", "call_other")],
+        [("decision_a1x", "call_1")],
+        [("decision_a1", "call_1x")],
+        [],
+        [("decision_a1", "call_1"), ("decision_a2", None)],
+    ]:
+        try:
+            _assert_exact_decision_join(good, bad_expected)
+        except AssertionError:
+            continue
+        raise AssertionError(f"exact join check accepted mismatch: {bad_expected}")
+
+
 def _approval_agent(call_ids):
     from pydantic_ai import Agent, DeferredToolRequests, RunContext, Tool
     from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
@@ -238,6 +288,7 @@ def _approval_agent(call_ids):
                     "attributes": dict(attributes),
                     "trace_id": tool_span.get_span_context().trace_id,
                     "span_id": tool_span.get_span_context().span_id,
+                    "parent_span_id": (tool_span.parent.span_id if tool_span.parent is not None else None),
                 }
             )
             return "Sunny, 72°F"
@@ -261,10 +312,7 @@ def _run_approval_case(label, outcomes, model_supplies_ids, decision_ids, resume
     from pydantic_ai import DeferredToolRequests, DeferredToolResults, ToolApproved, ToolDenied
 
     print(f"  [authorization_decision] {label}")
-    call_ids = [
-        f"{label}_call_{i}" if supplies else None
-        for i, supplies in enumerate(model_supplies_ids)
-    ]
+    call_ids = [f"{label}_call_{i}" if supplies else None for i, supplies in enumerate(model_supplies_ids)]
     agent = _approval_agent(call_ids)
     agent_span = _reference_tracer.start_span(
         "invoke_agent weather_agent",
@@ -275,6 +323,7 @@ def _run_approval_case(label, outcomes, model_supplies_ids, decision_ids, resume
     )
     approvals = {}
     tool_records_before = len(_TOOL_SPAN_RECORDS)
+    decision_records_before = len(_DECISION_RECORDS)
     with trace.use_span(agent_span, end_on_exit=False):
         result = agent.run_sync("What's the weather?")
         assert isinstance(result.output, DeferredToolRequests)
@@ -316,14 +365,38 @@ def _run_approval_case(label, outcomes, model_supplies_ids, decision_ids, resume
     if resume:
         new_records = _TOOL_SPAN_RECORDS[tool_records_before:]
         assert len(new_records) == outcomes.count("approved")
-        assert all(
-            record["trace_id"] == agent_span.get_span_context().trace_id
-            for record in new_records
+        assert all(record["trace_id"] == agent_span.get_span_context().trace_id for record in new_records)
+        assert all(record["parent_span_id"] == agent_span.get_span_context().span_id for record in new_records)
+        new_decisions = _DECISION_RECORDS[decision_records_before:]
+        actual_decisions = sorted(
+            (
+                record["gen_ai.authorization.decision.id"],
+                record["gen_ai.authorization.decision.outcome"],
+                record.get("gen_ai.tool.call.id"),
+            )
+            for record in new_decisions
+        )
+        expected_decisions = sorted(
+            (decision_id, outcome, call_id)
+            for outcome, decision_id, call_id in zip(outcomes, decision_ids, call_ids, strict=True)
+        )
+        assert actual_decisions == expected_decisions
+        for record in new_decisions:
+            if record.get("gen_ai.tool.call.id") is None:
+                assert "gen_ai.tool.call.id" not in record
+        _assert_exact_decision_join(
+            new_records,
+            [
+                (decision_id, call_id)
+                for outcome, decision_id, call_id in zip(outcomes, decision_ids, call_ids, strict=True)
+                if outcome == "approved"
+            ],
         )
 
 
 def run_authorization_decisions():
     """Scenario: authorization decisions on tool calls (deferred approval)."""
+    _check_exact_join_rejects_mismatches()
     # Approved call with a model-supplied call id.
     _run_approval_case("approved_with_call_id", ["approved"], [True], ["decision_a1"])
     # Denied call: decision event only, no execute_tool span.
