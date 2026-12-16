@@ -357,18 +357,21 @@ def run_chat_with_thinking_tokens(handler):
         run_chat(handler, client)
 
 
-def run_chat_with_summarized_thinking(handler):
-    """Scenario: chat with `thinking.display: summarized` and a thinking block in the response.
+def run_chat_with_thinking_block(handler, *, response_id, display, thinking_text):
+    """Scenario: chat whose response carries a thinking block.
 
+    `display` is the `thinking.display` request value, or None to leave it out.
     The shared mock server returns no thinking blocks, so a local transport
     answers with a Messages response that carries one.
     """
     import httpx2
 
-    print("  [chat] summarized thinking (util-genai handler)")
+    print(f"  [chat] thinking block, display={display} (util-genai handler)")
     request_model = "claude-sonnet-4-20250514"
     request_max_tokens = 2048
-    request_thinking = {"type": "enabled", "budget_tokens": 1024, "display": "summarized"}
+    request_thinking = {"type": "enabled", "budget_tokens": 1024}
+    if display is not None:
+        request_thinking["display"] = display
     messages = [{"role": "user", "content": "What is 17 * 24?"}]
 
     def respond(request):
@@ -377,12 +380,12 @@ def run_chat_with_summarized_thinking(handler):
         return httpx2.Response(
             200,
             json={
-                "id": "msg-summarized-thinking",
+                "id": response_id,
                 "type": "message",
                 "role": "assistant",
                 "model": request_model,
                 "content": [
-                    {"type": "thinking", "thinking": "Multiplied 17 by 24 in two steps.", "signature": "c2ln"},
+                    {"type": "thinking", "thinking": thinking_text, "signature": "c2ln"},
                     {"type": "text", "text": "17 * 24 = 408."},
                 ],
                 "stop_reason": "end_turn",
@@ -404,9 +407,8 @@ def run_chat_with_summarized_thinking(handler):
             server_port=port,
         ) as inv:
             inv.max_tokens = request_max_tokens  # -> gen_ai.request.max_tokens
-            inv.attributes["anthropic.request.thinking.display"] = request_thinking[
-                "display"
-            ]  # -> anthropic.request.thinking.display
+            if display is not None:
+                inv.attributes["anthropic.request.thinking.display"] = display  # -> anthropic.request.thinking.display
             (user_message,) = messages
             inv.input_messages = [  # -> gen_ai.input.messages
                 InputMessage(role=user_message["role"], parts=[Text(content=user_message["content"])])
@@ -1144,7 +1146,24 @@ def main(*, caller_close=False):
 
     run_chat(handler)
     run_chat_with_thinking_tokens(handler)
-    run_chat_with_summarized_thinking(handler)
+    run_chat_with_thinking_block(
+        handler,
+        response_id="msg-thinking-summarized",
+        display="summarized",
+        thinking_text="Multiplied 17 by 24 in two steps.",
+    )
+    run_chat_with_thinking_block(
+        handler,
+        response_id="msg-thinking-default-display",
+        display=None,
+        thinking_text="Split 24 into 20 and 4.",
+    )
+    run_chat_with_thinking_block(
+        handler,
+        response_id="msg-thinking-omitted",
+        display="omitted",
+        thinking_text="",
+    )
     run_chat_with_tool_result(handler)
     run_compaction(handler)
     run_chat_with_document_input(handler)
