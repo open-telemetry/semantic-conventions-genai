@@ -67,7 +67,7 @@ Instrumentation MAY allow users to opt into using `{mcp.method.name} {mcp.resour
 | [`server.port`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/server.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Recommended` When `server.address` is set. | int | Server port number. [12] | `80`; `8080`; `443` |
 | [`gen_ai.prompt.variables`](/docs/gen-ai/registry/README.md#gen-ai-prompt-variables) | ![Development](https://img.shields.io/badge/-development-blue) | `Opt-In` | any | The variables supplied to the prompt template in the request. [13] | {<br>&nbsp;&nbsp;"user_name": "Alice",<br>&nbsp;&nbsp;"language": "French"<br>} |
 | [`gen_ai.tool.call.arguments`](/docs/gen-ai/registry/README.md#gen-ai-tool-call-arguments) | ![Development](https://img.shields.io/badge/-development-blue) | `Opt-In` | any | Parameters passed to the tool call. [14] | {<br>&nbsp;&nbsp;&nbsp;&nbsp;"location": "San Francisco?",<br>&nbsp;&nbsp;&nbsp;&nbsp;"date": "2025-10-01"<br>} |
-| [`gen_ai.tool.call.result`](/docs/gen-ai/registry/README.md#gen-ai-tool-call-result) | ![Development](https://img.shields.io/badge/-development-blue) | `Opt-In` | any | The result returned by the tool call, if any, including results that indicate an error. [15] | {<br>&nbsp;&nbsp;"temperature_range": {<br>&nbsp;&nbsp;&nbsp;&nbsp;"high": 75,<br>&nbsp;&nbsp;&nbsp;&nbsp;"low": 60<br>&nbsp;&nbsp;},<br>&nbsp;&nbsp;"conditions": "sunny"<br>} |
+| [`gen_ai.tool.call.result`](/docs/gen-ai/registry/README.md#gen-ai-tool-call-result) | ![Development](https://img.shields.io/badge/-development-blue) | `Opt-In` | any | The result returned by the tool call, if any, including results that indicate an error. [15] | {<br>&nbsp;&nbsp;"value": {<br>&nbsp;&nbsp;&nbsp;&nbsp;"temperature_range": {<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"high": 75,<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"low": 60<br>&nbsp;&nbsp;&nbsp;&nbsp;},<br>&nbsp;&nbsp;&nbsp;&nbsp;"conditions": "sunny"<br>&nbsp;&nbsp;}<br>}; {<br>&nbsp;&nbsp;"parts": [<br>&nbsp;&nbsp;&nbsp;&nbsp;{<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"type": "text",<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"content": "Weather map for Seattle"<br>&nbsp;&nbsp;&nbsp;&nbsp;},<br>&nbsp;&nbsp;&nbsp;&nbsp;{<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"type": "uri",<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"modality": "image",<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"uri": "https://example.com/weather-map.png"<br>&nbsp;&nbsp;&nbsp;&nbsp;}<br>&nbsp;&nbsp;]<br>} |
 
 **[1] `error.type`:** When the response carries a JSON-RPC error code that classifies as an error,
 `error.type` SHOULD be set to the string representation of that code. See
@@ -149,9 +149,12 @@ This attribute MUST be recorded as an [AnyValue](https://opentelemetry.io/docs/s
 > [!WARNING]
 > This attribute may contain sensitive information.
 
-It's expected to be an object - in case a serialized string is available
-to the instrumentation, the instrumentation SHOULD do the best effort to
-deserialize it to an object.
+It's an object with the result recorded in `value`, as message parts in
+`parts`, or both. Instrumentations SHOULD set at least one of them.
+See [examples](/docs/gen-ai/non-normative/examples-llm-calls.md#tool-call-results).
+
+Instrumentations MAY set `value` to null when the tool returns null or
+no value.
 
 See [Recording content on attributes](/docs/README.md#recording-content-on-attributes)
 section for more details.
