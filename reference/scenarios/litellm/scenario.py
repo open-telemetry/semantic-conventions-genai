@@ -84,6 +84,21 @@ _inference_output_tokens = _reference_meter.create_counter(
     unit="{token}",
     description="The number of output (completion) tokens used, including reasoning tokens.",
 )
+_inference_cache_read_input_tokens = _reference_meter.create_counter(
+    "gen_ai.client.inference.usage.cache_read.input_tokens",
+    unit="{token}",
+    description="The number of input tokens served from a provider-managed cache.",
+)
+_inference_cache_write_input_tokens = _reference_meter.create_counter(
+    "gen_ai.client.inference.usage.cache_write.input_tokens",
+    unit="{token}",
+    description="The number of input tokens written to a provider-managed cache.",
+)
+_inference_reasoning_output_tokens = _reference_meter.create_counter(
+    "gen_ai.client.inference.usage.reasoning.output_tokens",
+    unit="{token}",
+    description="The number of output tokens used for reasoning (e.g. chain-of-thought, extended thinking).",
+)
 _inference_operation_input_tokens = _reference_meter.create_histogram(
     "gen_ai.client.inference.operation.input_tokens",
     unit="{token}",
@@ -401,15 +416,20 @@ def run_embeddings():
 
 
 def run_chat_cached():
-    """Scenario: chat completion cache miss followed by a client-side cache hit."""
+    """Scenario: chat inference cache miss followed by a client-side cache hit.
+
+    Uses the Responses API so the mock server returns positive cache-read,
+    cache-write, and reasoning token counts on both miss and cached replay.
+    """
     import litellm
     from litellm.caching.caching import Cache
 
-    print("  [chat_cached] cached chat completion via LiteLLM (reference implementation)")
+    print("  [chat_cached] cached chat inference via LiteLLM (reference implementation)")
     request_model = "gpt-4o-mini"
     litellm_model = f"openai/{request_model}"
     provider_name = _provider_name(litellm_model)
-    request_messages = [{"role": "user", "content": "Summarize response caching."}]
+    request_prompt = "Summarize response caching."
+    input_messages = [{"role": "user", "parts": [{"type": "text", "content": request_prompt}]}]
     miss_usage = None
     previous_cache = litellm.cache
     litellm.cache = Cache(type="local")
@@ -427,32 +447,44 @@ def run_chat_cached():
             with _reference_tracer.start_as_current_span(
                 "chat gpt-4o-mini", kind=SpanKind.CLIENT, attributes=span_attributes
             ) as span:
-                span.set_attribute(
-                    "gen_ai.input.messages",
-                    [
-                        {"role": message["role"], "parts": [{"type": "text", "content": message["content"]}]}
-                        for message in request_messages
-                    ],
-                )
-                resp = litellm.completion(
+                span.set_attribute("gen_ai.input.messages", input_messages)
+                resp = litellm.responses(
                     model=litellm_model,
-                    messages=request_messages,
+                    input=request_prompt,
                     api_base=MOCK_BASE_URL,
                     api_key="mock-key",
                 )
                 is_cached = getattr(resp, "_hidden_params", {}).get("cache_hit") is True
                 assert is_cached is (attempt == 1), f"expected cache_hit={attempt == 1}, got {is_cached}"
 
+                # Verify SDK reports positive counts on both miss and cached replay.
+                assert resp.usage is not None
+                input_tokens = resp.usage.input_tokens
+                output_tokens = resp.usage.output_tokens
+                cache_read_tokens = getattr(resp.usage.input_tokens_details, "cached_tokens", None) or 0
+                cache_write_tokens = getattr(resp.usage.input_tokens_details, "cache_write_tokens", None) or 0
+                reasoning_tokens = getattr(resp.usage.output_tokens_details, "reasoning_tokens", None) or 0
+                assert input_tokens > 0
+                assert output_tokens > 0
+                assert cache_read_tokens > 0
+                assert cache_write_tokens > 0
+                assert reasoning_tokens > 0
+
+                finish_reasons = ["stop"] if resp.status == "completed" else [resp.status]
                 span.set_attribute("gen_ai.response.model", resp.model)
                 span.set_attribute("gen_ai.response.id", resp.id)
-                span.set_attribute("gen_ai.response.finish_reasons", [c.finish_reason for c in resp.choices])
+                span.set_attribute("gen_ai.response.finish_reasons", finish_reasons)
                 output_messages = [
                     {
-                        "role": "assistant",
-                        "parts": [{"type": "text", "content": choice.message.content}],
+                        "role": item.role,
+                        "parts": [
+                            {"type": "text", "content": part.text}
+                            for part in item.content
+                            if getattr(part, "text", None)
+                        ],
                     }
-                    for choice in resp.choices
-                    if choice.message.content
+                    for item in resp.output
+                    if getattr(item, "type", None) == "message"
                 ]
                 span.set_attribute("gen_ai.output.messages", output_messages)
 
@@ -462,11 +494,8 @@ def run_chat_cached():
                     "gen_ai.request.model": request_model,
                     "gen_ai.response.id": resp.id,
                     "gen_ai.response.model": resp.model,
-                    "gen_ai.response.finish_reasons": [c.finish_reason for c in resp.choices],
-                    "gen_ai.input.messages": [
-                        {"role": m["role"], "parts": [{"type": "text", "content": m["content"]}]}
-                        for m in request_messages
-                    ],
+                    "gen_ai.response.finish_reasons": finish_reasons,
+                    "gen_ai.input.messages": input_messages,
                     "gen_ai.output.messages": output_messages,
                 }
                 if resp.model:
@@ -480,19 +509,31 @@ def run_chat_cached():
                     _inference_operation_output_tokens.record(0, metric_attributes)
                 else:
                     _inference_duration.record(time.perf_counter() - start_time, metric_attributes)
-                    assert resp.usage is not None
-                    assert resp.usage.prompt_tokens > 0
-                    assert resp.usage.completion_tokens > 0
-                    miss_usage = (resp.usage.prompt_tokens, resp.usage.completion_tokens)
-                    span.set_attribute("gen_ai.usage.input_tokens", resp.usage.prompt_tokens)
-                    span.set_attribute("gen_ai.usage.output_tokens", resp.usage.completion_tokens)
-                    event_attrs["gen_ai.usage.input_tokens"] = resp.usage.prompt_tokens
-                    event_attrs["gen_ai.usage.output_tokens"] = resp.usage.completion_tokens
+                    miss_usage = (
+                        input_tokens,
+                        output_tokens,
+                        cache_read_tokens,
+                        cache_write_tokens,
+                        reasoning_tokens,
+                    )
+                    span.set_attribute("gen_ai.usage.input_tokens", input_tokens)
+                    span.set_attribute("gen_ai.usage.output_tokens", output_tokens)
+                    span.set_attribute("gen_ai.usage.cache_read.input_tokens", cache_read_tokens)
+                    span.set_attribute("gen_ai.usage.cache_write.input_tokens", cache_write_tokens)
+                    span.set_attribute("gen_ai.usage.reasoning.output_tokens", reasoning_tokens)
+                    event_attrs["gen_ai.usage.input_tokens"] = input_tokens
+                    event_attrs["gen_ai.usage.output_tokens"] = output_tokens
+                    event_attrs["gen_ai.usage.cache_read.input_tokens"] = cache_read_tokens
+                    event_attrs["gen_ai.usage.cache_write.input_tokens"] = cache_write_tokens
+                    event_attrs["gen_ai.usage.reasoning.output_tokens"] = reasoning_tokens
                     modality_attrs = {**metric_attributes, "gen_ai.token.modality": "unknown"}
-                    _inference_operation_input_tokens.record(resp.usage.prompt_tokens, metric_attributes)
-                    _inference_operation_output_tokens.record(resp.usage.completion_tokens, metric_attributes)
-                    _inference_input_tokens.add(resp.usage.prompt_tokens, modality_attrs)
-                    _inference_output_tokens.add(resp.usage.completion_tokens, modality_attrs)
+                    _inference_operation_input_tokens.record(input_tokens, metric_attributes)
+                    _inference_operation_output_tokens.record(output_tokens, metric_attributes)
+                    _inference_input_tokens.add(input_tokens, modality_attrs)
+                    _inference_output_tokens.add(output_tokens, modality_attrs)
+                    _inference_cache_read_input_tokens.add(cache_read_tokens, modality_attrs)
+                    _inference_cache_write_input_tokens.add(cache_write_tokens, modality_attrs)
+                    _inference_reasoning_output_tokens.add(reasoning_tokens, metric_attributes)
 
                 reference_event_logger().emit(
                     event_name="gen_ai.client.inference.operation.details",
@@ -500,7 +541,8 @@ def run_chat_cached():
                     body="Inference operation details",
                     attributes=event_attrs,
                 )
-                print(f"    -> attempt {attempt + 1} cached={is_cached}: {resp.choices[0].message.content[:60]}")
+                preview = output_messages[0]["parts"][0]["content"][:60] if output_messages else ""
+                print(f"    -> attempt {attempt + 1} cached={is_cached}: {preview}")
     finally:
         litellm.cache = previous_cache
 
@@ -714,6 +756,9 @@ def _assert_cached_telemetry(
     log_exporter: InMemoryLogRecordExporter,
     chat_input_tokens: int,
     chat_output_tokens: int,
+    chat_cache_read_tokens: int,
+    chat_cache_write_tokens: int,
+    chat_reasoning_tokens: int,
     stream_input_tokens: int,
     stream_output_tokens: int,
     stream_output_chunks: int,
@@ -771,6 +816,9 @@ def _assert_cached_telemetry(
     expected_counters = {
         "gen_ai.client.inference.usage.input_tokens": chat_input_tokens + stream_input_tokens,
         "gen_ai.client.inference.usage.output_tokens": chat_output_tokens + stream_output_tokens,
+        "gen_ai.client.inference.usage.cache_read.input_tokens": chat_cache_read_tokens,
+        "gen_ai.client.inference.usage.cache_write.input_tokens": chat_cache_write_tokens,
+        "gen_ai.client.inference.usage.reasoning.output_tokens": chat_reasoning_tokens,
     }
     for name, expected_total in expected_counters.items():
         points = points_by_metric.get(name, [])
@@ -793,8 +841,14 @@ def _assert_cached_telemetry(
     assert hit_events[0].severity_number == SeverityNumber.DEBUG
     assert miss_events[0].attributes["gen_ai.usage.input_tokens"] == chat_input_tokens
     assert miss_events[0].attributes["gen_ai.usage.output_tokens"] == chat_output_tokens
+    assert miss_events[0].attributes["gen_ai.usage.cache_read.input_tokens"] == chat_cache_read_tokens
+    assert miss_events[0].attributes["gen_ai.usage.cache_write.input_tokens"] == chat_cache_write_tokens
+    assert miss_events[0].attributes["gen_ai.usage.reasoning.output_tokens"] == chat_reasoning_tokens
     assert "gen_ai.usage.input_tokens" not in hit_events[0].attributes
     assert "gen_ai.usage.output_tokens" not in hit_events[0].attributes
+    assert "gen_ai.usage.cache_read.input_tokens" not in hit_events[0].attributes
+    assert "gen_ai.usage.cache_write.input_tokens" not in hit_events[0].attributes
+    assert "gen_ai.usage.reasoning.output_tokens" not in hit_events[0].attributes
 
 
 def main(*, cached: bool = False):
@@ -807,7 +861,13 @@ def main(*, cached: bool = False):
         if cached:
             log_exporter = InMemoryLogRecordExporter()
             lp.add_log_record_processor(SimpleLogRecordProcessor(log_exporter))
-            chat_input_tokens, chat_output_tokens = run_chat_cached()
+            (
+                chat_input_tokens,
+                chat_output_tokens,
+                chat_cache_read_tokens,
+                chat_cache_write_tokens,
+                chat_reasoning_tokens,
+            ) = run_chat_cached()
             stream_input_tokens, stream_output_tokens, stream_output_chunks = run_chat_streaming_cached()
             embed_input_tokens = run_embeddings_cached()
             assert metric_reader is not None
@@ -816,6 +876,9 @@ def main(*, cached: bool = False):
                 log_exporter,
                 chat_input_tokens,
                 chat_output_tokens,
+                chat_cache_read_tokens,
+                chat_cache_write_tokens,
+                chat_reasoning_tokens,
                 stream_input_tokens,
                 stream_output_tokens,
                 stream_output_chunks,

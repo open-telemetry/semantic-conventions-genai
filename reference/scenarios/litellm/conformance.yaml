@@ -48,6 +48,12 @@ scenarios:
               present: true
             gen_ai.usage.output_tokens:
               present: true
+            gen_ai.usage.cache_read.input_tokens:
+              present: true
+            gen_ai.usage.cache_write.input_tokens:
+              present: true
+            gen_ai.usage.reasoning.output_tokens:
+              present: true
       - match:
           attributes:
             gen_ai.operation.name: chat
@@ -60,6 +66,12 @@ scenarios:
             gen_ai.usage.input_tokens:
               present: false
             gen_ai.usage.output_tokens:
+              present: false
+            gen_ai.usage.cache_read.input_tokens:
+              present: false
+            gen_ai.usage.cache_write.input_tokens:
+              present: false
+            gen_ai.usage.reasoning.output_tokens:
               present: false
       - match:
           attributes:
@@ -119,21 +131,24 @@ scenarios:
       - gen_ai.client.inference.operation.output_tokens
       - gen_ai.client.inference.time_per_output_chunk
       - gen_ai.client.inference.time_to_first_chunk
+      - gen_ai.client.inference.usage.cache_read.input_tokens
+      - gen_ai.client.inference.usage.cache_write.input_tokens
       - gen_ai.client.inference.usage.input_tokens
       - gen_ai.client.inference.usage.output_tokens
+      - gen_ai.client.inference.usage.reasoning.output_tokens
     expected_violations:
       - id: genai_expected_attribute_missing
         context:
           missing_attribute: gen_ai.usage.input_tokens
           operation: chat
-        reason: Cached response span intentionally omits token usage attributes; the conformance policy does not yet skip usage attributes when gen_ai.response.cached is true.
+        reason: "Cached response span intentionally omits token usage attributes; tracked in https://github.com/open-telemetry/semantic-conventions-conformance/issues/695."
       - id: genai_expected_attribute_missing
         context:
           missing_attribute: gen_ai.usage.output_tokens
           operation: chat
-        reason: Cached response span intentionally omits token usage attributes; the conformance policy does not yet skip usage attributes when gen_ai.response.cached is true.
+        reason: "Cached response span intentionally omits token usage attributes; tracked in https://github.com/open-telemetry/semantic-conventions-conformance/issues/695."
       - id: genai_expected_attribute_missing
         context:
           missing_attribute: gen_ai.usage.input_tokens
           operation: embeddings
-        reason: Cached response span intentionally omits token usage attributes; the conformance policy does not yet skip usage attributes when gen_ai.response.cached is true.
+        reason: "Cached response span intentionally omits token usage attributes; tracked in https://github.com/open-telemetry/semantic-conventions-conformance/issues/695."
