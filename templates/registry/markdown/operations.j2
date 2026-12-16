@@ -1,7 +1,7 @@
 {#- Generated registry under `docs/<ns>/registry/`, `<ns>` being the first
    segment of an id:
    - `README.md`: index of all signals and attributes;
-   - `<signal>/<id>.md`: one page per signal.
+   - `<signal>/<id>.md`: one page per signal, `<signal>/refinement.<id>.md` per refinement.
    Urls are root-anchored so they resolve from any page. -#}
 {% macro ns_dir(id) -%}
 {{ id | split_id | first | kebab_case }}
@@ -9,11 +9,19 @@
 {% macro ns_title(ns) -%}
 {{ ns | replace("_", "") | title_case | acronym }}
 {%- endmacro %}
-{% macro signal_path(signal, id) -%}
-{{ ns_dir(id) | trim }}/registry/{{ signal }}/{{ id }}.md
+{% macro signal_path(signal, id, refinement=false) -%}
+{{ ns_dir(id) | trim }}/registry/{{ signal }}/{{ "refinement." if refinement }}{{ id }}.md
 {%- endmacro %}
-{% macro signal_url(signal, id) -%}
-/docs/{{ signal_path(signal, id) | trim }}
+{% macro signal_url(signal, id, refinement=false) -%}
+/docs/{{ signal_path(signal, id, refinement) | trim }}
+{%- endmacro %}
+{#- The base of a refinement, linked when it has a page in this registry. -#}
+{% macro base_link(signal, s) -%}
+{%- if s.refines_local -%}
+[`{{ s.refines }}`]({{ signal_url(signal, s.refines) | trim }})
+{%- else -%}
+`{{ s.refines }}`
+{%- endif -%}
 {%- endmacro %}
 {% macro signal_title(signal) -%}
 {{ {"spans": "Span", "metrics": "Metric", "events": "Event", "entities": "Entity"}[signal] }}

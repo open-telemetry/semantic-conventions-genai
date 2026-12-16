@@ -77,6 +77,13 @@
 | [`gen_ai.retrieval`](/docs/gen-ai/registry/spans/gen_ai.retrieval.md) | ![Development](https://img.shields.io/badge/-development-blue) | Describes a retrieval operation - an execution of a framework retrieval pipeline that returns documents relevant to a query. |
 | [`gen_ai.user_speech.internal`](/docs/gen-ai/registry/spans/gen_ai.user_speech.internal.md) | ![Development](https://img.shields.io/badge/-development-blue) | This span represents the capture of a user speech utterance. |
 
+| Span refinement | Extends | Stability | Description |
+| --- | --- | --- | --- |
+| [`gen_ai.execute_tool.command`](/docs/gen-ai/registry/spans/refinement.gen_ai.execute_tool.command.md) | [`gen_ai.execute_tool`](/docs/gen-ai/registry/spans/gen_ai.execute_tool.md) | ![Development](https://img.shields.io/badge/-development-blue) | Describes a tool call that executes one or more commands. |
+| [`gen_ai.execute_tool.load_skill`](/docs/gen-ai/registry/spans/refinement.gen_ai.execute_tool.load_skill.md) | [`gen_ai.execute_tool`](/docs/gen-ai/registry/spans/gen_ai.execute_tool.md) | ![Development](https://img.shields.io/badge/-development-blue) | Describes a tool call that loads a skill into an agent's context. |
+| [`gen_ai.execute_tool.read_skill_resource`](/docs/gen-ai/registry/spans/refinement.gen_ai.execute_tool.read_skill_resource.md) | [`gen_ai.execute_tool`](/docs/gen-ai/registry/spans/gen_ai.execute_tool.md) | ![Development](https://img.shields.io/badge/-development-blue) | Describes a tool call that reads a resource belonging to a skill. |
+| [`gen_ai.execute_tool.transfer`](/docs/gen-ai/registry/spans/refinement.gen_ai.execute_tool.transfer.md) | [`gen_ai.execute_tool`](/docs/gen-ai/registry/spans/gen_ai.execute_tool.md) | ![Development](https://img.shields.io/badge/-development-blue) | Describes a tool call that transfers work or control to another agent. |
+
 ## Attributes
 
 Attributes defined in the `gen_ai` namespace. Application developers are encouraged to reuse existing attributes; see these [naming recommendations](https://opentelemetry.io/docs/specs/semconv/general/naming/#recommendations-for-application-developers) regarding attribute selection and naming for custom use cases.
