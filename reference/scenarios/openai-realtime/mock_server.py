@@ -38,7 +38,7 @@ When the client streams input audio (``input_audio_buffer.append``), server-side
 voice-activity detection brackets the user's utterance and the server emits
 (``input_audio_buffer.speech_started`` / ``input_audio_buffer.speech_stopped``),
 followed by ``input_audio_buffer.committed`` (server VAD auto-commit). There is
-no manual ``input_audio_buffer.commit`` in this mode.
+no manual commit in this mode. A separate turn disables VAD and commits explicitly.
 """
 
 import argparse
@@ -54,7 +54,7 @@ import websockets
 _event_counter = itertools.count(1)
 _connection_counter = itertools.count(1)
 _OUTPUT_AUDIO_CHUNKS = (b"mock-assistant", b"-audio")
-_UNATTRIBUTED_AUDIO_B64 = "bm8tdmFk"
+_UNATTRIBUTED_AUDIO_B64 = "bm8tdmFkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 
 
 def _event_id():
@@ -81,6 +81,7 @@ async def _run_response(ws, behavior, tools, barge_in_received=None):
         "attributed": "resp_mock_attributed_001",
         "oversized": "resp_mock_oversized_001",
         "unattributed": "resp_mock_unattributed_001",
+        "manual": "resp_mock_manual_001",
     }.get(behavior, "resp_mock_realtime_001")
     item_id = "item_mock_assistant_001"
 
@@ -171,13 +172,13 @@ async def _run_response(ws, behavior, tools, barge_in_received=None):
         # so wait for the client to send that audio before cancelling the
         # response. The transcript survives only as the accumulated deltas above
         # (no *.done transcript event fires).
-        await barge_in_received.wait()
+        start_ms, end_ms = await barge_in_received
         await _send(
             ws,
             {
                 "type": "input_audio_buffer.speech_started",
                 "event_id": _event_id(),
-                "audio_start_ms": 640,
+                "audio_start_ms": start_ms,
                 "item_id": "item_mock_user_002",
             },
         )
@@ -200,7 +201,7 @@ async def _run_response(ws, behavior, tools, barge_in_received=None):
             {
                 "type": "input_audio_buffer.speech_stopped",
                 "event_id": _event_id(),
-                "audio_end_ms": 1200,
+                "audio_end_ms": end_ms,
                 "item_id": "item_mock_user_002",
             },
         )
@@ -241,7 +242,7 @@ async def _run_response(ws, behavior, tools, barge_in_received=None):
     )
 
 
-async def _emit_user_vad(ws):
+async def _emit_user_vad(ws, start_ms, end_ms):
     """Emit the server-side user voice-activity events bracketing an utterance."""
     user_item_id = f"item_mock_user_{next(_event_counter)}"
     await _send(
@@ -249,7 +250,7 @@ async def _emit_user_vad(ws):
         {
             "type": "input_audio_buffer.speech_started",
             "event_id": _event_id(),
-            "audio_start_ms": 0,
+            "audio_start_ms": start_ms,
             "item_id": user_item_id,
         },
     )
@@ -258,7 +259,7 @@ async def _emit_user_vad(ws):
         {
             "type": "input_audio_buffer.speech_stopped",
             "event_id": _event_id(),
-            "audio_end_ms": 800,
+            "audio_end_ms": end_ms,
             "item_id": user_item_id,
         },
     )
@@ -328,19 +329,31 @@ async def _handler(ws):
 
     barge_in_received = None
     previous_audio = None
+    audio_ms = 0
+    manual_mode = False
+    manual_pending = False
+    manual_item = None
     async with asyncio.TaskGroup() as response_tasks:
         async for raw in ws:
             message = json.loads(raw)
             message_type = message.get("type")
             if message_type == "session.update":
-                session.update(message["session"])
+                update = message["session"]
+                input_audio = update.get("audio", {}).get("input", {})
+                if "turn_detection" in input_audio:
+                    manual_mode = input_audio["turn_detection"] is None
+                session.update(update)
                 await _send(ws, {"type": "session.updated", "event_id": _event_id(), "session": session})
             elif message_type == "input_audio_buffer.append":
                 audio = message.get("audio")
-                if barge_in_received is not None and not barge_in_received.is_set():
+                start_ms = audio_ms
+                audio_ms += len(base64.b64decode(audio)) // 48
+                if manual_mode:
+                    manual_pending = True
+                elif barge_in_received is not None and not barge_in_received.done():
                     if audio == previous_audio:
                         raise RuntimeError("Barge-in audio must differ from the preceding utterance")
-                    barge_in_received.set()
+                    barge_in_received.set_result((start_ms, audio_ms))
                 elif audio == _UNATTRIBUTED_AUDIO_B64:
                     await _send(
                         ws,
@@ -351,13 +364,33 @@ async def _handler(ws):
                         },
                     )
                 else:
-                    await _emit_user_vad(ws)
+                    if start_ms == 0:
+                        await _emit_user_vad(ws, start_ms + 1, audio_ms - 1)
+                    else:
+                        await _emit_user_vad(ws, start_ms, audio_ms)
                 previous_audio = audio
+            elif message_type == "input_audio_buffer.commit":
+                if not manual_mode or not manual_pending:
+                    raise RuntimeError("Expected a buffered manual turn with VAD disabled")
+                manual_pending = False
+                manual_item = f"item_mock_manual_{next(_event_counter)}"
+                await _send(
+                    ws,
+                    {
+                        "type": "input_audio_buffer.committed",
+                        "event_id": _event_id(),
+                        "item_id": manual_item,
+                    },
+                )
             elif message_type == "response.create":
                 response = message["response"]
                 behavior = (response.get("metadata") or {}).get("mock_behavior", "complete")
+                if behavior == "manual" and (
+                    manual_item is None or response.get("input") != [{"type": "item_reference", "id": manual_item}]
+                ):
+                    raise RuntimeError("Manual generation must reference the committed item")
                 if behavior == "interrupted":
-                    barge_in_received = asyncio.Event()
+                    barge_in_received = asyncio.get_running_loop().create_future()
                 tools = response.get("tools", session["tools"])
                 response_tasks.create_task(_run_response(ws, behavior, tools, barge_in_received))
 

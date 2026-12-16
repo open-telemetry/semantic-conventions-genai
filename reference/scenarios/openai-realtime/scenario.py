@@ -59,11 +59,15 @@ _reference_tracer = reference_tracer()
 
 # Tiny base64 stand-ins for the PCM16 audio the user "speaks". The mock does not
 # decode them; they only need to be valid base64 audio payloads.
-INPUT_AUDIO_B64 = "bW9jay11c2VyLWF1ZGlv"
-BARGE_IN_AUDIO_B64 = "bW9jay1iYXJnZS1pbi1hdWRpbw=="
-UNATTRIBUTED_AUDIO_B64 = "bm8tdmFk"
-OVERSIZED_INPUT_AUDIO_B64 = base64.b64encode(b"0123456789abcdef-not-captured").decode()
-MAX_CAPTURED_INPUT_AUDIO_BYTES = 16
+INPUT_AUDIO_B64 = "bW9jay11c2VyLWF1ZGlvAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+BARGE_IN_AUDIO_B64 = "bW9jay1iYXJnZS1pbi1hdWRpbwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+UNATTRIBUTED_AUDIO_B64 = "bm8tdmFkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+OVERSIZED_INPUT_AUDIO_B64 = base64.b64encode(b"x" * 192).decode()
+# Realtime PCM16 mono at 24 kHz: 48 bytes per millisecond.
+PCM_BYTES_PER_MS = 48
+ATTRIBUTED_AUDIO_B64 = base64.b64encode(b"P" * 48 + b"S" * 48 + b"T" * 48).decode()
+MANUAL_AUDIO_B64 = base64.b64encode(b"M" * 48).decode()
+MAX_CAPTURED_INPUT_AUDIO_BYTES = 144
 
 
 def _realtime_ws_url(http_base_url):
@@ -165,13 +169,16 @@ class _RealtimeDriver:
         # an attributed answer, an interrupted answer, the interrupted turn's
         # follow-up answer, an oversized capture, a turn with no reliable
         # boundaries, then a tool call.
-        self._behaviors = deque(["attributed", "interrupted", "complete", "oversized", "unattributed", "function_call"])
+        self._behaviors = deque(
+            ["attributed", "interrupted", "complete", "oversized", "unattributed", "manual", "function_call"]
+        )
         self._new_turn_audio = deque(
             [
-                INPUT_AUDIO_B64,
+                ATTRIBUTED_AUDIO_B64,
                 INPUT_AUDIO_B64,
                 OVERSIZED_INPUT_AUDIO_B64,
                 UNATTRIBUTED_AUDIO_B64,
+                MANUAL_AUDIO_B64,
                 INPUT_AUDIO_B64,
             ]
         )
@@ -180,6 +187,8 @@ class _RealtimeDriver:
         self._function_call = None
         self._pending_audio_captures = deque()
         self._done = False
+        self._manual_mode = False
+        self._audio_offset = 0
 
     def run(self):
         # The user speaks first; every span boundary after this is driven by the
@@ -206,20 +215,25 @@ class _RealtimeDriver:
         self._gen = None
 
     def _send_user_audio(self, audio):
-        # Streaming audio makes the server emit its own voice-activity events;
-        # there is no manual commit in server-VAD mode.
+        manual = audio == MANUAL_AUDIO_B64
+        if manual != self._manual_mode:
+            detection = None if manual else {"type": "server_vad", "create_response": False}
+            self.conn.session.update(session={"type": "realtime", "audio": {"input": {"turn_detection": detection}}})
+            self._manual_mode = manual
         audio_bytes = base64.b64decode(audio)
-        input_messages = None
-        if len(audio_bytes) <= MAX_CAPTURED_INPUT_AUDIO_BYTES:
-            input_messages = _user_audio_message(audio)
         self._pending_audio_captures.append(
             {
-                "input_messages": input_messages,
-                "speech_started": False,
-                "speech_stopped": False,
+                "audio": audio_bytes if len(audio_bytes) <= MAX_CAPTURED_INPUT_AUDIO_BYTES else None,
+                "offset": self._audio_offset,
+                "manual": manual,
+                "start": None,
+                "end": None,
             }
         )
+        self._audio_offset += len(audio_bytes)
         self.conn.send({"type": "input_audio_buffer.append", "audio": audio})
+        if manual:
+            self.conn.send({"type": "input_audio_buffer.commit"})
 
     def _dispatch(self, event):
         handler = {
@@ -238,7 +252,7 @@ class _RealtimeDriver:
 
     def _on_speech_started(self, event):
         if self._pending_audio_captures:
-            self._pending_audio_captures[0]["speech_started"] = True
+            self._pending_audio_captures[0]["start"] = (event.item_id, event.audio_start_ms)
         attributes = {
             "gen_ai.operation.name": "user_speech",
             "gen_ai.provider.name": self.provider,
@@ -252,7 +266,7 @@ class _RealtimeDriver:
 
     def _on_speech_stopped(self, event):
         if self._pending_audio_captures:
-            self._pending_audio_captures[0]["speech_stopped"] = True
+            self._pending_audio_captures[0]["end"] = (event.item_id, event.audio_end_ms)
         self._speech_span.end()
         self._speech_span = None
 
@@ -260,20 +274,32 @@ class _RealtimeDriver:
         # The user finished an utterance; ask the model to respond to it.
         behavior = self._behaviors.popleft()
         capture = self._pending_audio_captures.popleft()
-        input_messages = (
-            capture["input_messages"]
-            if capture["speech_started"] and capture["speech_stopped"] and capture["input_messages"] is not None
-            else None
-        )
+        item_id = event.item_id
+        audio = capture["audio"]
+        captured = None
+        if audio is not None and item_id:
+            if capture["manual"]:
+                captured = audio
+            elif capture["start"] and capture["end"]:
+                start_id, start_ms = capture["start"]
+                end_id, end_ms = capture["end"]
+                first = start_ms * PCM_BYTES_PER_MS - capture["offset"]
+                last = end_ms * PCM_BYTES_PER_MS - capture["offset"]
+                if start_id == end_id == item_id and 0 <= first < last <= len(audio):
+                    captured = audio[first:last]
+        input_messages = _user_audio_message(base64.b64encode(captured).decode()) if captured else None
         # The tool-call turn inherits the session tools; the spoken turns disable them.
         self._start_generation(
             behavior,
             input_messages,
             tools=None if behavior == "function_call" else [],
+            item_id=item_id if capture["manual"] else None,
         )
 
-    def _start_generation(self, behavior, input_messages, *, tools):
+    def _start_generation(self, behavior, input_messages, *, tools, item_id=None):
         response = {"metadata": {"mock_behavior": behavior}}
+        if item_id is not None:
+            response["input"] = [{"type": "item_reference", "id": item_id}]
         if tools is not None:
             response["tools"] = tools
         self._gen = {

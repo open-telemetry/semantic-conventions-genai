@@ -14,7 +14,8 @@ generation, and session signals.
 The first voice turn demonstrates speech-attributed audio capture. Later turns
 demonstrate that `gen_ai.input.messages` is omitted when input exceeds the
 bounded capture limit or when the provider commits audio without reliable
-speech boundaries.
+speech boundaries. A separate turn disables VAD, explicitly commits the client-buffered
+audio, and references the acknowledged item in the generation request.
 
 | Operation | Should be instrumented here | Status |
 | --- | --- | --- |
