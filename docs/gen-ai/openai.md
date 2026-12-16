@@ -500,7 +500,15 @@ See [common embeddings span definition](./client-embeddings.md#span-gen_aiclient
 
 Describes an [OpenAI Get a model response](https://platform.openai.com/docs/api-reference/responses/get) call, which fetches a stored response from the Responses API by its identifier.
 
-No inference is performed and no tokens are consumed by this operation.
+The span SHOULD cover the logical operation as observed by the caller, including
+automatic retries, until the response is fully received or the operation fails
+or is cancelled.
+
+The `gen_ai.operation.name` SHOULD be `fetch_response`.
+
+The fetch consumes no tokens. Token usage carried on the fetched response describes the
+generation identified by `gen_ai.response.id`. Instrumentations SHOULD NOT report
+token usage metrics for this operation.
 
 **Span name:** MUST follow the overall [guidelines for span names](https://opentelemetry.io/docs/specs/otel/trace/api/#span). It SHOULD be `{gen_ai.operation.name}`.
 Semantic conventions for individual GenAI providers MAY specify a different span name format.

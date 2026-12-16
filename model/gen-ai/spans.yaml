@@ -1068,8 +1068,6 @@ span_refinements:
     brief: >
       Describes an [OpenAI Get a model response](https://platform.openai.com/docs/api-reference/responses/get)
       call, which fetches a stored response from the Responses API by its identifier.
-    note: |
-      No inference is performed and no tokens are consumed by this operation.
     stability: development
     attributes:
       - ref: gen_ai.provider.name
