@@ -234,7 +234,11 @@ def _approval_agent(call_ids):
             "execute_tool get_weather", attributes=attributes, record_exception=False
         ) as tool_span:
             _TOOL_SPAN_RECORDS.append(
-                {"attributes": dict(attributes), "trace_id": tool_span.get_span_context().trace_id}
+                {
+                    "attributes": dict(attributes),
+                    "trace_id": tool_span.get_span_context().trace_id,
+                    "span_id": tool_span.get_span_context().span_id,
+                }
             )
             return "Sunny, 72°F"
 
@@ -270,6 +274,7 @@ def _run_approval_case(label, outcomes, model_supplies_ids, decision_ids, resume
         },
     )
     approvals = {}
+    tool_records_before = len(_TOOL_SPAN_RECORDS)
     with trace.use_span(agent_span, end_on_exit=False):
         result = agent.run_sync("What's the weather?")
         assert isinstance(result.output, DeferredToolRequests)
@@ -284,22 +289,36 @@ def _run_approval_case(label, outcomes, model_supplies_ids, decision_ids, resume
             if not decide_after_span_end:
                 _emit_decision(decision_id, outcome, call.tool_call_id, supplies)
         message_history = result.all_messages()
+        if resume and not decide_after_span_end:
+            # Resume inside the original agent span so approved tool spans
+            # stay in the original trace under the same parent.
+            agent.run_sync(
+                message_history=message_history,
+                deferred_tool_results=DeferredToolResults(approvals=approvals),
+            )
     agent_span.end()
     if decide_after_span_end:
         # The decision arrives after the enclosing agent span has ended; the
-        # log event is emitted with the original trace context.
+        # log event and resumed run use the original trace context.
         token = otel_context.attach(trace.set_span_in_context(agent_span))
         try:
             for call, outcome, supplies, decision_id in zip(
                 result.output.approvals, outcomes, model_supplies_ids, decision_ids, strict=True
             ):
                 _emit_decision(decision_id, outcome, call.tool_call_id, supplies)
+            if resume:
+                agent.run_sync(
+                    message_history=message_history,
+                    deferred_tool_results=DeferredToolResults(approvals=approvals),
+                )
         finally:
             otel_context.detach(token)
     if resume:
-        agent.run_sync(
-            message_history=message_history,
-            deferred_tool_results=DeferredToolResults(approvals=approvals),
+        new_records = _TOOL_SPAN_RECORDS[tool_records_before:]
+        assert len(new_records) == outcomes.count("approved")
+        assert all(
+            record["trace_id"] == agent_span.get_span_context().trace_id
+            for record in new_records
         )
 
 
