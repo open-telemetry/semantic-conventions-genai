@@ -16,8 +16,6 @@ Recorded when a realtime, bidirectional streaming session (such as OpenAI Realti
 The matching `gen_ai.client.realtime_session.ended` event marks the end of the session.
 Instrumentations SHOULD set the severity to INFO (severity number 9) when recording this event.
 
-**Requirement level:** [Recommended](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/signal-requirement-level.md).
-
 **Attributes:**
 
 | Key | Stability | [Requirement Level](https://opentelemetry.io/docs/specs/semconv/general/attribute-requirement-level/) | Value Type | Description | Example Values |

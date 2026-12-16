@@ -16,8 +16,6 @@ Recorded when a realtime, bidirectional streaming session is closed.
 Emitted when the session connection is closed, whether normally or because of an error.
 Instrumentations SHOULD set the severity to INFO (severity number 9) when the session closes normally and WARN (severity number 13) when `error.type` is set.
 
-**Requirement level:** [Recommended](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/signal-requirement-level.md).
-
 **Attributes:**
 
 | Key | Stability | [Requirement Level](https://opentelemetry.io/docs/specs/semconv/general/attribute-requirement-level/) | Value Type | Description | Example Values |
