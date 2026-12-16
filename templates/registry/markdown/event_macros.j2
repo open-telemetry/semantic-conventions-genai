@@ -24,6 +24,6 @@ The event SHOULD be associated with one of the following entities:
 {%- endfor %}
 {%- endif %}
 
-{{ sr.render(event) }}
+{{ sr.render(event, allow_opt_in_annotation=false) }}
 
 {% endmacro %}
