@@ -1,5 +1,5 @@
 ---
-applyTo: "model/**,docs/gen-ai/**,reference/scenarios/**"
+applyTo: "model/**,docs/**,reference/scenarios/**"
 ---
 
 # Reference coverage
