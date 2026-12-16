@@ -190,7 +190,7 @@ wheels = [
 
 [[package]]
 name = "mistralai"
-version = "3.11.0"
+version = "3.12.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "eval-type-backport" },
@@ -202,9 +202,9 @@ dependencies = [
     { name = "python-dateutil" },
     { name = "typing-inspection" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a9/e5/ee9b76a5dcbbe17bfa755388ecc04cb828734e5448f19ad5e8aebeaa822a/mistralai-3.11.0.tar.gz", hash = "sha256:71404c50ce1381008d9f07fa256d5195bb5115085ec32e20c667efcce78f178e", size = 798337, upload-time = "2026-12-01T21:52:13.16Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/71/bf/f2e83c62da0c71a07529ce39bed1f504d4762aa83de988433b14b363d641/mistralai-3.12.0.tar.gz", hash = "sha256:4f636557729ce8479863f50d2ae8cd49b7452107d728af2d89d5b6e5105fbd44", size = 817091, upload-time = "2026-12-14T15:10:42.91Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/61/54/c6561a47ea082ac3b43f14bed3da94c56760a02e974388fb3bc2b4d59ea4/mistralai-3.11.0-py3-none-any.whl", hash = "sha256:979d7136fb78fcfd63d30468af7af373bb9c6902ec6dd5e1ff069168a2de32c1", size = 1954923, upload-time = "2026-12-01T21:52:11.314Z" },
+    { url = "https://files.pythonhosted.org/packages/fa/af/7394217203bf72457410b5287e0d4e606b6ed6df2dc9d8c28a67a596432e/mistralai-3.12.0-py3-none-any.whl", hash = "sha256:c3769f2ce8174b4933c843865de24bf4df5a2ee1bbb0d9dc65955c24fe6a20f1", size = 1985943, upload-time = "2026-12-14T15:10:41.042Z" },
 ]
 
 [[package]]
@@ -219,7 +219,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "genai-reference-shared", editable = "../../shared" },
-    { name = "mistralai", specifier = "==3.11.0" },
+    { name = "mistralai", specifier = "==3.12.0" },
 ]
 
 [[package]]
