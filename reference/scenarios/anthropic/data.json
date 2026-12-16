@@ -26,6 +26,7 @@
       "gen_ai.usage.cache_write.input_tokens",
       "gen_ai.usage.input_tokens",
       "gen_ai.usage.output_tokens",
+      "gen_ai.usage.reasoning.output_tokens",
       "server.address",
       "server.port"
     ],
@@ -69,6 +70,7 @@
       "gen_ai.usage.cache_write.input_tokens",
       "gen_ai.usage.input_tokens",
       "gen_ai.usage.output_tokens",
+      "gen_ai.usage.reasoning.output_tokens",
       "server.address",
       "server.port"
     ]
@@ -141,6 +143,14 @@
       "gen_ai.request.model",
       "gen_ai.response.model",
       "gen_ai.token.modality",
+      "server.address",
+      "server.port"
+    ],
+    "gen_ai.client.inference.usage.reasoning.output_tokens": [
+      "gen_ai.operation.name",
+      "gen_ai.provider.name",
+      "gen_ai.request.model",
+      "gen_ai.response.model",
       "server.address",
       "server.port"
     ]

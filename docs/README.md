@@ -15,8 +15,10 @@ linkTitle: GenAI semantic conventions
 Semantic conventions for generative AI operations and related protocols, split out from the main
 [open-telemetry/semantic-conventions](https://github.com/open-telemetry/semantic-conventions)
 repository. Shared attributes and conventions not specific to GenAI live in the upstream repository;
-docs generated here link to it at a pinned upstream version. Attributes defined here are listed in
-the [registry](/docs/registry/README.md).
+docs generated here link to it at a pinned upstream version. Auto-generated signal and attribute
+references live in per-namespace registries: [GenAI](/docs/gen-ai/registry/README.md),
+[MCP](/docs/mcp/registry/README.md), [A2A](/docs/a2a/registry/README.md),
+[OpenAI](/docs/openai/registry/README.md), [AWS](/docs/aws/registry/README.md).
 
 <details>
 <summary>Table of contents</summary>
@@ -41,10 +43,10 @@ the [registry](/docs/registry/README.md).
 Operations:
 
 * [Client inference](/docs/gen-ai/client-inference.md)
-* [Client realtime inference](/docs/gen-ai/gen-ai-realtime.md)
+* [Client realtime inference](/docs/gen-ai/client-realtime-inference.md)
 * [Client embeddings](/docs/gen-ai/client-embeddings.md)
-* [Client fetch response](/docs/gen-ai/gen-ai-spans.md#fetch-response)
-* [Server inference](/docs/gen-ai/gen-ai-metrics.md#generative-ai-model-server-metrics)
+* [Client fetch response](/docs/gen-ai/client-fetch-response.md)
+* [Server inference](/docs/gen-ai/server-inference.md)
 * [Execute tool](/docs/gen-ai/execute-tool.md)
 
 Check out [LLM call examples](/docs/gen-ai/non-normative/examples-llm-calls.md).
@@ -53,31 +55,31 @@ Check out [LLM call examples](/docs/gen-ai/non-normative/examples-llm-calls.md).
 
 Operations:
 
-* [Client create agent](/docs/gen-ai/gen-ai-agent-spans.md#create-agent-span)
+* [Client create agent](/docs/gen-ai/client-create-agent.md)
 * [Client invoke agent](/docs/gen-ai/client-invoke-agent.md)
-* [Invoke agent](/docs/gen-ai/gen-ai-agent-spans.md#invoke-agent-internal-span)
-* [Plan](/docs/gen-ai/gen-ai-agent-spans.md#plan-span)
+* [Invoke agent](/docs/gen-ai/invoke-agent.md)
+* [Plan](/docs/gen-ai/plan.md)
 * [Execute tool](/docs/gen-ai/execute-tool.md)
 * [Retrieval](/docs/gen-ai/retrieval.md)
-* [Client memory](/docs/gen-ai/gen-ai-spans.md#memory)
+* [Client memory](/docs/gen-ai/client-memory.md)
 
 Check out [agent call examples](/docs/gen-ai/non-normative/examples-agent-calls.md).
 
 ## Protocols
 
-* [Model Context Protocol (MCP)](/docs/gen-ai/mcp.md)
-* [Agent2Agent Protocol (A2A)](/docs/gen-ai/a2a.md)
+* [Model Context Protocol (MCP)](/docs/mcp/README.md)
+* [Agent2Agent Protocol (A2A)](/docs/a2a/README.md)
 
 ## Evaluation
 
-See [Evaluation](/docs/gen-ai/gen-ai-events.md) for Generative AI evaluation result events.
+See [Evaluation](/docs/gen-ai/evaluation.md) for Generative AI evaluation result events.
 
 ## Technology-specific conventions
 
-* [Anthropic](/docs/gen-ai/anthropic.md)
-* [Azure AI Inference](/docs/gen-ai/azure-ai-inference.md)
-* [AWS Bedrock](/docs/gen-ai/aws-bedrock.md)
-* [OpenAI](/docs/gen-ai/openai.md)
+* [Anthropic](/docs/anthropic/README.md)
+* [Azure AI Inference](/docs/azure/README.md)
+* [AWS Bedrock](/docs/aws/README.md)
+* [OpenAI](/docs/openai/README.md)
 
 ## Attributes shared across operations
 
@@ -107,8 +109,8 @@ Instrumentations SHOULD NOT propagate attributes not listed here.
 Instrumentations SHOULD NOT use these attributes on signals that don't reference them
 explicitly.
 
-* [`gen_ai.agent.name`](/docs/registry/attributes/gen-ai.md#gen-ai-agent-name)
-* [`gen_ai.conversation.id`](/docs/registry/attributes/gen-ai.md#gen-ai-conversation-id)
+* [`gen_ai.agent.name`](/docs/gen-ai/registry/README.md#gen-ai-agent-name)
+* [`gen_ai.conversation.id`](/docs/gen-ai/registry/README.md#gen-ai-conversation-id)
 
 ## Capturing instructions, inputs, and outputs
 
@@ -215,20 +217,20 @@ whether content is captured and which telemetry signals receive it.
 
 The content capture configuration governs the following attributes and their representation on spans and events:
 
-- [`gen_ai.input.messages`](/docs/registry/attributes/gen-ai.md#gen-ai-input-messages)
-- [`gen_ai.output.messages`](/docs/registry/attributes/gen-ai.md#gen-ai-output-messages)
-- [`gen_ai.system_instructions`](/docs/registry/attributes/gen-ai.md#gen-ai-system-instructions)
-- [`gen_ai.tool.definitions`](/docs/registry/attributes/gen-ai.md#gen-ai-tool-definitions)
-- [`gen_ai.tool.call.arguments`](/docs/registry/attributes/gen-ai.md#gen-ai-tool-call-arguments)
-- [`gen_ai.tool.call.result`](/docs/registry/attributes/gen-ai.md#gen-ai-tool-call-result)
-- [`gen_ai.retrieval.query.text`](/docs/registry/attributes/gen-ai.md#gen-ai-retrieval-query-text)
-- [`gen_ai.prompt.variables`](/docs/registry/attributes/gen-ai.md#gen-ai-prompt-variables)
-- [`gen_ai.memory.query.text`](/docs/registry/attributes/gen-ai.md#gen-ai-memory-query-text)
-- [`gen_ai.memory.records`](/docs/registry/attributes/gen-ai.md#gen-ai-memory-records)
+- [`gen_ai.input.messages`](/docs/gen-ai/registry/README.md#gen-ai-input-messages)
+- [`gen_ai.output.messages`](/docs/gen-ai/registry/README.md#gen-ai-output-messages)
+- [`gen_ai.system_instructions`](/docs/gen-ai/registry/README.md#gen-ai-system-instructions)
+- [`gen_ai.tool.definitions`](/docs/gen-ai/registry/README.md#gen-ai-tool-definitions)
+- [`gen_ai.tool.call.arguments`](/docs/gen-ai/registry/README.md#gen-ai-tool-call-arguments)
+- [`gen_ai.tool.call.result`](/docs/gen-ai/registry/README.md#gen-ai-tool-call-result)
+- [`gen_ai.retrieval.query.text`](/docs/gen-ai/registry/README.md#gen-ai-retrieval-query-text)
+- [`gen_ai.prompt.variables`](/docs/gen-ai/registry/README.md#gen-ai-prompt-variables)
+- [`gen_ai.memory.query.text`](/docs/gen-ai/registry/README.md#gen-ai-memory-query-text)
+- [`gen_ai.memory.records`](/docs/gen-ai/registry/README.md#gen-ai-memory-records)
 
 A content attribute MUST NOT be reported on a signal unless that signal's conventions
 reference the attribute or explicitly permit copying it from another signal.
-For example, [GenAI client operation exception events](/docs/gen-ai/gen-ai-exceptions.md#generative-ai-client-operation-exception)
+For example, [GenAI client operation exception events](/docs/gen-ai/registry/events/gen_ai.client.operation.exception.md)
 MAY include attributes captured on the corresponding span when configured to do so.
 In either case, the content capture configuration MUST enable content on the destination signal.
 
@@ -350,7 +352,7 @@ sum(gen_ai.usage.input_tokens)
 
 ## Inference token metrics
 
-The [inference token metrics](/docs/gen-ai/gen-ai-token-metrics.md) are specific to Generative AI client
+The [inference token metrics](/docs/gen-ai/client-inference.md#metrics) are specific to Generative AI client
 applications. This section describes how they are reported.
 
 Individual systems may include additional system-specific attributes.
@@ -361,7 +363,7 @@ Two families of token instruments are defined:
 - **Usage** (`gen_ai.client.inference.usage.*` counters) are the primary instruments
   for measuring token consumption. They track how many tokens were spent over time, spending rate,
   and serve as a proxy for cost approximation. Each token category is a separate
-  monotonic counter broken down by [`gen_ai.token.modality`](/docs/registry/attributes/gen-ai.md),
+  monotonic counter broken down by [`gen_ai.token.modality`](/docs/gen-ai/registry/README.md#gen-ai-token-modality),
   except `gen_ai.client.inference.usage.reasoning.output_tokens`.
   The `cache_read`,
   `cache_write`, and `reasoning` counters report subsets of the `input_tokens`
@@ -373,7 +375,7 @@ Two families of token instruments are defined:
   usage percentiles (e.g. p95/p99) and detect outliers.
 
 Embeddings operations only report the
-[`gen_ai.client.embeddings.operation.input_tokens`](/docs/gen-ai/client-embeddings.md#metric-gen_aiclientembeddingsoperationinput_tokens)
+[`gen_ai.client.embeddings.operation.input_tokens`](/docs/gen-ai/registry/metrics/gen_ai.client.embeddings.operation.input_tokens.md)
 histogram, and total token usage can be computed from it.
 
 > [!NOTE]

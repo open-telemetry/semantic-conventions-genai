@@ -37,7 +37,7 @@ _STATUS_CODE_PRECEDENCE = (
 
 _reference_tracer = reference_tracer()
 _meter = reference_meter()
-# Bucket boundaries advised for each metric by docs/gen-ai/gen-ai-metrics.md.
+# Bucket boundaries advised for each metric in docs/gen-ai/registry/metrics/.
 _TOKEN_BUCKETS = [1, 4, 16, 64, 256, 1024, 4096, 16384, 65536, 262144, 1048576, 4194304, 16777216, 67108864]
 _input_tokens = _meter.create_histogram(
     "gen_ai.client.inference.operation.input_tokens",
