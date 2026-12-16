@@ -45,19 +45,6 @@ attribute_groups:
         requirement_level:
           recommended: When available and non-zero.
 
-  - id: attributes.gen_ai.invoke_agent.usage
-    visibility: internal
-    attributes:
-      - ref: gen_ai.usage.reasoning.output_tokens
-        brief: >
-          The number of output tokens used for reasoning (e.g. chain-of-thought, extended thinking),
-          as reported by the provider across the model calls of this agent invocation.
-        requirement_level:
-          recommended: When available and non-zero.
-        note: >
-          The value SHOULD be included in `gen_ai.usage.output_tokens`
-          and SHOULD cover the same model calls as that attribute.
-
   - id: attributes.gen_ai.invoke_agent.common
     visibility: internal
     attributes:
@@ -806,7 +793,6 @@ spans:
       - ref_group: attributes.gen_ai.request.params
       - ref_group: attributes.gen_ai.usage
       - ref_group: attributes.gen_ai.usage.breakdown
-      - ref_group: attributes.gen_ai.invoke_agent.usage
       - ref_group: attributes.gen_ai.content
       - ref_group: attributes.gen_ai.error
       - ref_group: attributes.gen_ai.address_and_port
@@ -904,7 +890,15 @@ spans:
       - ref_group: attributes.gen_ai.invoked_agent
       - ref_group: attributes.gen_ai.request.params
       - ref_group: attributes.gen_ai.usage
-      - ref_group: attributes.gen_ai.invoke_agent.usage
+      - ref: gen_ai.usage.reasoning.output_tokens
+        brief: >
+          The number of output tokens used for reasoning (e.g. chain-of-thought, extended thinking),
+          as reported by the provider across the model calls of this agent invocation.
+        requirement_level:
+          recommended: When available and non-zero.
+        note: >
+          The value SHOULD be included in `gen_ai.usage.output_tokens`
+          and SHOULD cover the same model calls as that attribute.
       - ref_group: attributes.gen_ai.content
       - ref_group: attributes.gen_ai.error
       - ref: gen_ai.tool.definitions
