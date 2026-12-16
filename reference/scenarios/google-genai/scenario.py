@@ -564,8 +564,13 @@ def run_agent_interaction(stream=False):
                 if interaction.usage:
                     if interaction.usage.total_input_tokens:
                         span.set_attribute("gen_ai.usage.input_tokens", interaction.usage.total_input_tokens)
-                    if interaction.usage.total_output_tokens:
-                        span.set_attribute("gen_ai.usage.output_tokens", interaction.usage.total_output_tokens)
+                    # Interactions report thought tokens separately from the visible output tokens.
+                    thought_tokens = interaction.usage.total_thought_tokens or 0
+                    output_tokens = (interaction.usage.total_output_tokens or 0) + thought_tokens
+                    if output_tokens:
+                        span.set_attribute("gen_ai.usage.output_tokens", output_tokens)
+                    if thought_tokens:
+                        span.set_attribute("gen_ai.usage.reasoning.output_tokens", thought_tokens)
                 print(f"    -> {interaction.id} ({interaction.status})")
         except Exception as e:
             span.set_status(StatusCode.ERROR, str(e))
