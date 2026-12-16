@@ -176,6 +176,7 @@ _GEMINI_REFUSAL_REASONS = frozenset(
         "IMAGE_SAFETY",
         "IMAGE_PROHIBITED_CONTENT",
         "IMAGE_RECITATION",
+        "MODEL_ARMOR",
     }
 )
 _GEMINI_FAILED_REASONS = frozenset(
@@ -183,6 +184,7 @@ _GEMINI_FAILED_REASONS = frozenset(
         "MALFORMED_FUNCTION_CALL",
         "UNEXPECTED_TOOL_CALL",
         "TOO_MANY_TOOL_CALLS",
+        "MALFORMED_RESPONSE",
     }
 )
 _STATUS_CODE_PRIORITY = (

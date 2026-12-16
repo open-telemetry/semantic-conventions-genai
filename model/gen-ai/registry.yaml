@@ -350,7 +350,7 @@ attributes:
 
       - `failed` if the stream ended with an error.
       - `cancelled` if the caller closed the stream early without an error.
-      - unset if the stream reached EOF without an error.
+      - `completed` if the stream reached EOF without an error.
     examples: ['completed', 'tool_call', 'limit_reached', 'refusal']
     stability: development
   - key: gen_ai.response.status_reason

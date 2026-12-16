@@ -371,7 +371,7 @@ the stream ends, treat its outcome as:
 
 - `failed` if the stream ended with an error.
 - `cancelled` if the caller closed the stream early without an error.
-- unset if the stream reached EOF without an error.
+- `completed` if the stream reached EOF without an error.
 
 **[35] `gen_ai.response.status_reason`:** Instrumentations SHOULD set this attribute to the low-cardinality finish reason
 or lifecycle status exactly as returned by the provider, without normalization.

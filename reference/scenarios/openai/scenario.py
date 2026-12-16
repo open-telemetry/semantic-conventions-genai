@@ -228,6 +228,8 @@ def stream_chat_response_status(
             status_codes.append("failed")
         elif closed_early:
             status_codes.append("cancelled")
+        else:
+            status_codes.append("completed")
     status_code = next((code for code in _STATUS_CODE_PRECEDENCE if code in status_codes), None)
     if not any(reasons):
         status_reason = None

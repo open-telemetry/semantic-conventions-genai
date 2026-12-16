@@ -1876,7 +1876,7 @@ the stream ends, treat its outcome as:
 
 - `failed` if the stream ended with an error.
 - `cancelled` if the caller closed the stream early without an error.
-- unset if the stream reached EOF without an error.
+- `completed` if the stream reached EOF without an error.
 
 **[7] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
 

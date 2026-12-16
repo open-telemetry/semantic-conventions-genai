@@ -287,6 +287,7 @@ _GEMINI_REFUSAL_REASONS = frozenset(
         "IMAGE_SAFETY",
         "IMAGE_PROHIBITED_CONTENT",
         "IMAGE_RECITATION",
+        "MODEL_ARMOR",
     }
 )
 _GEMINI_FAILED_REASONS = frozenset(
@@ -294,6 +295,7 @@ _GEMINI_FAILED_REASONS = frozenset(
         "MALFORMED_FUNCTION_CALL",
         "UNEXPECTED_TOOL_CALL",
         "TOO_MANY_TOOL_CALLS",
+        "MALFORMED_RESPONSE",
     }
 )
 _STATUS_CODE_PRIORITY = (
@@ -309,8 +311,10 @@ _STATUS_CODE_PRIORITY = (
 _INTERACTION_STATUS_MAP = {
     "completed": "completed",
     "in_progress": "in_progress",
+    "queued": "in_progress",
     "incomplete": "limit_reached",
     "requires_continuation": "limit_reached",
+    "budget_exceeded": "limit_reached",
     "failed": "failed",
     "cancelled": "cancelled",
 }
