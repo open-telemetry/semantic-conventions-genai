@@ -50,6 +50,7 @@
       "gen_ai.usage.output_tokens",
       "gen_ai.usage.reasoning.output_tokens",
       "openai.api.type",
+      "openai.request.reasoning.summary",
       "server.address",
       "server.port"
     ],

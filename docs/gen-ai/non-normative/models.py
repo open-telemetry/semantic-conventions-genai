@@ -230,6 +230,11 @@ class Modality(StrEnum):
     DOCUMENT = "document"
 
 
+class ReasoningContentKind(StrEnum):
+    RAW = "raw"
+    SUMMARY = "summary"
+
+
 class ReasoningPart(BaseModel):
     """
     Represents reasoning/thinking content received from the model.
@@ -241,6 +246,14 @@ class ReasoningPart(BaseModel):
     content: Optional[str] = Field(
         default=None,
         description="Reasoning/thinking content received from the model.",
+    )
+    content_kind: Union[ReasoningContentKind, str, None] = Field(
+        default=None,
+        description=(
+            "Whether `content` is the model's raw reasoning (`raw`) or a summary of it (`summary`). "
+            "Instrumentations SHOULD set it when the provider API or the request makes it known "
+            "and omit it otherwise."
+        ),
     )
 
     model_config = ConfigDict(extra="allow")

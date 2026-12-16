@@ -249,6 +249,14 @@ def responses_output_messages(response):
                 compaction_part["id"] = compaction_id
             parts.append(compaction_part)
             continue
+        if item_type == "reasoning":
+            # `summary` entries are summary_text, `content` entries are reasoning_text.
+            for entries, kind in (("summary", "summary"), ("content", "raw")):
+                for entry in (item.get(entries) if isinstance(item, dict) else getattr(item, entries, None)) or []:
+                    text = entry.get("text") if isinstance(entry, dict) else getattr(entry, "text", None)
+                    if text:
+                        parts.append({"type": "reasoning", "content": text, "content_kind": kind})
+            continue
         if item_type != "message":
             continue
         role = role or (item.get("role") if isinstance(item, dict) else getattr(item, "role", None))
@@ -722,6 +730,108 @@ def run_responses_continuation_reference(client):
             attributes=event_attrs,
         )
         print(f"    -> previous_response_id: {previous_response_id}")
+
+
+def run_responses_reasoning_reference():
+    """Scenario: Responses API reasoning items with a summary and with raw reasoning text.
+
+    The shared mock server returns no reasoning items, so a local transport
+    answers with one reasoning item carrying `summary` entries and one carrying
+    `content` entries (as returned for open-weight models).
+    """
+    import httpx2
+    import openai
+
+    print("  [responses_reasoning] responses with reasoning.summary (reference implementation)")
+    request_model = "gpt-5-mini"
+    request_reasoning = {"effort": "medium", "summary": "auto"}
+    conversation = [{"type": "message", "role": "user", "content": "What is 17 * 24?"}]
+
+    def respond(request):
+        assert request.url.path == "/v1/responses"
+        assert json.loads(request.content)["reasoning"] == request_reasoning
+        return httpx2.Response(
+            200,
+            json={
+                "id": "resp-reasoning-001",
+                "object": "response",
+                "created_at": 1700000000,
+                "status": "completed",
+                "model": request_model,
+                "output": [
+                    {
+                        "id": "rs_001",
+                        "type": "reasoning",
+                        "summary": [{"type": "summary_text", "text": "Multiplied 17 by 24 in two steps."}],
+                    },
+                    {
+                        "id": "rs_002",
+                        "type": "reasoning",
+                        "summary": [],
+                        "content": [{"type": "reasoning_text", "text": "17 * 24 = 17 * 20 + 17 * 4 = 340 + 68."}],
+                    },
+                    {
+                        "id": "msg_001",
+                        "type": "message",
+                        "role": "assistant",
+                        "status": "completed",
+                        "content": [{"type": "output_text", "text": "17 * 24 = 408.", "annotations": []}],
+                    },
+                ],
+                "usage": {
+                    "input_tokens": 14,
+                    "output_tokens": 40,
+                    "total_tokens": 54,
+                    "input_tokens_details": {"cached_tokens": 0},
+                    "output_tokens_details": {"reasoning_tokens": 31},
+                },
+            },
+        )
+
+    host, port = mock_server_host_port(MOCK_BASE_URL)
+    span_attributes = {
+        "gen_ai.operation.name": "chat",
+        "gen_ai.provider.name": "openai",
+        "gen_ai.request.model": request_model,
+        "gen_ai.request.reasoning.level": request_reasoning["effort"],
+        "openai.request.reasoning.summary": request_reasoning["summary"],
+        "openai.api.type": "responses",
+    }
+    if host:
+        span_attributes["server.address"] = host
+    if port is not None:
+        span_attributes["server.port"] = port
+
+    with (
+        openai.OpenAI(
+            base_url=MOCK_BASE_URL,
+            api_key="mock-key",
+            max_retries=0,
+            http_client=httpx2.Client(transport=httpx2.MockTransport(respond)),
+        ) as client,
+        _reference_tracer.start_as_current_span(
+            f"chat {request_model}", kind=SpanKind.CLIENT, attributes=span_attributes
+        ) as span,
+    ):
+        response = client.responses.create(
+            model=request_model,
+            input=conversation,
+            reasoning=request_reasoning,
+        )
+
+        span.set_attribute("gen_ai.response.model", response.model)
+        span.set_attribute("gen_ai.response.id", response.id)
+        finish_reason = responses_finish_reason(response)
+        if finish_reason is not None:
+            span.set_attribute("gen_ai.response.finish_reasons", [finish_reason])
+        output_messages = responses_output_messages(response)
+        if output_messages:
+            span.set_attribute("gen_ai.output.messages", output_messages)
+        usage = responses_usage_attributes(response)
+        for attr, value in usage.items():
+            span.set_attribute(attr, value)
+        record_inference_usage(usage, usage_metric_attributes(request_model, response.model, host, port))
+        print(f"    -> {len(output_messages[0]['parts'])} output parts")
 
 
 def run_responses_roleless_tool_items_reference(client):
@@ -2167,6 +2277,7 @@ def main(*, caller_close=False):
     run_chat_parse_error_reference()
     run_responses_compaction_reference(client)
     run_responses_continuation_reference(client)
+    run_responses_reasoning_reference()
     run_responses_roleless_tool_items_reference(client)
     run_chat_streaming_reference(client)
     run_chat_tool_call_reference(client)

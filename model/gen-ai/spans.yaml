@@ -1066,6 +1066,9 @@ span_refinements:
       - ref: gen_ai.request.reasoning.level
         note: >
           Corresponds to the [`reasoning.effort`](https://platform.openai.com/docs/guides/reasoning#reasoning-effort) request parameter.
+      - ref: openai.request.reasoning.summary
+        requirement_level:
+          conditionally_required: If and only if provided in the request.
       - ref: openai.response.system_fingerprint
         requirement_level: recommended
       - ref: openai.api.type
@@ -1172,6 +1175,9 @@ span_refinements:
       - ref: gen_ai.request.reasoning.level
         note: >
           Corresponds to the [`output_config.effort`](https://docs.anthropic.com/en/docs/build-with-claude/effort) request parameter.
+      - ref: anthropic.request.thinking.display
+        requirement_level:
+          conditionally_required: If and only if provided in the request.
       - ref: gen_ai.usage.input_tokens
         note: |
           Anthropic `input_tokens` excludes cached tokens. Compute:

@@ -8,8 +8,12 @@
 | Key | Stability | Value Type | Description | Example Values |
 | --- | --- | --- | --- | --- |
 | <a id="openai-api-type" href="#openai-api-type">`openai.api.type`</a> | ![Development](https://img.shields.io/badge/-development-blue) | string | The type of OpenAI API being used. | `chat_completions`; `responses` |
+| <a id="openai-request-reasoning-summary" href="#openai-request-reasoning-summary">`openai.request.reasoning.summary`</a> | ![Development](https://img.shields.io/badge/-development-blue) | string | The reasoning summary detail level requested for a reasoning model. [1] | `auto`; `concise`; `detailed` |
 | <a id="openai-response-system-fingerprint" href="#openai-response-system-fingerprint">`openai.response.system_fingerprint`</a> | ![Development](https://img.shields.io/badge/-development-blue) | string | A fingerprint to track any eventual change in the Generative AI environment. | `fp_44709d6fcb` |
 
+
+**[1] `openai.request.reasoning.summary`:** The value SHOULD be the exact string value sent in the [`reasoning.summary`](https://platform.openai.com/docs/guides/reasoning#reasoning-summaries) request parameter of the Responses API.
+Instrumentations SHOULD set `content_kind` on `reasoning` parts built from a reasoning item: `summary` for text from `summary` entries (`summary_text`) and `raw` for text from `content` entries (`reasoning_text`).
 
 ---
 
