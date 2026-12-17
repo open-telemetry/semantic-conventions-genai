@@ -104,7 +104,7 @@ class ReferenceMCPServerMiddleware(ServerMiddleware[Any]):
     """MCP server middleware that emits `mcp.server` spans and `mcp.server.operation.duration`."""
 
     async def __call__(self, ctx: ServerRequestContext[Any, Any], call_next: CallNext) -> HandlerResult:
-        if ctx.method in ("initialize", "notifications/initialized"):
+        if ctx.method == "notifications/initialized":
             return await call_next(ctx)
 
         params = ctx.params or {}
@@ -114,10 +114,11 @@ class ReferenceMCPServerMiddleware(ServerMiddleware[Any]):
 
         metric_attrs: dict[str, Any] = {
             "mcp.method.name": ctx.method,
-            "mcp.protocol.version": ctx.protocol_version,
             "network.transport": "tcp",
             "network.protocol.name": "http",
         }
+        if ctx.protocol_version is not None:
+            metric_attrs["mcp.protocol.version"] = ctx.protocol_version
         if ctx.request is not None:
             http_version = ctx.request.scope.get("http_version")
             if http_version:
@@ -144,9 +145,15 @@ class ReferenceMCPServerMiddleware(ServerMiddleware[Any]):
                 span_attrs["client.port"] = ctx.request.client.port
         # The client describes itself in `initialize` (or in the per-request
         # clientInfo metadata on stateless protocol versions); the SDK keeps it
-        # on the connection.
-        client_params = ctx.session.client_params
-        if client_params is not None:
+        # on the connection, but only once the `initialize` handler has run, so
+        # the `initialize` span reads it from the request itself.
+        if ctx.method == "initialize":
+            client_info = params.get("clientInfo")
+            if isinstance(client_info, dict) and isinstance(client_info.get("name"), str):
+                span_attrs["mcp.client.name"] = client_info["name"]
+                if isinstance(client_info.get("version"), str):
+                    span_attrs["mcp.client.version"] = client_info["version"]
+        elif (client_params := ctx.session.client_params) is not None:
             span_attrs["mcp.client.name"] = client_params.client_info.name
             if client_params.client_info.version is not None:
                 span_attrs["mcp.client.version"] = client_params.client_info.version
@@ -298,15 +305,6 @@ class ReferenceMCPClientSession(ClientSession):
     ) -> Any:
         data = request.model_dump(by_alias=True, mode="json", exclude_none=True)
         method: str = data["method"]
-        if method == "initialize":
-            return await super().send_request(
-                request,
-                result_type,
-                request_read_timeout_seconds=request_read_timeout_seconds,
-                metadata=metadata,
-                progress_callback=progress_callback,
-            )
-
         params: dict[str, Any] = data.get("params") or {}
         name = params.get("name")
         target = name if isinstance(name, str) else None
@@ -320,6 +318,8 @@ class ReferenceMCPClientSession(ClientSession):
         }
         if self._negotiated_version:
             metric_attrs["mcp.protocol.version"] = self._negotiated_version
+        elif method == "initialize" and isinstance(params.get("protocolVersion"), str):
+            metric_attrs["mcp.protocol.version"] = params["protocolVersion"]
         if self._host:
             metric_attrs["server.address"] = self._host
         if self._port is not None:
@@ -596,6 +596,8 @@ def main() -> None:
     }
     assert client_ids == server_ids, f"Mismatched client/server request IDs: {client_ids} != {server_ids}"
 
+    initialize_spans = [s for s in server_spans if s.attributes.get("mcp.method.name") == "initialize"]
+    assert len(initialize_spans) == 1, f"Expected one initialize server span, got {len(initialize_spans)}"
     for server_span in server_spans:
         assert server_span.attributes["mcp.client.name"] == _CLIENT_INFO.name
         assert server_span.attributes["mcp.client.version"] == _CLIENT_INFO.version
