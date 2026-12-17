@@ -467,8 +467,9 @@ and SHOULD be provided **at span creation time** (if provided at all):
 This span describes processing of an A2A request received over the gRPC binding.
 
 When instrumentation can detect that the A2A request is handled within an
-instrumented gRPC server call, it SHOULD enrich the gRPC server span with
-A2A attributes instead of reporting a nested `a2a.server` span.
+instrumented gRPC server call, it SHOULD enrich the
+[gRPC server span](https://opentelemetry.io/docs/specs/semconv/rpc/grpc/#server)
+with A2A attributes instead of reporting a nested `a2a.server` span.
 
 A2A protocol errors SHOULD set the span status to `ERROR` and SHOULD set
 `error.type` according to the [A2A error guidance](/docs/a2a/README.md#server),
@@ -496,74 +497,62 @@ identifies the A2A method, so A2A instrumentation SHOULD NOT change it.
 | Key | Stability | [Requirement Level](https://opentelemetry.io/docs/specs/semconv/general/attribute-requirement-level/) | Value Type | Description | Example Values |
 | --- | --- | --- | --- | --- | --- |
 | [`a2a.method.name`](/docs/a2a/registry/README.md#a2a-method-name) | ![Development](https://img.shields.io/badge/-development-blue) | `Required` | string | The name of the A2A request method. [1] | `SendMessage`; `SendStreamingMessage`; `GetTask` |
-| [`rpc.status_code`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/rpc.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Required` | string | The string representation of the [status code](https://github.com/grpc/grpc/blob/v1.75.0/doc/statuscodes.md) returned by the server. [2] | `OK`; `DEADLINE_EXCEEDED`; `UNAVAILABLE` |
-| [`rpc.system.name`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/rpc.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Required` | string | The Remote Procedure Call (RPC) system. [3] | `grpc` |
-| [`a2a.message.id`](/docs/a2a/registry/README.md#a2a-message-id) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` When the A2A request contains a message. | string | The unique identifier of the A2A message. [4] | `msg-user-1234` |
-| [`a2a.task.id`](/docs/a2a/registry/README.md#a2a-task-id) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` [5] | string | The unique identifier of an A2A task. [6] | `task-5f2a7c7d9f8e4d2a` |
-| [`a2a.task.state`](/docs/a2a/registry/README.md#a2a-task-state) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` [7] | string | The state of an A2A task. [8] | `TASK_STATE_SUBMITTED`; `TASK_STATE_WORKING`; `TASK_STATE_INPUT_REQUIRED` |
+| [`rpc.status_code`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/rpc.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Required` | string | The string representation of the [status code](https://github.com/grpc/grpc/blob/v1.75.0/doc/statuscodes.md) returned by the server. | `OK`; `DEADLINE_EXCEEDED`; `UNAVAILABLE` |
+| [`rpc.system.name`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/rpc.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Required` | string | The Remote Procedure Call (RPC) system. [2] | `grpc` |
+| [`a2a.message.id`](/docs/a2a/registry/README.md#a2a-message-id) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` When the A2A request contains a message. | string | The unique identifier of the A2A message. [3] | `msg-user-1234` |
+| [`a2a.task.id`](/docs/a2a/registry/README.md#a2a-task-id) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` [4] | string | The unique identifier of an A2A task. [5] | `task-5f2a7c7d9f8e4d2a` |
+| [`a2a.task.state`](/docs/a2a/registry/README.md#a2a-task-state) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` [6] | string | The state of an A2A task. [7] | `TASK_STATE_SUBMITTED`; `TASK_STATE_WORKING`; `TASK_STATE_INPUT_REQUIRED` |
 | [`a2a.tenant`](/docs/a2a/registry/README.md#a2a-tenant) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` When the A2A request `tenant` field is set. | string | The opaque routing identifier of the target [A2A tenant](https://github.com/a2aproject/A2A/blob/main/docs/topics/multi-tenancy.md). | `billing` |
-| [`error.type`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/error.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Conditionally Required` If and only if the operation failed. | string | Describes a class of error the operation ended with. [9] | `UNKNOWN`; `DEADLINE_EXCEEDED`; `UNIMPLEMENTED`; `INTERNAL`; `UNAVAILABLE`; `DATA_LOSS` |
+| [`error.type`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/error.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Conditionally Required` If and only if the operation failed. | string | Describes a class of error the operation ended with. [8] | `TASK_NOT_FOUND`; `UNKNOWN`; `DEADLINE_EXCEEDED`; `UNIMPLEMENTED`; `INTERNAL`; `UNAVAILABLE`; `DATA_LOSS` |
 | [`gen_ai.agent.description`](/docs/gen-ai/registry/README.md#gen-ai-agent-description) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` When available from the Agent Card. | string | Free-form description of the GenAI agent provided by the application. | `Helps with math problems`; `Generates fiction stories` |
 | [`gen_ai.agent.name`](/docs/gen-ai/registry/README.md#gen-ai-agent-name) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` When available from the Agent Card. | string | Human-readable name of the A2A agent, as declared in its Agent Card. | `Math Tutor`; `Fiction Writer` |
 | [`gen_ai.agent.version`](/docs/gen-ai/registry/README.md#gen-ai-agent-version) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` When available from the Agent Card. | string | The version of the GenAI agent. | `1.0.0`; `2025-05-01` |
-| [`gen_ai.conversation.id`](/docs/gen-ai/registry/README.md#gen-ai-conversation-id) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` [10] | string | Identifies the A2A [context identifier](https://a2a-protocol.org/latest/specification/#341-context-identifier-semantics). [11] | `conv_5j66UpCpwteGg4YSxUnt7lPY` |
-| [`rpc.method`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/rpc.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Conditionally Required` if available. | string | The fully-qualified logical name of the method from the RPC interface perspective. [12] | `com.example.ExampleService/exampleMethod`; `EchoService/Echo`; `_OTHER` |
+| [`gen_ai.conversation.id`](/docs/gen-ai/registry/README.md#gen-ai-conversation-id) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` [9] | string | Identifies the A2A [context identifier](https://a2a-protocol.org/latest/specification/#341-context-identifier-semantics). [10] | `conv_5j66UpCpwteGg4YSxUnt7lPY` |
+| [`rpc.method`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/rpc.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Conditionally Required` if available. | string | The fully-qualified logical name of the method from the RPC interface perspective. [11] | `com.example.ExampleService/exampleMethod`; `EchoService/Echo`; `_OTHER` |
 | [`rpc.method_original`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/rpc.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Conditionally Required` If and only if it's different than `rpc.method`. | string | The original name of the method used by the client. | `com.myservice.EchoService/catchAll`; `com.myservice.EchoService/unknownMethod`; `InvalidMethod` |
-| [`server.port`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/server.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Conditionally Required` [13] | int | Server port number. [14] | `50051` |
-| [`a2a.message.reference_task_ids`](/docs/a2a/registry/README.md#a2a-message-reference-task-ids) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` When the request message references task IDs. | string[] | Task IDs referenced by the A2A request message. [15] | `["task-abc-5678"]` |
-| [`a2a.protocol.version`](/docs/a2a/registry/README.md#a2a-protocol-version) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string | The version of the A2A protocol used. [16] | `1.0` |
-| [`network.peer.address`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/network.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Recommended` | string | Peer address of the network connection - IP address or UNIX domain socket name. [17] | `10.1.2.80`; `/tmp/my.sock` |
+| [`server.port`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/server.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Conditionally Required` if applicable and if `server.address` is set. | int | Server port number. [12] | `50051` |
+| [`a2a.message.reference_task_ids`](/docs/a2a/registry/README.md#a2a-message-reference-task-ids) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` When the request message references task IDs. | string[] | Task IDs referenced by the A2A request message. [13] | `["task-abc-5678"]` |
+| [`a2a.protocol.version`](/docs/a2a/registry/README.md#a2a-protocol-version) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string | The version of the A2A protocol used. [14] | `1.0` |
+| [`network.peer.address`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/network.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Recommended` | string | Peer address of the network connection - IP address or UNIX domain socket name. [15] | `10.1.2.80`; `/tmp/my.sock` |
 | [`network.peer.port`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/network.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Recommended` If `network.peer.address` is set. | int | Peer port number of the network connection. | `65123` |
-| [`server.address`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/server.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Recommended` when available. | string | A string identifying a group of RPC server instances request is sent to. [18] | `example.com`; `10.1.2.80`; `/tmp/my.sock` |
-| [`rpc.request.header`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/rpc.md) | ![Release Candidate](https://img.shields.io/badge/-rc-mediumorchid) | `Opt-In` | string[] | gRPC request headers, also called [request metadata](https://grpc.io/docs/guides/metadata/). [19] | `["1.2.3.4", "1.2.3.5"]` |
-| [`rpc.response.header`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/rpc.md) | ![Release Candidate](https://img.shields.io/badge/-rc-mediumorchid) | `Opt-In` | string[] | gRPC response headers, also called [initial metadata](https://grpc.io/docs/what-is-grpc/core-concepts/#rpc-life-cycle). [20] | `["attribute_value"]` |
-| [`rpc.response.trailer`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/rpc.md) | ![Release Candidate](https://img.shields.io/badge/-rc-mediumorchid) | `Opt-In` | string[] | gRPC response trailers, also called [trailing metadata](https://grpc.io/docs/what-is-grpc/core-concepts/#rpc-life-cycle). [21] | `["attribute_value"]` |
+| [`server.address`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/server.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Recommended` when available. | string | A string identifying a group of RPC server instances request is sent to. [16] | `example.com`; `10.1.2.80`; `/tmp/my.sock` |
+| [`rpc.request.header`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/rpc.md) | ![Release Candidate](https://img.shields.io/badge/-rc-mediumorchid) | `Opt-In` | string[] | RPC request headers or metadata, `<key>` being the normalized header name (lowercase), the value being the header values. [17] | `["1.2.3.4", "1.2.3.5"]` |
+| [`rpc.response.header`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/rpc.md) | ![Release Candidate](https://img.shields.io/badge/-rc-mediumorchid) | `Opt-In` | string[] | RPC response headers or metadata sent before the response payload, `<key>` being the normalized header name (lowercase), the value being the header values. [18] | `["attribute_value"]` |
+| [`rpc.response.trailer`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/rpc.md) | ![Release Candidate](https://img.shields.io/badge/-rc-mediumorchid) | `Opt-In` | string[] | RPC response trailers or metadata sent after the response payload, `<key>` being the normalized trailer name (lowercase), the value being the trailer values. [19] | `["attribute_value"]` |
 
 **[1] `a2a.method.name`:** This attribute records the logical A2A operation name defined by the protocol. For example, `SendMessage` is the A2A operation name, while HTTP+JSON maps it to `POST /message:send`. See the A2A specification for [core operations](https://a2a-protocol.org/latest/specification/#31-core-operations) and [method mappings](https://a2a-protocol.org/latest/specification/#53-method-mapping-reference).
 
-**[2] `rpc.status_code`:** The following status codes SHOULD be considered errors:
+**[2] `rpc.system.name`:** MUST be set to `grpc`.
 
-- `UNKNOWN`
-- `DEADLINE_EXCEEDED`
-- `UNIMPLEMENTED`
-- `INTERNAL`
-- `UNAVAILABLE`
-- `DATA_LOSS`
+**[3] `a2a.message.id`:** See the A2A specification for the [Message](https://a2a-protocol.org/latest/specification/#414-message) object.
 
-Instrumentations MAY use additional context or provide configuration options to customize
-which status codes are considered errors.
+**[4] `a2a.task.id`:** When the A2A request or response contains a single task ID.
 
-**[3] `rpc.system.name`:** MUST be set to `grpc`.
+**[5] `a2a.task.id`:** Omit when the operation contains multiple distinct task IDs, for example in a `ListTasks` response.
 
-**[4] `a2a.message.id`:** See the A2A specification for the [Message](https://a2a-protocol.org/latest/specification/#414-message) object.
+**[6] `a2a.task.state`:** When the A2A response or event contains a single task state.
 
-**[5] `a2a.task.id`:** When the A2A request or response contains a single task ID.
+**[7] `a2a.task.state`:** Omit when the operation contains multiple distinct task states, including across streaming events.
 
-**[6] `a2a.task.id`:** Omit when the operation contains multiple distinct task IDs, for example in a `ListTasks` response.
+**[8] `error.type`:** Instrumentation SHOULD set `error.type` to:
 
-**[7] `a2a.task.state`:** When the A2A response or event contains a single task state.
+- The [A2A error reason](https://a2a-protocol.org/latest/specification/#332-error-handling),
+  for example `TASK_NOT_FOUND`, when available.
+- Otherwise, the gRPC status code if it represents an error:
+  - `UNKNOWN`
+  - `DEADLINE_EXCEEDED`
+  - `UNIMPLEMENTED`
+  - `INTERNAL`
+  - `UNAVAILABLE`
+  - `DATA_LOSS`
+- Otherwise, the exception type if the call fails before a status code
+  is returned.
 
-**[8] `a2a.task.state`:** Omit when the operation contains multiple distinct task states, including across streaming events.
+**[9] `gen_ai.conversation.id`:** When the A2A request or response contains a single context ID.
 
-**[9] `error.type`:** If the RPC fails with an error before status code is returned,
-`error.type` SHOULD be set to the exception type (its fully-qualified class name, if applicable)
-or a component-specific, low cardinality error identifier.
+**[10] `gen_ai.conversation.id`:** Set from the A2A `contextId` field. Omit when the operation contains multiple distinct context IDs, for example in a `ListTasks` response.
 
-If a status code is returned and it indicates an error,
-`error.type` SHOULD be set to that status code. Check system-specific conventions
-for the details on which values of `rpc.status_code` are considered errors.
-
-The `error.type` value SHOULD be predictable and SHOULD have low cardinality.
-Instrumentations SHOULD document the list of errors they report.
-
-If the request has completed successfully, instrumentations SHOULD NOT set
-`error.type`.
-
-**[10] `gen_ai.conversation.id`:** When the A2A request or response contains a single context ID.
-
-**[11] `gen_ai.conversation.id`:** Set from the A2A `contextId` field. Omit when the operation contains multiple distinct context IDs, for example in a `ListTasks` response.
-
-**[12] `rpc.method`:** The method name MAY have unbounded cardinality in edge or error cases.
+**[11] `rpc.method`:** The method name MAY have unbounded cardinality in edge or error cases.
 
 Some RPC frameworks or libraries provide a fixed set of recognized methods
 for client stubs and server implementations. Instrumentations for such
@@ -585,75 +574,54 @@ The `code.function.name` attribute may be used to record the fully-qualified
 method actually executing the call on the server side, or the
 RPC client stub method on the client side.
 
-**[13] `server.port`:** If `server.address` is set and the port is present in `:authority`.
+**[12] `server.port`:** See the [gRPC server span](https://opentelemetry.io/docs/specs/semconv/rpc/grpc/#server) conventions for how to populate this attribute.
 
-**[14] `server.port`:** Instrumentations SHOULD populate `server.port` from the port
-component of the HTTP/2 `:authority` pseudo-header the client used to
-reach this server.
+**[13] `a2a.message.reference_task_ids`:** See the A2A specification for the [Message](https://a2a-protocol.org/latest/specification/#414-message) object.
 
-Instrumentations SHOULD NOT use actual network-level connection
-information for this purpose.
+**[14] `a2a.protocol.version`:** See the A2A specification for [versioning](https://a2a-protocol.org/latest/specification/#36-versioning).
 
-**[15] `a2a.message.reference_task_ids`:** See the A2A specification for the [Message](https://a2a-protocol.org/latest/specification/#414-message) object.
+**[15] `network.peer.address`:** If a RPC involved multiple network calls (for example retries), the last contacted address SHOULD be used.
 
-**[16] `a2a.protocol.version`:** See the A2A specification for [versioning](https://a2a-protocol.org/latest/specification/#36-versioning).
+**[16] `server.address`:** See the [gRPC server span](https://opentelemetry.io/docs/specs/semconv/rpc/grpc/#server) conventions for how to populate this attribute.
 
-**[17] `network.peer.address`:** If a RPC involved multiple network calls (for example retries), the last contacted address SHOULD be used.
+**[17] `rpc.request.header`:** Instrumentations SHOULD require an explicit configuration of which headers are to be captured.
+Including all request headers can be a security risk - explicit configuration helps avoid leaking sensitive information.
 
-**[18] `server.address`:** Instrumentations SHOULD populate `server.address` from the host
-component of the HTTP/2 `:authority` pseudo-header the client used to
-reach this server.
+For example, a header `my-custom-key` with value `["1.2.3.4", "1.2.3.5"]` SHOULD be recorded as
+the `rpc.request.header.my-custom-key` attribute with value `["1.2.3.4", "1.2.3.5"]`
 
-Instrumentations SHOULD NOT use actual network-level connection
-information for this purpose.
+The attribute value MUST consist of either multiple header values as an array of
+strings or a single-item array containing a possibly comma-concatenated string,
+depending on the way the RPC library provides access to headers.
 
-**[19] `rpc.request.header`:** `<key>` is the normalized header name (lowercase), the value is the header values.
+Values that the RPC system exposes as binary data, or that are otherwise not valid
+UTF-8 strings, SHOULD be base64-encoded when recorded.
 
-Instrumentations SHOULD require an explicit configuration of which headers are to be
-captured. Capturing all of them can be a security risk - explicit configuration helps
-avoid leaking sensitive information.
+**[18] `rpc.response.header`:** Instrumentations SHOULD require an explicit configuration of which headers are to be captured.
+Including all response headers can be a security risk - explicit configuration helps avoid leaking sensitive information.
 
-For example, a header `my-custom-key` with value `["1.2.3.4", "1.2.3.5"]` SHOULD be recorded
-as the `rpc.request.header.my-custom-key` attribute with value `["1.2.3.4", "1.2.3.5"]`.
+For example, a header `my-custom-key` with value `["attribute_value"]` SHOULD be recorded as
+the `rpc.response.header.my-custom-key` attribute with value `["attribute_value"]`
 
-The attribute value MUST consist of either multiple values as an array of strings or a
-single-item array containing a possibly comma-concatenated string, depending on the way
-the RPC library provides access to headers.
+The attribute value MUST consist of either multiple header values as an array of
+strings or a single-item array containing a possibly comma-concatenated string,
+depending on the way the RPC library provides access to headers.
 
-Values under keys ending in [`-bin`](https://github.com/grpc/grpc/blob/v1.75.0/doc/PROTOCOL-HTTP2.md#requests) are binary and SHOULD be
-base64-encoded when recorded.
+Values that the RPC system exposes as binary data, or that are otherwise not valid
+UTF-8 strings, SHOULD be base64-encoded when recorded.
 
-**[20] `rpc.response.header`:** `<key>` is the normalized header name (lowercase), the value is the header values.
+**[19] `rpc.response.trailer`:** Instrumentations SHOULD require an explicit configuration of which trailers are to be captured.
+Including all response trailers can be a security risk - explicit configuration helps avoid leaking sensitive information.
 
-Instrumentations SHOULD require an explicit configuration of which headers are to be
-captured. Capturing all of them can be a security risk - explicit configuration helps
-avoid leaking sensitive information.
+For example, a trailer `my-custom-key` with value `["attribute_value"]` SHOULD be recorded as
+the `rpc.response.trailer.my-custom-key` attribute with value `["attribute_value"]`
 
-For example, a header `my-custom-key` with value `["attribute_value"]` SHOULD be recorded
-as the `rpc.response.header.my-custom-key` attribute with value `["attribute_value"]`.
+The attribute value MUST consist of either multiple trailer values as an array of
+strings or a single-item array containing a possibly comma-concatenated string,
+depending on the way the RPC library provides access to trailers.
 
-The attribute value MUST consist of either multiple values as an array of strings or a
-single-item array containing a possibly comma-concatenated string, depending on the way
-the RPC library provides access to headers.
-
-Values under keys ending in [`-bin`](https://github.com/grpc/grpc/blob/v1.75.0/doc/PROTOCOL-HTTP2.md#requests) are binary and SHOULD be
-base64-encoded when recorded.
-
-**[21] `rpc.response.trailer`:** `<key>` is the normalized trailer name (lowercase), the value is the trailer values.
-
-Instrumentations SHOULD require an explicit configuration of which trailers are to be
-captured. Capturing all of them can be a security risk - explicit configuration helps
-avoid leaking sensitive information.
-
-For example, a trailer `my-custom-key` with value `["attribute_value"]` SHOULD be recorded
-as the `rpc.response.trailer.my-custom-key` attribute with value `["attribute_value"]`.
-
-The attribute value MUST consist of either multiple values as an array of strings or a
-single-item array containing a possibly comma-concatenated string, depending on the way
-the RPC library provides access to trailers.
-
-Values under keys ending in [`-bin`](https://github.com/grpc/grpc/blob/v1.75.0/doc/PROTOCOL-HTTP2.md#requests) are binary and SHOULD be
-base64-encoded when recorded.
+Values that the RPC system exposes as binary data, or that are otherwise not valid
+UTF-8 strings, SHOULD be base64-encoded when recorded.
 
 The following attributes can be important for making sampling decisions
 and SHOULD be provided **at span creation time** (if provided at all):

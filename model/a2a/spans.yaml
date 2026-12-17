@@ -108,14 +108,15 @@ span_refinements:
       - ref_group: a2a.agent.attributes
 
   - id: a2a.grpc.server
-    ref: rpc.grpc.call.server
+    ref: rpc.call.server
     brief: >
       This span describes processing of an A2A request received over the gRPC
       binding.
     note: |
       When instrumentation can detect that the A2A request is handled within an
-      instrumented gRPC server call, it SHOULD enrich the gRPC server span with
-      A2A attributes instead of reporting a nested `a2a.server` span.
+      instrumented gRPC server call, it SHOULD enrich the
+      [gRPC server span](https://opentelemetry.io/docs/specs/semconv/rpc/grpc/#server)
+      with A2A attributes instead of reporting a nested `a2a.server` span.
 
       A2A protocol errors SHOULD set the span status to `ERROR` and SHOULD set
       `error.type` according to the [A2A error guidance](/docs/a2a/README.md#server),
@@ -136,5 +137,43 @@ span_refinements:
         The span name SHOULD follow the gRPC semantic conventions: it already
         identifies the A2A method, so A2A instrumentation SHOULD NOT change it.
     attributes:
+      - ref: rpc.system.name
+        annotations:
+          markdown:
+            omit_enum_table: true
+        note: "MUST be set to `grpc`."
+        examples: ["grpc"]
+      - ref: rpc.status_code
+        requirement_level: required
+        brief: >
+          The string representation of the [status code](https://github.com/grpc/grpc/blob/v1.75.0/doc/statuscodes.md)
+          returned by the server.
+        examples: ["OK", "DEADLINE_EXCEEDED", "UNAVAILABLE"]
+        note: ""
+      - ref: error.type
+        examples: ["TASK_NOT_FOUND", "UNKNOWN", "DEADLINE_EXCEEDED", "UNIMPLEMENTED", "INTERNAL", "UNAVAILABLE", "DATA_LOSS"]
+        note: |
+          Instrumentation SHOULD set `error.type` to:
+
+          - The [A2A error reason](https://a2a-protocol.org/latest/specification/#332-error-handling),
+            for example `TASK_NOT_FOUND`, when available.
+          - Otherwise, the gRPC status code if it represents an error:
+            - `UNKNOWN`
+            - `DEADLINE_EXCEEDED`
+            - `UNIMPLEMENTED`
+            - `INTERNAL`
+            - `UNAVAILABLE`
+            - `DATA_LOSS`
+          - Otherwise, the exception type if the call fails before a status code
+            is returned.
+      - ref: server.address
+        note: >
+          See the [gRPC server span](https://opentelemetry.io/docs/specs/semconv/rpc/grpc/#server)
+          conventions for how to populate this attribute.
+      - ref: server.port
+        examples: [50051]
+        note: >
+          See the [gRPC server span](https://opentelemetry.io/docs/specs/semconv/rpc/grpc/#server)
+          conventions for how to populate this attribute.
       - ref_group: a2a.protocol.attributes
       - ref_group: a2a.agent.attributes
