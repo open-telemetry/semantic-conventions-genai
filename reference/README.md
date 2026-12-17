@@ -55,7 +55,7 @@ Run `uv run update-reports` to regenerate.
 | [Inference Operation Details](reports/gen-ai-client-inference-operation-details-event.md) | anthropic, aws-bedrock, azure-ai-inference, cohere, google-genai, groq, litellm, mistralai, openai, vertexai |
 | [Client Invoke Agent Exception](reports/gen-ai-client-invoke-agent-exception-event.md) | aws-bedrock-agent, azure-ai-foundry |
 | [Evaluation Result](reports/gen-ai-evaluation-result-event.md) | azure-ai-evaluation, deepeval, dspy |
-| [Execute Tool Exception](reports/gen-ai-execute-tool-exception-event.md) | openai-agents |
+| [Execute Tool Exception](reports/gen-ai-execute-tool-exception-event.md) | langchain, openai-agents |
 | [Invoke Agent Exception](reports/gen-ai-invoke-agent-exception-event.md) | openai-agents |
 
 ### Entities
@@ -84,7 +84,7 @@ Run `uv run update-reports` to regenerate.
 | [Server Request Duration](reports/gen-ai-server-request-duration-metric.md) | transformers |
 | [Server Time To First Token](reports/gen-ai-server-time-to-first-token-metric.md) | transformers |
 | [Server Time Per Output Token](reports/gen-ai-server-time-per-output-token-metric.md) | transformers |
-| [Execute Tool Duration](reports/gen-ai-execute-tool-duration-metric.md) | google-adk |
+| [Execute Tool Duration](reports/gen-ai-execute-tool-duration-metric.md) | google-adk, langchain |
 | [Retrieval Duration](reports/gen-ai-retrieval-duration-metric.md) | haystack, langchain, llamaindex |
 | [Client Invoke Agent Duration](reports/gen-ai-client-invoke-agent-duration-metric.md) | aws-bedrock-agent, azure-ai-foundry, google-genai, openai-assistants |
 | [Invoke Agent Inference Calls](reports/gen-ai-invoke-agent-inference-calls-metric.md) | adk_a2a, google-adk |
