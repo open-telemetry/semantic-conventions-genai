@@ -471,16 +471,7 @@ instrumented gRPC server call, it SHOULD enrich the
 [gRPC server span](https://opentelemetry.io/docs/specs/semconv/rpc/grpc/#server)
 with A2A attributes instead of reporting a nested `a2a.server` span.
 
-A2A protocol errors SHOULD set the span status to `ERROR` and SHOULD set
-`error.type` according to the [A2A error guidance](/docs/a2a/README.md#server),
-preferring an available A2A error reason over its mapped gRPC status code.
-
-Instrumentation coordinating A2A and gRPC telemetry SHOULD preserve the
-A2A error classification when gRPC processing succeeds or the gRPC status
-represents the same A2A error. If an independent transport failure prevents
-completion of the request, the transport error SHOULD take precedence in
-`error.type`, following the gRPC server conventions. In that case, the
-A2A error identifier is not retained separately on the span.
+A2A protocol errors SHOULD set the span status to `ERROR`.
 
 **Span name:** MUST follow the overall [guidelines for span names](https://opentelemetry.io/docs/specs/otel/trace/api/#span).
 The span name SHOULD follow the gRPC semantic conventions: it already
