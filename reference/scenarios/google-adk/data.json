@@ -79,6 +79,16 @@
     },
     {
       "id": "genai_expected_attribute_missing",
+      "message": "Span 'execute_tool get_weather_map' (operation 'execute_tool') is missing expected attribute 'gen_ai.authorization.decision.id'",
+      "signal_type": "span",
+      "signal_name": "execute_tool get_weather_map",
+      "context": {
+        "missing_attribute": "gen_ai.authorization.decision.id",
+        "operation": "execute_tool"
+      }
+    },
+    {
+      "id": "genai_expected_attribute_missing",
       "message": "Span 'execute_tool list_skills' (operation 'execute_tool') is missing expected attribute 'gen_ai.authorization.decision.id'",
       "signal_type": "span",
       "signal_name": "execute_tool list_skills",
