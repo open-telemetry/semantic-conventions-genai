@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from urllib.parse import urlparse
 
 from opentelemetry._logs import SeverityNumber
-from opentelemetry.trace import SpanKind, StatusCode
+from opentelemetry.trace import Link, SpanKind, StatusCode
 from reference_shared import (
     flush_and_shutdown,
     reference_event_logger,
@@ -104,20 +104,62 @@ _reasoning_output_tokens = _reference_meter.create_counter(
 
 
 @contextmanager
-def _patch_automatic_function_calling():
-    """Emit execute_tool spans from the SDK's automatic-function-calling dispatch.
+def _patch_automatic_function_calling(tool_definitions=None, emit_event=None):
+    """Emit per-generation and execute_tool spans from automatic function calling.
+
+    `_generate_content_with_continuation` is wrapped so each per-generation
+    round-trip records its own `generate_content` span, usage attributes, and
+    token metrics without double-counting across an outer span, and maps the
+    returned response object by identity to its `SpanContext`.
 
     `_extra_utils.get_function_response_parts` is where the SDK invokes the
     application's callable: the `FunctionCall` (id, name, args) and the callable
     itself are both in scope, so this is the hook generic instrumentation would
     patch. Wrapping the callable instead would lose the tool call id.
     """
-    from google.genai import _extra_utils
+    from google.genai import _extra_utils, models
 
-    original = _extra_utils.get_function_response_parts
+    original_dispatch = _extra_utils.get_function_response_parts
+    original_generate = models.Models._generate_content_with_continuation
+    generation_contexts = {}
 
-    def instrumented(response, function_map):
+    def instrumented_generate(self, *, model, contents, config=None):
+        gen_attributes = {
+            "gen_ai.operation.name": "generate_content",
+            "gen_ai.provider.name": "gcp.gemini",
+            "gen_ai.request.model": model,
+            "server.address": _SERVER_ADDRESS,
+        }
+        with _reference_tracer.start_as_current_span(
+            f"generate_content {model}", kind=SpanKind.CLIENT, attributes=gen_attributes
+        ) as gen_span:
+            if tool_definitions:
+                gen_span.set_attribute("gen_ai.tool.definitions", tool_definitions)
+            response = original_generate(self, model=model, contents=contents, config=config)
+            if response is not None:
+                if response.response_id:
+                    gen_span.set_attribute("gen_ai.response.id", response.response_id)
+                if response.model_version:
+                    gen_span.set_attribute("gen_ai.response.model", response.model_version)
+                if response.candidates and response.candidates[0].finish_reason:
+                    gen_span.set_attribute(
+                        "gen_ai.response.finish_reasons", [str(response.candidates[0].finish_reason)]
+                    )
+                usage = {}
+                if hasattr(response, "usage_metadata") and response.usage_metadata:
+                    usage = _usage_attributes(response.usage_metadata)
+                    for attr, value in usage.items():
+                        gen_span.set_attribute(attr, value)
+                    _record_inference_usage(usage, _usage_metric_attributes(model, response))
+                generation_contexts[id(response)] = (response, gen_span.get_span_context())
+                if emit_event is not None:
+                    emit_event(model, response, usage)
+            return response
+
+    def instrumented_dispatch(response, function_map):
         parts = []
+        entry = generation_contexts.pop(id(response), None)
+        generation_context = entry[1] if entry is not None and entry[0] is response else None
         candidate = response.candidates[0] if response.candidates else None
         for part in (candidate.content.parts if candidate and candidate.content else None) or []:
             call = part.function_call
@@ -134,8 +176,13 @@ def _patch_automatic_function_calling():
             description = (getattr(func, "__doc__", "") or "").strip().splitlines()
             if description:
                 tool_span_attributes["gen_ai.tool.description"] = description[0]
+            links = (
+                [Link(generation_context, {"gen_ai.attribution.link_type": "CAUSED_BY_GENERATION"})]
+                if generation_context is not None and generation_context.is_valid
+                else []
+            )
             with _reference_tracer.start_as_current_span(
-                f"execute_tool {call.name}", attributes=tool_span_attributes, record_exception=False
+                f"execute_tool {call.name}", attributes=tool_span_attributes, links=links, record_exception=False
             ) as tool_span:
                 try:
                     if call.id:
@@ -143,7 +190,7 @@ def _patch_automatic_function_calling():
                     tool_span.set_attribute("gen_ai.tool.call.arguments", dict(call.args or {}))
                     single = response.model_copy(deep=True)
                     single.candidates[0].content.parts = [part]
-                    result_parts = original(single, function_map)
+                    result_parts = original_dispatch(single, function_map)
                     for result_part in result_parts:
                         # The SDK wraps what the tool returns in {"result": ...}, or {"error": str(e)} when it raises.
                         func_response = result_part.function_response.response
@@ -165,11 +212,14 @@ def _patch_automatic_function_calling():
                     raise
         return parts
 
-    _extra_utils.get_function_response_parts = instrumented
+    models.Models._generate_content_with_continuation = instrumented_generate
+    _extra_utils.get_function_response_parts = instrumented_dispatch
     try:
         yield
     finally:
-        _extra_utils.get_function_response_parts = original
+        models.Models._generate_content_with_continuation = original_generate
+        _extra_utils.get_function_response_parts = original_dispatch
+        generation_contexts.clear()
 
 
 # Maps Google `MediaModality` values to the `gen_ai.usage.<modality>.*` suffix.
@@ -620,69 +670,51 @@ def run_chat_tool_call(fail=False):
 
     tool = get_forecast if fail else get_weather
     tools = [tool]
-    span_attributes_2 = {
-        "gen_ai.operation.name": "generate_content",
-        "gen_ai.provider.name": "gcp.gemini",
-        "gen_ai.request.model": request_model,
-        "server.address": _SERVER_ADDRESS,
-    }
-    with (
-        _patch_automatic_function_calling(),
-        _reference_tracer.start_as_current_span(
-            "generate_content gemini-2.0-flash", kind=SpanKind.CLIENT, attributes=span_attributes_2
-        ) as span,
-    ):
-        span.set_attribute(
-            "gen_ai.tool.definitions",
-            [
-                {
-                    "type": "function",
-                    "name": tool.__name__,
-                    "description": tool.__doc__.strip().splitlines()[0].rstrip("."),
-                    "parameters": {
-                        "type": "object",
-                        "properties": {"location": {"type": "string", "description": "City name"}},
-                        "required": ["location"],
-                    },
-                }
-            ],
-        )
+    tool_definitions = [
+        {
+            "type": "function",
+            "name": tool.__name__,
+            "description": tool.__doc__.strip().splitlines()[0].rstrip("."),
+            "parameters": {
+                "type": "object",
+                "properties": {"location": {"type": "string", "description": "City name"}},
+                "required": ["location"],
+            },
+        }
+    ]
+    input_messages = [{"role": "user", "parts": [{"type": "text", "content": "What's the weather in Seattle?"}]}]
+
+    def _emit_generation_event(model, resp, usage):
+        tool_call = None
+        if resp.candidates and resp.candidates[0].content.parts:
+            part = resp.candidates[0].content.parts[0]
+            if hasattr(part, "function_call") and part.function_call:
+                tool_call = part.function_call
+        output_messages = [
+            {
+                "role": resp.candidates[0].content.role,
+                "parts": (
+                    [{"type": "tool_call", "name": tool_call.name, "arguments": dict(tool_call.args)}]
+                    if tool_call
+                    else [{"type": "text", "content": resp.text}]
+                ),
+            }
+        ]
+        _emit_inference_event(model, input_messages, output_messages, resp, usage)
+
+    with _patch_automatic_function_calling(tool_definitions=tool_definitions, emit_event=_emit_generation_event):
         response = client.models.generate_content(
             model=request_model,
             contents="What's the weather in Seattle?",
             config=types.GenerateContentConfig(tools=tools),
         )
-        if response.response_id:
-            span.set_attribute("gen_ai.response.id", response.response_id)
-        if response.model_version:
-            span.set_attribute("gen_ai.response.model", response.model_version)
-        if response.candidates and response.candidates[0].finish_reason:
-            span.set_attribute("gen_ai.response.finish_reasons", [str(response.candidates[0].finish_reason)])
-        usage = {}
-        if hasattr(response, "usage_metadata") and response.usage_metadata:
-            usage = _usage_attributes(response.usage_metadata)
-            for attr, value in usage.items():
-                span.set_attribute(attr, value)
-            _record_inference_usage(usage, _usage_metric_attributes(request_model, response))
 
-        tool_call = None
-        if response.candidates and response.candidates[0].content.parts:
-            part = response.candidates[0].content.parts[0]
-            if hasattr(part, "function_call") and part.function_call:
-                tool_call = part.function_call
-        input_messages = [{"role": "user", "parts": [{"type": "text", "content": "What's the weather in Seattle?"}]}]
-        output_messages = [
-            {
-                "role": response.candidates[0].content.role,
-                "parts": (
-                    [{"type": "tool_call", "name": tool_call.name, "arguments": dict(tool_call.args)}]
-                    if tool_call
-                    else [{"type": "text", "content": response.text}]
-                ),
-            }
-        ]
-        _emit_inference_event(request_model, input_messages, output_messages, response, usage)
-        print(f"    -> tool_call: {tool_call.name}" if tool_call else f"    -> {response.text[:60]}")
+    tool_call = None
+    if response.candidates and response.candidates[0].content.parts:
+        part = response.candidates[0].content.parts[0]
+        if hasattr(part, "function_call") and part.function_call:
+            tool_call = part.function_call
+    print(f"    -> tool_call: {tool_call.name}" if tool_call else f"    -> {response.text[:60]}")
 
 
 def run_chat_multimodal():
