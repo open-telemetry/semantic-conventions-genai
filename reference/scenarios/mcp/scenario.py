@@ -25,11 +25,15 @@ from mcp.shared.exceptions import MCPError
 from mcp.shared.jsonrpc_dispatcher import JSONRPCDispatcher
 from mcp.shared.message import SessionMessage
 from mcp_types import (
+    CLIENT_CAPABILITIES_META_KEY,
+    CLIENT_INFO_META_KEY,
     INTERNAL_ERROR,
     INVALID_PARAMS,
+    PROTOCOL_VERSION_META_KEY,
     CallToolResult,
     EmbeddedResource,
     ImageContent,
+    Implementation,
     TextContent,
     TextResourceContents,
 )
@@ -142,7 +146,7 @@ class ReferenceMCPServerMiddleware(ServerMiddleware[Any]):
     """MCP server middleware that emits `mcp.server` spans and `mcp.server.operation.duration`."""
 
     async def __call__(self, ctx: ServerRequestContext[Any, Any], call_next: CallNext) -> HandlerResult:
-        if ctx.method in ("initialize", "notifications/initialized"):
+        if ctx.method == "notifications/initialized":
             return await call_next(ctx)
 
         params = ctx.params or {}
@@ -152,10 +156,11 @@ class ReferenceMCPServerMiddleware(ServerMiddleware[Any]):
 
         metric_attrs: dict[str, Any] = {
             "mcp.method.name": ctx.method,
-            "mcp.protocol.version": ctx.protocol_version,
             "network.transport": "tcp",
             "network.protocol.name": "http",
         }
+        if ctx.protocol_version is not None:
+            metric_attrs["mcp.protocol.version"] = ctx.protocol_version
         if ctx.request is not None:
             http_version = ctx.request.scope.get("http_version")
             if http_version:
@@ -180,6 +185,20 @@ class ReferenceMCPServerMiddleware(ServerMiddleware[Any]):
             if ctx.request.client:
                 span_attrs["client.address"] = ctx.request.client.host
                 span_attrs["client.port"] = ctx.request.client.port
+        # The client describes itself in `initialize` (or in the per-request
+        # clientInfo metadata on stateless protocol versions); the SDK keeps it
+        # on the connection, but only once the `initialize` handler has run, so
+        # the `initialize` span reads it from the request itself.
+        if ctx.method == "initialize":
+            client_info = params.get("clientInfo")
+            if isinstance(client_info, dict) and isinstance(client_info.get("name"), str):
+                span_attrs["mcp.client.name"] = client_info["name"]
+                if isinstance(client_info.get("version"), str):
+                    span_attrs["mcp.client.version"] = client_info["version"]
+        elif (client_params := ctx.session.client_params) is not None:
+            span_attrs["mcp.client.name"] = client_params.client_info.name
+            if client_params.client_info.version is not None:
+                span_attrs["mcp.client.version"] = client_params.client_info.version
 
         start_time = time.perf_counter()
         with _reference_tracer.start_as_current_span(
@@ -340,6 +359,9 @@ async def _serve_mcp(mcp_server: MCPServer) -> AsyncIterator[str]:
         await serving
 
 
+_CLIENT_INFO = Implementation(name="weather-agent", version="1.2.0")
+
+
 class ReferenceMCPClientSession(ClientSession):
     """MCP client session that emits `mcp.client` spans and `mcp.client.operation.duration` per request."""
 
@@ -352,7 +374,7 @@ class ReferenceMCPClientSession(ClientSession):
         host: str | None,
         port: int | None,
     ) -> None:
-        super().__init__(read_stream, write_stream)
+        super().__init__(read_stream, write_stream, client_info=_CLIENT_INFO)
         self._transport = transport
         self._host = host
         self._port = port
@@ -367,15 +389,6 @@ class ReferenceMCPClientSession(ClientSession):
     ) -> Any:
         data = request.model_dump(by_alias=True, mode="json", exclude_none=True)
         method: str = data["method"]
-        if method == "initialize":
-            return await super().send_request(
-                request,
-                result_type,
-                request_read_timeout_seconds=request_read_timeout_seconds,
-                metadata=metadata,
-                progress_callback=progress_callback,
-            )
-
         params: dict[str, Any] = data.get("params") or {}
         name = params.get("name")
         target = name if isinstance(name, str) else None
@@ -389,6 +402,8 @@ class ReferenceMCPClientSession(ClientSession):
         }
         if self._negotiated_version:
             metric_attrs["mcp.protocol.version"] = self._negotiated_version
+        elif method == "initialize" and isinstance(params.get("protocolVersion"), str):
+            metric_attrs["mcp.protocol.version"] = params["protocolVersion"]
         if self._host:
             metric_attrs["server.address"] = self._host
         if self._port is not None:
@@ -580,6 +595,55 @@ async def run_tool_call_error_reference(session: ReferenceMCPClientSession) -> N
         raise AssertionError(f"Expected MCPError for {missing_uri}")
 
 
+_MODERN_PROTOCOL_VERSION = "2026-07-28"
+
+
+def _jsonrpc_message(response: Any) -> dict[str, Any]:
+    """Return the JSON-RPC message from a JSON or single-event SSE response."""
+    if response.headers.get("content-type", "").startswith("text/event-stream"):
+        data = [line[len("data:") :].strip() for line in response.text.splitlines() if line.startswith("data:")]
+        assert data, f"No data in SSE response: {response.text!r}"
+        return json.loads(data[-1])
+    return response.json()
+
+
+async def run_modern_envelope_reference(url: str) -> None:
+    """Scenario: 2026-07-28 requests, where the client describes itself per request.
+
+    There is no `initialize` handshake. The first request carries
+    `io.modelcontextprotocol/clientInfo` in its `_meta` envelope; the second
+    omits it, as the protocol allows, so its server span must not carry the
+    client identity of an earlier request.
+    """
+    print("  [tools/list 2026-07-28] with and without clientInfo in the request envelope")
+    async with create_mcp_http_client() as http_client:
+        for request_id, client_info in ((1, _CLIENT_INFO), (2, None)):
+            meta: dict[str, Any] = {
+                PROTOCOL_VERSION_META_KEY: _MODERN_PROTOCOL_VERSION,
+                CLIENT_CAPABILITIES_META_KEY: {},
+            }
+            if client_info is not None:
+                meta[CLIENT_INFO_META_KEY] = client_info.model_dump(by_alias=True, mode="json", exclude_none=True)
+            response = await http_client.post(
+                url,
+                json={"jsonrpc": "2.0", "id": request_id, "method": "tools/list", "params": {"_meta": meta}},
+                headers={
+                    "MCP-Protocol-Version": _MODERN_PROTOCOL_VERSION,
+                    "Mcp-Method": "tools/list",
+                    "Accept": "application/json, text/event-stream",
+                },
+            )
+            response.raise_for_status()
+            # The SDK can answer HTTP 200 with a JSON-RPC error, so check for a real tools/list result.
+            message = _jsonrpc_message(response)
+            assert message.get("id") == request_id, f"Unexpected JSON-RPC response: {message}"
+            assert "error" not in message, f"tools/list failed: {message['error']}"
+            assert isinstance(message.get("result", {}).get("tools"), list), f"No tools/list result: {message}"
+            print(
+                f"    -> clientInfo {'sent' if client_info else 'omitted'}: {len(message['result']['tools'])} tool(s)"
+            )
+
+
 async def run_scenarios() -> None:
     mcp_server = _build_mcp_server()
     async with _serve_mcp(mcp_server) as url:
@@ -590,6 +654,7 @@ async def run_scenarios() -> None:
             await run_prompt_get_reference(session)
             await run_resource_read_reference(session)
             await run_tool_call_error_reference(session)
+        await run_modern_envelope_reference(url)
 
 
 def main() -> None:
@@ -602,7 +667,12 @@ def main() -> None:
 
     finished_spans = span_exporter.get_finished_spans()
     client_spans = [s for s in finished_spans if s.kind == SpanKind.CLIENT and s.attributes]
-    server_spans = [s for s in finished_spans if s.kind == SpanKind.SERVER and s.attributes]
+    all_server_spans = [s for s in finished_spans if s.kind == SpanKind.SERVER and s.attributes]
+    # The 2026-07-28 requests are sent without a reference client span; check them on their own.
+    modern_server_spans = [
+        s for s in all_server_spans if s.attributes.get("mcp.protocol.version") == _MODERN_PROTOCOL_VERSION
+    ]
+    server_spans = [s for s in all_server_spans if s not in modern_server_spans]
     for spans in (client_spans, server_spans):
         results = {
             s.attributes["gen_ai.tool.name"]: to_plain(s.attributes["gen_ai.tool.call.result"])
@@ -640,6 +710,22 @@ def main() -> None:
         if s.parent
     }
     assert client_ids == server_ids, f"Mismatched client/server request IDs: {client_ids} != {server_ids}"
+
+    initialize_spans = [s for s in server_spans if s.attributes.get("mcp.method.name") == "initialize"]
+    assert len(initialize_spans) == 1, f"Expected one initialize server span, got {len(initialize_spans)}"
+    for server_span in server_spans:
+        assert server_span.attributes["mcp.client.name"] == _CLIENT_INFO.name
+        assert server_span.attributes["mcp.client.version"] == _CLIENT_INFO.version
+    for client_span in client_spans:
+        assert "mcp.client.name" not in client_span.attributes
+        assert "mcp.client.version" not in client_span.attributes
+
+    modern_by_id = {s.attributes["jsonrpc.request.id"]: s for s in modern_server_spans}
+    assert sorted(modern_by_id) == ["1", "2"], f"Expected two 2026-07-28 server spans, got {sorted(modern_by_id)}"
+    assert modern_by_id["1"].attributes["mcp.client.name"] == _CLIENT_INFO.name
+    assert modern_by_id["1"].attributes["mcp.client.version"] == _CLIENT_INFO.version
+    assert "mcp.client.name" not in modern_by_id["2"].attributes
+    assert "mcp.client.version" not in modern_by_id["2"].attributes
 
     prompt_spans = [s for s in finished_spans if s.attributes and s.attributes.get("mcp.method.name") == "prompts/get"]
     assert len(prompt_spans) == 2, f"Expected client and server prompts/get spans, got {len(prompt_spans)}"
