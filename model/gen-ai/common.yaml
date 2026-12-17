@@ -69,6 +69,16 @@ attribute_groups:
         requirement_level:
           conditionally_required: If `server.address` is set.
 
+  - id: attributes.gen_ai.main_agent
+    visibility: internal
+    attributes:
+      - ref: gen_ai.main_agent.name
+        brief: >
+          The human-readable name of the top-level named agent in the process
+          for the active invocation tree.
+        requirement_level:
+          conditionally_required: If available.
+
   - id: attributes.gen_ai.invoked_agent
     visibility: internal
     attributes:

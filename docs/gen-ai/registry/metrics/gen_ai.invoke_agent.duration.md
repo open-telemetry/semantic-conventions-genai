@@ -34,7 +34,8 @@ This metric SHOULD be specified with [ExplicitBucketBoundaries](https://github.c
 | [`error.type`](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/registry/attributes/error.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Conditionally Required` If the operation ended in an error. | string | Describes a class of error the operation ended with. [2] | `timeout`; `java.net.UnknownHostException`; `server_certificate_invalid`; `500` |
 | [`gen_ai.agent.invocation.root`](/docs/gen-ai/registry/README.md#gen-ai-agent-invocation-root) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` If and only if the invocation is not nested. | boolean | Whether this is the outermost agent invocation. [3] | `true` |
 | [`gen_ai.agent.name`](/docs/gen-ai/registry/README.md#gen-ai-agent-name) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` When available. | string | Human-readable name of the GenAI agent or workflow provided by the application. [4] | `Math Tutor`; `Fiction Writer` |
-| [`gen_ai.request.model`](/docs/gen-ai/registry/README.md#gen-ai-request-model) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` [5] | string | The name of the GenAI model configured for the agent. [6] | `gpt-4` |
+| [`gen_ai.main_agent.name`](/docs/gen-ai/registry/README.md#gen-ai-main-agent-name) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` If available. | string | The human-readable name of the top-level named agent in the process for the active invocation tree. [5] | `Math Tutor`; `Fiction Writer` |
+| [`gen_ai.request.model`](/docs/gen-ai/registry/README.md#gen-ai-request-model) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` [6] | string | The name of the GenAI model configured for the agent. [7] | `gpt-4` |
 
 **[1] `gen_ai.operation.name`:** If one of the predefined values applies, but specific system uses a different name it's RECOMMENDED to document it in the semantic conventions for specific GenAI system and use system-specific name in the instrumentation. If a different name is not documented, instrumentation libraries SHOULD use applicable predefined value.
 
@@ -66,9 +67,16 @@ low-cardinality name is available, this attribute MUST NOT be captured by defaul
 Semantic conventions for individual Generative AI frameworks SHOULD document
 how `gen_ai.agent.name` is recorded in the context of that framework.
 
-**[5] `gen_ai.request.model`:** When `gen_ai.operation.name` is `invoke_agent`, if applicable.
+**[5] `gen_ai.main_agent.name`:** This attribute MUST have low cardinality. It is NOT RECOMMENDED to use
+instrumentation-time constants, framework defaults, or type names such as "StateGraph". When no meaningful,
+low-cardinality name is available, this attribute MUST NOT be captured by default.
 
-**[6] `gen_ai.request.model`:** This attribute SHOULD be populated if and only if the instrumented library allows to set only a single model per agent. It SHOULD NOT be populated for agents that support multiple models or dynamic selection.
+In Agent-to-Agent (A2A) communication, this maps to the `name` property declared
+in the Agent Card.
+
+**[6] `gen_ai.request.model`:** When `gen_ai.operation.name` is `invoke_agent`, if applicable.
+
+**[7] `gen_ai.request.model`:** This attribute SHOULD be populated if and only if the instrumented library allows to set only a single model per agent. It SHOULD NOT be populated for agents that support multiple models or dynamic selection.
 
 ---
 
@@ -99,14 +107,14 @@ how `gen_ai.agent.name` is recorded in the context of that framework.
 | `invoke_workflow` | Invoke GenAI workflow | ![Development](https://img.shields.io/badge/-development-blue) |
 | `plan` | Agent planning or task decomposition phase | ![Development](https://img.shields.io/badge/-development-blue) |
 | `realtime_inference` | Server-side model generation within a realtime, bidirectional streaming session such as [OpenAI Realtime](https://platform.openai.com/docs/guides/realtime) or [Gemini Live](https://ai.google.dev/gemini-api/docs/live). | ![Development](https://img.shields.io/badge/-development-blue) |
-| `retrieval` | Execution of a retrieval pipeline that returns documents relevant to a query [7] | ![Development](https://img.shields.io/badge/-development-blue) |
+| `retrieval` | Execution of a retrieval pipeline that returns documents relevant to a query [8] | ![Development](https://img.shields.io/badge/-development-blue) |
 | `search_memory` | Search/query memories from a memory store | ![Development](https://img.shields.io/badge/-development-blue) |
 | `text_completion` | Text completions operation such as [OpenAI Completions API (Legacy)](https://platform.openai.com/docs/api-reference/completions) | ![Development](https://img.shields.io/badge/-development-blue) |
 | `update_memory` | Update existing memory records | ![Development](https://img.shields.io/badge/-development-blue) |
 | `upsert_memory` | Create or update memory records without the caller choosing which | ![Development](https://img.shields.io/badge/-development-blue) |
 | `user_speech` | Describes the process of recording user speech input. | ![Development](https://img.shields.io/badge/-development-blue) |
 
-**[7]:** Examples include LangChain, LlamaIndex, and Haystack retrievers.
+**[8]:** Examples include LangChain, LlamaIndex, and Haystack retrievers.
 A retrieval pipeline usually combines other operations such as embeddings,
 database queries, web search, or reranking. These operations SHOULD be
 reported following their own conventions.

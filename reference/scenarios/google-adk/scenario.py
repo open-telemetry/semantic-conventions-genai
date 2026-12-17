@@ -20,7 +20,9 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from opentelemetry.trace import StatusCode
 from reference_shared import (
     GENAI_REFERENCE_INSTRUMENTATION,
+    agent_context,
     flush_and_shutdown,
+    get_main_agent_name,
     invocation_scope,
     is_root_invocation,
     reference_event_logger,
@@ -102,23 +104,26 @@ def _record_span_duration(span, start_time, start, histogram, attributes):
 
 
 @contextlib.contextmanager
-def _runner_span():
-    attributes = {"gen_ai.operation.name": "invoke_runner"}
-    if is_root_invocation():
-        attributes["gen_ai.agent.invocation.root"] = True
-    start_time = time.time_ns()
-    start = time.perf_counter_ns()
-    span = _reference_tracer.start_span("invoke_runner", attributes=attributes, start_time=start_time)
-    try:
-        with _trace.use_span(span), invocation_scope():
-            yield span
-    except Exception as error:
-        error_type = f"{type(error).__module__}.{type(error).__qualname__}"
-        attributes["error.type"] = error_type
-        span.set_attribute("error.type", error_type)
-        raise
-    finally:
-        _record_span_duration(span, start_time, start, _invoke_duration, attributes)
+def _runner_span(entrypoint_agent_name: str):
+    with agent_context(entrypoint_agent_name):
+        attributes: dict[str, str | bool] = {"gen_ai.operation.name": "invoke_runner"}
+        if main_agent_name := get_main_agent_name():
+            attributes["gen_ai.main_agent.name"] = main_agent_name
+        if is_root_invocation():
+            attributes["gen_ai.agent.invocation.root"] = True
+        start_time = time.time_ns()
+        start = time.perf_counter_ns()
+        span = _reference_tracer.start_span("invoke_runner", attributes=attributes, start_time=start_time)
+        try:
+            with _trace.use_span(span), invocation_scope():
+                yield span
+        except Exception as error:
+            error_type = f"{type(error).__module__}.{type(error).__qualname__}"
+            attributes["error.type"] = error_type
+            span.set_attribute("error.type", error_type)
+            raise
+        finally:
+            _record_span_duration(span, start_time, start, _invoke_duration, attributes)
 
 
 @contextlib.contextmanager
@@ -158,7 +163,11 @@ def _instrument_agent_invocations():
     original_generate = Gemini.generate_content_async
 
     async def trace_agent_run(agent, parent_context):
+        with agent_context(agent.name):
+            main_agent_name = get_main_agent_name()
         count_attributes = {"gen_ai.operation.name": "invoke_agent", "gen_ai.agent.name": agent.name}
+        if main_agent_name:
+            count_attributes["gen_ai.main_agent.name"] = main_agent_name
         duration_attributes = {**count_attributes, "gen_ai.request.model": agent.model.model}
         if is_root_invocation() and _agent_calls.get() is None:
             duration_attributes["gen_ai.agent.invocation.root"] = True
@@ -219,7 +228,10 @@ def _instrument_agent_invocations():
             # ADK restores the caller's context between yielded events.
             token = _agent_calls.set(calls)
             try:
-                with _trace.use_span(span, record_exception=False):
+                with (
+                    _trace.use_span(span, record_exception=False),
+                    agent_context(agent.name),
+                ):
                     yield
             finally:
                 _agent_calls.reset(token)
@@ -390,7 +402,7 @@ def run_agent_reference():
             app_name="test_app",
             user_id="test_user",
         )
-        with _runner_span() as runner_span:
+        with _runner_span(agent.name) as runner_span:
             runner_span.set_attribute("gen_ai.conversation.id", session.id)
             runner_span.set_attribute(
                 "gen_ai.input.messages",
@@ -642,7 +654,7 @@ def run_multi_agent_handoff_reference():
 
     async def run():
         session = await session_service.create_session(app_name=runner.app_name, user_id="test_user")
-        with _runner_span():
+        with _runner_span(root_agent.name):
             async for event in runner.run_async(
                 user_id=session.user_id,
                 session_id=session.id,
@@ -930,15 +942,31 @@ def _run_and_check_delegation(span_exporter):
         run_multi_agent_delegation_reference()
 
     def measurements_by_agent(record):
-        return sorted((attributes["gen_ai.agent.name"], value) for (value, attributes), _ in record.call_args_list)
+        return sorted(
+            (attributes["gen_ai.agent.name"], attributes.get("gen_ai.main_agent.name"), value)
+            for (value, attributes), _ in record.call_args_list
+        )
 
-    assert measurements_by_agent(inferences) == [("root_agent", 2), ("weather_specialist", 1)]
-    assert measurements_by_agent(tools) == [("root_agent", 1)]
+    assert measurements_by_agent(inferences) == [
+        ("root_agent", "root_agent", 2),
+        ("weather_specialist", "root_agent", 1),
+    ]
+    assert measurements_by_agent(tools) == [("root_agent", "root_agent", 1)]
     spans = span_exporter.get_finished_spans()[first_span:]
+    invoke_spans = [span for span in spans if span.attributes.get("gen_ai.operation.name") == "invoke_agent"]
+    assert sorted(
+        (span.attributes["gen_ai.agent.name"], span.attributes.get("gen_ai.main_agent.name")) for span in invoke_spans
+    ) == [
+        ("root_agent", "root_agent"),
+        ("weather_specialist", "root_agent"),
+    ]
     assert measurements_by_agent(durations) == sorted(
-        (span.attributes["gen_ai.agent.name"], (span.end_time - span.start_time) / 1_000_000_000)
-        for span in spans
-        if span.attributes.get("gen_ai.operation.name") == "invoke_agent"
+        (
+            span.attributes["gen_ai.agent.name"],
+            span.attributes.get("gen_ai.main_agent.name"),
+            (span.end_time - span.start_time) / 1_000_000_000,
+        )
+        for span in invoke_spans
     )
     root, tool, specialist = (
         next(span for span in spans if span.name == name)
@@ -964,11 +992,39 @@ def main():
         run_agent_reference()
         run_tool_media_reference()
         _run_and_check_delegation(span_exporter)
-        with patch.object(_tool_calls, "record", wraps=_tool_calls.record) as handoff_tool_calls:
+        with (
+            patch.object(_invoke_duration, "record", wraps=_invoke_duration.record) as handoff_durations,
+            patch.object(_inference_calls, "record", wraps=_inference_calls.record) as handoff_inferences,
+            patch.object(_tool_calls, "record", wraps=_tool_calls.record) as handoff_tool_calls,
+        ):
             run_multi_agent_handoff_reference()
         handoff_tool_calls.assert_called_once_with(
-            1, {"gen_ai.operation.name": "invoke_agent", "gen_ai.agent.name": "root_agent"}
+            1,
+            {
+                "gen_ai.operation.name": "invoke_agent",
+                "gen_ai.agent.name": "root_agent",
+                "gen_ai.main_agent.name": "root_agent",
+            },
         )
+        assert sorted(
+            (attributes["gen_ai.agent.name"], attributes.get("gen_ai.main_agent.name"), value)
+            for (value, attributes), _ in handoff_inferences.call_args_list
+        ) == [
+            ("root_agent", "root_agent", 1),
+            ("weather_specialist", "root_agent", 1),
+        ]
+        assert sorted(
+            (
+                attributes["gen_ai.operation.name"],
+                attributes.get("gen_ai.agent.name"),
+                attributes.get("gen_ai.main_agent.name"),
+            )
+            for (_value, attributes), _ in handoff_durations.call_args_list
+        ) == [
+            ("invoke_agent", "root_agent", "root_agent"),
+            ("invoke_agent", "weather_specialist", "root_agent"),
+            ("invoke_runner", None, "root_agent"),
+        ]
         run_skills_reference()
 
     spans = span_exporter.get_finished_spans()

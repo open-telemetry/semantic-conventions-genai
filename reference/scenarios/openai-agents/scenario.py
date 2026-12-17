@@ -2,17 +2,17 @@
 
 Exercises: agent run with tool calling, agent-as-tool delegation, sandboxed
 command execution, a multi-agent run with handoffs wrapped in an invoke_runner
-span, and two-layer context propagation of gen_ai.agent.name onto openai
-client inference metrics (including Responses usage and streaming).
+span, and two-layer context propagation of gen_ai.agent.name and
+gen_ai.main_agent.name onto openai client inference spans and metrics
+(including Responses usage and streaming).
 """
 
 import asyncio
 import json
 import os
 import posixpath
-from contextlib import contextmanager
 from contextvars import ContextVar
-from time import perf_counter
+from time import perf_counter_ns, time_ns
 from unittest.mock import patch
 
 import openai
@@ -22,13 +22,17 @@ from agents.models.openai_chatcompletions import OpenAIChatCompletionsModel
 from agents.models.openai_responses import OpenAIResponsesModel
 from agents.run import AgentRunner
 from agents.tool import FunctionTool, ToolContext
-from opentelemetry import context as otel_context
 from opentelemetry import trace
 from opentelemetry._logs import SeverityNumber
-from opentelemetry.trace import StatusCode
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+from opentelemetry.trace import SpanKind, StatusCode
 from reference_shared import (
+    agent_context,
     deserialize_tool_result,
     flush_and_shutdown,
+    get_agent_name,
+    get_main_agent_name,
     invocation_scope,
     is_root_invocation,
     mock_server_host_port,
@@ -45,7 +49,6 @@ SANDBOX_SHELL = "/bin/bash"
 _reference_tracer = reference_tracer()
 _reference_meter = reference_meter()
 
-_AGENT_NAME_KEY = otel_context.create_key("gen_ai.agent.name")
 _CLIENT_DURATION_BUCKETS = [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]
 _TOKEN_USAGE_BUCKETS = [
     1,
@@ -121,16 +124,6 @@ _reasoning_output_tokens = _reference_meter.create_counter(
 )
 
 
-@contextmanager
-def _agent_context(agent_name: str | None):
-    """Propagate the name of the agent performing the operation in OTel context."""
-    token = otel_context.attach(otel_context.set_value(_AGENT_NAME_KEY, agent_name or None))
-    try:
-        yield
-    finally:
-        otel_context.detach(token)
-
-
 def _inference_metric_attributes(
     request_model: str,
     response_model: str | None,
@@ -139,6 +132,7 @@ def _inference_metric_attributes(
     *,
     service_tier: str | None = None,
     agent_name: str | None = None,
+    main_agent_name: str | None = None,
 ) -> dict:
     attributes = {
         "gen_ai.operation.name": "chat",
@@ -151,6 +145,8 @@ def _inference_metric_attributes(
         attributes["gen_ai.response.service_tier"] = service_tier
     if agent_name:
         attributes["gen_ai.agent.name"] = agent_name
+    if main_agent_name:
+        attributes["gen_ai.main_agent.name"] = main_agent_name
     if host:
         attributes["server.address"] = host
     if port is not None:
@@ -221,30 +217,38 @@ def _extract_responses_usage(usage) -> dict[str, int]:
 
 
 class _ObservedAsyncChatStream:
-    """Client-layer wrapper recording streaming inference metrics with the agent name from context."""
+    """Client-layer wrapper recording streaming inference span and metrics with agent names from context."""
 
     def __init__(
         self,
         stream,
         *,
+        span: trace.Span,
         request_model: str,
         host: str | None,
         port: int | None,
         agent_name: str | None,
-        started_at: float,
-        recorded_agents: list[str | None],
+        main_agent_name: str | None,
+        start_time_ns: int,
+        start_perf_ns: int,
+        recorded_agents: list[tuple[str | None, str | None]],
     ):
         self._stream = stream
+        self._span = span
         self._request_model = request_model
         self._host = host
         self._port = port
         self._agent_name = agent_name
-        self._started_at = started_at
+        self._main_agent_name = main_agent_name
+        self._start_time_ns = start_time_ns
+        self._start_perf_ns = start_perf_ns
         self._recorded_agents = recorded_agents
+        self._response_id: str | None = None
         self._response_model: str | None = None
         self._service_tier: str | None = None
+        self._finish_reasons: dict[int, str] = {}
         self._usage: dict[str, int] = {}
-        self._previous_output_at: float | None = None
+        self._previous_output_at_ns: int | None = None
         self._finished = False
 
     def __getattr__(self, name):
@@ -259,9 +263,13 @@ class _ObservedAsyncChatStream:
         except StopAsyncIteration:
             self._finalize()
             raise
-        received_at = perf_counter()
+        received_at_ns = perf_counter_ns()
+        self._response_id = self._response_id or chunk.id
         self._response_model = self._response_model or chunk.model
         self._service_tier = self._service_tier or chunk.service_tier
+        for choice in chunk.choices:
+            if choice.finish_reason is not None:
+                self._finish_reasons[choice.index] = choice.finish_reason
         has_output = any(
             choice.delta.content
             or choice.delta.refusal
@@ -279,13 +287,19 @@ class _ObservedAsyncChatStream:
                 self._port,
                 service_tier=self._service_tier,
                 agent_name=self._agent_name,
+                main_agent_name=self._main_agent_name,
             )
             assert chunk_attributes.get("gen_ai.agent.name") == self._agent_name
-            if self._previous_output_at is None:
-                _time_to_first_chunk.record(received_at - self._started_at, chunk_attributes)
+            assert chunk_attributes.get("gen_ai.main_agent.name") == self._main_agent_name
+            if self._previous_output_at_ns is None:
+                ttfc = (received_at_ns - self._start_perf_ns) / 1_000_000_000
+                self._span.set_attribute("gen_ai.response.time_to_first_chunk", ttfc)
+                _time_to_first_chunk.record(ttfc, chunk_attributes)
             else:
-                _time_per_output_chunk.record(received_at - self._previous_output_at, chunk_attributes)
-            self._previous_output_at = received_at
+                _time_per_output_chunk.record(
+                    (received_at_ns - self._previous_output_at_ns) / 1_000_000_000, chunk_attributes
+                )
+            self._previous_output_at_ns = received_at_ns
         if chunk.usage:
             self._usage = _extract_chat_usage(chunk.usage)
         return chunk
@@ -301,33 +315,108 @@ class _ObservedAsyncChatStream:
             self._port,
             service_tier=self._service_tier,
             agent_name=self._agent_name,
+            main_agent_name=self._main_agent_name,
         )
-        self._recorded_agents.append(metric_attributes.get("gen_ai.agent.name"))
-        _record_inference_metrics(perf_counter() - self._started_at, self._usage, metric_attributes)
+        self._recorded_agents.append(
+            (metric_attributes.get("gen_ai.agent.name"), metric_attributes.get("gen_ai.main_agent.name"))
+        )
+        if self._response_id:
+            self._span.set_attribute("gen_ai.response.id", self._response_id)
+        if self._response_model:
+            self._span.set_attribute("gen_ai.response.model", self._response_model)
+        if self._service_tier:
+            self._span.set_attribute("gen_ai.response.service_tier", self._service_tier)
+        if self._finish_reasons:
+            self._span.set_attribute(
+                "gen_ai.response.finish_reasons", [self._finish_reasons[i] for i in sorted(self._finish_reasons)]
+            )
+        for key, value in self._usage.items():
+            self._span.set_attribute(key, value)
+        elapsed_ns = perf_counter_ns() - self._start_perf_ns
+        self._span.end(end_time=self._start_time_ns + elapsed_ns)
+        _record_inference_metrics(elapsed_ns / 1_000_000_000, self._usage, metric_attributes)
 
 
-def _instrument_openai_client(client: openai.AsyncOpenAI) -> list[str | None]:
-    """Simulate in-process openai client metric instrumentation reading gen_ai.agent.name from context."""
+def _inference_span_start_attributes(
+    request_model: str,
+    host: str | None,
+    port: int | None,
+    *,
+    main_agent_name: str | None = None,
+    stream: bool = False,
+) -> dict:
+    attributes: dict[str, str | int | bool] = {
+        "gen_ai.operation.name": "chat",
+        "gen_ai.provider.name": "openai",
+        "gen_ai.request.model": request_model,
+    }
+    if main_agent_name:
+        attributes["gen_ai.main_agent.name"] = main_agent_name
+    if host:
+        attributes["server.address"] = host
+    if port is not None:
+        attributes["server.port"] = port
+    if stream:
+        attributes["gen_ai.request.stream"] = True
+    return attributes
+
+
+def _instrument_openai_client(client: openai.AsyncOpenAI) -> list[tuple[str | None, str | None]]:
+    """Simulate in-process openai client instrumentation reading agent names from context."""
     host, port = mock_server_host_port(str(client.base_url))
-    recorded_agents: list[str | None] = []
+    recorded_agents: list[tuple[str | None, str | None]] = []
 
     original_chat_create = client.chat.completions.create
 
     async def _metered_chat_create(*args, **kwargs):
-        agent_name = otel_context.get_value(_AGENT_NAME_KEY)
+        agent_name = get_agent_name()
+        main_agent_name = get_main_agent_name()
         request_model = kwargs["model"]
-        started_at = perf_counter()
-        response = await original_chat_create(*args, **kwargs)
-        if kwargs.get("stream"):
+        is_stream = bool(kwargs.get("stream"))
+        span_attributes = _inference_span_start_attributes(
+            request_model, host, port, main_agent_name=main_agent_name, stream=is_stream
+        )
+        start_time_ns = time_ns()
+        start_perf_ns = perf_counter_ns()
+        span = _reference_tracer.start_span(
+            f"chat {request_model}", kind=SpanKind.CLIENT, attributes=span_attributes, start_time=start_time_ns
+        )
+        if is_stream:
+            try:
+                response = await original_chat_create(*args, **kwargs)
+            except Exception:
+                span.end(end_time=start_time_ns + (perf_counter_ns() - start_perf_ns))
+                raise
             return _ObservedAsyncChatStream(
                 response,
+                span=span,
                 request_model=request_model,
                 host=host,
                 port=port,
                 agent_name=agent_name,
-                started_at=started_at,
+                main_agent_name=main_agent_name,
+                start_time_ns=start_time_ns,
+                start_perf_ns=start_perf_ns,
                 recorded_agents=recorded_agents,
             )
+        try:
+            with trace.use_span(span, end_on_exit=False):
+                response = await original_chat_create(*args, **kwargs)
+        except Exception:
+            span.end(end_time=start_time_ns + (perf_counter_ns() - start_perf_ns))
+            raise
+        span.set_attribute("gen_ai.response.id", response.id)
+        span.set_attribute("gen_ai.response.model", response.model)
+        if response.service_tier:
+            span.set_attribute("gen_ai.response.service_tier", response.service_tier)
+        finish_reasons = [c.finish_reason for c in response.choices if c.finish_reason is not None]
+        if finish_reasons:
+            span.set_attribute("gen_ai.response.finish_reasons", finish_reasons)
+        usage = _extract_chat_usage(response.usage)
+        for key, value in usage.items():
+            span.set_attribute(key, value)
+        elapsed_ns = perf_counter_ns() - start_perf_ns
+        span.end(end_time=start_time_ns + elapsed_ns)
         metric_attributes = _inference_metric_attributes(
             request_model,
             response.model,
@@ -335,9 +424,12 @@ def _instrument_openai_client(client: openai.AsyncOpenAI) -> list[str | None]:
             port,
             service_tier=response.service_tier,
             agent_name=agent_name,
+            main_agent_name=main_agent_name,
         )
-        recorded_agents.append(metric_attributes.get("gen_ai.agent.name"))
-        _record_inference_metrics(perf_counter() - started_at, _extract_chat_usage(response.usage), metric_attributes)
+        recorded_agents.append(
+            (metric_attributes.get("gen_ai.agent.name"), metric_attributes.get("gen_ai.main_agent.name"))
+        )
+        _record_inference_metrics(elapsed_ns / 1_000_000_000, usage, metric_attributes)
         return response
 
     client.chat.completions.create = _metered_chat_create
@@ -345,10 +437,33 @@ def _instrument_openai_client(client: openai.AsyncOpenAI) -> list[str | None]:
     original_responses_create = client.responses.create
 
     async def _metered_responses_create(*args, **kwargs):
-        agent_name = otel_context.get_value(_AGENT_NAME_KEY)
+        agent_name = get_agent_name()
+        main_agent_name = get_main_agent_name()
         request_model = kwargs["model"]
-        started_at = perf_counter()
-        response = await original_responses_create(*args, **kwargs)
+        span_attributes = _inference_span_start_attributes(request_model, host, port, main_agent_name=main_agent_name)
+        start_time_ns = time_ns()
+        start_perf_ns = perf_counter_ns()
+        span = _reference_tracer.start_span(
+            f"chat {request_model}", kind=SpanKind.CLIENT, attributes=span_attributes, start_time=start_time_ns
+        )
+        try:
+            with trace.use_span(span, end_on_exit=False):
+                response = await original_responses_create(*args, **kwargs)
+        except Exception:
+            span.end(end_time=start_time_ns + (perf_counter_ns() - start_perf_ns))
+            raise
+        span.set_attribute("gen_ai.response.id", response.id)
+        span.set_attribute("gen_ai.response.model", response.model)
+        if response.service_tier:
+            span.set_attribute("gen_ai.response.service_tier", response.service_tier)
+        finish_reason = _responses_finish_reason(response)
+        if finish_reason is not None:
+            span.set_attribute("gen_ai.response.finish_reasons", [finish_reason])
+        usage = _extract_responses_usage(response.usage)
+        for key, value in usage.items():
+            span.set_attribute(key, value)
+        elapsed_ns = perf_counter_ns() - start_perf_ns
+        span.end(end_time=start_time_ns + elapsed_ns)
         metric_attributes = _inference_metric_attributes(
             request_model,
             response.model,
@@ -356,11 +471,12 @@ def _instrument_openai_client(client: openai.AsyncOpenAI) -> list[str | None]:
             port,
             service_tier=response.service_tier,
             agent_name=agent_name,
+            main_agent_name=main_agent_name,
         )
-        recorded_agents.append(metric_attributes.get("gen_ai.agent.name"))
-        _record_inference_metrics(
-            perf_counter() - started_at, _extract_responses_usage(response.usage), metric_attributes
+        recorded_agents.append(
+            (metric_attributes.get("gen_ai.agent.name"), metric_attributes.get("gen_ai.main_agent.name"))
         )
+        _record_inference_metrics(elapsed_ns / 1_000_000_000, usage, metric_attributes)
         return response
 
     client.responses.create = _metered_responses_create
@@ -466,95 +582,95 @@ async def _emit_agent_span(client, agent, input_text, *, stream: bool = False, *
         "gen_ai.request.model": agent.model.model,
         "gen_ai.agent.name": agent.name,
     }
-    with (
-        _reference_tracer.start_as_current_span(
+    with agent_context(agent.name):
+        if main_agent := get_main_agent_name():
+            agent_span_attributes["gen_ai.main_agent.name"] = main_agent
+        with _reference_tracer.start_as_current_span(
             f"invoke_agent {agent.name}", attributes=agent_span_attributes, record_exception=False
-        ) as agent_span,
-        _agent_context(agent.name),
-    ):
-        try:
-            if agent.instructions:
-                agent_span.set_attribute(
-                    "gen_ai.system_instructions", [{"type": "text", "content": agent.instructions}]
-                )
-            agent_span.set_attribute(
-                "gen_ai.input.messages",
-                [{"role": "user", "parts": [{"type": "text", "content": input_text}]}],
-            )
-            if agent.tools:
-                agent_span.set_attribute(
-                    "gen_ai.tool.definitions",
-                    [
-                        {
-                            "type": "function",
-                            "name": t.name,
-                            "description": t.description,
-                            "parameters": t.params_json_schema,
-                        }
-                        for t in agent.tools
-                        if isinstance(t, FunctionTool)
-                    ],
-                )
-            original_chat_create = client.chat.completions.create
-            original_responses_create = client.responses.create
-
-            async def _capture_chat_create(*args, **kwargs):
-                response = await original_chat_create(*args, **kwargs)
-                if kwargs.get("stream"):
-                    return _FinishReasonAsyncStream(response, captured_finish_reasons)
-                finish_reasons = [
-                    getattr(choice, "finish_reason", None) or "error"
-                    for choice in getattr(response, "choices", []) or []
-                ]
-                if finish_reasons:
-                    captured_finish_reasons.append(finish_reasons)
-                return response
-
-            async def _capture_responses_create(*args, **kwargs):
-                response = await original_responses_create(*args, **kwargs)
-                finish_reason = _responses_finish_reason(response)
-                if finish_reason is not None:
-                    captured_finish_reasons.append([finish_reason])
-                return response
-
-            client.chat.completions.create = _capture_chat_create
-            client.responses.create = _capture_responses_create
+        ) as agent_span:
             try:
-                if stream:
-                    result = Runner.run_streamed(agent, input_text, **run_kwargs)
-                    async for _ in result.stream_events():
-                        pass
-                else:
-                    result = await Runner.run(agent, input_text, **run_kwargs)
-            finally:
-                client.chat.completions.create = original_chat_create
-                client.responses.create = original_responses_create
-            usage = result.context_wrapper.usage
-            if usage.total_tokens:
-                agent_span.set_attribute("gen_ai.usage.input_tokens", usage.input_tokens)
-                agent_span.set_attribute("gen_ai.usage.output_tokens", usage.output_tokens)
-            if captured_finish_reasons:
-                agent_span.set_attribute("gen_ai.response.finish_reasons", captured_finish_reasons[-1])
-            if result.final_output:
+                if agent.instructions:
+                    agent_span.set_attribute(
+                        "gen_ai.system_instructions", [{"type": "text", "content": agent.instructions}]
+                    )
                 agent_span.set_attribute(
-                    "gen_ai.output.messages",
-                    [
-                        {
-                            "role": "assistant",
-                            "parts": [{"type": "text", "content": str(result.final_output)}],
-                        }
-                    ],
+                    "gen_ai.input.messages",
+                    [{"role": "user", "parts": [{"type": "text", "content": input_text}]}],
                 )
-            print(f"    -> {str(result.final_output)[:60]}")
-        except Exception as e:
-            agent_span.set_status(StatusCode.ERROR, str(e))
-            agent_span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
-            reference_event_logger().emit(
-                event_name="gen_ai.invoke_agent.exception",
-                severity_number=SeverityNumber.WARN,
-                exception=e,
-            )
-            raise
+                if agent.tools:
+                    agent_span.set_attribute(
+                        "gen_ai.tool.definitions",
+                        [
+                            {
+                                "type": "function",
+                                "name": t.name,
+                                "description": t.description,
+                                "parameters": t.params_json_schema,
+                            }
+                            for t in agent.tools
+                            if isinstance(t, FunctionTool)
+                        ],
+                    )
+                original_chat_create = client.chat.completions.create
+                original_responses_create = client.responses.create
+
+                async def _capture_chat_create(*args, **kwargs):
+                    response = await original_chat_create(*args, **kwargs)
+                    if kwargs.get("stream"):
+                        return _FinishReasonAsyncStream(response, captured_finish_reasons)
+                    finish_reasons = [
+                        getattr(choice, "finish_reason", None) or "error"
+                        for choice in getattr(response, "choices", []) or []
+                    ]
+                    if finish_reasons:
+                        captured_finish_reasons.append(finish_reasons)
+                    return response
+
+                async def _capture_responses_create(*args, **kwargs):
+                    response = await original_responses_create(*args, **kwargs)
+                    finish_reason = _responses_finish_reason(response)
+                    if finish_reason is not None:
+                        captured_finish_reasons.append([finish_reason])
+                    return response
+
+                client.chat.completions.create = _capture_chat_create
+                client.responses.create = _capture_responses_create
+                try:
+                    if stream:
+                        result = Runner.run_streamed(agent, input_text, **run_kwargs)
+                        async for _ in result.stream_events():
+                            pass
+                    else:
+                        result = await Runner.run(agent, input_text, **run_kwargs)
+                finally:
+                    client.chat.completions.create = original_chat_create
+                    client.responses.create = original_responses_create
+                usage = result.context_wrapper.usage
+                if usage.total_tokens:
+                    agent_span.set_attribute("gen_ai.usage.input_tokens", usage.input_tokens)
+                    agent_span.set_attribute("gen_ai.usage.output_tokens", usage.output_tokens)
+                if captured_finish_reasons:
+                    agent_span.set_attribute("gen_ai.response.finish_reasons", captured_finish_reasons[-1])
+                if result.final_output:
+                    agent_span.set_attribute(
+                        "gen_ai.output.messages",
+                        [
+                            {
+                                "role": "assistant",
+                                "parts": [{"type": "text", "content": str(result.final_output)}],
+                            }
+                        ],
+                    )
+                print(f"    -> {str(result.final_output)[:60]}")
+            except Exception as e:
+                agent_span.set_status(StatusCode.ERROR, str(e))
+                agent_span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
+                reference_event_logger().emit(
+                    event_name="gen_ai.invoke_agent.exception",
+                    severity_number=SeverityNumber.WARN,
+                    exception=e,
+                )
+                raise
     return result
 
 
@@ -576,7 +692,7 @@ async def run_agent():
 
     print("  [agent_run] agent with tool calling (reference implementation)")
     await _emit_agent_span(client, agent, input_text)
-    assert recorded_agents and set(recorded_agents) == {"test-agent"}, recorded_agents
+    assert recorded_agents and set(recorded_agents) == {("test-agent", "test-agent")}, recorded_agents
 
 
 async def run_tool_error_reference():
@@ -699,62 +815,62 @@ async def run_agent_as_tool_delegation():
         }
         if is_root_invocation():
             agent_span_attributes["gen_ai.agent.invocation.root"] = True
-        with (
-            _reference_tracer.start_as_current_span(
+        with agent_context(starting_agent.name):
+            if main_agent := get_main_agent_name():
+                agent_span_attributes["gen_ai.main_agent.name"] = main_agent
+            with _reference_tracer.start_as_current_span(
                 f"invoke_agent {starting_agent.name}", attributes=agent_span_attributes, record_exception=False
-            ) as agent_span,
-            _agent_context(starting_agent.name),
-        ):
-            try:
-                agent_span.set_attribute(
-                    "gen_ai.system_instructions", [{"type": "text", "content": starting_agent.instructions}]
-                )
-                agent_span.set_attribute(
-                    "gen_ai.input.messages",
-                    [{"role": "user", "parts": [{"type": "text", "content": input}]}],
-                )
-                responses = []
-                token = model_responses.set(responses)
+            ) as agent_span:
                 try:
-                    # The same patched `AgentRunner.run` serves the caller and the agent it runs as a tool.
-                    with invocation_scope():
-                        result = await original_agent_run(runner, starting_agent, input, **kwargs)
-                finally:
-                    model_responses.reset(token)
-                # Agent.as_tool shares context usage with its caller. Each run's raw
-                # responses identify its own model usage without counting the other agent.
-                if result.raw_responses:
                     agent_span.set_attribute(
-                        "gen_ai.usage.input_tokens",
-                        sum(response.usage.input_tokens for response in result.raw_responses),
+                        "gen_ai.system_instructions", [{"type": "text", "content": starting_agent.instructions}]
                     )
                     agent_span.set_attribute(
-                        "gen_ai.usage.output_tokens",
-                        sum(response.usage.output_tokens for response in result.raw_responses),
+                        "gen_ai.input.messages",
+                        [{"role": "user", "parts": [{"type": "text", "content": input}]}],
                     )
-                finish_reasons = []
-                if responses:
-                    finish_reasons = [
-                        choice.finish_reason for choice in responses[-1].choices if choice.finish_reason is not None
-                    ]
-                    if finish_reasons:
-                        agent_span.set_attribute("gen_ai.response.finish_reasons", finish_reasons)
-                output_message = {
-                    "role": "assistant",
-                    "parts": [{"type": "text", "content": str(result.final_output)}],
-                }
-                if len(finish_reasons) == 1:
-                    output_message["finish_reason"] = finish_reasons[0]
-                agent_span.set_attribute("gen_ai.output.messages", [output_message])
-            except Exception as e:
-                agent_span.set_status(StatusCode.ERROR, str(e))
-                agent_span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
-                reference_event_logger().emit(
-                    event_name="gen_ai.invoke_agent.exception",
-                    severity_number=SeverityNumber.WARN,
-                    exception=e,
-                )
-                raise
+                    responses = []
+                    token = model_responses.set(responses)
+                    try:
+                        # The same patched `AgentRunner.run` serves the caller and the agent it runs as a tool.
+                        with invocation_scope():
+                            result = await original_agent_run(runner, starting_agent, input, **kwargs)
+                    finally:
+                        model_responses.reset(token)
+                    # Agent.as_tool shares context usage with its caller. Each run's raw
+                    # responses identify its own model usage without counting the other agent.
+                    if result.raw_responses:
+                        agent_span.set_attribute(
+                            "gen_ai.usage.input_tokens",
+                            sum(response.usage.input_tokens for response in result.raw_responses),
+                        )
+                        agent_span.set_attribute(
+                            "gen_ai.usage.output_tokens",
+                            sum(response.usage.output_tokens for response in result.raw_responses),
+                        )
+                    finish_reasons = []
+                    if responses:
+                        finish_reasons = [
+                            choice.finish_reason for choice in responses[-1].choices if choice.finish_reason is not None
+                        ]
+                        if finish_reasons:
+                            agent_span.set_attribute("gen_ai.response.finish_reasons", finish_reasons)
+                    output_message = {
+                        "role": "assistant",
+                        "parts": [{"type": "text", "content": str(result.final_output)}],
+                    }
+                    if len(finish_reasons) == 1:
+                        output_message["finish_reason"] = finish_reasons[0]
+                    agent_span.set_attribute("gen_ai.output.messages", [output_message])
+                except Exception as e:
+                    agent_span.set_status(StatusCode.ERROR, str(e))
+                    agent_span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
+                    reference_event_logger().emit(
+                        event_name="gen_ai.invoke_agent.exception",
+                        severity_number=SeverityNumber.WARN,
+                        exception=e,
+                    )
+                    raise
         return result
 
     caller = Agent(
@@ -772,7 +888,11 @@ async def run_agent_as_tool_delegation():
         patch.object(client.chat.completions, "create", _capture_create),
     ):
         result = await Runner.run(caller, input_text)
-    assert recorded_agents == ["assistant", "weather-specialist", "assistant"], recorded_agents
+    assert recorded_agents == [
+        ("assistant", "assistant"),
+        ("weather-specialist", "assistant"),
+        ("assistant", "assistant"),
+    ], recorded_agents
     print(f"    -> {str(result.final_output)[:60]}")
 
 
@@ -872,14 +992,14 @@ async def run_command_execution():
     try:
         for input_text, command in runs:
             allowed_command = command
-            with _agent_context(agent.name):
+            with agent_context(agent.name):
                 result = await Runner.run(
                     agent,
                     input_text,
                     run_config=RunConfig(sandbox=SandboxRunConfig(session=session)),
                 )
             print(f"    -> {str(result.final_output)[:60]}")
-        assert recorded_agents and set(recorded_agents) == {"command-agent"}, recorded_agents
+        assert recorded_agents and set(recorded_agents) == {("command-agent", "command-agent")}, recorded_agents
     finally:
         await session.shutdown()
 
@@ -960,45 +1080,45 @@ async def run_runner():
         }
         if is_root_invocation():
             attributes["gen_ai.agent.invocation.root"] = True
-        with (
-            _reference_tracer.start_as_current_span(
+        with agent_context(agent.name):
+            if main_agent := get_main_agent_name():
+                attributes["gen_ai.main_agent.name"] = main_agent
+            with _reference_tracer.start_as_current_span(
                 f"invoke_agent {agent.name}", attributes=attributes, record_exception=False
-            ) as span,
-            _agent_context(agent.name),
-        ):
-            try:
-                result = await original_run_single_turn(bindings=bindings, **kwargs)
-                span.set_attribute("gen_ai.usage.input_tokens", result.model_response.usage.input_tokens)
-                span.set_attribute("gen_ai.usage.output_tokens", result.model_response.usage.output_tokens)
-                parts = []
-                for item in result.model_response.output:
-                    if item.type == "message":
-                        parts.extend(
-                            {"type": "text", "content": content.text}
-                            for content in item.content
-                            if content.type == "output_text"
-                        )
-                    elif item.type == "function_call":
-                        parts.append(
-                            {
-                                "type": "tool_call",
-                                "id": item.call_id,
-                                "name": item.name,
-                                "arguments": json.loads(item.arguments or "{}"),
-                            }
-                        )
-                if parts:
-                    span.set_attribute("gen_ai.output.messages", [{"role": "assistant", "parts": parts}])
-                return result
-            except Exception as e:
-                span.set_status(StatusCode.ERROR, str(e))
-                span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
-                reference_event_logger().emit(
-                    event_name="gen_ai.invoke_agent.exception",
-                    severity_number=SeverityNumber.WARN,
-                    exception=e,
-                )
-                raise
+            ) as span:
+                try:
+                    result = await original_run_single_turn(bindings=bindings, **kwargs)
+                    span.set_attribute("gen_ai.usage.input_tokens", result.model_response.usage.input_tokens)
+                    span.set_attribute("gen_ai.usage.output_tokens", result.model_response.usage.output_tokens)
+                    parts = []
+                    for item in result.model_response.output:
+                        if item.type == "message":
+                            parts.extend(
+                                {"type": "text", "content": content.text}
+                                for content in item.content
+                                if content.type == "output_text"
+                            )
+                        elif item.type == "function_call":
+                            parts.append(
+                                {
+                                    "type": "tool_call",
+                                    "id": item.call_id,
+                                    "name": item.name,
+                                    "arguments": json.loads(item.arguments or "{}"),
+                                }
+                            )
+                    if parts:
+                        span.set_attribute("gen_ai.output.messages", [{"role": "assistant", "parts": parts}])
+                    return result
+                except Exception as e:
+                    span.set_status(StatusCode.ERROR, str(e))
+                    span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
+                    reference_event_logger().emit(
+                        event_name="gen_ai.invoke_agent.exception",
+                        severity_number=SeverityNumber.WARN,
+                        exception=e,
+                    )
+                    raise
 
     async def capture_create(*args, **kwargs):
         response = await original_create(*args, **kwargs)
@@ -1009,36 +1129,38 @@ async def run_runner():
 
     print("  [runner_run] multi-agent handoff via Runner.run (reference implementation)")
     # `Runner` is not itself an agent or a workflow, so its invocation is `invoke_runner`.
-    runner_span_attributes = {
-        "gen_ai.operation.name": "invoke_runner",
-    }
-    if is_root_invocation():
-        runner_span_attributes["gen_ai.agent.invocation.root"] = True
-    with (
-        _reference_tracer.start_as_current_span("invoke_runner", attributes=runner_span_attributes) as runner_span,
-        invocation_scope(),
-    ):
-        runner_span.set_attribute(
-            "gen_ai.input.messages", [{"role": "user", "parts": [{"type": "text", "content": input_text}]}]
-        )
-
+    # Seed Context with the configured starting agent so pre- and post-handoff turns share it as main agent.
+    with agent_context(agent_a.name):
+        runner_span_attributes: dict[str, str | bool] = {"gen_ai.operation.name": "invoke_runner"}
+        if main_agent := get_main_agent_name():
+            runner_span_attributes["gen_ai.main_agent.name"] = main_agent
+        if is_root_invocation():
+            runner_span_attributes["gen_ai.agent.invocation.root"] = True
         with (
-            patch.object(turn_resolution, "execute_handoffs", traced_execute_handoffs),
-            patch.object(agent_run, "run_single_turn", traced_run_single_turn),
-            patch.object(client.chat.completions, "create", capture_create),
+            _reference_tracer.start_as_current_span("invoke_runner", attributes=runner_span_attributes) as runner_span,
+            invocation_scope(),
         ):
-            result = await Runner.run(agent_a, input_text)
-        assert recorded_agents == ["agent-a", "agent-b"], recorded_agents
+            runner_span.set_attribute(
+                "gen_ai.input.messages", [{"role": "user", "parts": [{"type": "text", "content": input_text}]}]
+            )
 
-        if result.final_output:
-            output_messages = [
-                {
-                    "role": "assistant",
-                    "parts": [{"type": "text", "content": str(result.final_output)}],
-                }
-            ]
-            runner_span.set_attribute("gen_ai.output.messages", output_messages)
-        print(f"    -> {str(result.final_output)[:60]}")
+            with (
+                patch.object(turn_resolution, "execute_handoffs", traced_execute_handoffs),
+                patch.object(agent_run, "run_single_turn", traced_run_single_turn),
+                patch.object(client.chat.completions, "create", capture_create),
+            ):
+                result = await Runner.run(agent_a, input_text)
+            assert recorded_agents == [("agent-a", "agent-a"), ("agent-b", "agent-a")], recorded_agents
+
+            if result.final_output:
+                output_messages = [
+                    {
+                        "role": "assistant",
+                        "parts": [{"type": "text", "content": str(result.final_output)}],
+                    }
+                ]
+                runner_span.set_attribute("gen_ai.output.messages", output_messages)
+            print(f"    -> {str(result.final_output)[:60]}")
 
 
 async def run_agent_responses_and_streaming():
@@ -1063,18 +1185,34 @@ async def run_agent_responses_and_streaming():
     )
     print("  [streaming] streamed agent run (reference implementation)")
     await _emit_agent_span(client, streaming_agent, "Say hello in a short sentence.", stream=True)
-    assert recorded_agents == ["responses-agent", "streaming-agent"], recorded_agents
+    assert recorded_agents == [
+        ("responses-agent", "responses-agent"),
+        ("streaming-agent", "streaming-agent"),
+    ], recorded_agents
 
 
 def main():
     print("=== Reference Implementation: OpenAI Agents Reference Implementation ===")
 
     tp, lp, mp = setup_otel()
+    span_exporter = InMemorySpanExporter()
+    tp.add_span_processor(SimpleSpanProcessor(span_exporter))
 
     asyncio.run(run_agent())
     asyncio.run(run_tool_error_reference())
     asyncio.run(run_agent_error_reference())
+    delegation_start = len(span_exporter.get_finished_spans())
     asyncio.run(run_agent_as_tool_delegation())
+    delegation_chat_spans = [
+        span
+        for span in span_exporter.get_finished_spans()[delegation_start:]
+        if span.attributes and span.attributes.get("gen_ai.operation.name") == "chat"
+    ]
+    assert [span.attributes.get("gen_ai.main_agent.name") for span in delegation_chat_spans] == [
+        "assistant",
+        "assistant",
+        "assistant",
+    ]
     asyncio.run(run_command_execution())
     asyncio.run(run_runner())
     asyncio.run(run_agent_responses_and_streaming())

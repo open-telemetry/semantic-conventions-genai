@@ -56,6 +56,44 @@ def reference_meter(name: str = GENAI_REFERENCE_INSTRUMENTATION) -> metrics.Mete
 
 # Active invoke_* invocations, tracked independently of span recording.
 _INVOCATION_KEY = context.create_key("gen_ai.invocation")
+_AGENT_NAME_KEY = context.create_key("gen_ai.agent.name")
+_MAIN_AGENT_NAME_KEY = context.create_key("gen_ai.main_agent.name")
+
+
+def get_agent_name(ctx: context.Context | None = None) -> str | None:
+    """Return the active agent name from OpenTelemetry Context, if any."""
+    value = context.get_value(_AGENT_NAME_KEY, context=ctx)
+    return value if isinstance(value, str) else None
+
+
+def get_main_agent_name(ctx: context.Context | None = None) -> str | None:
+    """Return the top-level (main) agent name from OpenTelemetry Context, if any."""
+    value = context.get_value(_MAIN_AGENT_NAME_KEY, context=ctx)
+    return value if isinstance(value, str) else None
+
+
+def set_agent_name(agent_name: str | None, ctx: context.Context | None = None) -> context.Context:
+    """Return a Context with ``gen_ai.agent.name`` set or cleared.
+
+    If no main agent name is set yet and ``agent_name`` is non-empty, also
+    sets ``gen_ai.main_agent.name`` to it.
+    """
+    base = context.get_current() if ctx is None else ctx
+    normalized = agent_name or None
+    updated = context.set_value(_AGENT_NAME_KEY, normalized, context=base)
+    if normalized and get_main_agent_name(base) is None:
+        updated = context.set_value(_MAIN_AGENT_NAME_KEY, normalized, context=updated)
+    return updated
+
+
+@contextmanager
+def agent_context(agent_name: str | None):
+    """Attach the active agent name to Context."""
+    token = context.attach(set_agent_name(agent_name))
+    try:
+        yield
+    finally:
+        context.detach(token)
 
 
 @contextmanager
