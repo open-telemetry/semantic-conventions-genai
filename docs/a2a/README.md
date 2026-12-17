@@ -522,17 +522,9 @@ identifies the A2A method, so A2A instrumentation SHOULD NOT change it.
 
 **[1] `a2a.method.name`:** This attribute records the logical A2A operation name defined by the protocol. For example, `SendMessage` is the A2A operation name, while HTTP+JSON maps it to `POST /message:send`. See the A2A specification for [core operations](https://a2a-protocol.org/latest/specification/#31-core-operations) and [method mappings](https://a2a-protocol.org/latest/specification/#53-method-mapping-reference).
 
-**[2] `rpc.status_code`:** The following status codes SHOULD be considered errors:
-
-- `UNKNOWN`
-- `DEADLINE_EXCEEDED`
-- `UNIMPLEMENTED`
-- `INTERNAL`
-- `UNAVAILABLE`
-- `DATA_LOSS`
-
-Instrumentations MAY use additional context or provide configuration options to customize
-which status codes are considered errors.
+**[2] `rpc.status_code`:** Usually it represents an error code, but may also represent partial success, warning, or differentiate between various types of successful outcomes.
+The value MAY use a standardized string representation of a numeric status code, if one exists, instead of the numeric code. The value MAY be a synthetic status provided by the client library rather than returned by the remote service.
+Semantic conventions for individual RPC frameworks SHOULD document what `rpc.status_code` means in the context of that system and which values are considered to represent errors.
 
 **[3] `rpc.system.name`:** MUST be set to `grpc`.
 

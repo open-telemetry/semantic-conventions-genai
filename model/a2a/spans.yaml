@@ -149,18 +149,6 @@ span_refinements:
           The string representation of the [status code](https://github.com/grpc/grpc/blob/v1.75.0/doc/statuscodes.md)
           returned by the server.
         examples: ["OK", "DEADLINE_EXCEEDED", "UNAVAILABLE"]
-        note: |
-          The following status codes SHOULD be considered errors:
-
-          - `UNKNOWN`
-          - `DEADLINE_EXCEEDED`
-          - `UNIMPLEMENTED`
-          - `INTERNAL`
-          - `UNAVAILABLE`
-          - `DATA_LOSS`
-
-          Instrumentations MAY use additional context or provide configuration options to customize
-          which status codes are considered errors.
       - ref: error.type
         examples: ["UNKNOWN", "DEADLINE_EXCEEDED", "UNIMPLEMENTED", "INTERNAL", "UNAVAILABLE", "DATA_LOSS"]
       - ref: server.address
