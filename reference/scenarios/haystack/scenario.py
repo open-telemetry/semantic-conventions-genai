@@ -117,6 +117,7 @@ def run_workflow(document_store: InMemoryDocumentStore, query_text: str) -> None
     if is_root_invocation():
         span_attributes["gen_ai.agent.invocation.root"] = True
     start_time = time.time_ns()
+    start_tick = time.perf_counter_ns()
     span = _reference_tracer.start_span("invoke_workflow", attributes=span_attributes, start_time=start_time)
     try:
         with use_span(span), invocation_scope():
@@ -127,9 +128,9 @@ def run_workflow(document_store: InMemoryDocumentStore, query_text: str) -> None
         span_attributes["error.type"] = error_type
         raise
     finally:
-        end_time = time.time_ns()
-        span.end(end_time=end_time)
-        _workflow_duration.record((end_time - start_time) / 1_000_000_000, span_attributes)
+        elapsed_ns = time.perf_counter_ns() - start_tick
+        span.end(end_time=start_time + elapsed_ns)
+        _workflow_duration.record(elapsed_ns / 1_000_000_000, span_attributes)
 
     prompt = result["prompt_builder"]["prompt"]
     assert prompt == f"Context: {SEATTLE_DOCUMENT}", prompt
