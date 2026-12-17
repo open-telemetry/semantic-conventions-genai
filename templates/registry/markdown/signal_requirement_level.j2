@@ -1,7 +1,8 @@
 {%- set signal_requirement_level_base_url = params.upstream_docs_base ~ "/docs/general/signal-requirement-level.md" -%}
-{% macro render(requirement_level) -%}
-{%- set level = requirement_level | default("recommended", true) -%}
-{%- if level == "opt_in" -%}
+{#- Spans and metrics: `Opt-In` when the signal sets `annotations.advisory.opt_in`. -#}
+{% macro render(signal) -%}
+{%- set advisory = (signal.annotations or {}).advisory or {} -%}
+{%- if advisory.opt_in -%}
 **Requirement level:** [Opt-In]({{ signal_requirement_level_base_url }}).
 {%- else -%}
 **Requirement level:** [Recommended]({{ signal_requirement_level_base_url }}).
