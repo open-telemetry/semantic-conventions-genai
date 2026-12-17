@@ -8,9 +8,8 @@ boundaries.
 The chat clients still call the mock server through the OpenAI SDK. Model-call
 spans and duration belong to the [OpenAI scenario](../openai/README.md).
 
-The weather tool returns a structured forecast that the scenario records as
-`gen_ai.tool.call.result`. The skill tools return plain text, so their spans
-omit this attribute, which only accepts objects.
+The SDK returns tool results as a list of content items, which the scenario
+records in `parts` of `gen_ai.tool.call.result`.
 
 | Operation | Should be instrumented here | Status |
 | --- | --- | --- |

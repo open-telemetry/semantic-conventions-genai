@@ -145,10 +145,12 @@ def _patch_automatic_function_calling():
                     single.candidates[0].content.parts = [part]
                     result_parts = original(single, function_map)
                     for result_part in result_parts:
+                        # The SDK wraps what the tool returns in {"result": ...}, or {"error": str(e)} when it raises.
                         func_response = result_part.function_response.response
-                        tool_span.set_attribute("gen_ai.tool.call.result", {"output": func_response})
-                        # The SDK catches tool exceptions and returns them as {"error": str(e)}.
-                        if isinstance(func_response, dict) and "error" in func_response:
+                        if "result" in func_response:
+                            tool_span.set_attribute("gen_ai.tool.call.result", {"value": func_response["result"]})
+                        else:
+                            tool_span.set_attribute("gen_ai.tool.call.result", {"value": func_response})
                             tool_span.set_attribute("error.type", "_OTHER")
                             tool_span.set_status(StatusCode.ERROR)
                     parts.extend(result_parts)

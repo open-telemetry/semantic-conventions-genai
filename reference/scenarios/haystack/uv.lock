@@ -306,7 +306,7 @@ wheels = [
 
 [[package]]
 name = "haystack-ai"
-version = "3.5.0"
+version = "3.6.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
@@ -324,14 +324,15 @@ dependencies = [
     { name = "openai" },
     { name = "posthog" },
     { name = "pydantic" },
+    { name = "pydantic-core" },
     { name = "python-dateutil" },
     { name = "pyyaml" },
     { name = "tenacity" },
     { name = "tqdm" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/65/8d/84d94814e67679323a09a148a599d08fd92f10a436a10ecd0ec9b4f5c6a5/haystack_ai-3.5.0.tar.gz", hash = "sha256:afa27213cfa06ddf2283d06cf98e0c66c1f9500ba30196cf67c5b37612d22df5", size = 570805, upload-time = "2026-11-10T12:34:33.741Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/83/b8/d5f324009b16e10aa8d201c4feb36a6ee0d39a1668b11b00cce406df8737/haystack_ai-3.6.0.tar.gz", hash = "sha256:b4afa30e7549801096fd36f8b8ddae5eba8305b5926aa34c2aa1d65fdf1cf6dd", size = 594892, upload-time = "2026-12-10T15:04:30.31Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ac/5f/96d140d9748fe6a85321f49b02b68f7791834e8a033babb369f748a77d54/haystack_ai-3.5.0-py3-none-any.whl", hash = "sha256:b0328db32cc7e33867296127afa501b47d20a88b22713c6b33338004f3eeb06c", size = 785673, upload-time = "2026-11-10T12:34:32.015Z" },
+    { url = "https://files.pythonhosted.org/packages/11/2e/d0562b8546e292970717a26bd7378abc266af0e625db261ca2ccbc04ce81/haystack_ai-3.6.0-py3-none-any.whl", hash = "sha256:a560eaf688ca17a84fe1a987c44f002c92cd87267176c6dacbf0f93ae680279f", size = 814022, upload-time = "2026-12-10T15:04:28.222Z" },
 ]
 
 [[package]]
@@ -346,7 +347,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "genai-reference-shared", editable = "../../shared" },
-    { name = "haystack-ai", specifier = "==3.5.0" },
+    { name = "haystack-ai", specifier = "==3.6.0" },
 ]
 
 [[package]]
