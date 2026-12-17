@@ -20,8 +20,11 @@ first — it covers the CLA, Code of Conduct, and other prerequisites.
 
 ```text
 ├── docs
-│   ├── gen-ai/            # hand-written docs with embedded generated tables
-│   └── registry/          # auto-generated attribute registry pages
+│   ├── README.md          # hand-written: entry point and cross-cutting guidance
+│   └── <namespace>/       # e.g. gen-ai, mcp, openai
+│       ├── README.md      # hand-written: namespace overview, provider-specific conventions
+│       ├── <operation>.md # hand-written: operation docs with generated index tables
+│       └── registry/      # auto-generated signal and attribute registry pages
 ├── model
 │   └── <namespace>/       # e.g. gen-ai, mcp, openai
 │       ├── registry.yaml  # attribute definitions
@@ -49,7 +52,7 @@ After updating the YAML, run:
 make generate-all
 ```
 
-This regenerates the attribute registry pages under `docs/registry/`,
+This regenerates the registry pages under `docs/<namespace>/registry/`,
 refreshes the generated tables embedded in the hand-written docs under
 `docs/gen-ai/` and regenerates the status reports.
 
@@ -84,10 +87,8 @@ Add a Towncrier fragment under [changelog.d/](changelog.d/) for any change to
 the conventions that a consumer would care about. Editorial changes - typos,
 pure rewording, and repo tooling - don't need an entry.
 
-Use a filename of `<pr-number>.<type>.md` once the pull request number is
-known, or `+.<type>.md` before then. Add a numeric counter before `.md` when
-one pull request needs multiple fragments of the same type. See
-[changelog.d/README.md](changelog.d/README.md) for the supported types.
+See [changelog.d/README.md](changelog.d/README.md) for filenames and
+supported types.
 
 ## Keep PRs small
 
@@ -120,6 +121,7 @@ For more information about the maintainer role, see the [community repository](h
 ### Approvers
 
 - [Aaron Abbott](https://github.com/aabmass), Google
+- [Aditya Reddy](https://github.com/adityareddy-dev), Independent
 - [Alex Hall](https://github.com/alexmojaki), Pydantic
 - [Ankit Singhal](https://github.com/singankit), Microsoft
 - [Dylan Russell](https://github.com/DylanRussell), Google

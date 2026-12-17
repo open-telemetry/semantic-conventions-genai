@@ -9,6 +9,7 @@ from langchain_core.tools import StructuredTool, ToolException, tool
 from opentelemetry._logs import SeverityNumber
 from opentelemetry.trace import StatusCode
 from reference_shared import (
+    deserialize_tool_result,
     flush_and_shutdown,
     invocation_scope,
     is_root_invocation,
@@ -206,9 +207,8 @@ def run_plan_and_execute_reference():
 
     # langchain-experimental's LLMPlanner has no library-owned agent identity
     # or name (no .id, no .name) -- the planner is a thin wrapper over an
-    # LLMChain. Per evaluate-reference rubric, omit gen_ai.agent.id /
-    # gen_ai.agent.name rather than emitting opaque object addresses or the
-    # implementation class name.
+    # LLMChain. Omit gen_ai.agent.id / gen_ai.agent.name rather than emitting
+    # opaque object addresses or the implementation class name.
     with _reference_tracer.start_as_current_span("plan") as plan_span:
         plan_span.set_attribute("gen_ai.operation.name", "plan")
         plan = planner.plan(inputs={"input": planner_input})
@@ -264,8 +264,8 @@ def run_execute_tool_reference(lc_tool):
             tool_span.set_attribute("gen_ai.tool.call.id", tool_call["id"])
             tool_span.set_attribute("gen_ai.tool.call.arguments", tool_call["args"])
             tool_message = lc_tool.invoke(tool_call)
-            # TODO: Determine how to represent this string result in the object-only schema.
-            tool_span.set_attribute("gen_ai.tool.call.result", tool_message.content)
+            result = deserialize_tool_result(tool_message.content)
+            tool_span.set_attribute("gen_ai.tool.call.result", {"value": result})
             if tool_message.status == "error":
                 # ToolMessage has no error code.
                 tool_span.set_attribute("error.type", "_OTHER")
@@ -325,8 +325,8 @@ def run_command_execution_reference():
                 exit_code = tool_message.artifact.get("exit_code")
                 if exit_code is not None:
                     tool_span.set_attribute("process.exit.code", exit_code)
-                # TODO: Determine how to represent this string result in the object-only schema.
-                tool_span.set_attribute("gen_ai.tool.call.result", tool_message.content)
+                result = deserialize_tool_result(tool_message.content)
+                tool_span.set_attribute("gen_ai.tool.call.result", {"value": result})
                 return tool_message
             except Exception as e:
                 tool_span.set_status(StatusCode.ERROR, str(e))
