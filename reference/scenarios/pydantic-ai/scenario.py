@@ -394,6 +394,85 @@ def _run_approval_case(label, outcomes, model_supplies_ids, decision_ids, resume
         )
 
 
+def _run_repeated_dispatch_case():
+    """One decision evaluation, the same call dispatched twice.
+
+    The caller approves the deferred call once (one decision event), then
+    drives the dispatch twice from the same pre-execution history with the
+    same approval artifact — the second drive is a retry that relies on the
+    earlier decision, so no second decision is evaluated or recorded. Both
+    execute_tool spans carry the one decision's id.
+    """
+    from opentelemetry import trace
+    from pydantic_ai import DeferredToolRequests, DeferredToolResults, ToolApproved
+
+    label = "retry_reused_decision_repeated_dispatch"
+    print(f"  [authorization_decision] {label}")
+    decision_id = "decision_reused"
+    call_id = f"{label}_call_0"
+    agent = _approval_agent([call_id])
+    agent_span = _reference_tracer.start_span(
+        "invoke_agent weather_agent",
+        attributes={
+            "gen_ai.operation.name": "invoke_agent",
+            "gen_ai.agent.name": "weather_agent",
+        },
+    )
+    tool_records_before = len(_TOOL_SPAN_RECORDS)
+    decision_records_before = len(_DECISION_RECORDS)
+    with trace.use_span(agent_span, end_on_exit=False):
+        result = agent.run_sync("What's the weather?")
+        assert isinstance(result.output, DeferredToolRequests)
+        assert len(result.output.approvals) == 1
+        call = result.output.approvals[0]
+        location = call.args["location"]
+        _DECISION_BY_LOCATION[location] = decision_id
+        _MODEL_SUPPLIES_CALL_ID[location] = True
+        assert call.tool_call_id == call_id
+        _emit_decision(decision_id, "approved", call.tool_call_id, True)
+        message_history = result.all_messages()
+        approvals = {call.tool_call_id: ToolApproved()}
+        # Dispatch the approved call twice from the same history with the
+        # same approval: the retry reuses the decision, so this loop must
+        # not evaluate or record another decision.
+        for _ in range(2):
+            agent.run_sync(
+                message_history=list(message_history),
+                deferred_tool_results=DeferredToolResults(approvals=approvals),
+            )
+    agent_span.end()
+    new_records = _TOOL_SPAN_RECORDS[tool_records_before:]
+    assert len(new_records) == 2
+    assert all(record["trace_id"] == agent_span.get_span_context().trace_id for record in new_records)
+    assert all(record["parent_span_id"] == agent_span.get_span_context().span_id for record in new_records)
+    new_decisions = _DECISION_RECORDS[decision_records_before:]
+    assert len(new_decisions) == 1
+    assert new_decisions[0]["gen_ai.authorization.decision.id"] == decision_id
+    _assert_exact_decision_join(new_records, [(decision_id, call_id), (decision_id, call_id)])
+
+
+def _run_fresh_evaluation_case():
+    """The same request evaluated twice: two decisions, two dispatches.
+
+    Each run defers, is decided on its own (a new decision event with a new
+    id) and then dispatches, so each execute_tool span carries the id of the
+    evaluation that authorized that dispatch — the contrast to the
+    repeated-dispatch case above.
+    """
+    print("  [authorization_decision] retry_fresh_evaluation")
+    tool_records_before = len(_TOOL_SPAN_RECORDS)
+    decision_records_before = len(_DECISION_RECORDS)
+    _run_approval_case("retry_fresh_evaluation_first", ["approved"], [True], ["decision_r1"])
+    _run_approval_case("retry_fresh_evaluation_second", ["approved"], [True], ["decision_r2"])
+    new_decisions = _DECISION_RECORDS[decision_records_before:]
+    assert [r["gen_ai.authorization.decision.id"] for r in new_decisions] == ["decision_r1", "decision_r2"]
+    new_records = _TOOL_SPAN_RECORDS[tool_records_before:]
+    assert [r["attributes"]["gen_ai.authorization.decision.id"] for r in new_records] == [
+        "decision_r1",
+        "decision_r2",
+    ]
+
+
 def run_authorization_decisions():
     """Scenario: authorization decisions on tool calls (deferred approval)."""
     _check_exact_join_rejects_mismatches()
@@ -414,13 +493,12 @@ def run_authorization_decisions():
         [False, True],
         ["decision_p1", "decision_p2"],
     )
-    # Retry of the same request with a newly evaluated decision.
-    _run_approval_case("retry_new_decision_first", ["approved"], [True], ["decision_r1"])
-    _run_approval_case("retry_new_decision_second", ["approved"], [True], ["decision_r2"])
-    # Retry reusing the prior decision id: both dispatches carry the same id,
-    # which is exactly what a checker cannot tell apart from one decision.
-    _run_approval_case("retry_reused_decision_first", ["approved"], [True], ["decision_reused"])
-    _run_approval_case("retry_reused_decision_second", ["approved"], [True], ["decision_reused"])
+    # Retry of the same request after a fresh evaluation: two decision
+    # evaluations, each dispatch carrying its own decision's id.
+    _run_fresh_evaluation_case()
+    # Retry relying on the same authorization: one decision evaluation, the
+    # call dispatched twice, both execute_tool spans carrying the same id.
+    _run_repeated_dispatch_case()
     # Async approval that completes after the agent span has ended.
     _run_approval_case("async_after_agent_span", ["approved"], [True], ["decision_async"], decide_after_span_end=True)
     # Approved decision with no subsequent execution: event only.
