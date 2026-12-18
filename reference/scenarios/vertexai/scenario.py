@@ -215,6 +215,11 @@ def run_chat():
 
     print("  [chat] basic chat completion via Vertex AI (reference implementation)")
     request_model = "gemini-2.0-flash"
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        warnings.simplefilter("ignore", UserWarning)
+        model = GenerativeModel(request_model)
+    prompt_text = "Say hello."
     span_attributes = {
         "gen_ai.operation.name": "chat",
         "gen_ai.provider.name": "gcp.vertex_ai",
@@ -227,8 +232,6 @@ def run_chat():
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", DeprecationWarning)
             warnings.simplefilter("ignore", UserWarning)
-            model = GenerativeModel(request_model)
-            prompt_text = "Say hello."
             response = model.generate_content(prompt_text)
         response_model = response.to_dict().get("model_version")
         response_id = response.to_dict().get("response_id")
@@ -285,6 +288,12 @@ def run_chat_tool_call():
         return f"Sunny in {location}"
 
     tool = Tool(function_declarations=[CallableFunctionDeclaration.from_func(get_weather)])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        warnings.simplefilter("ignore", UserWarning)
+        model = GenerativeModel(request_model)
+        responder = AutomaticFunctionCallingResponder(max_automatic_function_calls=1)
+        chat = model.start_chat(responder=responder)
     span_attributes_2 = {
         "gen_ai.operation.name": "chat",
         "gen_ai.provider.name": "gcp.vertex_ai",
@@ -315,8 +324,6 @@ def run_chat_tool_call():
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", DeprecationWarning)
             warnings.simplefilter("ignore", UserWarning)
-            model = GenerativeModel(request_model)
-            chat = model.start_chat(responder=AutomaticFunctionCallingResponder(max_automatic_function_calls=1))
             response = chat.send_message(
                 "What's the weather in Seattle?",
                 tools=[tool],
@@ -370,6 +377,15 @@ def run_chat_multimodal():
     request_model = "gemini-2.0-flash"
     # Payload bytes are ignored by the mock, which only inspects the MIME type.
     blob = b"\x00" * 16
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        warnings.simplefilter("ignore", UserWarning)
+        model = GenerativeModel(request_model)
+    contents = [
+        "Summarize the attached media.",
+        Part.from_data(data=blob, mime_type="image/png"),
+        Part.from_data(data=blob, mime_type="audio/wav"),
+    ]
     span_attributes = {
         "gen_ai.operation.name": "chat",
         "gen_ai.provider.name": "gcp.vertex_ai",
@@ -382,14 +398,7 @@ def run_chat_multimodal():
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", DeprecationWarning)
             warnings.simplefilter("ignore", UserWarning)
-            model = GenerativeModel(request_model)
-            response = model.generate_content(
-                [
-                    "Summarize the attached media.",
-                    Part.from_data(data=blob, mime_type="image/png"),
-                    Part.from_data(data=blob, mime_type="audio/wav"),
-                ]
-            )
+            response = model.generate_content(contents)
         response_model = response.to_dict().get("model_version")
         response_id = response.to_dict().get("response_id")
         if response_id:
@@ -434,6 +443,12 @@ def run_chat_streaming():
 
     print("  [chat_streaming] streaming chat completion via Vertex AI (reference implementation)")
     request_model = "gemini-2.0-flash"
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        warnings.simplefilter("ignore", UserWarning)
+        model = GenerativeModel(request_model)
+    text = ""
+    last_chunk = None
     span_attributes_3 = {
         "gen_ai.operation.name": "chat",
         "gen_ai.provider.name": "gcp.vertex_ai",
@@ -446,9 +461,6 @@ def run_chat_streaming():
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", DeprecationWarning)
             warnings.simplefilter("ignore", UserWarning)
-            model = GenerativeModel(request_model)
-            text = ""
-            last_chunk = None
             for chunk in model.generate_content("Tell me a joke.", stream=True):
                 text += chunk.text
                 last_chunk = chunk
