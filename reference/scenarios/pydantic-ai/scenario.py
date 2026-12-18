@@ -209,12 +209,29 @@ def _start_invocation_span(parent_context=None):
     )
     _AGENT_SPAN_RECORDS.append(
         {
+            "span": span,
             "trace_id": span.get_span_context().trace_id,
             "span_id": span.get_span_context().span_id,
             "parent_span_id": span.parent.span_id if span.parent is not None else None,
         }
     )
     return span
+
+
+def _record_invocation_usage(span, result):
+    """Copy the run's reported usage onto its invocation span.
+
+    The scripted FunctionModel fills estimated usage into every response
+    it returns — its request() estimates usage whenever the scripted
+    response carries none — so each run_sync result reports input and
+    output counts for that invocation's own model calls. This is the
+    same source the base tool-calling case records from; the counts are
+    available and must not be waived as unreported.
+    """
+    usage = result.usage
+    if usage.total_tokens:
+        span.set_attribute("gen_ai.usage.input_tokens", usage.input_tokens)
+        span.set_attribute("gen_ai.usage.output_tokens", usage.output_tokens)
 
 
 def _assert_invocation_spans(agent_spans_before, first_span, dispatch_spans):
@@ -234,6 +251,15 @@ def _assert_invocation_spans(agent_spans_before, first_span, dispatch_spans):
     assert new_spans[0]["parent_span_id"] is None
     for record in new_spans[1:]:
         assert record["parent_span_id"] == first_span.get_span_context().span_id
+    # Every invocation span records the attributes spans.yaml and the
+    # run results make available: the root-invocation marker (no
+    # invocation here is nested inside another active one) and the
+    # usage counts the model reported for that invocation.
+    for record in new_spans:
+        attributes = record["span"].attributes or {}
+        assert attributes.get("gen_ai.agent.invocation.root") is True
+        assert attributes.get("gen_ai.usage.input_tokens") is not None
+        assert attributes.get("gen_ai.usage.output_tokens") is not None
 
 
 def _emit_decision(decision_id, outcome, tool_call_id, model_supplies_id):
@@ -408,6 +434,7 @@ def _run_approval_case(
     try:
         with trace.use_span(first_span, end_on_exit=False):
             result = agent.run_sync("What's the weather?")
+            _record_invocation_usage(first_span, result)
     finally:
         first_span.end()
     assert isinstance(result.output, DeferredToolRequests)
@@ -435,10 +462,11 @@ def _run_approval_case(
         dispatch_span = _start_invocation_span(parent_context=trace.set_span_in_context(first_span))
         try:
             with trace.use_span(dispatch_span, end_on_exit=False):
-                agent.run_sync(
+                resumed = agent.run_sync(
                     message_history=message_history,
                     deferred_tool_results=DeferredToolResults(approvals=approvals),
                 )
+                _record_invocation_usage(dispatch_span, resumed)
         finally:
             dispatch_span.end()
     if decide_after_span_end:
@@ -452,10 +480,11 @@ def _run_approval_case(
                 dispatch_span = _start_invocation_span()
                 try:
                     with trace.use_span(dispatch_span, end_on_exit=False):
-                        agent.run_sync(
+                        resumed = agent.run_sync(
                             message_history=message_history,
                             deferred_tool_results=DeferredToolResults(approvals=approvals),
                         )
+                        _record_invocation_usage(dispatch_span, resumed)
                 finally:
                     dispatch_span.end()
         finally:
@@ -519,6 +548,7 @@ def _run_repeated_dispatch_case():
     try:
         with trace.use_span(first_span, end_on_exit=False):
             result = agent.run_sync("What's the weather?")
+            _record_invocation_usage(first_span, result)
     finally:
         first_span.end()
     assert isinstance(result.output, DeferredToolRequests)
@@ -544,10 +574,11 @@ def _run_repeated_dispatch_case():
         dispatch_spans.append(dispatch_span)
         try:
             with trace.use_span(dispatch_span, end_on_exit=False):
-                agent.run_sync(
+                dispatched = agent.run_sync(
                     message_history=list(message_history),
                     deferred_tool_results=DeferredToolResults(approvals=approvals),
                 )
+                _record_invocation_usage(dispatch_span, dispatched)
         finally:
             dispatch_span.end()
     _assert_invocation_spans(agent_spans_before, first_span, dispatch_spans)
