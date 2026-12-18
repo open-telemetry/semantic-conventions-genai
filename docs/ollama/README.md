@@ -163,7 +163,7 @@ other attributes follow the base span conventions.
 
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)
 
-Semantic Conventions for [Ollama](https://ollama.com/) client spans extend and override the semantic conventions for [Gen AI Spans](gen-ai-spans.md).
+Semantic Conventions for [Ollama](https://ollama.com/) client spans extend and override the semantic conventions for [Client Inference](/docs/gen-ai/client-inference.md).
 
 `gen_ai.provider.name` MUST be set to `"ollama"` and SHOULD be provided **at span creation time**.
 
@@ -618,7 +618,7 @@ reported following their own conventions.
 
 **Status:** ![Development](https://img.shields.io/badge/-development-blue)
 
-Semantic Conventions for [Ollama](https://ollama.com/) embeddings operations extend and override the semantic conventions for [Gen AI Spans](gen-ai-spans.md).
+Semantic Conventions for [Ollama](https://ollama.com/) embeddings operations extend and override the semantic conventions for [Client Embeddings](/docs/gen-ai/client-embeddings.md).
 
 `gen_ai.provider.name` MUST be set to `"ollama"` and SHOULD be provided **at span creation time**.
 
