@@ -1,1 +1,0 @@
-Instrumentations SHOULD NOT record encrypted or redacted reasoning in the `content` of a reasoning part, and MAY record a reasoning part without `content` when a provider returns only encrypted reasoning.
