@@ -26,7 +26,7 @@ linkTitle: Model Context Protocol
 
 [Model Context Protocol](https://github.com/modelcontextprotocol/modelcontextprotocol) (MCP) is based on JSON RPC.
 
-When instrumenting MCP calls, it's RECOMMENDED to follow MCP conventions instead of [RPC semantic conventions](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/rpc/README.md)
+When instrumenting MCP calls, it's RECOMMENDED to follow MCP conventions instead of [RPC semantic conventions](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/rpc/README.md)
 since MCP spans and metrics provide domain-specific context and record details
 that are not covered by the RPC conventions such as message exchanges within streaming calls.
 
@@ -168,7 +168,7 @@ MCP transport.
 | Custom: websockets                            | `tcp` (or another applicable protocol) | `websocket`                       |
 | Custom: [gRPC][grpc-conventions]               | `tcp` (or another applicable protocol) | `http`                            |
 
-[grpc-conventions]: https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/rpc/grpc.md
+[grpc-conventions]: https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/rpc/grpc.md
 
 Note: Applications may enable instrumentation for the underlying application protocol
 like HTTP (when applicable) alongside MCP instrumentation to capture additional
