@@ -1,0 +1,1 @@
+Clarify that `gen_ai.usage.input_tokens` and `gen_ai.usage.output_tokens` on `gen_ai.invoke_agent.internal` should include only the inference calls the invocation itself issued, not usage from nested invocations.

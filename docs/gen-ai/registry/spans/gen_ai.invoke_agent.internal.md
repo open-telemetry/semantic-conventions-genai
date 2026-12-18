@@ -49,6 +49,11 @@ to delegate to a sub-agent) rather than a user-facing entry point. Workflows def
 application SHOULD be reported even when nested, for example a sub-graph invoked as a node
 of another graph.
 
+`gen_ai.usage.input_tokens` and `gen_ai.usage.output_tokens` SHOULD include only the
+inference calls the invocation itself issued. Nested invocations (for example, sub-agents,
+transferred-to agents, or agents used as tools) report their own usage on their own spans,
+so that each token is counted exactly once across the call tree.
+
 **Span name:** MUST follow the overall [guidelines for span names](https://opentelemetry.io/docs/specs/otel/trace/api/#span). It SHOULD be the first of the following for which all attributes are available:
 
 1. `{gen_ai.operation.name} {gen_ai.agent.name}`
