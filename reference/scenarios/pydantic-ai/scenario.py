@@ -367,6 +367,10 @@ def _approval_agent(call_ids, locations=None):
             "gen_ai.operation.name": "execute_tool",
             "gen_ai.tool.name": "get_weather",
             "gen_ai.tool.type": "function",
+            # The tool description is available (it is this function's
+            # docstring, the same source the base case records from), so
+            # the Recommended-if-available attribute is recorded here too.
+            "gen_ai.tool.description": get_weather.__doc__ or "",
         }
         if ctx.agent is not None and ctx.agent.name:
             attributes["gen_ai.agent.name"] = ctx.agent.name
