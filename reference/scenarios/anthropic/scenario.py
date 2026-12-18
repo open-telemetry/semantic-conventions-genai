@@ -663,7 +663,9 @@ def run_chat_streaming_checks():
                 assert span.attributes["gen_ai.response.status_code"] == ("failed" if stream_error else "completed")
                 assert "gen_ai.response.status_reason" not in span.attributes
             (duration,) = _duration_points(reader)
-            assert duration.attributes.get("gen_ai.response.status_code") == span.attributes["gen_ai.response.status_code"]
+            assert (
+                duration.attributes.get("gen_ai.response.status_code") == span.attributes["gen_ai.response.status_code"]
+            )
             assert duration.attributes.get("gen_ai.response.status_reason") == span.attributes.get(
                 "gen_ai.response.status_reason"
             )
