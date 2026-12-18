@@ -174,15 +174,9 @@ def instrument_tool(function, *, find_skill=None):
 
         with TRACER.start_as_current_span(span_name, attributes=attributes) as span:
             result = await invoke(arguments=arguments, tool_call_id=tool_call_id, **kwargs)
-            if len(result) == 1 and result[0].type == "text" and (text := result[0].text):
-                # The SDK serializes structured tool results into a text item.
-                try:
-                    decoded = json.loads(text)
-                except json.JSONDecodeError:
-                    pass
-                else:
-                    if isinstance(decoded, dict):
-                        span.set_attribute("gen_ai.tool.call.result", decoded)
+            # The SDK returns tool results as a list of content items.
+            parts = message_parts(result)
+            span.set_attribute("gen_ai.tool.call.result", {"parts": parts} if parts else {"value": None})
             return result
 
     function.invoke = invoke_with_span
