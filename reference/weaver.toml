@@ -46,3 +46,6 @@ exclude_samples = [
   "process.runtime.name",
   "process.runtime.version",
 ]
+
+["live-check"]
+search_all_attributes = true

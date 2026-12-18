@@ -3,3 +3,6 @@
 [registry]
 include_unreferenced = true
 v2 = true
+
+["live-check"]
+search_all_attributes = true
