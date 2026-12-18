@@ -477,7 +477,9 @@ def run_chat_with_thinking_continuation(
     """
     import httpx2
 
-    print(f"  [chat] thinking block passed back as input, model={request_model}, display={display} (util-genai handler)")
+    print(
+        f"  [chat] thinking block passed back as input, model={request_model}, display={display} (util-genai handler)"
+    )
     request_max_tokens = 2048
     request_thinking = {"type": "enabled", "budget_tokens": 1024}
     if display is not None:
