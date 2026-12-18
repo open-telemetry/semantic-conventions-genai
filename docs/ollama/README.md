@@ -19,7 +19,7 @@ linkTitle: Ollama
 
 <!-- tocstop -->
 
-The Semantic Conventions for [Ollama](https://ollama.com/) extend and override the [GenAI Semantic Conventions](README.md).
+The Semantic Conventions for [Ollama](https://ollama.com/) extend and override the [GenAI Semantic Conventions](/docs/README.md).
 
 ## Overview
 
@@ -715,9 +715,9 @@ and SHOULD be provided **at span creation time** (if provided at all):
 
 Ollama-specific attributes capture request options and response metrics that are unique to
 the Ollama platform and have no generic GenAI equivalent. They are defined in the
-[Ollama attribute registry](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/registry/attributes/ollama.md) and recorded as refinements
-of the standard [GenAI client inference](client-inference.md) and
-[GenAI client embeddings](client-embeddings.md) span conventions when
+[Ollama attribute registry](/docs/ollama/registry/README.md) and recorded as refinements
+of the standard [GenAI client inference](/docs/gen-ai/client-inference.md) and
+[GenAI client embeddings](/docs/gen-ai/client-embeddings.md) span conventions when
 `gen_ai.provider.name` is `"ollama"`.
 
 - `ollama.request.base_url`: the base URL of the Ollama API endpoint, recorded without

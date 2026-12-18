@@ -5,7 +5,7 @@ span_refinements:
     ref: gen_ai.client.inference
     brief: >
       Semantic Conventions for [Ollama](https://ollama.com/) client spans extend
-      and override the semantic conventions for [Gen AI Spans](gen-ai-spans.md).
+      and override the semantic conventions for [Client Inference](/docs/gen-ai/client-inference.md).
     note: |
       `gen_ai.provider.name` MUST be set to `"ollama"` and SHOULD be provided **at span creation time**.
     stability: development
@@ -50,7 +50,7 @@ span_refinements:
     ref: gen_ai.client.embeddings
     brief: >
       Semantic Conventions for [Ollama](https://ollama.com/) embeddings operations
-      extend and override the semantic conventions for [Gen AI Spans](gen-ai-spans.md).
+      extend and override the semantic conventions for [Client Embeddings](/docs/gen-ai/client-embeddings.md).
     note: |
       `gen_ai.provider.name` MUST be set to `"ollama"` and SHOULD be provided **at span creation time**.
     stability: development
