@@ -64,7 +64,6 @@ attribute_groups:
 
 metrics:
   - name: gen_ai.client.operation.duration
-    requirement_level: recommended
     instrument: histogram
     unit: "s"
     brief: 'GenAI operation duration.'
@@ -102,7 +101,6 @@ metrics:
         requirement_level:
           conditionally_required: If the operation involves a call to a GenAI provider.
   - name: gen_ai.client.inference.duration
-    requirement_level: recommended
     instrument: histogram
     unit: "s"
     brief: 'GenAI client inference operation duration.'
@@ -125,7 +123,6 @@ metrics:
       - ref_group: metric_attributes.gen_ai.inference
       - ref_group: attributes.gen_ai.error
   - name: gen_ai.client.embeddings.duration
-    requirement_level: recommended
     instrument: histogram
     unit: "s"
     brief: 'GenAI client embeddings operation duration.'
@@ -148,7 +145,6 @@ metrics:
       - ref_group: attributes.gen_ai.address_and_port
       - ref_group: attributes.gen_ai.error
   - name: gen_ai.client.invoke_agent.duration
-    requirement_level: recommended
     instrument: histogram
     unit: "s"
     brief: 'GenAI client invoke agent operation duration.'
@@ -185,7 +181,6 @@ metrics:
         examples: ["invoke_agent"]
         note: SHOULD be `invoke_agent`.
   - name: gen_ai.client.inference.time_to_first_chunk
-    requirement_level: recommended
     instrument: histogram
     unit: "s"
     brief: 'Time from the start of a logical inference operation to the first chunk in its streaming response.'
@@ -204,7 +199,6 @@ metrics:
       - ref_group: metric_attributes.gen_ai
       - ref_group: metric_attributes.gen_ai.inference.streaming
   - name: gen_ai.client.inference.time_per_output_chunk
-    requirement_level: recommended
     instrument: histogram
     unit: "s"
     brief: >
@@ -226,7 +220,6 @@ metrics:
       - ref_group: metric_attributes.gen_ai
       - ref_group: metric_attributes.gen_ai.inference.streaming
   - name: gen_ai.server.request.duration
-    requirement_level: recommended
     instrument: histogram
     unit: "s"
     brief: 'Generative AI server request duration such as time-to-last byte or last output token.'
@@ -241,7 +234,6 @@ metrics:
       - ref_group: metric_attributes.gen_ai
       - ref_group: attributes.gen_ai.error
   - name: gen_ai.server.time_per_output_token
-    requirement_level: recommended
     instrument: histogram
     unit: "s"
     brief: 'Time per output token generated after the first token for successful responses.'
@@ -258,7 +250,6 @@ metrics:
     attributes:
       - ref_group: metric_attributes.gen_ai
   - name: gen_ai.server.time_to_first_token
-    requirement_level: recommended
     instrument: histogram
     unit: "s"
     brief: 'Time to generate first token for successful responses.'
@@ -274,7 +265,6 @@ metrics:
     attributes:
       - ref_group: metric_attributes.gen_ai
   - name: gen_ai.invoke_agent.duration
-    requirement_level: recommended
     annotations:
       markdown:
         operation: gen_ai.invoke_agent
@@ -380,7 +370,6 @@ metrics:
     attributes:
       - ref_group: metric_attributes.gen_ai.invoke_agent.calls
   - name: gen_ai.execute_tool.duration
-    requirement_level: recommended
     annotations:
       markdown:
         operation: gen_ai.execute_tool
@@ -402,7 +391,6 @@ metrics:
       - ref_group: attributes.gen_ai.execute_tool.error
       - ref_group: attributes.gen_ai.execute_tool.common
   - name: gen_ai.retrieval.duration
-    requirement_level: recommended
     annotations:
       markdown:
         operation: gen_ai.retrieval

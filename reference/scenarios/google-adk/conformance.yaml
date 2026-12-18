@@ -17,10 +17,6 @@ scenarios:
       - gen_ai.invoke_agent.inference_calls
       - gen_ai.invoke_agent.tool_calls
     expected_violations:
-      - id: missing_attribute
-        context:
-          attribute_key: process.exit.code
-        reason: Registry validation does not recognize this process attribute referenced by the command-tool refinement.
       - id: genai_span_name_format
         context:
           expected_form: execute_tool load_skill
