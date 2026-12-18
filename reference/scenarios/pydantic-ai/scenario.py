@@ -89,6 +89,7 @@ def run_tool_call():
         "gen_ai.operation.name": "invoke_agent",
         "gen_ai.request.model": request_model,
         "gen_ai.agent.name": agent_name,
+        "gen_ai.agent.invocation.root": True,
     }
     with _reference_tracer.start_as_current_span(
         "invoke_agent weather_agent", attributes=agent_span_attributes, record_exception=False
@@ -199,6 +200,11 @@ def _start_invocation_span(parent_context=None):
         attributes={
             "gen_ai.operation.name": "invoke_agent",
             "gen_ai.agent.name": "weather_agent",
+            # Every invocation here runs outside another active
+            # invocation — including resumed calls, whose originating
+            # invocation has already ended — so each is a root
+            # invocation in the spans.yaml sense.
+            "gen_ai.agent.invocation.root": True,
         },
     )
     _AGENT_SPAN_RECORDS.append(
