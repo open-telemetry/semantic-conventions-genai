@@ -27,7 +27,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from semconv_genai import MODEL_ROOT, SEMCONV_ROOT
+from semconv_genai import MODEL_ROOT, REFERENCE_ROOT, SEMCONV_ROOT
 from semconv_genai.versions import require_pin
 from semconv_genai.weaver import ensure_weaver, path_from_env
 
@@ -139,6 +139,8 @@ def run(directory: Path, *, report_only: bool, extra_args: list[str] | None = No
         str(directory),
         "--registry",
         str(MODEL_ROOT),
+        "--weaver-config",
+        str(REFERENCE_ROOT / "weaver.toml"),
     ]
     if report_only:
         command.append("--report-only")
