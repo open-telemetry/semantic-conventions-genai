@@ -496,28 +496,33 @@ def _run_approval_case(
         finally:
             otel_context.detach(token)
     _assert_invocation_spans(agent_spans_before, first_span, [dispatch_span] if dispatch_span is not None else [])
+    # The decision events are asserted for every case, including one that
+    # never resumes: an approved decision with no subsequent execution is
+    # still one decision evaluation with its own event, and a missing or
+    # misattributed event must fail the case even when no tool span is
+    # expected at all.
+    new_decisions = _DECISION_RECORDS[decision_records_before:]
+    actual_decisions = sorted(
+        (
+            record["gen_ai.authorization.decision.id"],
+            record["gen_ai.authorization.decision.outcome"],
+            record.get("gen_ai.tool.call.id"),
+        )
+        for record in new_decisions
+    )
+    expected_decisions = sorted(
+        (decision_id, outcome, call_id)
+        for outcome, decision_id, call_id in zip(outcomes, decision_ids, call_ids, strict=True)
+    )
+    assert actual_decisions == expected_decisions
+    for record in new_decisions:
+        if record.get("gen_ai.tool.call.id") is None:
+            assert "gen_ai.tool.call.id" not in record
     if resume:
         new_records = _TOOL_SPAN_RECORDS[tool_records_before:]
         assert len(new_records) == outcomes.count("approved")
         assert all(record["trace_id"] == first_span.get_span_context().trace_id for record in new_records)
         assert all(record["parent_span_id"] == dispatch_span.get_span_context().span_id for record in new_records)
-        new_decisions = _DECISION_RECORDS[decision_records_before:]
-        actual_decisions = sorted(
-            (
-                record["gen_ai.authorization.decision.id"],
-                record["gen_ai.authorization.decision.outcome"],
-                record.get("gen_ai.tool.call.id"),
-            )
-            for record in new_decisions
-        )
-        expected_decisions = sorted(
-            (decision_id, outcome, call_id)
-            for outcome, decision_id, call_id in zip(outcomes, decision_ids, call_ids, strict=True)
-        )
-        assert actual_decisions == expected_decisions
-        for record in new_decisions:
-            if record.get("gen_ai.tool.call.id") is None:
-                assert "gen_ai.tool.call.id" not in record
         _assert_exact_decision_join(
             new_records,
             [
