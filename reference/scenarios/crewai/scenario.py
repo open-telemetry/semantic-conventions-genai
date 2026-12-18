@@ -4,7 +4,6 @@ Exercises: agent task execution, agent planning (CrewPlanner)
 against a mock OpenAI server, with manual OTel spans.
 """
 
-import json
 import os
 from contextlib import contextmanager
 
@@ -19,11 +18,11 @@ _reference_tracer = reference_tracer()
 
 @contextmanager
 def _trace_tool_calls():
-    from crewai.tools.structured_tool import CrewStructuredTool
+    from crewai.tools.base_tool import Tool
 
-    original_invoke = CrewStructuredTool.invoke
+    original_run = Tool.run
 
-    def _invoke_tool_with_span(self, input, config=None, **kwargs):
+    def _run_tool_with_span(self, *args, **kwargs):
         tool_span_attributes = {
             "gen_ai.operation.name": "execute_tool",
             "gen_ai.tool.name": self.name,
@@ -34,10 +33,8 @@ def _trace_tool_calls():
             f"execute_tool {self.name}", attributes=tool_span_attributes, record_exception=False
         ) as tool_span:
             try:
-                tool_span.set_attribute(
-                    "gen_ai.tool.call.arguments", json.loads(input) if isinstance(input, str) else input
-                )
-                result = original_invoke(self, input, config=config, **kwargs)
+                tool_span.set_attribute("gen_ai.tool.call.arguments", kwargs)
+                result = original_run(self, *args, **kwargs)
                 tool_span.set_attribute("gen_ai.tool.call.result", {"value": result})
                 return result
             except Exception as e:
@@ -50,11 +47,11 @@ def _trace_tool_calls():
                 )
                 raise
 
-    CrewStructuredTool.invoke = _invoke_tool_with_span
+    Tool.run = _run_tool_with_span
     try:
         yield
     finally:
-        CrewStructuredTool.invoke = original_invoke
+        Tool.run = original_run
 
 
 def run_crew():

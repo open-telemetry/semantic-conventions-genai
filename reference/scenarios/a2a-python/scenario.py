@@ -377,15 +377,15 @@ async def run_message_stream_reference(card: a2a_types.AgentCard) -> None:
                     task_ids.add(event.artifact_update.task_id)
                     context_ids.add(event.artifact_update.context_id)
 
-            assert task_ids
-            assert task_states
-            assert context_ids
             if len(task_ids) == 1:
                 span.set_attribute("a2a.task.id", next(iter(task_ids)))
             if len(task_states) == 1:
                 span.set_attribute("a2a.task.state", next(iter(task_states)))
             if len(context_ids) == 1:
                 span.set_attribute("gen_ai.conversation.id", next(iter(context_ids)))
+    assert task_ids
+    assert task_states
+    assert context_ids
     print(f"    -> {event_count} events")
 
 

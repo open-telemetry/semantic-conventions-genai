@@ -5,8 +5,9 @@ which call tools and plan. It delegates the actual model call to the underlying
 LLM client, so it does **not** own inference — that belongs to the LLM library
 and is captured as a child span.
 
-Tool spans wrap `CrewStructuredTool.invoke` for both crew and standalone agent
-runs, rather than instrumenting application callbacks.
+Tool spans wrap `Tool.run`, which CrewAI calls for native function calls in
+both crew and standalone agent runs, rather than instrumenting application
+callbacks.
 
 | Operation | Should be instrumented here | Status |
 | --- | --- | --- |

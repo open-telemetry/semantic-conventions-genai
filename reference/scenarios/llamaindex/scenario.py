@@ -53,11 +53,9 @@ def run_agent_reference(llm):
     original_call_tool_with_selection = tool_calling.call_tool_with_selection
 
     def _call_tool_with_span(tool_call, tools, verbose=False):
-        tool = next(tool for tool in tools if tool.metadata.name == tool_call.tool_name)
         tool_span_attributes = {
             "gen_ai.operation.name": "execute_tool",
             "gen_ai.tool.name": tool_call.tool_name,
-            "gen_ai.tool.description": tool.metadata.description,
             "gen_ai.tool.type": "function",
         }
         with _reference_tracer.start_as_current_span(
@@ -68,6 +66,8 @@ def run_agent_reference(llm):
                     tool_span.set_attribute("gen_ai.tool.call.id", tool_call.tool_id)
                 tool_span.set_attribute("gen_ai.tool.call.arguments", tool_call.tool_kwargs)
                 result = original_call_tool_with_selection(tool_call, tools, verbose=verbose)
+                tool = next(tool for tool in reversed(tools) if tool.metadata.name == tool_call.tool_name)
+                tool_span.set_attribute("gen_ai.tool.description", tool.metadata.description)
                 tool_span.set_attribute("gen_ai.tool.call.result", {"value": result.raw_output})
                 if result.is_error and result.exception is not None:
                     tool_span.set_status(StatusCode.ERROR, str(result.exception))
