@@ -1270,7 +1270,7 @@ def run_chat_streaming_timing_checks():
                 elif end_reason:
                     expected_code = _CHAT_FINISH_REASON_MAP.get(end_reason, "_OTHER")
                 else:
-                    expected_code = None
+                    expected_code = "completed"
                 assert spans[0].attributes.get("gen_ai.response.status_code") == expected_code
                 assert spans[0].attributes.get("gen_ai.response.status_reason") == end_reason
             metric_attributes = dict(record_usage.call_args.args[1])

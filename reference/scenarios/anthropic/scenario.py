@@ -379,6 +379,84 @@ def run_chat_with_thinking_tokens(handler):
         run_chat(handler, client)
 
 
+def _duration_points(reader):
+    data = reader.get_metrics_data()
+    return [
+        point
+        for resource in data.resource_metrics
+        for scope in resource.scope_metrics
+        for metric in scope.metrics
+        if metric.name == "gen_ai.client.inference.duration"
+        for point in metric.data.data_points
+    ]
+
+
+def run_chat_with_refusal(handler):
+    """Scenario: the model refuses to answer.
+
+    The shared mock server never returns `refusal`, so a local transport does.
+    """
+    import httpx2
+
+    def respond(request):
+        assert request.url.path == "/v1/messages"
+        return httpx2.Response(
+            200,
+            json={
+                "id": "msg-refusal",
+                "type": "message",
+                "role": "assistant",
+                "model": "claude-sonnet-4-20250514",
+                "content": [{"type": "text", "text": "I can't help with that."}],
+                "stop_reason": "refusal",
+                "usage": {"input_tokens": 10, "output_tokens": 6},
+            },
+        )
+
+    with anthropic.Anthropic(
+        api_key="mock-key",
+        base_url=MOCK_BASE_URL,
+        max_retries=0,
+        http_client=httpx2.Client(transport=httpx2.MockTransport(respond)),
+    ) as client:
+        run_chat(handler, client)
+
+
+def run_chat_refusal_check():
+    """Check that a refusal is recorded as an error on the span and duration metric."""
+    from opentelemetry.sdk._logs import LoggerProvider
+    from opentelemetry.sdk.metrics import MeterProvider
+    from opentelemetry.sdk.metrics.export import InMemoryMetricReader
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.util.genai.handler import TelemetryHandler
+
+    exporter = InMemorySpanExporter()
+    tracer_provider = TracerProvider()
+    tracer_provider.add_span_processor(SimpleSpanProcessor(exporter))
+    reader = InMemoryMetricReader()
+    meter_provider = MeterProvider(metric_readers=[reader], views=[inference_duration_view()])
+    logger_provider = LoggerProvider()
+    try:
+        handler = TelemetryHandler(
+            tracer_provider=tracer_provider, meter_provider=meter_provider, logger_provider=logger_provider
+        )
+        run_chat_with_refusal(handler)
+        (span,) = exporter.get_finished_spans()
+        assert span.attributes["gen_ai.response.status_code"] == "refusal"
+        assert span.attributes["gen_ai.response.status_reason"] == "refusal"
+        assert span.attributes["error.type"] == "refusal"
+        assert span.status.status_code == StatusCode.ERROR
+        (duration,) = _duration_points(reader)
+        assert duration.attributes["gen_ai.response.status_code"] == "refusal"
+        assert duration.attributes["gen_ai.response.status_reason"] == "refusal"
+        assert duration.attributes["error.type"] == "refusal"
+    finally:
+        tracer_provider.shutdown()
+        meter_provider.shutdown()
+        logger_provider.shutdown()
+    print("    -> chat refusal check passed")
+
+
 def run_chat_streaming_close(handler, client, *, close_early=True):
     """Scenario: leave the Messages stream context after its first text delta."""
     print("  [chat_streaming_close] caller closes before the final message")
@@ -439,8 +517,13 @@ def run_chat_streaming_close(handler, client, *, close_early=True):
                 inv.attributes["gen_ai.response.status_reason"] = stop_reason
                 inv.metric_attributes["gen_ai.response.status_code"] = status_code
                 inv.metric_attributes["gen_ai.response.status_reason"] = stop_reason
-            elif stream.closed_early and stream.error is None:
-                status_code = "cancelled"
+            else:
+                if stream.error is not None:
+                    status_code = "failed"
+                elif stream.closed_early:
+                    status_code = "cancelled"
+                else:
+                    status_code = "completed"
                 inv.attributes["gen_ai.response.status_code"] = status_code
                 inv.metric_attributes["gen_ai.response.status_code"] = status_code
             if text:
@@ -458,6 +541,7 @@ def run_chat_streaming_checks():
     import httpx2
     from opentelemetry.sdk._logs import LoggerProvider
     from opentelemetry.sdk.metrics import MeterProvider
+    from opentelemetry.sdk.metrics.export import InMemoryMetricReader
     from opentelemetry.sdk.trace import TracerProvider
     from opentelemetry.sdk.trace.export import SimpleSpanProcessor
     from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
@@ -529,7 +613,8 @@ def run_chat_streaming_checks():
         exporter = InMemorySpanExporter()
         tracer_provider = TracerProvider()
         tracer_provider.add_span_processor(SimpleSpanProcessor(exporter))
-        meter_provider = MeterProvider()
+        reader = InMemoryMetricReader()
+        meter_provider = MeterProvider(metric_readers=[reader], views=[inference_duration_view()])
         logger_provider = LoggerProvider()
         try:
             handler = TelemetryHandler(
@@ -575,8 +660,14 @@ def run_chat_streaming_checks():
                 )
                 assert span.attributes["gen_ai.response.status_reason"] == stop_reason
             else:
-                assert "gen_ai.response.status_code" not in span.attributes
+                assert span.attributes["gen_ai.response.status_code"] == ("failed" if stream_error else "completed")
                 assert "gen_ai.response.status_reason" not in span.attributes
+            (duration,) = _duration_points(reader)
+            assert duration.attributes.get("gen_ai.response.status_code") == span.attributes["gen_ai.response.status_code"]
+            assert duration.attributes.get("gen_ai.response.status_reason") == span.attributes.get(
+                "gen_ai.response.status_reason"
+            )
+            assert duration.attributes.get("error.type") == span.attributes.get("error.type")
             assert span.attributes["gen_ai.request.max_tokens"] == 100
             if include_text:
                 assert span.attributes["gen_ai.response.time_to_first_chunk"] == 1.0
@@ -1218,6 +1309,7 @@ def main(*, caller_close=False):
 
     # Keep controlled-clock checks separate from the OTLP-exported reference run.
     run_chat_streaming_checks()
+    run_chat_refusal_check()
 
     os.environ["OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"] = "SPAN_AND_EVENT"
     os.environ["OTEL_INSTRUMENTATION_GENAI_EMIT_EVENT"] = "true"
@@ -1240,6 +1332,7 @@ def main(*, caller_close=False):
 
     run_chat(handler)
     run_chat_with_thinking_tokens(handler)
+    run_chat_with_refusal(handler)
     run_chat_with_tool_result(handler)
     run_compaction(handler)
     run_chat_with_document_input(handler)
