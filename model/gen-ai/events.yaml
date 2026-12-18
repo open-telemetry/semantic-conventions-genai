@@ -111,6 +111,64 @@ events:
           completion being evaluated. This attribute helps correlate the evaluation
           event with the corresponding operation when span id is not available.
 
+  - name: gen_ai.authorization.decision
+    requirement_level: recommended
+    brief: >
+      This log event captures an authorization decision for a tool call: whether
+      the call was approved or denied, and which call the decision governs.
+      One log event SHOULD be recorded per decision evaluation, correlated to
+      the nearest enclosing invoke agent span and timestamped at decision time.
+    note: >
+      If approval completes after that span has ended or in another process,
+      the log event SHOULD be emitted with the original trace context or a
+      link. A denied call may never get a tool span.
+
+      Each decision evaluation SHOULD record its own event with its own
+      `gen_ai.authorization.decision.id`. A dispatch that reuses an earlier
+      decision is not a new evaluation and records no new event: each
+      dispatched tool span records the identifier of the decision it relied
+      on, so a retry relying on the same decision carries the same identifier
+      on every dispatch, and only a fresh evaluation records a new event with
+      a new identifier. Matching identifiers alone cannot establish that a
+      changed request is still covered by the earlier decision. An approved
+      event does not by itself mean the tool executed. Pending, escalation,
+      and timeout states are not denied outcomes; this event covers final
+      `approved` or `denied` decisions only.
+
+      This event is correlation, not an audit log: sampled telemetry can drop
+      events. The durable decision record is written independently of
+      telemetry before dispatch, and the decision identifier joins this event
+      back to that record. Tool arguments and subject content are not carried
+      on this event.
+
+      Instrumentations SHOULD set the severity to INFO (severity number 9) when recording
+      this event.
+    stability: development
+    attributes:
+      - ref: gen_ai.authorization.decision.id
+        requirement_level: required
+      - ref: gen_ai.authorization.decision.outcome
+        requirement_level: required
+      - ref: gen_ai.tool.name
+        requirement_level: required
+      - ref: gen_ai.authorization.decider.type
+        requirement_level: required
+      - ref: gen_ai.tool.call.id
+        requirement_level:
+          conditionally_required: When the model or provider supplied one.
+      - ref: gen_ai.authorization.policy.id
+        requirement_level:
+          conditionally_required: When a policy was evaluated.
+      - ref: gen_ai.authorization.policy.version
+        requirement_level:
+          conditionally_required: When a policy was evaluated.
+      - ref: gen_ai.authorization.decision.reason
+        requirement_level: recommended
+      - ref: gen_ai.authorization.decider.reference
+        requirement_level: opt_in
+      - ref: gen_ai.authorization.request.version
+        requirement_level: opt_in
+
   - name: gen_ai.client.inference.exception
     brief: >
       This event represents an exception that caused a Generative AI client inference operation

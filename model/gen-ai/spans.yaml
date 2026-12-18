@@ -1017,6 +1017,8 @@ spans:
       - ref: gen_ai.tool.call.id
         requirement_level:
           conditionally_required: If and only if the model or provider supplied a tool call identifier.
+      - ref: gen_ai.authorization.decision.id
+        requirement_level: recommended
       - ref: gen_ai.tool.description
         requirement_level:
           recommended: If available.
