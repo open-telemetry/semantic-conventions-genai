@@ -311,7 +311,11 @@ def run_chat_streaming_reference(client):
             if status_reason is not None:
                 span.set_attribute("gen_ai.response.status_reason", status_reason)
                 duration_attributes["gen_ai.response.status_reason"] = status_reason
-            if not provider_stream_error and (status_code == "failed" or status_code == "refusal"):
+            if (
+                not provider_stream_error
+                and not stream_exception
+                and (status_code == "failed" or status_code == "refusal")
+            ):
                 error_type = status_reason or status_code
                 span.set_status(StatusCode.ERROR)
                 span.set_attribute("error.type", error_type)
