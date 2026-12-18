@@ -33,7 +33,6 @@ attribute_groups:
 
 spans:
   - type: mcp.client
-    requirement_level: recommended
     kind: client
     name:
       templates:
@@ -48,13 +47,13 @@ spans:
       or notification or by the MCP server when server initiates the operation.
       It covers the time to receive the response or ack from the peer.
 
-      **Span status**: refer to the [Recording Errors](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/recording-errors.md)
+      **Span status**: refer to the [Recording Errors](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/general/recording-errors.md)
       document for details on how to record span status. See also `rpc.status_code` attribute
       for the details on which values classify as errors.
 
       If the span status is set to `ERROR`, the status description SHOULD match the `JSONRPCError.message` if the message is available.
 
-      MCP tool call execution spans are compatible with GenAI [execute_tool spans](/docs/gen-ai/execute-tool.md#span-gen_aiexecute_tool).
+      MCP tool call execution spans are compatible with GenAI [execute_tool spans](/docs/gen-ai/registry/spans/gen_ai.execute_tool.md).
 
       If the MCP instrumentation can reliably detect that outer GenAI instrumentation
       is already tracing the tool execution, it SHOULD NOT create a separate span.
@@ -64,8 +63,11 @@ spans:
       option to enable it.
 
       Instrumentations SHOULD inject context into the request as described in
-      [context propagation](/docs/gen-ai/mcp.md#context-propagation).
+      [context propagation](/docs/mcp/README.md#context-propagation).
     stability: development
+    annotations:
+      markdown:
+        operation: mcp.client
     attributes:
       - ref_group: mcp.common.attributes
       - ref_group: mcp.network.protocol.attributes
@@ -74,7 +76,6 @@ spans:
       - ref_group: mcp.client.status.attributes
 
   - type: mcp.server
-    requirement_level: recommended
     kind: server
     name:
       templates:
@@ -88,15 +89,18 @@ spans:
       It's reported by the MCP server when client initiates the request
       (or notification) or by the MCP client when server initiates the operation.
 
-      **Span status**: refer to the [Recording Errors](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/recording-errors.md)
+      **Span status**: refer to the [Recording Errors](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/general/recording-errors.md)
       document for details on how to record span status. See also `rpc.status_code` attribute
       for the details on which values classify as errors.
 
       If the span status is set to `ERROR`, the status description SHOULD match the `JSONRPCError.message` if the message is available.
 
       Instrumentations SHOULD use the context extracted from the request as the parent
-      as described in [context propagation](/docs/gen-ai/mcp.md#context-propagation).
+      as described in [context propagation](/docs/mcp/README.md#context-propagation).
     stability: development
+    annotations:
+      markdown:
+        operation: mcp.server
     attributes:
       - ref_group: mcp.common.attributes
       - ref_group: mcp.network.protocol.attributes

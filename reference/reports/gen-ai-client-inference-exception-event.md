@@ -1,6 +1,6 @@
 # Client Inference Exception Event
 
-> **[Semantic Convention](../../docs/gen-ai/client-inference.md#event-gen_aiclientinferenceexception)**
+> **[Semantic Convention](../../docs/gen-ai/registry/events/gen_ai.client.inference.exception.md)**
 
 ## Conditionally Required
 

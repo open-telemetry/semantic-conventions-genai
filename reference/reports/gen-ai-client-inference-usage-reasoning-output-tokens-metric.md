@@ -1,6 +1,6 @@
 # Client Inference Reasoning Output Tokens Metric
 
-> **[Semantic Convention](../../docs/gen-ai/gen-ai-token-metrics.md#metric-gen_aiclientinferenceusagereasoningoutput_tokens)**
+> **[Semantic Convention](../../docs/gen-ai/registry/metrics/gen_ai.client.inference.usage.reasoning.output_tokens.md)**
 
 ## Required
 
