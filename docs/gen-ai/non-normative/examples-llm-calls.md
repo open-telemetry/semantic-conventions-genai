@@ -223,17 +223,20 @@ Event:
 
 ## Background inference
 
-An application starts an [OpenAI background response](https://developers.openai.com/api/docs/guides/background/)
-and waits for the result. It can observe the entire operation, so it records
-one [inference span](/docs/gen-ai/registry/spans/gen_ai.client.inference.md).
-The initial request returns a response ID before the output is ready.
-Each poll is a separate [fetch](/docs/gen-ai/registry/spans/gen_ai.fetch_response.client.md).
+A library or agent framework helper starts an [OpenAI background response](https://developers.openai.com/api/docs/guides/background/)
+and polls until it completes. The helper sees where the inference begins and
+ends, so it records one [inference span](/docs/gen-ai/registry/spans/gen_ai.client.inference.md)
+from the start call to the completed poll. The initial request returns a
+response ID before the output is ready. Each poll is a separate
+[fetch](/docs/gen-ai/registry/spans/gen_ai.fetch_response.client.md).
 
 ```mermaid
 sequenceDiagram
     participant A as Application
     participant C as Instrumented client
     participant P as Provider
+    rect rgba(128, 128, 128, 0.1)
+    Note over A,C: chat gpt-4o-mini (inference span, recorded by the library or framework that starts and polls)
     A->>+C: Start background inference
     C->>P: POST /responses
     P-->>C: queued, resp_123
@@ -246,6 +249,7 @@ sequenceDiagram
     C->>P: GET /responses/resp_123
     P-->>C: completed
     C-->>-A: Output and usage
+    end
 ```
 
 The following spans share a trace. The HTTP client span for the initial
@@ -269,10 +273,10 @@ The first poll returns no usage. The second reports the same 25 input
 and 12 output tokens as the inference span. Only the inference contributes
 to token usage metrics. Each fetch records its own duration.
 
-A later read of `resp_123` can return the same counts again. It starts a
-new fetch outside the completed inference. If no layer observes the full
-operation, the fetches can still be correlated by `gen_ai.response.id`
-without reconstructing an inference span from the reads.
+A later read of `resp_123`, after the helper returns, can return the same
+counts again. It starts a new fetch outside the completed inference. If no
+layer observes the full operation, the fetches can still be correlated by
+`gen_ai.response.id` without reconstructing an inference span from the reads.
 
 ## Multimodal chat completion
 

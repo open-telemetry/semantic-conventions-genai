@@ -24,9 +24,6 @@ purchase history and then sending them tailored recommendations.
 Remote agent invocations are covered by
 [Client Agent Invocations](/docs/gen-ai/client-invoke-agent.md).
 
-For an agent that starts a generation and polls for the result, see
-[background inference](/docs/gen-ai/non-normative/examples-llm-calls.md#background-inference).
-
 Check out [agent call examples](/docs/gen-ai/non-normative/examples-agent-calls.md).
 
 ## Spans
