@@ -178,6 +178,56 @@ def run_tool_call():
 _DECISION_BY_CALL_ID: dict[str | None, tuple[str, bool]] = {}
 _DECISION_RECORDS: list[dict] = []
 _TOOL_SPAN_RECORDS: list[dict] = []
+_AGENT_SPAN_RECORDS: list[dict] = []
+
+
+def _start_invocation_span(parent_context=None):
+    """Start the invoke_agent span for ONE Agent.run_sync invocation.
+
+    spans.yaml defines the internal invoke_agent span per framework
+    entrypoint invocation, so each run_sync call gets its own span whose
+    lifetime is that call. A multi-invocation approval flow (defer,
+    application-side decision, resume) is not one invocation and must not
+    be wrapped in a single span, and no span is extended over the approval
+    latency between calls. Later invocations of a flow are parented to
+    the first invocation's span so the whole flow stays in one trace.
+    The caller ends the returned span when its invocation returns.
+    """
+    span = _reference_tracer.start_span(
+        "invoke_agent weather_agent",
+        context=parent_context,
+        attributes={
+            "gen_ai.operation.name": "invoke_agent",
+            "gen_ai.agent.name": "weather_agent",
+        },
+    )
+    _AGENT_SPAN_RECORDS.append(
+        {
+            "trace_id": span.get_span_context().trace_id,
+            "span_id": span.get_span_context().span_id,
+            "parent_span_id": span.parent.span_id if span.parent is not None else None,
+        }
+    )
+    return span
+
+
+def _assert_invocation_spans(agent_spans_before, first_span, dispatch_spans):
+    """Assert one flow produced exactly its per-invocation spans.
+
+    The count must equal the number of run_sync invocations, every span
+    must share the first invocation's trace, the first span must be the
+    trace root, and each later invocation must be parented to it.
+    """
+    new_spans = _AGENT_SPAN_RECORDS[agent_spans_before:]
+    expected = [first_span, *dispatch_spans]
+    assert [record["span_id"] for record in new_spans] == [
+        span.get_span_context().span_id for span in expected
+    ], "invoke_agent span count does not match run_sync invocation count"
+    trace_id = first_span.get_span_context().trace_id
+    assert all(record["trace_id"] == trace_id for record in new_spans)
+    assert new_spans[0]["parent_span_id"] is None
+    for record in new_spans[1:]:
+        assert record["parent_span_id"] == first_span.get_span_context().span_id
 
 
 def _emit_decision(decision_id, outcome, tool_call_id, model_supplies_id):
@@ -333,57 +383,76 @@ def _run_approval_case(
     print(f"  [authorization_decision] {label}")
     call_ids = [f"{label}_call_{i}" if supplies else None for i, supplies in enumerate(model_supplies_ids)]
     agent = _approval_agent(call_ids, locations=locations)
-    agent_span = _reference_tracer.start_span(
-        "invoke_agent weather_agent",
-        attributes={
-            "gen_ai.operation.name": "invoke_agent",
-            "gen_ai.agent.name": "weather_agent",
-        },
-    )
     approvals = {}
     tool_records_before = len(_TOOL_SPAN_RECORDS)
     decision_records_before = len(_DECISION_RECORDS)
-    with trace.use_span(agent_span, end_on_exit=False):
-        result = agent.run_sync("What's the weather?")
-        assert isinstance(result.output, DeferredToolRequests)
-        for call, outcome, supplies, decision_id in zip(
-            result.output.approvals, outcomes, model_supplies_ids, decision_ids, strict=True
-        ):
-            _DECISION_BY_CALL_ID[call.tool_call_id] = (decision_id, supplies)
-            assert (call.tool_call_id is not None) is supplies
-            approvals[call.tool_call_id] = ToolApproved() if outcome == "approved" else ToolDenied()
-            if not decide_after_span_end:
+    agent_spans_before = len(_AGENT_SPAN_RECORDS)
+    # Invocation 1: the entrypoint call that defers. Its invoke_agent span
+    # covers only this call and ends when the call returns. (trace.use_span
+    # does not end a manually started span, so each invocation span is
+    # ended explicitly when its call returns.)
+    first_span = _start_invocation_span()
+    try:
+        with trace.use_span(first_span, end_on_exit=False):
+            result = agent.run_sync("What's the weather?")
+    finally:
+        first_span.end()
+    assert isinstance(result.output, DeferredToolRequests)
+    deferred = list(zip(result.output.approvals, outcomes, model_supplies_ids, decision_ids, strict=True))
+    # Application-side approval handling happens between invocations,
+    # outside any invoke_agent span. The decision log events keep the
+    # originating invocation's context so they stay correlated with the
+    # trace the deferred calls belong to — the same treatment the delayed
+    # path below uses when a decision arrives after the span has ended.
+    for call, outcome, supplies, decision_id in deferred:
+        _DECISION_BY_CALL_ID[call.tool_call_id] = (decision_id, supplies)
+        assert (call.tool_call_id is not None) is supplies
+        approvals[call.tool_call_id] = ToolApproved() if outcome == "approved" else ToolDenied()
+    if not decide_after_span_end:
+        with trace.use_span(first_span, end_on_exit=False):
+            for call, outcome, supplies, decision_id in deferred:
                 _emit_decision(decision_id, outcome, call.tool_call_id, supplies)
-        message_history = result.all_messages()
-        if resume and not decide_after_span_end:
-            # Resume inside the original agent span so approved tool spans
-            # stay in the original trace under the same parent.
-            agent.run_sync(
-                message_history=message_history,
-                deferred_tool_results=DeferredToolResults(approvals=approvals),
-            )
-    agent_span.end()
-    if decide_after_span_end:
-        # The decision arrives after the enclosing agent span has ended; the
-        # log event and resumed run use the original trace context.
-        token = otel_context.attach(trace.set_span_in_context(agent_span))
+    message_history = result.all_messages()
+    dispatch_span = None
+    if resume and not decide_after_span_end:
+        # Invocation 2: the resumed entrypoint call, with its own span,
+        # parented to the invocation that deferred so the flow shares
+        # one trace and approved tool spans parent to the dispatching
+        # invocation.
+        dispatch_span = _start_invocation_span(parent_context=trace.set_span_in_context(first_span))
         try:
-            for call, outcome, supplies, decision_id in zip(
-                result.output.approvals, outcomes, model_supplies_ids, decision_ids, strict=True
-            ):
-                _emit_decision(decision_id, outcome, call.tool_call_id, supplies)
-            if resume:
+            with trace.use_span(dispatch_span, end_on_exit=False):
                 agent.run_sync(
                     message_history=message_history,
                     deferred_tool_results=DeferredToolResults(approvals=approvals),
                 )
         finally:
+            dispatch_span.end()
+    if decide_after_span_end:
+        # The decision arrives after the first invocation's span has ended;
+        # the log event and resumed run use the original trace context.
+        token = otel_context.attach(trace.set_span_in_context(first_span))
+        try:
+            for call, outcome, supplies, decision_id in deferred:
+                _emit_decision(decision_id, outcome, call.tool_call_id, supplies)
+            if resume:
+                dispatch_span = _start_invocation_span()
+                try:
+                    with trace.use_span(dispatch_span, end_on_exit=False):
+                        agent.run_sync(
+                            message_history=message_history,
+                            deferred_tool_results=DeferredToolResults(approvals=approvals),
+                        )
+                finally:
+                    dispatch_span.end()
+        finally:
             otel_context.detach(token)
+    _assert_invocation_spans(agent_spans_before, first_span, [dispatch_span] if dispatch_span is not None else [])
     if resume:
         new_records = _TOOL_SPAN_RECORDS[tool_records_before:]
         assert len(new_records) == outcomes.count("approved")
-        assert all(record["trace_id"] == agent_span.get_span_context().trace_id for record in new_records)
-        assert all(record["parent_span_id"] == agent_span.get_span_context().span_id for record in new_records)
+        assert all(record["trace_id"] == first_span.get_span_context().trace_id for record in new_records)
+        assert all(record["parent_span_id"] == dispatch_span.get_span_context().span_id for record in new_records)
         new_decisions = _DECISION_RECORDS[decision_records_before:]
         actual_decisions = sorted(
             (
@@ -428,38 +497,55 @@ def _run_repeated_dispatch_case():
     decision_id = "decision_reused"
     call_id = f"{label}_call_0"
     agent = _approval_agent([call_id])
-    agent_span = _reference_tracer.start_span(
-        "invoke_agent weather_agent",
-        attributes={
-            "gen_ai.operation.name": "invoke_agent",
-            "gen_ai.agent.name": "weather_agent",
-        },
-    )
     tool_records_before = len(_TOOL_SPAN_RECORDS)
     decision_records_before = len(_DECISION_RECORDS)
-    with trace.use_span(agent_span, end_on_exit=False):
-        result = agent.run_sync("What's the weather?")
-        assert isinstance(result.output, DeferredToolRequests)
-        assert len(result.output.approvals) == 1
-        call = result.output.approvals[0]
-        _DECISION_BY_CALL_ID[call.tool_call_id] = (decision_id, True)
-        assert call.tool_call_id == call_id
+    agent_spans_before = len(_AGENT_SPAN_RECORDS)
+    # Invocation 1: the entrypoint call that defers; its span covers only
+    # this call.
+    first_span = _start_invocation_span()
+    try:
+        with trace.use_span(first_span, end_on_exit=False):
+            result = agent.run_sync("What's the weather?")
+    finally:
+        first_span.end()
+    assert isinstance(result.output, DeferredToolRequests)
+    assert len(result.output.approvals) == 1
+    call = result.output.approvals[0]
+    _DECISION_BY_CALL_ID[call.tool_call_id] = (decision_id, True)
+    assert call.tool_call_id == call_id
+    # The single decision evaluation is application-side, between
+    # invocations; its log event keeps the originating invocation's
+    # context.
+    with trace.use_span(first_span, end_on_exit=False):
         _emit_decision(decision_id, "approved", call.tool_call_id, True)
-        message_history = result.all_messages()
-        approvals = {call.tool_call_id: ToolApproved()}
-        # Dispatch the approved call twice from the same history with the
-        # same approval: the retry reuses the decision, so this loop must
-        # not evaluate or record another decision.
-        for _ in range(2):
-            agent.run_sync(
-                message_history=list(message_history),
-                deferred_tool_results=DeferredToolResults(approvals=approvals),
-            )
-    agent_span.end()
+    message_history = result.all_messages()
+    approvals = {call.tool_call_id: ToolApproved()}
+    # Dispatch the approved call twice from the same history with the
+    # same approval: the retry reuses the decision, so this loop must
+    # not evaluate or record another decision. Each dispatch is its own
+    # entrypoint invocation with its own invoke_agent span, parented to
+    # the first invocation so all three share one trace.
+    dispatch_spans = []
+    for _ in range(2):
+        dispatch_span = _start_invocation_span(parent_context=trace.set_span_in_context(first_span))
+        dispatch_spans.append(dispatch_span)
+        try:
+            with trace.use_span(dispatch_span, end_on_exit=False):
+                agent.run_sync(
+                    message_history=list(message_history),
+                    deferred_tool_results=DeferredToolResults(approvals=approvals),
+                )
+        finally:
+            dispatch_span.end()
+    _assert_invocation_spans(agent_spans_before, first_span, dispatch_spans)
     new_records = _TOOL_SPAN_RECORDS[tool_records_before:]
     assert len(new_records) == 2
-    assert all(record["trace_id"] == agent_span.get_span_context().trace_id for record in new_records)
-    assert all(record["parent_span_id"] == agent_span.get_span_context().span_id for record in new_records)
+    assert all(record["trace_id"] == first_span.get_span_context().trace_id for record in new_records)
+    # Each execute_tool span is parented to the invocation that
+    # dispatched it — not to the deferring invocation.
+    assert [record["parent_span_id"] for record in new_records] == [
+        span.get_span_context().span_id for span in dispatch_spans
+    ]
     new_decisions = _DECISION_RECORDS[decision_records_before:]
     assert len(new_decisions) == 1
     assert new_decisions[0]["gen_ai.authorization.decision.id"] == decision_id
