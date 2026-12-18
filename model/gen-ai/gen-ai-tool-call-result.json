@@ -265,7 +265,7 @@
         },
         "ReasoningPart": {
             "additionalProperties": true,
-            "description": "Represents reasoning/thinking content received from the model.",
+            "description": "Represents reasoning/thinking content received from the model.\nEncrypted or redacted reasoning that only the provider can decrypt, such as Anthropic\n`redacted_thinking.data`, Amazon Bedrock `reasoningContent.redactedContent`,\nOpenAI Responses `reasoning.encrypted_content` or Gemini `thoughtSignature`,\nSHOULD NOT be recorded in `content`.\nWhen a provider returns only encrypted reasoning, instrumentations MAY record\na reasoning part without `content` to show that reasoning was received.",
             "properties": {
                 "type": {
                     "const": "reasoning",
@@ -274,7 +274,7 @@
                     "type": "string"
                 },
                 "content": {
-                    "description": "Reasoning/thinking content received from the model.",
+                    "description": "Reasoning/thinking text received from the model. It SHOULD NOT contain encrypted or redacted reasoning.",
                     "title": "Content",
                     "type": "string"
                 }
