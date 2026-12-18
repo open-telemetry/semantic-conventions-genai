@@ -41,6 +41,9 @@ only when the model is known to be a Claude model and
 example when the text is empty (`thinking.display` is `omitted`) or
 when an Anthropic-compatible server (such as vLLM) returns the model's
 raw reasoning in `thinking`.
+Instrumentations MAY also set it to `summary` when the model's
+documented default display is `summarized` and `thinking.display` is
+not set.
 
 **Span name:** MUST follow the overall [guidelines for span names](https://opentelemetry.io/docs/specs/otel/trace/api/#span). It SHOULD be the first of the following for which all attributes are available:
 
