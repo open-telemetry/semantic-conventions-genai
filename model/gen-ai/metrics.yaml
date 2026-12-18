@@ -111,6 +111,10 @@ metrics:
 
       When this metric is reported alongside a `gen_ai.client.inference`
       span, the metric value SHOULD be the same as the span duration.
+
+      When the entire response is served from a response cache, instrumentations
+      SHOULD record the observed duration of the cached call with
+      `gen_ai.response.cached` set to `true`.
     stability: development
     annotations:
       markdown:
@@ -122,6 +126,9 @@ metrics:
       - ref_group: metric_attributes.gen_ai
       - ref_group: metric_attributes.gen_ai.inference
       - ref_group: attributes.gen_ai.error
+      - ref: gen_ai.response.cached
+        requirement_level:
+          recommended: When the response was served from a response cache.
   - name: gen_ai.client.embeddings.duration
     instrument: histogram
     unit: "s"
@@ -133,6 +140,10 @@ metrics:
 
       When this metric is reported alongside a `gen_ai.client.embeddings`
       span, the metric value SHOULD be the same as the span duration.
+
+      When the entire response is served from a response cache, instrumentations
+      SHOULD record the observed duration of the cached call with
+      `gen_ai.response.cached` set to `true`.
     stability: development
     annotations:
       markdown:
@@ -144,6 +155,9 @@ metrics:
       - ref_group: attributes.gen_ai.embeddings
       - ref_group: attributes.gen_ai.address_and_port
       - ref_group: attributes.gen_ai.error
+      - ref: gen_ai.response.cached
+        requirement_level:
+          recommended: When the response was served from a response cache.
   - name: gen_ai.client.invoke_agent.duration
     instrument: histogram
     unit: "s"
@@ -188,6 +202,8 @@ metrics:
       Instrumentations SHOULD report this metric for streaming calls when the first chunk is received, SHOULD NOT report it for non-streaming calls, and MUST NOT report it if no chunk is received.
 
       The chunk definition and measurement boundaries are the same as for [`gen_ai.response.time_to_first_chunk`](/docs/gen-ai/registry/README.md#gen-ai-response-time-to-first-chunk).
+
+      Instrumentations SHOULD NOT record this metric when the entire response is served from a response cache (`gen_ai.response.cached` is `true`).
     stability: development
     annotations:
       markdown:
@@ -209,6 +225,8 @@ metrics:
       The chunk definition is the same as for [`gen_ai.response.time_to_first_chunk`](/docs/gen-ai/registry/README.md#gen-ai-response-time-to-first-chunk).
 
       Chunk timestamps SHOULD be taken when each chunk is fully received by the client, before application processing.
+
+      Instrumentations SHOULD NOT record this metric when the entire response is served from a response cache (`gen_ai.response.cached` is `true`).
     stability: development
     annotations:
       markdown:
