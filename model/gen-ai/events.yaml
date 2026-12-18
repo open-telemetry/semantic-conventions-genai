@@ -5,10 +5,10 @@ attribute_groups:
     attributes:
       - ref: exception.type
         requirement_level:
-          conditionally_required: Required if `exception.message` is not set, recommended otherwise.
+          conditionally_required: If `exception.message` is not set, recommended otherwise.
       - ref: exception.message
         requirement_level:
-          conditionally_required: Required if `exception.type` is not set, recommended otherwise.
+          conditionally_required: If `exception.type` is not set, recommended otherwise.
       - ref: exception.stacktrace
 
 events:
