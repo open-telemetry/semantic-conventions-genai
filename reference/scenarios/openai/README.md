@@ -40,9 +40,12 @@ Closing a stream without an error does not emit this log.
 streaming fetches, but not the original inference that created the response.
 
 The [background inference example](/docs/gen-ai/non-normative/examples-llm-calls.md#background-inference)
-shows the application observing the full operation. The SDK scenario covers
-the reads alone. The first poll returns no usage. The completed poll and a
-later read both report the original usage without recording token metrics.
+shows a create-and-poll helper that owns the inference span. The background
+scenario wraps the start call and its polls in one `chat` span, which carries
+the final usage and records token metrics once. A later read falls outside
+that span. The fetch scenario covers reads with no owning layer. In both, the
+first poll returns no usage, and later reads report the original usage without
+recording token metrics.
 
 Fetch spans record the built-in `web_search` tool with type `_OTHER` and
 `type_original` `web_search`. They record `gen_ai.tool.definitions` as `[]`
