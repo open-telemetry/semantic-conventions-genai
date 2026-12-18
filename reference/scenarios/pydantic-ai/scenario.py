@@ -166,17 +166,40 @@ def run_tool_call():
 # library's own.
 
 # Decisions are keyed by the deferred call's run-scoped identity: its
-# tool_call_id when the model supplies one, else None. The framework itself
-# matches deferred results to calls by that identity (DeferredToolResults is
-# keyed by tool_call_id, and ctx.tool_call_id carries it into the tool), so a
-# decision registered for a call is exactly the one that call's execution
-# reads back — regardless of the call's argument values. Keying by arguments
-# instead would conflate distinct calls that happen to share arguments.
-# Two calls with genuinely unset ids in one deferred batch share the None
-# key and cannot be distinguished this way; pydantic-ai requires unique
-# deferred tool_call_id values and rejects such a batch before execution,
-# which is the documented limitation exercised below.
+# runtime tool_call_id. The framework itself matches deferred results to
+# calls by that identity (DeferredToolResults is keyed by tool_call_id,
+# and ctx.tool_call_id carries it into the tool), so a decision registered
+# for a call is exactly the one that call's execution reads back —
+# regardless of the call's argument values. Keying by arguments instead
+# would conflate distinct calls that happen to share arguments.
+#
+# A call id has three possible origins, and the cases below keep them
+# distinct:
+#
+# - supplied: the model/provider sent the id; it is the call's runtime
+#   identity and is exported on the decision event and the tool span.
+# - generated: the model sent no id and the framework generated one
+#   (pydantic-ai's `pyd_ai_<hex>` default when a ToolCallPart is built
+#   without a tool_call_id argument; the provider paths, the streaming
+#   parts manager and the provider adapters fill a missing id in the
+#   same way). The id exists at runtime and keys the decision mapping,
+#   but the instrumentation deliberately does not export it: the
+#   exported join for such a call is the decision id alone. Withholding
+#   an available id is not the absence of one.
+# - absent: the scripted model passes an explicit tool_call_id=None, so
+#   the runtime identity itself is None and there is nothing to export.
+#   Pydantic-ai never produces this on its own — it arises only when
+#   code passes None explicitly — so it is exercised only as a
+#   single-call instrumentation edge case below. Two such calls in one
+#   deferred batch share the None key, and the framework rejects the
+#   batch first ("duplicate ids: [None]"); that rejection is an
+#   artifact of the explicit-None construction, not a framework
+#   limitation on calls whose ids the model omitted.
 _DECISION_BY_CALL_ID: dict[str | None, tuple[str, bool]] = {}
+# Scripted-call marker: build the ToolCallPart without a tool_call_id
+# argument, so the framework generates the runtime id (the "generated"
+# origin above).
+_UNEXPORTED = object()
 _DECISION_RECORDS: list[dict] = []
 _TOOL_SPAN_RECORDS: list[dict] = []
 _AGENT_SPAN_RECORDS: list[dict] = []
@@ -262,18 +285,22 @@ def _assert_invocation_spans(agent_spans_before, first_span, dispatch_spans):
         assert attributes.get("gen_ai.usage.output_tokens") is not None
 
 
-def _emit_decision(decision_id, outcome, tool_call_id, model_supplies_id):
+def _emit_decision(decision_id, outcome, tool_call_id, export_call_id):
     attributes = {
         "gen_ai.authorization.decision.id": decision_id,
         "gen_ai.authorization.decision.outcome": outcome,
         "gen_ai.tool.name": "get_weather",
         "gen_ai.authorization.decider.type": "human",
     }
-    if model_supplies_id:
+    if export_call_id:
+        # A model/provider-supplied id: exported on the event.
         assert tool_call_id is not None
         attributes["gen_ai.tool.call.id"] = tool_call_id
     else:
-        assert tool_call_id is None
+        # No call id is exported for this call: either the framework
+        # generated one the instrumentation withholds, or the runtime id
+        # is genuinely None (the explicit-None edge case). The attribute
+        # is omitted entirely, never nulled.
         assert "gen_ai.tool.call.id" not in attributes
     record = LogRecord(
         event_name="gen_ai.authorization.decision",
@@ -293,9 +320,10 @@ def _assert_exact_decision_join(tool_records, expected):
     """Assert approved tool spans carry exactly the expected decision joins.
 
     expected is a list of (decision_id, tool_call_id) pairs, with
-    tool_call_id None when the model supplied no call id. Matching is exact:
-    a different decision id, a different call id, a near-miss id, a missing
-    span or an extra span all fail.
+    tool_call_id None when no call id is exported for the call (a
+    framework-generated id withheld from telemetry, or a genuinely absent
+    one). Matching is exact: a different decision id, a different call id,
+    a near-miss id, a missing span or an extra span all fail.
     """
     actual = sorted(
         (
@@ -340,6 +368,13 @@ def _check_exact_join_rejects_mismatches():
 
 
 def _approval_agent(call_ids, locations=None):
+    """Build the scripted approval agent.
+
+    call_ids entries script each call's id origin: a string is a
+    model-supplied id passed explicitly, _UNEXPORTED omits the
+    tool_call_id argument so the framework generates the runtime id,
+    and None passes an explicit None (the edge case).
+    """
     from pydantic_ai import Agent, DeferredToolRequests, RunContext, Tool
     from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
     from pydantic_ai.models.function import FunctionModel
@@ -354,12 +389,16 @@ def _approval_agent(call_ids, locations=None):
         if state["calls_made"]:
             return ModelResponse(parts=[TextPart("done")])
         state["calls_made"] = True
-        return ModelResponse(
-            parts=[
-                ToolCallPart("get_weather", {"location": location}, tool_call_id=cid)
-                for location, cid in zip(locations, call_ids, strict=True)
-            ]
-        )
+        parts = []
+        for location, cid in zip(locations, call_ids, strict=True):
+            if cid is _UNEXPORTED:
+                # No tool_call_id argument at all: the framework generates
+                # the call's runtime id, which the instrumentation then
+                # withholds from the exported telemetry.
+                parts.append(ToolCallPart("get_weather", {"location": location}))
+            else:
+                parts.append(ToolCallPart("get_weather", {"location": location}, tool_call_id=cid))
+        return ModelResponse(parts=parts)
 
     def get_weather(ctx: RunContext[None], location: str) -> str:
         """Get the current weather for a location."""
@@ -376,15 +415,21 @@ def _approval_agent(call_ids, locations=None):
             attributes["gen_ai.agent.name"] = ctx.agent.name
         assert attributes.get("gen_ai.agent.name") == "weather_agent"
         # The executing call's own identity selects its decision: the same
-        # tool_call_id the framework used to match the deferred result to
-        # this call (None when the model supplied no id for it).
+        # runtime tool_call_id the framework used to match the deferred
+        # result to this call — model-supplied, framework-generated, or,
+        # in the explicit-None edge case, None.
         entry = _DECISION_BY_CALL_ID.get(ctx.tool_call_id)
         assert entry is not None, f"no decision registered for call id {ctx.tool_call_id!r}"
-        decision_id, model_supplies_id = entry
-        assert model_supplies_id == (ctx.tool_call_id is not None)
-        if ctx.tool_call_id is not None:
+        decision_id, export_call_id = entry
+        if export_call_id:
+            # Model/provider-supplied id: exported on the span.
+            assert ctx.tool_call_id is not None
             attributes["gen_ai.tool.call.id"] = ctx.tool_call_id
         else:
+            # No call id is exported for this call: the framework
+            # generated one the instrumentation withholds, or the id is
+            # genuinely None (the explicit-None edge case). Either way
+            # the decision id is the only exported join.
             assert "gen_ai.tool.call.id" not in attributes
         attributes["gen_ai.authorization.decision.id"] = decision_id
         with _reference_tracer.start_as_current_span(
@@ -416,12 +461,14 @@ def _approval_agent(call_ids, locations=None):
 
 
 def _run_approval_case(
-    label, outcomes, model_supplies_ids, decision_ids, resume=True, decide_after_span_end=False, locations=None
+    label, outcomes, call_id_modes, decision_ids, resume=True, decide_after_span_end=False, locations=None
 ):
     """Run one approval case.
 
-    outcomes / model_supplies_ids / decision_ids are parallel lists, one entry
-    per tool call the model makes. Denied calls produce no execute_tool span.
+    outcomes / call_id_modes / decision_ids are parallel lists, one entry
+    per tool call the model makes. call_id_modes gives each call's id
+    origin — "supplied", "generated" or "absent" (see the note above
+    _DECISION_BY_CALL_ID). Denied calls produce no execute_tool span.
     locations, when given, scripts the calls' location arguments (used to
     exercise distinct calls with identical arguments).
     """
@@ -430,7 +477,14 @@ def _run_approval_case(
     from pydantic_ai import DeferredToolRequests, DeferredToolResults, ToolApproved, ToolDenied
 
     print(f"  [authorization_decision] {label}")
-    call_ids = [f"{label}_call_{i}" if supplies else None for i, supplies in enumerate(model_supplies_ids)]
+    call_ids = [
+        f"{label}_call_{i}" if mode == "supplied" else (_UNEXPORTED if mode == "generated" else None)
+        for i, mode in enumerate(call_id_modes)
+    ]
+    # The call id as the exported telemetry represents it: the supplied
+    # id, or None when no call id is exported for the call
+    # (generated-but-withheld, or genuinely absent).
+    exported_call_ids = [cid if mode == "supplied" else None for cid, mode in zip(call_ids, call_id_modes, strict=True)]
     agent = _approval_agent(call_ids, locations=locations)
     approvals = {}
     tool_records_before = len(_TOOL_SPAN_RECORDS)
@@ -448,20 +502,27 @@ def _run_approval_case(
     finally:
         first_span.end()
     assert isinstance(result.output, DeferredToolRequests)
-    deferred = list(zip(result.output.approvals, outcomes, model_supplies_ids, decision_ids, strict=True))
+    deferred = list(zip(result.output.approvals, outcomes, call_id_modes, decision_ids, strict=True))
     # Application-side approval handling happens between invocations,
     # outside any invoke_agent span. The decision log events keep the
     # originating invocation's context so they stay correlated with the
     # trace the deferred calls belong to — the same treatment the delayed
     # path below uses when a decision arrives after the span has ended.
-    for call, outcome, supplies, decision_id in deferred:
-        _DECISION_BY_CALL_ID[call.tool_call_id] = (decision_id, supplies)
-        assert (call.tool_call_id is not None) is supplies
+    for call, outcome, mode, decision_id in deferred:
+        _DECISION_BY_CALL_ID[call.tool_call_id] = (decision_id, mode == "supplied")
+        if mode == "supplied":
+            assert call.tool_call_id is not None
+        elif mode == "generated":
+            # The runtime id exists — the framework generated it — even
+            # though it is withheld from the exported telemetry.
+            assert call.tool_call_id is not None and call.tool_call_id.startswith("pyd_ai_")
+        else:
+            assert call.tool_call_id is None
         approvals[call.tool_call_id] = ToolApproved() if outcome == "approved" else ToolDenied()
     if not decide_after_span_end:
         with trace.use_span(first_span, end_on_exit=False):
-            for call, outcome, supplies, decision_id in deferred:
-                _emit_decision(decision_id, outcome, call.tool_call_id, supplies)
+            for call, outcome, mode, decision_id in deferred:
+                _emit_decision(decision_id, outcome, call.tool_call_id, mode == "supplied")
     message_history = result.all_messages()
     dispatch_span = None
     if resume and not decide_after_span_end:
@@ -484,8 +545,8 @@ def _run_approval_case(
         # the log event and resumed run use the original trace context.
         token = otel_context.attach(trace.set_span_in_context(first_span))
         try:
-            for call, outcome, supplies, decision_id in deferred:
-                _emit_decision(decision_id, outcome, call.tool_call_id, supplies)
+            for call, outcome, mode, decision_id in deferred:
+                _emit_decision(decision_id, outcome, call.tool_call_id, mode == "supplied")
             if resume:
                 dispatch_span = _start_invocation_span()
                 try:
@@ -516,7 +577,7 @@ def _run_approval_case(
     )
     expected_decisions = sorted(
         (decision_id, outcome, call_id)
-        for outcome, decision_id, call_id in zip(outcomes, decision_ids, call_ids, strict=True)
+        for outcome, decision_id, call_id in zip(outcomes, decision_ids, exported_call_ids, strict=True)
     )
     assert actual_decisions == expected_decisions
     for record in new_decisions:
@@ -531,7 +592,7 @@ def _run_approval_case(
             new_records,
             [
                 (decision_id, call_id)
-                for outcome, decision_id, call_id in zip(outcomes, decision_ids, call_ids, strict=True)
+                for outcome, decision_id, call_id in zip(outcomes, decision_ids, exported_call_ids, strict=True)
                 if outcome == "approved"
             ],
         )
@@ -622,8 +683,8 @@ def _run_fresh_evaluation_case():
     print("  [authorization_decision] retry_fresh_evaluation")
     tool_records_before = len(_TOOL_SPAN_RECORDS)
     decision_records_before = len(_DECISION_RECORDS)
-    _run_approval_case("retry_fresh_evaluation_first", ["approved"], [True], ["decision_r1"])
-    _run_approval_case("retry_fresh_evaluation_second", ["approved"], [True], ["decision_r2"])
+    _run_approval_case("retry_fresh_evaluation_first", ["approved"], ["supplied"], ["decision_r1"])
+    _run_approval_case("retry_fresh_evaluation_second", ["approved"], ["supplied"], ["decision_r2"])
     new_decisions = _DECISION_RECORDS[decision_records_before:]
     assert [r["gen_ai.authorization.decision.id"] for r in new_decisions] == ["decision_r1", "decision_r2"]
     new_records = _TOOL_SPAN_RECORDS[tool_records_before:]
@@ -637,21 +698,37 @@ def run_authorization_decisions():
     """Scenario: authorization decisions on tool calls (deferred approval)."""
     _check_exact_join_rejects_mismatches()
     # Approved call with a model-supplied call id.
-    _run_approval_case("approved_with_call_id", ["approved"], [True], ["decision_a1"])
+    _run_approval_case("approved_with_call_id", ["approved"], ["supplied"], ["decision_a1"])
     # Denied call: decision event only, no execute_tool span.
-    _run_approval_case("denied_no_tool_span", ["denied"], [True], ["decision_d1"])
-    # Approved call without a model-supplied call id: the decision id on the
+    _run_approval_case("denied_no_tool_span", ["denied"], ["supplied"], ["decision_d1"])
+    # Approved call whose scripted model passes an explicit
+    # tool_call_id=None. Pydantic-ai never passes None itself — a call
+    # built without the argument gets a framework-generated id instead
+    # (the "generated" cases below) — so this single-call case is an
+    # instrumentation-robustness edge case: the runtime identity is
+    # genuinely None, nothing is exported, and the decision id on the
     # tool span is the only join.
-    _run_approval_case("approved_without_call_id", ["approved"], [False], ["decision_a2"])
-    # Two parallel calls to the same tool, one approved without a
-    # model-supplied call id and one denied with one. Pydantic AI requires
-    # unique deferred tool_call_id values, so two unset ids in one deferred
-    # batch are rejected by the library and cannot be represented here.
+    _run_approval_case("approved_explicit_none_call_id", ["approved"], ["absent"], ["decision_a2"])
+    # Two parallel calls to the same tool: one approved whose id the
+    # framework generated (the model supplied none) and one denied with
+    # a model-supplied id. The generated id exists at runtime and keys
+    # the decision mapping, but the instrumentation does not export it,
+    # so the approved span's only exported join is its decision id.
     _run_approval_case(
         "parallel_same_tool_mixed_ids",
         ["approved", "denied"],
-        [False, True],
+        ["generated", "supplied"],
         ["decision_p1", "decision_p2"],
+    )
+    # A denied call in a parallel batch whose id the framework
+    # generated: the denial is recorded on its decision event (with no
+    # exported call id) and the call produces no span, while the
+    # model-supplied call is approved and executes with its id exported.
+    _run_approval_case(
+        "parallel_generated_denied_supplied_approved",
+        ["denied", "approved"],
+        ["generated", "supplied"],
+        ["decision_p3", "decision_p4"],
     )
     # Distinct calls with identical arguments, decided independently. The
     # decision-to-call mapping is by the deferred call's own identity, never
@@ -661,39 +738,51 @@ def run_authorization_decisions():
     _run_approval_case(
         "identical_args_approved_then_denied",
         ["approved", "denied"],
-        [True, True],
+        ["supplied", "supplied"],
         ["decision_s1", "decision_s2"],
         locations=["Same City", "Same City"],
     )
     _run_approval_case(
         "identical_args_denied_then_approved",
         ["denied", "approved"],
-        [True, True],
+        ["supplied", "supplied"],
         ["decision_s3", "decision_s4"],
         locations=["Same City", "Same City"],
     )
     _run_approval_case(
         "identical_args_both_approved_distinct_decisions",
         ["approved", "approved"],
-        [True, True],
+        ["supplied", "supplied"],
         ["decision_s5", "decision_s6"],
         locations=["Same City", "Same City"],
     )
     _run_approval_case(
         "identical_args_both_denied",
         ["denied", "denied"],
-        [True, True],
+        ["supplied", "supplied"],
         ["decision_s7", "decision_s8"],
         locations=["Same City", "Same City"],
     )
-    # Identical arguments with mixed id supply: the call the model gave no
-    # id is approved, the identified call is denied. The executed call's
-    # genuinely absent id must still select its own decision.
+    # Identical arguments with mixed id origin: the approved call's id
+    # was generated by the framework and is withheld from telemetry; the
+    # denied call carries a model-supplied id. The executed call's
+    # withheld runtime id must still select its own decision.
     _run_approval_case(
         "identical_args_approved_without_id_denied_with_id",
         ["approved", "denied"],
-        [False, True],
+        ["generated", "supplied"],
         ["decision_s9", "decision_s10"],
+        locations=["Same City", "Same City"],
+    )
+    # Identical arguments, both ids framework-generated, split decision:
+    # the distinct generated runtime ids keep the two calls apart, only
+    # the approved one executes, and neither the event nor the span
+    # exports a call id — the decision ids are the only exported join.
+    _run_approval_case(
+        "identical_args_generated_ids_split_decision",
+        ["approved", "denied"],
+        ["generated", "generated"],
+        ["decision_s11", "decision_s12"],
         locations=["Same City", "Same City"],
     )
     # Retry of the same request after a fresh evaluation: two decision
@@ -703,9 +792,11 @@ def run_authorization_decisions():
     # call dispatched twice, both execute_tool spans carrying the same id.
     _run_repeated_dispatch_case()
     # Async approval that completes after the agent span has ended.
-    _run_approval_case("async_after_agent_span", ["approved"], [True], ["decision_async"], decide_after_span_end=True)
+    _run_approval_case(
+        "async_after_agent_span", ["approved"], ["supplied"], ["decision_async"], decide_after_span_end=True
+    )
     # Approved decision with no subsequent execution: event only.
-    _run_approval_case("approved_no_execution", ["approved"], [True], ["decision_a3"], resume=False)
+    _run_approval_case("approved_no_execution", ["approved"], ["supplied"], ["decision_a3"], resume=False)
 
 
 def main():
