@@ -1233,6 +1233,9 @@ span_refinements:
       example when the text is empty (`thinking.display` is `omitted`) or
       when an Anthropic-compatible server (such as vLLM) returns the model's
       raw reasoning in `thinking`.
+      Instrumentations MAY also set it to `summary` when the model's
+      documented default display is `summarized` and `thinking.display` is
+      not set.
     stability: development
     attributes:
       - ref: gen_ai.provider.name
