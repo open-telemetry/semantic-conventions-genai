@@ -39,7 +39,6 @@ attribute_groups:
 
 spans:
   - type: mcp.client
-    requirement_level: recommended
     kind: client
     name:
       templates:
@@ -54,7 +53,7 @@ spans:
       or notification or by the MCP server when server initiates the operation.
       It covers the time to receive the response or ack from the peer.
 
-      **Span status**: refer to the [Recording Errors](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/recording-errors.md)
+      **Span status**: refer to the [Recording Errors](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/general/recording-errors.md)
       document for details on how to record span status. See also `rpc.status_code` attribute
       for the details on which values classify as errors.
 
@@ -83,7 +82,6 @@ spans:
       - ref_group: mcp.client.status.attributes
 
   - type: mcp.server
-    requirement_level: recommended
     kind: server
     name:
       templates:
@@ -97,7 +95,7 @@ spans:
       It's reported by the MCP server when client initiates the request
       (or notification) or by the MCP client when server initiates the operation.
 
-      **Span status**: refer to the [Recording Errors](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/recording-errors.md)
+      **Span status**: refer to the [Recording Errors](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/general/recording-errors.md)
       document for details on how to record span status. See also `rpc.status_code` attribute
       for the details on which values classify as errors.
 
