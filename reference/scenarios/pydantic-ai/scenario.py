@@ -164,8 +164,18 @@ def run_tool_call():
 # model's tool calls; the approval flow, deferral and tool execution are the
 # library's own.
 
-_DECISION_BY_LOCATION: dict[str, str] = {}
-_MODEL_SUPPLIES_CALL_ID: dict[str, bool] = {}
+# Decisions are keyed by the deferred call's run-scoped identity: its
+# tool_call_id when the model supplies one, else None. The framework itself
+# matches deferred results to calls by that identity (DeferredToolResults is
+# keyed by tool_call_id, and ctx.tool_call_id carries it into the tool), so a
+# decision registered for a call is exactly the one that call's execution
+# reads back — regardless of the call's argument values. Keying by arguments
+# instead would conflate distinct calls that happen to share arguments.
+# Two calls with genuinely unset ids in one deferred batch share the None
+# key and cannot be distinguished this way; pydantic-ai requires unique
+# deferred tool_call_id values and rejects such a batch before execution,
+# which is the documented limitation exercised below.
+_DECISION_BY_CALL_ID: dict[str | None, tuple[str, bool]] = {}
 _DECISION_RECORDS: list[dict] = []
 _TOOL_SPAN_RECORDS: list[dict] = []
 
@@ -241,11 +251,13 @@ def _check_exact_join_rejects_mismatches():
         raise AssertionError(f"exact join check accepted mismatch: {bad_expected}")
 
 
-def _approval_agent(call_ids):
+def _approval_agent(call_ids, locations=None):
     from pydantic_ai import Agent, DeferredToolRequests, RunContext, Tool
     from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
     from pydantic_ai.models.function import FunctionModel
 
+    if locations is None:
+        locations = [f"City {i}" for i in range(len(call_ids))]
     state = {"calls_made": False}
 
     def model_fn(messages, info):
@@ -256,8 +268,8 @@ def _approval_agent(call_ids):
         state["calls_made"] = True
         return ModelResponse(
             parts=[
-                ToolCallPart("get_weather", {"location": f"City {i}"}, tool_call_id=cid)
-                for i, cid in enumerate(call_ids)
+                ToolCallPart("get_weather", {"location": location}, tool_call_id=cid)
+                for location, cid in zip(locations, call_ids, strict=True)
             ]
         )
 
@@ -271,15 +283,18 @@ def _approval_agent(call_ids):
         if ctx.agent is not None and ctx.agent.name:
             attributes["gen_ai.agent.name"] = ctx.agent.name
         assert attributes.get("gen_ai.agent.name") == "weather_agent"
-        if _MODEL_SUPPLIES_CALL_ID.get(location):
-            assert ctx.tool_call_id is not None
+        # The executing call's own identity selects its decision: the same
+        # tool_call_id the framework used to match the deferred result to
+        # this call (None when the model supplied no id for it).
+        entry = _DECISION_BY_CALL_ID.get(ctx.tool_call_id)
+        assert entry is not None, f"no decision registered for call id {ctx.tool_call_id!r}"
+        decision_id, model_supplies_id = entry
+        assert model_supplies_id == (ctx.tool_call_id is not None)
+        if ctx.tool_call_id is not None:
             attributes["gen_ai.tool.call.id"] = ctx.tool_call_id
         else:
-            assert ctx.tool_call_id is None
             assert "gen_ai.tool.call.id" not in attributes
-        decision_id = _DECISION_BY_LOCATION.get(location)
-        if decision_id:
-            attributes["gen_ai.authorization.decision.id"] = decision_id
+        attributes["gen_ai.authorization.decision.id"] = decision_id
         with _reference_tracer.start_as_current_span(
             "execute_tool get_weather", attributes=attributes, record_exception=False
         ) as tool_span:
@@ -301,11 +316,15 @@ def _approval_agent(call_ids):
     )
 
 
-def _run_approval_case(label, outcomes, model_supplies_ids, decision_ids, resume=True, decide_after_span_end=False):
+def _run_approval_case(
+    label, outcomes, model_supplies_ids, decision_ids, resume=True, decide_after_span_end=False, locations=None
+):
     """Run one approval case.
 
     outcomes / model_supplies_ids / decision_ids are parallel lists, one entry
     per tool call the model makes. Denied calls produce no execute_tool span.
+    locations, when given, scripts the calls' location arguments (used to
+    exercise distinct calls with identical arguments).
     """
     from opentelemetry import context as otel_context
     from opentelemetry import trace
@@ -313,7 +332,7 @@ def _run_approval_case(label, outcomes, model_supplies_ids, decision_ids, resume
 
     print(f"  [authorization_decision] {label}")
     call_ids = [f"{label}_call_{i}" if supplies else None for i, supplies in enumerate(model_supplies_ids)]
-    agent = _approval_agent(call_ids)
+    agent = _approval_agent(call_ids, locations=locations)
     agent_span = _reference_tracer.start_span(
         "invoke_agent weather_agent",
         attributes={
@@ -330,9 +349,7 @@ def _run_approval_case(label, outcomes, model_supplies_ids, decision_ids, resume
         for call, outcome, supplies, decision_id in zip(
             result.output.approvals, outcomes, model_supplies_ids, decision_ids, strict=True
         ):
-            location = call.args["location"]
-            _DECISION_BY_LOCATION[location] = decision_id
-            _MODEL_SUPPLIES_CALL_ID[location] = supplies
+            _DECISION_BY_CALL_ID[call.tool_call_id] = (decision_id, supplies)
             assert (call.tool_call_id is not None) is supplies
             approvals[call.tool_call_id] = ToolApproved() if outcome == "approved" else ToolDenied()
             if not decide_after_span_end:
@@ -425,9 +442,7 @@ def _run_repeated_dispatch_case():
         assert isinstance(result.output, DeferredToolRequests)
         assert len(result.output.approvals) == 1
         call = result.output.approvals[0]
-        location = call.args["location"]
-        _DECISION_BY_LOCATION[location] = decision_id
-        _MODEL_SUPPLIES_CALL_ID[location] = True
+        _DECISION_BY_CALL_ID[call.tool_call_id] = (decision_id, True)
         assert call.tool_call_id == call_id
         _emit_decision(decision_id, "approved", call.tool_call_id, True)
         message_history = result.all_messages()
@@ -492,6 +507,49 @@ def run_authorization_decisions():
         ["approved", "denied"],
         [False, True],
         ["decision_p1", "decision_p2"],
+    )
+    # Distinct calls with identical arguments, decided independently. The
+    # decision-to-call mapping is by the deferred call's own identity, never
+    # by argument values, so neither call may inherit the other's decision:
+    # the executed spans below must carry exactly their own decision ids,
+    # and the denied calls must produce no span at all.
+    _run_approval_case(
+        "identical_args_approved_then_denied",
+        ["approved", "denied"],
+        [True, True],
+        ["decision_s1", "decision_s2"],
+        locations=["Same City", "Same City"],
+    )
+    _run_approval_case(
+        "identical_args_denied_then_approved",
+        ["denied", "approved"],
+        [True, True],
+        ["decision_s3", "decision_s4"],
+        locations=["Same City", "Same City"],
+    )
+    _run_approval_case(
+        "identical_args_both_approved_distinct_decisions",
+        ["approved", "approved"],
+        [True, True],
+        ["decision_s5", "decision_s6"],
+        locations=["Same City", "Same City"],
+    )
+    _run_approval_case(
+        "identical_args_both_denied",
+        ["denied", "denied"],
+        [True, True],
+        ["decision_s7", "decision_s8"],
+        locations=["Same City", "Same City"],
+    )
+    # Identical arguments with mixed id supply: the call the model gave no
+    # id is approved, the identified call is denied. The executed call's
+    # genuinely absent id must still select its own decision.
+    _run_approval_case(
+        "identical_args_approved_without_id_denied_with_id",
+        ["approved", "denied"],
+        [False, True],
+        ["decision_s9", "decision_s10"],
+        locations=["Same City", "Same City"],
     )
     # Retry of the same request after a fresh evaluation: two decision
     # evaluations, each dispatch carrying its own decision's id.
