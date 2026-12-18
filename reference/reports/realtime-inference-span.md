@@ -17,6 +17,7 @@
 | gen_ai.request.model | [google-genai][google-genai@gemini-live], [openai][openai@openai-realtime] |
 | gen_ai.request.seed | [google-genai][google-genai@gemini-live] |
 | gen_ai.request.top_k | [google-genai][google-genai@gemini-live] |
+| gen_ai.response.status_code | [google-genai][google-genai@gemini-live], [openai][openai@openai-realtime] |
 | server.port | [google-genai][google-genai@gemini-live], [openai][openai@openai-realtime] |
 
 ## Recommended
@@ -29,9 +30,9 @@
 | gen_ai.request.reasoning.level | (none) |
 | gen_ai.request.temperature | [google-genai][google-genai@gemini-live] |
 | gen_ai.request.top_p | [google-genai][google-genai@gemini-live] |
-| gen_ai.response.finish_reasons | [google-genai][google-genai@gemini-live], [openai][openai@openai-realtime] |
 | gen_ai.response.id | [openai][openai@openai-realtime] |
 | gen_ai.response.model | [openai][openai@openai-realtime] |
+| gen_ai.response.status_reason | [openai][openai@openai-realtime] |
 | gen_ai.usage.audio.cache_read.input_tokens | (none) |
 | gen_ai.usage.audio.input_tokens | [google-genai][google-genai@gemini-live], [openai][openai@openai-realtime] |
 | gen_ai.usage.audio.output_tokens | [google-genai][google-genai@gemini-live], [openai][openai@openai-realtime] |

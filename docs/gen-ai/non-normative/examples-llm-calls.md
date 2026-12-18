@@ -74,7 +74,8 @@ sequenceDiagram
 | `gen_ai.usage.input_tokens`                   | `52`                                       |
 | `gen_ai.usage.output_tokens`                  | `47`                                       |
 | `gen_ai.usage.cache_read.input_tokens`        | `20`                                       |
-| `gen_ai.response.finish_reasons`              | `["stop"]`                                 |
+| `gen_ai.response.status_code` | `completed` |
+| `gen_ai.response.status_reason` | `stop` |
 
 ### GenAI client span when content capturing is enabled on span attributes
 
@@ -93,7 +94,8 @@ sequenceDiagram
 | `gen_ai.usage.input_tokens`                   | `52`                                                       |
 | `gen_ai.usage.output_tokens`                  | `47`                                                       |
 | `gen_ai.usage.cache_read.input_tokens`        | `20`                                                       |
-| `gen_ai.response.finish_reasons`              | `["stop"]`                                                 |
+| `gen_ai.response.status_code` | `completed` |
+| `gen_ai.response.status_reason` | `stop` |
 | `gen_ai.input.messages`                       | [`gen_ai.input.messages`](#gen-ai-input-messages-simple)   |
 | `gen_ai.output.messages`                      | [`gen_ai.output.messages`](#gen-ai-output-messages-simple) |
 
@@ -157,7 +159,8 @@ Span:
 | `gen_ai.usage.input_tokens`                   | `52`                                       |
 | `gen_ai.usage.output_tokens`                  | `47`                                       |
 | `gen_ai.usage.cache_read.input_tokens`        | `20`                                       |
-| `gen_ai.response.finish_reasons`              | `["stop"]`                                 |
+| `gen_ai.response.status_code` | `completed` |
+| `gen_ai.response.status_reason` | `stop` |
 
 Event:
 
@@ -175,7 +178,8 @@ Event:
 | `gen_ai.usage.input_tokens`                   | `52`                                                      |
 | `gen_ai.usage.output_tokens`                  | `47`                                                      |
 | `gen_ai.usage.cache_read.input_tokens`        | `20`                                                      |
-| `gen_ai.response.finish_reasons`              | `["stop"]`                                                |
+| `gen_ai.response.status_code` | `completed` |
+| `gen_ai.response.status_reason` | `stop` |
 | `gen_ai.input.messages`          | [`gen_ai.input.messages`](#gen-ai-input-messages-event)   |
 | `gen_ai.output.messages`         | [`gen_ai.output.messages`](#gen-ai-output-messages-event) |
 
@@ -370,7 +374,8 @@ They are likely to be siblings if there is an encompassing span.
 | `gen_ai.usage.input_tokens`                   | `47`                                                                   |
 | `gen_ai.usage.output_tokens`                  | `17`                                                                   |
 | `gen_ai.usage.cache_write.input_tokens`       | `47`                                                                   |
-| `gen_ai.response.finish_reasons`              | `["tool_calls"]`                                                       |
+| `gen_ai.response.status_code` | `tool_call` |
+| `gen_ai.response.status_reason` | `tool_calls` |
 | `gen_ai.tool.definitions`                     | [`gen_ai.tool.definitions`](#gen-ai-tool-definitions-tool-call-span-0) |
 
 <span id="gen-ai-tool-definitions-tool-call-span-0">`gen_ai.tool.definitions` value</span>
@@ -411,7 +416,8 @@ If tool call is [instrumented according to execute-tool span definition](/docs/g
 | `gen_ai.usage.output_tokens`                  | `52`                                       |
 | `gen_ai.usage.cache_read.input_tokens`        | `47`                                       |
 | `gen_ai.usage.cache_write.input_tokens`       | `50`                                       |
-| `gen_ai.response.finish_reasons`              | `["stop"]`                                 |
+| `gen_ai.response.status_code` | `completed` |
+| `gen_ai.response.status_reason` | `stop` |
 
 ### GenAI client spans when content capturing is enabled on span attributes
 
@@ -433,7 +439,8 @@ They are likely to be siblings if there is an encompassing span.
 | `gen_ai.usage.input_tokens`                   | `47`                                                                   |
 | `gen_ai.usage.output_tokens`                  | `17`                                                                   |
 | `gen_ai.usage.cache_write.input_tokens`       | `47`                                                                   |
-| `gen_ai.response.finish_reasons`              | `["tool_calls"]`                                                       |
+| `gen_ai.response.status_code` | `tool_call` |
+| `gen_ai.response.status_reason` | `tool_calls` |
 | `gen_ai.input.messages`          | [`gen_ai.input.messages`](#gen-ai-input-messages-tool-call-span-1)     |
 | `gen_ai.output.messages`         | [`gen_ai.output.messages`](#gen-ai-output-messages-tool-call-span-1)   |
 | `gen_ai.tool.definitions`        | [`gen_ai.tool.definitions`](#gen-ai-tool-definitions-tool-call-span-1) |
@@ -533,7 +540,8 @@ If tool call is [instrumented according to execute-tool span definition](/docs/g
 | `gen_ai.usage.output_tokens`                  | `52`                                                                 |
 | `gen_ai.usage.cache_read.input_tokens`        | `47`                                                                 |
 | `gen_ai.usage.cache_write.input_tokens`       | `50`                                                                 |
-| `gen_ai.response.finish_reasons`              | `["stop"]`                                                           |
+| `gen_ai.response.status_code` | `completed` |
+| `gen_ai.response.status_reason` | `stop` |
 | `gen_ai.input.messages`          | [`gen_ai.input.messages`](#gen-ai-input-messages-tool-call-span-2)   |
 | `gen_ai.output.messages`         | [`gen_ai.output.messages`](#gen-ai-output-messages-tool-call-span-2) |
 
@@ -773,7 +781,8 @@ Span:
 | `gen_ai.usage.input_tokens`      | `28`                                                             |
 | `gen_ai.usage.output_tokens`     | `10`                                                             |
 | `gen_ai.usage.cache_write.input_tokens` | `28`                                                      |
-| `gen_ai.response.finish_reasons` | `["stop"]`                                                       |
+| `gen_ai.response.status_code` | `completed` |
+| `gen_ai.response.status_reason` | `stop` |
 | `gen_ai.system_instructions`     | [`gen_ai.system_instructions`](#gen-ai-system-instructions)      |
 | `gen_ai.input.messages`          | [`gen_ai.input.messages`](#gen-ai-input-messages-instructions)   |
 | `gen_ai.output.messages`         | [`gen_ai.output.messages`](#gen-ai-output-messages-instructions) |
@@ -848,7 +857,8 @@ Span:
 | `gen_ai.usage.output_tokens`                  | `47`                                                          |
 | `gen_ai.usage.cache_read.input_tokens`        | `16`                                                          |
 | `gen_ai.usage.reasoning.output_tokens`        | `27`                                                          |
-| `gen_ai.response.finish_reasons`              | `["stop"]`                                                    |
+| `gen_ai.response.status_code` | `completed` |
+| `gen_ai.response.status_reason` | `stop` |
 | `gen_ai.input.messages`          | [`gen_ai.input.messages`](#gen-ai-input-messages-reasoning)   |
 | `gen_ai.output.messages`         | [`gen_ai.output.messages`](#gen-ai-output-messages-reasoning) |
 
@@ -950,7 +960,8 @@ sequenceDiagram
 | `gen_ai.usage.output_tokens`                  | `44`                                                               |
 | `gen_ai.usage.cache_read.input_tokens`        | `128`                                                              |
 | `gen_ai.usage.cache_write.input_tokens`       | `257`                                                              |
-| `gen_ai.response.finish_reasons`              | `["stop"]`                                                         |
+| `gen_ai.response.status_code` | `completed` |
+| `gen_ai.response.status_reason` | `stop` |
 | `gen_ai.input.messages`          | [`gen_ai.input.messages`](#gen-ai-input-messages-built-in-tools)   |
 | `gen_ai.output.messages`         | [`gen_ai.output.messages`](#gen-ai-output-messages-built-in-tools) |
 
@@ -1124,7 +1135,8 @@ sequenceDiagram
 | `gen_ai.usage.input_tokens`                   | `52`                                                        |
 | `gen_ai.usage.output_tokens`                  | `77`                                                        |
 | `gen_ai.usage.cache_read.input_tokens`        | `32`                                                        |
-| `gen_ai.response.finish_reasons`              | `["stop", "stop"]`                                          |
+| `gen_ai.response.status_code` | `completed` |
+| `gen_ai.response.status_reason` | `stop` |
 | `gen_ai.input.messages`          | [`gen_ai.input.messages`](#gen-ai-input-messages-choices)   |
 | `gen_ai.output.messages`         | [`gen_ai.output.messages`](#gen-ai-output-messages-choices) |
 
@@ -1239,7 +1251,8 @@ use the same `gen_ai.realtime_session.id` when it is available.
 | Span name                        | `"realtime_inference gpt-realtime"` |
 | `gen_ai.operation.name`          | `"realtime_inference"`              |
 | `gen_ai.realtime_session.id`     | `"sess_5j66UpCpwteGg4YSxUnt7lPY"`   |
-| `gen_ai.response.finish_reasons` | `["stop"]`                          |
+| `gen_ai.response.status_code` | `completed` |
+| `gen_ai.response.status_reason` | `stop` |
 
 ### Realtime inference span when content capturing is enabled on span attributes
 
@@ -1250,7 +1263,8 @@ use the same `gen_ai.realtime_session.id` when it is available.
 | `gen_ai.realtime_session.id`     | `"sess_5j66UpCpwteGg4YSxUnt7lPY"`     |
 | `gen_ai.input.messages`          | [`gen_ai.input.messages`](#gen-ai-input-messages-realtime) |
 | `gen_ai.output.messages`         | [`gen_ai.output.messages`](#gen-ai-output-messages-realtime) |
-| `gen_ai.response.finish_reasons` | `["stop"]`                            |
+| `gen_ai.response.status_code` | `completed` |
+| `gen_ai.response.status_reason` | `stop` |
 
 <span id="gen-ai-input-messages-realtime">`gen_ai.input.messages` value</span>
 
@@ -1387,7 +1401,8 @@ completion after requesting the tool:
 | Span name                        | `"realtime_inference gpt-realtime"`   |
 | `gen_ai.operation.name`          | `"realtime_inference"`                |
 | `gen_ai.realtime_session.id`     | `"sess_5j66UpCpwteGg4YSxUnt7lPY"`     |
-| `gen_ai.response.finish_reasons` | `["tool_call"]`                       |
+| `gen_ai.response.status_code` | `tool_call` |
+| `gen_ai.response.status_reason` | `tool_calls` |
 
 Application or agent instrumentation may record the tool execution:
 
@@ -1404,7 +1419,8 @@ The second `realtime_inference` span records the model's final answer:
 | Span name                        | `"realtime_inference gpt-realtime"`   |
 | `gen_ai.operation.name`          | `"realtime_inference"`                |
 | `gen_ai.realtime_session.id`     | `"sess_5j66UpCpwteGg4YSxUnt7lPY"`     |
-| `gen_ai.response.finish_reasons` | `["stop"]`                            |
+| `gen_ai.response.status_code` | `completed` |
+| `gen_ai.response.status_reason` | `stop` |
 
 #### Spans across two generations when content capturing is enabled on span attributes
 
@@ -1415,7 +1431,8 @@ The first `realtime_inference` span records the tool request:
 | Span name                        | `"realtime_inference gpt-realtime"` |
 | `gen_ai.operation.name`          | `"realtime_inference"`                |
 | `gen_ai.realtime_session.id`     | `"sess_5j66UpCpwteGg4YSxUnt7lPY"`     |
-| `gen_ai.response.finish_reasons` | `["tool_call"]`                       |
+| `gen_ai.response.status_code` | `tool_call` |
+| `gen_ai.response.status_reason` | `tool_calls` |
 | `gen_ai.input.messages`          | [`gen_ai.input.messages`](#gen-ai-input-messages-realtime-tool-call-1) |
 | `gen_ai.output.messages`         | [`gen_ai.output.messages`](#gen-ai-output-messages-realtime-tool-call-1) |
 
@@ -1478,7 +1495,8 @@ model's answer as output:
 | `gen_ai.realtime_session.id`     | `"sess_5j66UpCpwteGg4YSxUnt7lPY"`     |
 | `gen_ai.input.messages`          | [`gen_ai.input.messages`](#gen-ai-input-messages-realtime-tool-call-2) |
 | `gen_ai.output.messages`         | [`gen_ai.output.messages`](#gen-ai-output-messages-realtime-tool-call-2) |
-| `gen_ai.response.finish_reasons` | `["stop"]`                            |
+| `gen_ai.response.status_code` | `completed` |
+| `gen_ai.response.status_reason` | `stop` |
 
 <span id="gen-ai-input-messages-realtime-tool-call-2">`gen_ai.input.messages` value</span>
 

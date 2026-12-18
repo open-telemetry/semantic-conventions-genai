@@ -24,6 +24,7 @@
 | gen_ai.request.stream | [anthropic] |
 | gen_ai.request.top_k | (none) |
 | gen_ai.response.service_tier | [groq], [openai] |
+| gen_ai.response.status_code | [anthropic], [aws-bedrock], [azure-ai-inference], [cohere], [google-genai], [groq], [litellm], [mistralai], [openai], [vertexai] |
 | server.port | [anthropic], [azure-ai-inference], [openai] |
 
 ## Recommended
@@ -39,9 +40,9 @@
 | gen_ai.request.stop_sequences | (none) |
 | gen_ai.request.temperature | (none) |
 | gen_ai.request.top_p | (none) |
-| gen_ai.response.finish_reasons | [anthropic], [aws-bedrock], [azure-ai-inference], [cohere], [google-genai], [groq], [litellm], [mistralai], [openai], [vertexai] |
 | gen_ai.response.id | [anthropic], [azure-ai-inference], [cohere], [google-genai], [groq], [litellm], [mistralai], [openai], [vertexai] |
 | gen_ai.response.model | [anthropic], [azure-ai-inference], [google-genai], [groq], [litellm], [mistralai], [openai], [vertexai] |
+| gen_ai.response.status_reason | [anthropic], [aws-bedrock], [azure-ai-inference], [cohere], [google-genai], [groq], [litellm], [mistralai], [openai], [vertexai] |
 | gen_ai.response.time_to_first_chunk | [anthropic] |
 | gen_ai.usage.audio.cache_read.input_tokens | [google-genai], [vertexai] |
 | gen_ai.usage.audio.input_tokens | [google-genai], [openai], [vertexai] |

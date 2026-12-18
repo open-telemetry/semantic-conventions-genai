@@ -180,8 +180,12 @@ attribute_groups:
       - ref: gen_ai.response.model
         brief: The model name returned in the response.
         requirement_level: recommended
-      - ref: gen_ai.response.finish_reasons
-        requirement_level: recommended
+      - ref: gen_ai.response.status_code
+        requirement_level:
+          conditionally_required: If available in the response.
+      - ref: gen_ai.response.status_reason
+        requirement_level:
+          recommended: When returned by the provider.
       - ref: gen_ai.response.service_tier
         requirement_level:
           conditionally_required: If and only if returned by the provider.
@@ -249,7 +253,7 @@ spans:
       - ref_group: attributes.gen_ai.address_and_port
       - ref_group: attributes.gen_ai.request.params
       - ref_group: attributes.gen_ai.content
-      - ref_group: attributes.gen_ai.error
+      - ref_group: attributes.gen_ai.inference.error
       - ref_group: attributes.gen_ai.client.inference.common
       - ref: gen_ai.tool.definitions
         brief: The list of tool definitions supplied to the model for this inference operation.
@@ -309,7 +313,7 @@ spans:
       - ref_group: attributes.gen_ai.address_and_port
       - ref_group: attributes.gen_ai.usage
       - ref_group: attributes.gen_ai.usage.breakdown
-      - ref_group: attributes.gen_ai.error
+      - ref_group: attributes.gen_ai.inference.error
       - ref_group: attributes.gen_ai.realtime_session
       - ref: gen_ai.system_instructions
         requirement_level: opt_in
@@ -369,8 +373,17 @@ spans:
           recommended: When available.
       - ref: gen_ai.response.model
         requirement_level: recommended
-      - ref: gen_ai.response.finish_reasons
-        requirement_level: recommended
+      - ref: gen_ai.response.status_code
+        requirement_level:
+          conditionally_required: If available in the response.
+        note: >
+          Instrumentations SHOULD record `interrupted` when generation is interrupted
+          by user speech, such as OpenAI Realtime `Response.status=cancelled` with
+          `reason=turn_detected` or Gemini Live `serverContent.interrupted=true`.
+          Instrumentations SHOULD NOT treat `interrupted` as an error.
+      - ref: gen_ai.response.status_reason
+        requirement_level:
+          recommended: When returned by the provider.
       - ref: gen_ai.usage.reasoning.output_tokens
         requirement_level:
           recommended: When applicable.
@@ -617,22 +630,20 @@ spans:
         brief: The list of tool definitions supplied to the model request that generated the fetched response.
       - ref: gen_ai.response.model
         requirement_level: recommended
-      - ref: gen_ai.response.status
-        requirement_level: recommended
+      - ref: gen_ai.response.status_code
+        brief: The normalized status code of the fetched response.
+        requirement_level:
+          conditionally_required: If available in the response.
         note: >
-          The lifecycle status of the fetched response as reported by the provider, mapped onto the
-          cross-provider enum. For a background or streamed response this conveys whether generation
-          is still queued or in progress, or has reached a terminal state such as completed, failed,
-          or cancelled.
-      - ref: gen_ai.response.finish_reasons
-        requirement_level: recommended
-        note: >
-          When the fetched response has a final status, the finish reason describes the
-          original generation. A completed generation maps to its stop reason, an incomplete
-          one to why it was cut short (for example `length` or `content_filter`), a failed
-          generation to `error`, and a cancelled generation to `interrupted`.
-          If a fetched stream ends before a final status arrives, report `interrupted`
-          for a caller close without an error and `error` for an unexpected ending.
+          A fetched response with status `cancelled`, `failed`, or `refusal` SHOULD NOT
+          mark the `fetch_response` span as an error. Instrumentations SHOULD set span
+          status `Error` only if the fetch request itself fails or is cancelled. If a
+          fetched stream is closed early after the provider already reported a status,
+          instrumentations SHOULD preserve that reported status.
+      - ref: gen_ai.response.status_reason
+        brief: The raw lifecycle status or finish reason of the fetched response.
+        requirement_level:
+          recommended: When returned by the provider.
       - ref: gen_ai.usage.input_tokens
         requirement_level: recommended
       - ref: gen_ai.usage.output_tokens
@@ -1113,6 +1124,39 @@ span_refinements:
         requirement_level: recommended
       - ref: openai.api.type
         requirement_level: recommended
+      - ref: gen_ai.response.status_code
+        note: |
+          For the Responses API, instrumentations SHOULD map `Response.status` and `Response.incomplete_details.reason` as follows:
+
+          | OpenAI `Response.status` | Condition | `gen_ai.response.status_code` |
+          | --- | --- | --- |
+          | `queued`, `in_progress` | | `in_progress` |
+          | `completed` | Output contains function calls | `tool_call` |
+          | `completed` | Output contains a `refusal` content item | `refusal` |
+          | `completed` | Otherwise | `completed` |
+          | `incomplete` | `Response.incomplete_details.reason` is `content_filter` | `refusal` |
+          | `incomplete` | `Response.incomplete_details.reason` is `max_output_tokens` | `limit_reached` |
+          | `failed` | | `failed` |
+          | `cancelled` | | `cancelled` |
+
+          For the Chat Completions API, instrumentations SHOULD map `Choice.finish_reason` as follows:
+
+          | OpenAI `Choice.finish_reason` | Condition | `gen_ai.response.status_code` |
+          | --- | --- | --- |
+          | `stop` | `Choice.message.refusal` is set | `refusal` |
+          | `stop` | Otherwise | `completed` |
+          | `tool_calls`, `function_call` | | `tool_call` |
+          | `length` | | `limit_reached` |
+          | `content_filter` | | `refusal` |
+      - ref: gen_ai.response.status_reason
+        note: |
+          For the Responses API, instrumentations SHOULD set this attribute to the first applicable value:
+
+          - `Response.incomplete_details.reason` when `Response.status` is `incomplete`
+          - `Response.error.code` when `Response.status` is `failed` and an error code is present
+          - `Response.status` otherwise
+
+          For the Chat Completions API, instrumentations SHOULD set this attribute to the raw `Choice.finish_reason`.
 
   - id: openai.fetch_response.client
     ref: gen_ai.fetch_response.client
@@ -1138,18 +1182,31 @@ span_refinements:
         requirement_level: recommended
         note: >
           For this operation `openai.api.type` SHOULD be set to `responses`.
-      - ref: gen_ai.response.status
-        requirement_level: recommended
-        note: >
-          Set from the fetched response `status` field, whose values (`queued`, `in_progress`,
-          `completed`, `incomplete`, `failed`, `cancelled`) map directly onto this attribute.
-      - ref: gen_ai.response.finish_reasons
-        requirement_level: recommended
-        note: >
-          Derived from the fetched response `status`: a `completed` response maps to its stop
-          reason, a `failed` response to `error`, a `cancelled` response to `interrupted`, and an
-          `incomplete` response to its `incomplete_details.reason` (for example `max_output_tokens`
-          maps to `length` and `content_filter` to `content_filter`).
+      - ref: gen_ai.response.status_code
+        requirement_level:
+          conditionally_required: If available in the response.
+        note: |
+          Instrumentations SHOULD map `Response.status` and `Response.incomplete_details.reason` as follows:
+
+          | OpenAI `Response.status` | Condition | `gen_ai.response.status_code` |
+          | --- | --- | --- |
+          | `queued`, `in_progress` | | `in_progress` |
+          | `completed` | Output contains function calls | `tool_call` |
+          | `completed` | Output contains a `refusal` content item | `refusal` |
+          | `completed` | Otherwise | `completed` |
+          | `incomplete` | `Response.incomplete_details.reason` is `content_filter` | `refusal` |
+          | `incomplete` | `Response.incomplete_details.reason` is `max_output_tokens` | `limit_reached` |
+          | `failed` | | `failed` |
+          | `cancelled` | | `cancelled` |
+      - ref: gen_ai.response.status_reason
+        requirement_level:
+          recommended: When returned by the provider.
+        note: |
+          Instrumentations SHOULD set this attribute to the first applicable value:
+
+          - `Response.incomplete_details.reason` when `Response.status` is `incomplete`
+          - `Response.error.code` when `Response.status` is `failed` and an error code is present
+          - `Response.status` otherwise
       - ref: gen_ai.response.service_tier
         requirement_level:
           conditionally_required: If and only if returned by the provider.
@@ -1235,6 +1292,20 @@ span_refinements:
       - ref: gen_ai.usage.reasoning.output_tokens
         note: >
           Corresponds to `usage.output_tokens_details.thinking_tokens` in the model response.
+      - ref: gen_ai.response.status_code
+        note: |
+          Instrumentations SHOULD map `Message.stop_reason` as follows:
+
+          | Anthropic `Message.stop_reason` | `gen_ai.response.status_code` |
+          | --- | --- |
+          | `end_turn`, `stop_sequence` | `completed` |
+          | `tool_use` | `tool_call` |
+          | `max_tokens`, `model_context_window_exceeded`, `pause_turn` | `limit_reached` |
+          | `refusal` | `refusal` |
+          | `compaction` or unrecognized values | `_OTHER` |
+      - ref: gen_ai.response.status_reason
+        note: >
+          Instrumentations SHOULD set this attribute to the raw `Message.stop_reason` value.
 
   - id: aws.bedrock.gen_ai.client.inference
     ref: gen_ai.client.inference
@@ -1255,6 +1326,20 @@ span_refinements:
         requirement_level: required
       - ref: aws.bedrock.knowledge_base.id
         requirement_level: recommended
+      - ref: gen_ai.response.status_code
+        note: |
+          Instrumentations SHOULD map `ConverseResponse.stopReason` as follows:
+
+          | Bedrock `ConverseResponse.stopReason` | `gen_ai.response.status_code` |
+          | --- | --- |
+          | `end_turn`, `stop_sequence` | `completed` |
+          | `tool_use` | `tool_call` |
+          | `max_tokens`, `model_context_window_exceeded` | `limit_reached` |
+          | `guardrail_intervened`, `content_filtered` | `refusal` |
+          | `malformed_model_output`, `malformed_tool_use` | `failed` |
+      - ref: gen_ai.response.status_reason
+        note: >
+          Instrumentations SHOULD set this attribute to the raw `ConverseResponse.stopReason` value.
 
   - id: gen_ai.execute_tool.transfer
     ref: gen_ai.execute_tool

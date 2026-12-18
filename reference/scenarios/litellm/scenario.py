@@ -66,6 +66,25 @@ def _provider_name(model_name: str) -> str:
     return provider or model_name
 
 
+_FINISH_REASON_TO_STATUS_CODE = {
+    "stop": "completed",
+    "tool_calls": "tool_call",
+    "function_call": "tool_call",
+    "length": "limit_reached",
+    "content_filter": "refusal",
+}
+_STATUS_CODE_PRECEDENCE = (
+    "failed",
+    "cancelled",
+    "refusal",
+    "limit_reached",
+    "in_progress",
+    "tool_call",
+    "_OTHER",
+    "completed",
+)
+
+
 def run_chat():
     """Scenario: basic chat completion with reference implementation."""
     import litellm
@@ -101,18 +120,39 @@ def run_chat():
         )
         span.set_attribute("gen_ai.response.model", resp.model)
         span.set_attribute("gen_ai.response.id", resp.id)
-        span.set_attribute("gen_ai.response.finish_reasons", [c.finish_reason for c in resp.choices])
-        span.set_attribute(
-            "gen_ai.output.messages",
-            [
-                {
-                    "role": "assistant",
-                    "parts": [{"type": "text", "content": choice.message.content}],
-                }
-                for choice in resp.choices
-                if choice.message.content
-            ],
+        raw_reasons = [c.finish_reason for c in resp.choices if c.finish_reason is not None]
+        choice_codes = [
+            "refusal"
+            if getattr(c.message, "refusal", None)
+            else _FINISH_REASON_TO_STATUS_CODE.get(c.finish_reason, "_OTHER")
+            for c in resp.choices
+            if c.finish_reason is not None or getattr(c.message, "refusal", None)
+        ]
+        status_code = next((code for code in _STATUS_CODE_PRECEDENCE if code in choice_codes), None)
+        status_reason = (
+            raw_reasons[0]
+            if raw_reasons and len(set(raw_reasons)) == 1
+            else ",".join(raw_reasons)
+            if raw_reasons
+            else None
         )
+        if status_code:
+            span.set_attribute("gen_ai.response.status_code", status_code)
+        if status_reason:
+            span.set_attribute("gen_ai.response.status_reason", status_reason)
+        output_messages = [
+            {
+                "role": "assistant",
+                "parts": [{"type": "text", "content": choice.message.content}],
+            }
+            for choice in resp.choices
+            if choice.message.content
+        ]
+        span.set_attribute("gen_ai.output.messages", output_messages)
+        if status_code in ("failed", "refusal"):
+            error_type = status_reason or status_code
+            span.set_status(StatusCode.ERROR, error_type)
+            span.set_attribute("error.type", error_type)
         if resp.usage:
             span.set_attribute("gen_ai.usage.input_tokens", resp.usage.prompt_tokens)
             span.set_attribute("gen_ai.usage.output_tokens", resp.usage.completion_tokens)
@@ -124,19 +164,17 @@ def run_chat():
             "gen_ai.request.model": request_model,
             "gen_ai.response.id": resp.id,
             "gen_ai.response.model": resp.model,
-            "gen_ai.response.finish_reasons": [c.finish_reason for c in resp.choices],
             "gen_ai.input.messages": [
                 {"role": m["role"], "parts": [{"type": "text", "content": m["content"]}]} for m in request_messages
             ],
-            "gen_ai.output.messages": [
-                {
-                    "role": "assistant",
-                    "parts": [{"type": "text", "content": c.message.content}],
-                }
-                for c in resp.choices
-                if c.message.content
-            ],
+            "gen_ai.output.messages": output_messages,
         }
+        if status_code:
+            event_attrs["gen_ai.response.status_code"] = status_code
+        if status_reason:
+            event_attrs["gen_ai.response.status_reason"] = status_reason
+        if status_code in ("failed", "refusal"):
+            event_attrs["error.type"] = status_reason or status_code
         if resp.usage:
             event_attrs["gen_ai.usage.input_tokens"] = resp.usage.prompt_tokens
             event_attrs["gen_ai.usage.output_tokens"] = resp.usage.completion_tokens
@@ -187,6 +225,7 @@ def run_chat_streaming():
         text = ""
         seen_choice_indexes = set()
         finish_reasons_by_index = {}
+        refusal_indexes = set()
         response_id = None
         response_model = None
         usage = None
@@ -198,13 +237,35 @@ def run_chat_streaming():
                 seen_choice_indexes.add(choice.index)
                 if choice.index == 0 and choice.delta.content:
                     text += choice.delta.content
+                if getattr(choice.delta, "refusal", None):
+                    refusal_indexes.add(choice.index)
                 if choice.finish_reason is not None:
                     finish_reasons_by_index[choice.index] = choice.finish_reason
-        if seen_choice_indexes:
-            span.set_attribute(
-                "gen_ai.response.finish_reasons",
-                [finish_reasons_by_index.get(index, "error") for index in range(max(seen_choice_indexes) + 1)],
-            )
+        ordered_indexes = sorted(seen_choice_indexes | refusal_indexes | set(finish_reasons_by_index))
+        raw_reasons = [finish_reasons_by_index.get(index, "") for index in ordered_indexes]
+        choice_codes = [
+            "refusal"
+            if index in refusal_indexes
+            else _FINISH_REASON_TO_STATUS_CODE.get(finish_reasons_by_index[index], "_OTHER")
+            if index in finish_reasons_by_index
+            else "completed"
+            for index in ordered_indexes
+        ]
+        status_code = next((code for code in _STATUS_CODE_PRECEDENCE if code in choice_codes), None)
+        if not any(raw_reasons):
+            status_reason = None
+        elif len(set(raw_reasons)) == 1:
+            status_reason = raw_reasons[0]
+        else:
+            status_reason = ",".join(raw_reasons)
+        if status_code:
+            span.set_attribute("gen_ai.response.status_code", status_code)
+        if status_reason:
+            span.set_attribute("gen_ai.response.status_reason", status_reason)
+        if status_code in ("failed", "refusal"):
+            error_type = status_reason or status_code
+            span.set_status(StatusCode.ERROR, error_type)
+            span.set_attribute("error.type", error_type)
         if response_id:
             span.set_attribute("gen_ai.response.id", response_id)
         if response_model:
@@ -278,11 +339,34 @@ def run_chat_tool_call():
         )
         span.set_attribute("gen_ai.response.model", resp.model)
         span.set_attribute("gen_ai.response.id", resp.id)
-        span.set_attribute("gen_ai.response.finish_reasons", [c.finish_reason for c in resp.choices])
+        raw_reasons = [c.finish_reason for c in resp.choices if c.finish_reason is not None]
+        choice_codes = [
+            "refusal"
+            if getattr(c.message, "refusal", None)
+            else _FINISH_REASON_TO_STATUS_CODE.get(c.finish_reason, "_OTHER")
+            for c in resp.choices
+            if c.finish_reason is not None or getattr(c.message, "refusal", None)
+        ]
+        status_code = next((code for code in _STATUS_CODE_PRECEDENCE if code in choice_codes), None)
+        status_reason = (
+            raw_reasons[0]
+            if raw_reasons and len(set(raw_reasons)) == 1
+            else ",".join(raw_reasons)
+            if raw_reasons
+            else None
+        )
+        if status_code:
+            span.set_attribute("gen_ai.response.status_code", status_code)
+        if status_reason:
+            span.set_attribute("gen_ai.response.status_reason", status_reason)
         if resp.usage:
             span.set_attribute("gen_ai.usage.input_tokens", resp.usage.prompt_tokens)
             span.set_attribute("gen_ai.usage.output_tokens", resp.usage.completion_tokens)
         tool_calls = getattr(resp.choices[0].message, "tool_calls", None)
+        if status_code in ("failed", "refusal"):
+            error_type = status_reason or status_code
+            span.set_status(StatusCode.ERROR, error_type)
+            span.set_attribute("error.type", error_type)
         if tool_calls:
             # LiteLLM returns the tool call; running it is app code LiteLLM never
             # sees, so there is no execute_tool span to emit here.

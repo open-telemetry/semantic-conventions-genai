@@ -158,8 +158,42 @@ def _inference_metric_attributes(
     return attributes
 
 
-def _record_inference_metrics(duration: float, usage: dict[str, int], metric_attributes: dict) -> None:
-    _inference_duration.record(duration, metric_attributes)
+_CHAT_FINISH_REASON_TO_STATUS_CODE = {
+    "stop": "completed",
+    "tool_calls": "tool_call",
+    "function_call": "tool_call",
+    "length": "limit_reached",
+    "content_filter": "refusal",
+}
+_STATUS_CODE_PRECEDENCE = (
+    "failed",
+    "cancelled",
+    "refusal",
+    "limit_reached",
+    "in_progress",
+    "tool_call",
+    "_OTHER",
+    "completed",
+)
+
+
+def _record_inference_metrics(
+    duration: float,
+    usage: dict[str, int],
+    metric_attributes: dict,
+    *,
+    status_code: str | None = None,
+    status_reason: str | None = None,
+    error_type: str | None = None,
+) -> None:
+    duration_attributes = dict(metric_attributes)
+    if status_code:
+        duration_attributes["gen_ai.response.status_code"] = status_code
+    if status_reason:
+        duration_attributes["gen_ai.response.status_reason"] = status_reason
+    if error_type:
+        duration_attributes["error.type"] = error_type
+    _inference_duration.record(duration, duration_attributes)
     input_tokens = usage.get("gen_ai.usage.input_tokens")
     if input_tokens is not None:
         _operation_input_tokens.record(input_tokens, metric_attributes)
@@ -245,10 +279,32 @@ class _ObservedAsyncChatStream:
         self._service_tier: str | None = None
         self._usage: dict[str, int] = {}
         self._previous_output_at: float | None = None
+        self._seen_choice_indexes: set[int] = set()
+        self._finish_reasons_by_index: dict[int, str] = {}
+        self._refusal_indexes: set[int] = set()
+        self._has_output = False
+        self._exhausted = False
         self._finished = False
 
     def __getattr__(self, name):
         return getattr(self._stream, name)
+
+    async def __aenter__(self):
+        if hasattr(self._stream, "__aenter__"):
+            await self._stream.__aenter__()
+        return self
+
+    async def __aexit__(self, exc_type, exc, tb):
+        error_type = f"{exc_type.__module__}.{exc_type.__qualname__}" if exc_type is not None else None
+        self._finalize(error_type=error_type)
+        if hasattr(self._stream, "__aexit__"):
+            return await self._stream.__aexit__(exc_type, exc, tb)
+        return False
+
+    async def aclose(self):
+        self._finalize()
+        if hasattr(self._stream, "aclose"):
+            await self._stream.aclose()
 
     def __aiter__(self):
         return self
@@ -257,11 +313,21 @@ class _ObservedAsyncChatStream:
         try:
             chunk = await self._stream.__anext__()
         except StopAsyncIteration:
+            self._exhausted = True
             self._finalize()
+            raise
+        except Exception as exc:
+            self._finalize(error_type=f"{type(exc).__module__}.{type(exc).__qualname__}")
             raise
         received_at = perf_counter()
         self._response_model = self._response_model or chunk.model
         self._service_tier = self._service_tier or chunk.service_tier
+        for choice in chunk.choices:
+            self._seen_choice_indexes.add(choice.index)
+            if getattr(choice.delta, "refusal", None):
+                self._refusal_indexes.add(choice.index)
+            if choice.finish_reason is not None:
+                self._finish_reasons_by_index[choice.index] = choice.finish_reason
         has_output = any(
             choice.delta.content
             or choice.delta.refusal
@@ -271,6 +337,15 @@ class _ObservedAsyncChatStream:
             )
             for choice in chunk.choices
         )
+        if any(
+            choice.delta.content
+            or any(
+                call.function and (call.function.name or call.function.arguments)
+                for call in choice.delta.tool_calls or []
+            )
+            for choice in chunk.choices
+        ):
+            self._has_output = True
         if has_output:
             chunk_attributes = _inference_metric_attributes(
                 self._request_model,
@@ -290,10 +365,35 @@ class _ObservedAsyncChatStream:
             self._usage = _extract_chat_usage(chunk.usage)
         return chunk
 
-    def _finalize(self) -> None:
+    def _finalize(self, *, error_type: str | None = None) -> None:
         if self._finished:
             return
         self._finished = True
+        ordered_indexes = sorted(self._seen_choice_indexes)
+        if error_type is not None:
+            unfinished_code = "failed"
+        elif not self._exhausted:
+            unfinished_code = "cancelled"
+        else:
+            unfinished_code = "completed"
+        raw_reasons = [self._finish_reasons_by_index.get(index, "") for index in ordered_indexes]
+        choice_codes = [
+            "refusal"
+            if index in self._refusal_indexes
+            else _CHAT_FINISH_REASON_TO_STATUS_CODE.get(self._finish_reasons_by_index[index], "_OTHER")
+            if index in self._finish_reasons_by_index
+            else unfinished_code
+            for index in ordered_indexes
+        ]
+        status_code: str | None = next((code for code in _STATUS_CODE_PRECEDENCE if code in choice_codes), None)
+        status_reason: str | None = (
+            None if not any(raw_reasons) else raw_reasons[0] if len(set(raw_reasons)) == 1 else ",".join(raw_reasons)
+        )
+        if status_code is None and not self._exhausted and error_type is None:
+            status_code = "cancelled"
+            status_reason = None
+        if error_type is None and status_code in ("failed", "refusal"):
+            error_type = status_reason or status_code
         metric_attributes = _inference_metric_attributes(
             self._request_model,
             self._response_model,
@@ -303,7 +403,14 @@ class _ObservedAsyncChatStream:
             agent_name=self._agent_name,
         )
         self._recorded_agents.append(metric_attributes.get("gen_ai.agent.name"))
-        _record_inference_metrics(perf_counter() - self._started_at, self._usage, metric_attributes)
+        _record_inference_metrics(
+            perf_counter() - self._started_at,
+            self._usage,
+            metric_attributes,
+            status_code=status_code,
+            status_reason=status_reason,
+            error_type=error_type,
+        )
 
 
 def _instrument_openai_client(client: openai.AsyncOpenAI) -> list[str | None]:
@@ -328,6 +435,23 @@ def _instrument_openai_client(client: openai.AsyncOpenAI) -> list[str | None]:
                 started_at=started_at,
                 recorded_agents=recorded_agents,
             )
+        raw_reasons = [choice.finish_reason for choice in response.choices if choice.finish_reason is not None]
+        choice_codes = [
+            "refusal"
+            if getattr(choice.message, "refusal", None)
+            else _CHAT_FINISH_REASON_TO_STATUS_CODE.get(choice.finish_reason, "_OTHER")
+            for choice in response.choices
+            if choice.finish_reason is not None or getattr(choice.message, "refusal", None)
+        ]
+        status_code = next((code for code in _STATUS_CODE_PRECEDENCE if code in choice_codes), None)
+        status_reason = (
+            raw_reasons[0]
+            if raw_reasons and len(set(raw_reasons)) == 1
+            else ",".join(raw_reasons)
+            if raw_reasons
+            else None
+        )
+        error_type = status_reason or status_code if status_code in ("failed", "refusal") else None
         metric_attributes = _inference_metric_attributes(
             request_model,
             response.model,
@@ -337,7 +461,14 @@ def _instrument_openai_client(client: openai.AsyncOpenAI) -> list[str | None]:
             agent_name=agent_name,
         )
         recorded_agents.append(metric_attributes.get("gen_ai.agent.name"))
-        _record_inference_metrics(perf_counter() - started_at, _extract_chat_usage(response.usage), metric_attributes)
+        _record_inference_metrics(
+            perf_counter() - started_at,
+            _extract_chat_usage(response.usage),
+            metric_attributes,
+            status_code=status_code,
+            status_reason=status_reason,
+            error_type=error_type,
+        )
         return response
 
     client.chat.completions.create = _metered_chat_create
@@ -349,6 +480,53 @@ def _instrument_openai_client(client: openai.AsyncOpenAI) -> list[str | None]:
         request_model = kwargs["model"]
         started_at = perf_counter()
         response = await original_responses_create(*args, **kwargs)
+        resp_status = getattr(response, "status", None)
+        incomplete_details = getattr(response, "incomplete_details", None)
+        incomplete_reason = getattr(incomplete_details, "reason", None) if incomplete_details else None
+        error_obj = getattr(response, "error", None)
+        error_code = getattr(error_obj, "code", None) if error_obj else None
+        output_items = getattr(response, "output", None) or []
+        has_function_call = any(getattr(item, "type", None) == "function_call" for item in output_items)
+        has_refusal = any(
+            getattr(part, "type", None) == "refusal"
+            for item in output_items
+            for part in (getattr(item, "content", None) or [])
+        )
+        if resp_status in ("queued", "in_progress"):
+            status_code = "in_progress"
+        elif resp_status == "completed":
+            if has_refusal:
+                status_code = "refusal"
+            elif has_function_call:
+                status_code = "tool_call"
+            else:
+                status_code = "completed"
+        elif resp_status == "incomplete":
+            if incomplete_reason == "content_filter":
+                status_code = "refusal"
+            elif incomplete_reason == "max_output_tokens":
+                status_code = "limit_reached"
+            else:
+                status_code = "_OTHER"
+        elif resp_status == "failed":
+            status_code = "failed"
+        elif resp_status == "cancelled":
+            status_code = "cancelled"
+        elif resp_status is not None:
+            status_code = "_OTHER"
+        else:
+            status_code = None
+        if resp_status == "incomplete" and incomplete_reason:
+            status_reason = incomplete_reason
+        elif resp_status == "failed" and error_code:
+            status_reason = error_code
+        else:
+            status_reason = resp_status
+        error_type = (
+            error_code or status_reason or status_code
+            if status_code in ("failed", "cancelled") or status_code == "refusal"
+            else None
+        )
         metric_attributes = _inference_metric_attributes(
             request_model,
             response.model,
@@ -359,7 +537,12 @@ def _instrument_openai_client(client: openai.AsyncOpenAI) -> list[str | None]:
         )
         recorded_agents.append(metric_attributes.get("gen_ai.agent.name"))
         _record_inference_metrics(
-            perf_counter() - started_at, _extract_responses_usage(response.usage), metric_attributes
+            perf_counter() - started_at,
+            _extract_responses_usage(response.usage),
+            metric_attributes,
+            status_code=status_code,
+            status_reason=status_reason,
+            error_type=error_type,
         )
         return response
 

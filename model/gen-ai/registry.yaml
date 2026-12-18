@@ -224,6 +224,11 @@ attributes:
     stability: development
   - key: gen_ai.response.finish_reasons
     type: string[]
+    deprecated:
+      reason: obsoleted
+      note: >
+        Use `gen_ai.response.status_code` for the normalized response outcome and
+        `gen_ai.response.status_reason` for the raw provider finish reason or status.
     brief: Array of reasons the model stopped generating tokens, corresponding to each generation received.
     note: |
       Values correspond to generations in the same order as the returned
@@ -247,6 +252,11 @@ attributes:
       - [interrupted]
     stability: development
   - key: gen_ai.response.status
+    deprecated:
+      reason: obsoleted
+      note: >
+        Use `gen_ai.response.status_code` for the normalized response outcome and
+        `gen_ai.response.status_reason` for the raw provider status or finish reason.
     type:
       members:
         - id: queued
@@ -285,6 +295,82 @@ attributes:
       Semantic conventions for individual GenAI providers SHOULD document how their status
       values map to this attribute.
     examples: ['completed', 'in_progress']
+    stability: development
+  - key: gen_ai.response.status_code
+    type:
+      members:
+        - id: completed
+          value: "completed"
+          brief: The response finished generating normally.
+          stability: development
+        - id: tool_call
+          value: "tool_call"
+          brief: The model stopped to request one or more tool calls.
+          stability: development
+        - id: limit_reached
+          value: "limit_reached"
+          brief: The response stopped before completing due to a limit, such as maximum output tokens or context window.
+          stability: development
+        - id: refusal
+          value: "refusal"
+          brief: The response was refused or filtered, for example due to a safety or content filter.
+          stability: development
+        - id: in_progress
+          value: "in_progress"
+          brief: The response is queued or still being generated, for example an asynchronous or background response.
+          stability: development
+        - id: cancelled
+          value: "cancelled"
+          brief: The response generation was cancelled before it completed.
+          stability: development
+        - id: failed
+          value: "failed"
+          brief: The response generation failed with an error.
+          stability: development
+        - id: other
+          value: "_OTHER"
+          brief: A response status not covered by the other well-known values.
+          stability: development
+    brief: The normalized status code of the GenAI response.
+    note: |
+      Semantic conventions for individual GenAI providers SHOULD document how their
+      values map to this attribute.
+
+      Instrumentations SHOULD leave this attribute unset when no provider response is
+      received, except when a streaming response is not read to the end by the caller
+      without an error and no status was already reported, in which case `cancelled`
+      SHOULD be recorded.
+
+      If multiple choices are observed with different outcomes, instrumentations SHOULD
+      record the first applicable status in this order: `failed`, `cancelled`, `refusal`,
+      `limit_reached`, `in_progress`, `tool_call`, `_OTHER`, `completed`.
+
+      In a streaming response, if an observed choice receives no finish reason before
+      the stream ends, treat its outcome as:
+
+      - `failed` if the stream ended with an error.
+      - `cancelled` if the caller closed the stream early without an error.
+      - `completed` if the stream reached EOF without an error.
+    examples: ['completed', 'tool_call', 'limit_reached', 'refusal']
+    stability: development
+  - key: gen_ai.response.status_reason
+    type: string
+    brief: The raw finish reason or status returned by the GenAI provider.
+    note: |
+      Instrumentations SHOULD set this attribute to the low-cardinality finish reason
+      or lifecycle status exactly as returned by the provider, without normalization.
+      Instrumentations MUST NOT populate this attribute with free-form error messages
+      or unbounded text.
+
+      If multiple choices are observed and all have the same finish reason,
+      instrumentations SHOULD record that single value. If the finish reasons differ,
+      instrumentations SHOULD record them as a comma-separated list in choice order,
+      using an empty string for any observed choice that did not receive a finish
+      reason (for example, `stop,`, `,stop`, or `stop,,max_tokens`).
+
+      Instrumentations SHOULD NOT set this attribute when no response is received or
+      when the provider does not return a finish reason or status for any choice.
+    examples: ['stop', 'end_turn', 'max_tokens', 'tool_calls', 'stop,length']
     stability: development
   - key: gen_ai.response.service_tier
     type: string
@@ -1207,8 +1293,9 @@ attributes:
       unless the field description says otherwise.
 
       Instrumentations MAY provide a way for users to filter or truncate
-      output messages. `gen_ai.response.finish_reasons` remains aligned with the
-      generations returned by the provider, not with a filtered or truncated
+      output messages. `gen_ai.response.status_code` and
+      `gen_ai.response.status_reason` remain aligned with the generations
+      returned by the provider, not with a filtered or truncated
       `gen_ai.output.messages` value.
 
       When an operation ends in an error, this attribute SHOULD only be set
