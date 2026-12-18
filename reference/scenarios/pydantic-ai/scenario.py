@@ -348,9 +348,16 @@ def _approval_agent(call_ids, locations=None):
         with _reference_tracer.start_as_current_span(
             "execute_tool get_weather", attributes=attributes, record_exception=False
         ) as tool_span:
+            # Record the attributes the span itself carries, not the input
+            # dictionary handed to the tracer: the exact-join check below
+            # must validate the recorded telemetry, so a decision id that
+            # never reached the span (dropped, or never set on it) fails
+            # the check instead of passing against the intended values.
+            recorded_attributes = dict(tool_span.attributes or {})
+            assert recorded_attributes.get("gen_ai.authorization.decision.id") == decision_id
             _TOOL_SPAN_RECORDS.append(
                 {
-                    "attributes": dict(attributes),
+                    "attributes": recorded_attributes,
                     "trace_id": tool_span.get_span_context().trace_id,
                     "span_id": tool_span.get_span_context().span_id,
                     "parent_span_id": (tool_span.parent.span_id if tool_span.parent is not None else None),
