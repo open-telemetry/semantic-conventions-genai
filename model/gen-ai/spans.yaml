@@ -1210,9 +1210,12 @@ span_refinements:
       `gen_ai.provider.name` MUST be set to `"anthropic"` and SHOULD be provided **at span creation time**.
 
       Instrumentations SHOULD set `content_kind` to `summary` on `reasoning`
-      parts of `gen_ai.output.messages` built from a `thinking` block with
-      non-empty `thinking` text, and leave it unset when the text is empty
-      (for example when `thinking.display` is `omitted`).
+      parts built from a `thinking` block with non-empty `thinking` text
+      only when the model is known to be a Claude model and
+      `thinking.display` is `summarized`. Otherwise leave it unset, for
+      example when the text is empty (`thinking.display` is `omitted`) or
+      when an Anthropic-compatible server (such as vLLM) returns the model's
+      raw reasoning in `thinking`.
     stability: development
     attributes:
       - ref: gen_ai.provider.name
