@@ -220,9 +220,9 @@ def _assert_invocation_spans(agent_spans_before, first_span, dispatch_spans):
     """
     new_spans = _AGENT_SPAN_RECORDS[agent_spans_before:]
     expected = [first_span, *dispatch_spans]
-    assert [record["span_id"] for record in new_spans] == [
-        span.get_span_context().span_id for span in expected
-    ], "invoke_agent span count does not match run_sync invocation count"
+    assert [record["span_id"] for record in new_spans] == [span.get_span_context().span_id for span in expected], (
+        "invoke_agent span count does not match run_sync invocation count"
+    )
     trace_id = first_span.get_span_context().trace_id
     assert all(record["trace_id"] == trace_id for record in new_spans)
     assert new_spans[0]["parent_span_id"] is None
