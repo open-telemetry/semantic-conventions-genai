@@ -66,7 +66,7 @@ apply automatically to model, docs, and scenario changes.
 
 ## Further reading
 
-- [How to write conventions - best practices](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/how-to-write-conventions/README.md#best-practices)
-- [Naming](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/naming.md)
-- [Events](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/events.md)
-- [Recording errors](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/recording-errors.md)
+- [How to write conventions - best practices](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/how-to-write-conventions/README.md#best-practices)
+- [Naming](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/general/naming.md)
+- [Events](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/general/events.md)
+- [Recording errors](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/general/recording-errors.md)

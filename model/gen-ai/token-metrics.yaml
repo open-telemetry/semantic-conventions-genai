@@ -1,7 +1,6 @@
 file_format: definition/2
 metrics:
   - name: gen_ai.client.inference.usage.input_tokens
-    requirement_level: recommended
     instrument: counter
     unit: "{token}"
     brief: 'The number of input (prompt) tokens used, including cached tokens.'
@@ -36,7 +35,6 @@ metrics:
         requirement_level: required
       - ref_group: attributes.gen_ai.error
   - name: gen_ai.client.inference.usage.output_tokens
-    requirement_level: recommended
     instrument: counter
     unit: "{token}"
     brief: 'The number of output (completion) tokens used, including reasoning tokens.'
@@ -56,7 +54,6 @@ metrics:
         requirement_level: required
       - ref_group: attributes.gen_ai.error
   - name: gen_ai.client.inference.usage.cache_read.input_tokens
-    requirement_level: recommended
     instrument: counter
     unit: "{token}"
     brief: 'The number of input tokens served from a provider-managed cache.'
@@ -85,7 +82,6 @@ metrics:
         requirement_level: required
       - ref_group: attributes.gen_ai.error
   - name: gen_ai.client.inference.usage.cache_write.input_tokens
-    requirement_level: recommended
     instrument: counter
     unit: "{token}"
     brief: 'The number of input tokens written to a provider-managed cache.'
@@ -114,7 +110,6 @@ metrics:
         requirement_level: required
       - ref_group: attributes.gen_ai.error
   - name: gen_ai.client.inference.usage.reasoning.output_tokens
-    requirement_level: recommended
     instrument: counter
     unit: "{token}"
     brief: 'The number of output tokens used for reasoning (e.g. chain-of-thought, extended thinking).'
@@ -139,7 +134,6 @@ metrics:
       - ref_group: attributes.gen_ai.error
 
   - name: gen_ai.client.inference.operation.input_tokens
-    requirement_level: recommended
     instrument: histogram
     unit: "{token}"
     brief: 'The number of input (prompt) tokens used per inference operation.'
@@ -175,7 +169,6 @@ metrics:
         examples: ["chat", "generate_content"]
       - ref_group: attributes.gen_ai.error
   - name: gen_ai.client.inference.operation.output_tokens
-    requirement_level: recommended
     instrument: histogram
     unit: "{token}"
     brief: 'The number of output (completion) tokens used per inference operation.'
@@ -194,7 +187,6 @@ metrics:
         examples: ["chat", "generate_content"]
       - ref_group: attributes.gen_ai.error
   - name: gen_ai.client.embeddings.operation.input_tokens
-    requirement_level: recommended
     instrument: histogram
     unit: "{token}"
     brief: 'The number of input tokens used per embeddings operation.'

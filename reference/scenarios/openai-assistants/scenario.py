@@ -175,36 +175,9 @@ def run_invoke_agent(client):
                 for tool_call in tool_calls:
                     function_call = getattr(tool_call, "function", None)
                     tool_call_id = getattr(tool_call, "id", None)
-                    tool_name = getattr(function_call, "name", "get_weather")
                     arguments_json = getattr(function_call, "arguments", "{}") or "{}"
                     arguments = json.loads(arguments_json)
-
-                    tool_span_attributes = {
-                        "gen_ai.operation.name": "execute_tool",
-                    }
-                    with tracer.start_as_current_span(
-                        f"execute_tool {tool_name}", kind=SpanKind.INTERNAL, attributes=tool_span_attributes
-                    ) as tool_span:
-                        tool_span.set_attribute("gen_ai.conversation.id", thread.id)
-                        tool_span.set_attribute("gen_ai.tool.name", tool_name)
-                        tool_span.set_attribute(
-                            "gen_ai.tool.description",
-                            next(
-                                (
-                                    d["function"].get("description", "")
-                                    for d in tool_defs
-                                    if d["function"]["name"] == tool_name
-                                ),
-                                "",
-                            ),
-                        )
-                        tool_span.set_attribute("gen_ai.tool.type", "function")
-                        if tool_call_id:
-                            tool_span.set_attribute("gen_ai.tool.call.id", tool_call_id)
-                        tool_span.set_attribute("gen_ai.tool.call.arguments", arguments)
-                        result = get_weather(arguments["location"])
-                        # TODO: Determine how to represent this string result in the object-only schema.
-                        tool_span.set_attribute("gen_ai.tool.call.result", result)
+                    result = get_weather(arguments["location"])
 
                     tool_outputs.append(
                         {
