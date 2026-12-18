@@ -285,10 +285,13 @@ def run_chat_streaming_reference(client):
         if usage:
             span.set_attribute("gen_ai.usage.input_tokens", usage.prompt_tokens)
             span.set_attribute("gen_ai.usage.output_tokens", usage.completion_tokens)
-        if finish_reasons_by_index:
-            status_code, status_reason = chat_response_status(
-                [finish_reasons_by_index[index] for index in sorted(finish_reasons_by_index)]
-            )
+        if seen_choice_indexes:
+            reasons = [finish_reasons_by_index.get(index, "") for index in sorted(seen_choice_indexes)]
+            status_code, status_reason = chat_response_status([r for r in reasons if r])
+            if not all(reasons):
+                status_code = status_code or "completed"
+                if any(reasons):
+                    status_reason = ",".join(reasons)
             if status_code is not None:
                 span.set_attribute("gen_ai.response.status_code", status_code)
             if status_reason is not None:

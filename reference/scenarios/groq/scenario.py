@@ -250,8 +250,10 @@ def run_chat_streaming_reference(client):
         text = ""
         model = None
         response_id = None
-        finish_reasons = []
+        finish_reasons_by_index = {}
+        observed_indexes = set()
         provider_stream_error = False
+        stream_exception = False
         usage = None
         start_time = time.perf_counter()
         try:
@@ -267,8 +269,10 @@ def run_chat_streaming_reference(client):
                     usage = chunk.usage or (chunk.x_groq and chunk.x_groq.usage) or usage
                     if chunk.choices and chunk.choices[0].delta.content:
                         text += chunk.choices[0].delta.content
-                    if chunk.choices and chunk.choices[0].finish_reason:
-                        finish_reasons.append(chunk.choices[0].finish_reason)
+                    for choice in chunk.choices or []:
+                        observed_indexes.add(choice.index)
+                        if choice.finish_reason:
+                            finish_reasons_by_index[choice.index] = choice.finish_reason
                     if chunk.x_groq and chunk.x_groq.error is not None:
                         # The SDK yields the provider error as data and may finish normally.
                         error_type = "groq.stream_error"
@@ -278,6 +282,7 @@ def run_chat_streaming_reference(client):
                         provider_stream_error = True
                         break
         except Exception as exc:
+            stream_exception = True
             metric_attributes["error.type"] = type(exc).__name__
             span.set_attribute("error.type", type(exc).__name__)
             span.set_status(StatusCode.ERROR)
@@ -290,10 +295,13 @@ def run_chat_streaming_reference(client):
                 span.set_attribute("gen_ai.response.id", response_id)
             status_code = None
             status_reason = None
-            if finish_reasons:
-                codes = {_GROQ_FINISH_REASON_MAP.get(r, "_OTHER") for r in finish_reasons}
+            if observed_indexes:
+                reasons = [finish_reasons_by_index.get(i, "") for i in sorted(observed_indexes)]
+                missing_code = "failed" if provider_stream_error or stream_exception else "completed"
+                codes = {_GROQ_FINISH_REASON_MAP.get(r, "_OTHER") if r else missing_code for r in reasons}
                 status_code = next(c for c in _STATUS_CODE_PRECEDENCE if c in codes)
-                status_reason = finish_reasons[0] if len(set(finish_reasons)) == 1 else ",".join(finish_reasons)
+                if any(reasons):
+                    status_reason = reasons[0] if len(set(reasons)) == 1 else ",".join(reasons)
             if provider_stream_error:
                 status_code = "failed"
             duration_attributes = dict(metric_attributes)

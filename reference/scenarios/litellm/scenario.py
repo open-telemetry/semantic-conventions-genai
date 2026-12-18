@@ -229,7 +229,6 @@ def run_chat_streaming():
         response_id = None
         response_model = None
         usage = None
-        stream_completed = False
         for chunk in resp:
             response_id = response_id or chunk.id
             response_model = response_model or chunk.model
@@ -242,30 +241,23 @@ def run_chat_streaming():
                     refusal_indexes.add(choice.index)
                 if choice.finish_reason is not None:
                     finish_reasons_by_index[choice.index] = choice.finish_reason
-        stream_completed = True
-        if not stream_completed:
-            status_code = "cancelled"
+        ordered_indexes = sorted(seen_choice_indexes | refusal_indexes | set(finish_reasons_by_index))
+        raw_reasons = [finish_reasons_by_index.get(index, "") for index in ordered_indexes]
+        choice_codes = [
+            "refusal"
+            if index in refusal_indexes
+            else _FINISH_REASON_TO_STATUS_CODE.get(finish_reasons_by_index[index], "_OTHER")
+            if index in finish_reasons_by_index
+            else "completed"
+            for index in ordered_indexes
+        ]
+        status_code = next((code for code in _STATUS_CODE_PRECEDENCE if code in choice_codes), None)
+        if not any(raw_reasons):
             status_reason = None
+        elif len(set(raw_reasons)) == 1:
+            status_reason = raw_reasons[0]
         else:
-            ordered_indexes = sorted(seen_choice_indexes)
-            raw_reasons = [
-                finish_reasons_by_index[index] for index in ordered_indexes if index in finish_reasons_by_index
-            ]
-            choice_codes = [
-                "refusal"
-                if index in refusal_indexes
-                else _FINISH_REASON_TO_STATUS_CODE.get(finish_reasons_by_index[index], "_OTHER")
-                for index in ordered_indexes
-                if index in refusal_indexes or index in finish_reasons_by_index
-            ]
-            status_code = next((code for code in _STATUS_CODE_PRECEDENCE if code in choice_codes), None)
-            status_reason = (
-                raw_reasons[0]
-                if raw_reasons and len(set(raw_reasons)) == 1
-                else ",".join(raw_reasons)
-                if raw_reasons
-                else None
-            )
+            status_reason = ",".join(raw_reasons)
         if status_code:
             span.set_attribute("gen_ai.response.status_code", status_code)
         if status_reason:

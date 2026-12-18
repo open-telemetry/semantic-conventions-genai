@@ -300,13 +300,15 @@ def run_chat_streaming(client):
             span.set_attribute("gen_ai.response.model", response_model)
         if response_id:
             span.set_attribute("gen_ai.response.id", response_id)
-        reasons = [finish_reasons_by_index[index] for index in sorted(finish_reasons_by_index)]
+        reasons = [finish_reasons_by_index.get(index, "") for index in sorted(seen_choice_indexes)]
         if reasons:
-            codes = {_MISTRAL_FINISH_REASON_MAP.get(r, "_OTHER") for r in reasons}
+            codes = {_MISTRAL_FINISH_REASON_MAP.get(r, "_OTHER") if r else "completed" for r in reasons}
             status_code = next(c for c in _STATUS_CODE_PRECEDENCE if c in codes)
-            status_reason = reasons[0] if len(set(reasons)) == 1 else ",".join(reasons)
             span.set_attribute("gen_ai.response.status_code", status_code)
-            span.set_attribute("gen_ai.response.status_reason", status_reason)
+            status_reason = None
+            if any(reasons):
+                status_reason = reasons[0] if len(set(reasons)) == 1 else ",".join(reasons)
+                span.set_attribute("gen_ai.response.status_reason", status_reason)
             if status_code == "failed":
                 span.set_status(StatusCode.ERROR)
                 span.set_attribute("error.type", status_reason)

@@ -370,23 +370,24 @@ class _ObservedAsyncChatStream:
             return
         self._finished = True
         ordered_indexes = sorted(self._seen_choice_indexes)
-        raw_reasons = [
-            self._finish_reasons_by_index[index] for index in ordered_indexes if index in self._finish_reasons_by_index
-        ]
+        if error_type is not None:
+            unfinished_code = "failed"
+        elif not self._exhausted:
+            unfinished_code = "cancelled"
+        else:
+            unfinished_code = "completed"
+        raw_reasons = [self._finish_reasons_by_index.get(index, "") for index in ordered_indexes]
         choice_codes = [
             "refusal"
             if index in self._refusal_indexes
             else _CHAT_FINISH_REASON_TO_STATUS_CODE.get(self._finish_reasons_by_index[index], "_OTHER")
+            if index in self._finish_reasons_by_index
+            else unfinished_code
             for index in ordered_indexes
-            if index in self._refusal_indexes or index in self._finish_reasons_by_index
         ]
         status_code: str | None = next((code for code in _STATUS_CODE_PRECEDENCE if code in choice_codes), None)
         status_reason: str | None = (
-            raw_reasons[0]
-            if raw_reasons and len(set(raw_reasons)) == 1
-            else ",".join(raw_reasons)
-            if raw_reasons
-            else None
+            None if not any(raw_reasons) else raw_reasons[0] if len(set(raw_reasons)) == 1 else ",".join(raw_reasons)
         )
         if status_code is None and not self._exhausted and error_type is None:
             status_code = "cancelled"

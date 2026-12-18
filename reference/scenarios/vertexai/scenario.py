@@ -243,6 +243,41 @@ def _response_status(response):
     return status_code, status_reason
 
 
+def _observe_stream_candidates(chunk, finish_reasons_by_index, function_call_indexes, observed_indexes):
+    for position, candidate in enumerate(getattr(chunk, "candidates", None) or []):
+        index = getattr(candidate, "index", None)
+        index = index if index is not None else position
+        observed_indexes.add(index)
+        parts = getattr(getattr(candidate, "content", None), "parts", None) or []
+        if any(getattr(part, "function_call", None) for part in parts):
+            function_call_indexes.add(index)
+        fr = getattr(candidate, "finish_reason", None)
+        reason_name = getattr(fr, "name", str(fr)) if fr else None
+        if reason_name and reason_name != "FINISH_REASON_UNSPECIFIED":
+            finish_reasons_by_index[index] = reason_name
+
+
+def _stream_response_status(finish_reasons_by_index, function_call_indexes, observed_indexes):
+    """Map streamed candidate outcomes to (status_code, status_reason); unfinished candidates completed at EOF."""
+    reasons = []
+    codes = []
+    for index in sorted(observed_indexes):
+        reason_name = finish_reasons_by_index.get(index)
+        reasons.append(reason_name or "")
+        if reason_name:
+            codes.append(_map_finish_reason(reason_name, has_function_call=index in function_call_indexes))
+        else:
+            codes.append("completed")
+    status_code = next((c for c in _STATUS_CODE_PRIORITY if c in codes), None)
+    if not any(reasons):
+        status_reason = None
+    elif len(set(reasons)) == 1:
+        status_reason = reasons[0]
+    else:
+        status_reason = ",".join(reasons)
+    return status_code, status_reason
+
+
 def _emit_inference_event(
     request_model, input_messages, output_messages, response_model, status_code, status_reason, usage, response_id=None
 ):
@@ -544,9 +579,13 @@ def run_chat_streaming():
             model = GenerativeModel(request_model)
             text = ""
             last_chunk = None
+            finish_reasons_by_index = {}
+            function_call_indexes = set()
+            observed_indexes = set()
             for chunk in model.generate_content("Tell me a joke.", stream=True):
                 text += chunk.text
                 last_chunk = chunk
+                _observe_stream_candidates(chunk, finish_reasons_by_index, function_call_indexes, observed_indexes)
         if last_chunk:
             response_model = last_chunk.to_dict().get("model_version")
             response_id = last_chunk.to_dict().get("response_id")
@@ -554,7 +593,12 @@ def run_chat_streaming():
                 span.set_attribute("gen_ai.response.id", response_id)
             if response_model:
                 span.set_attribute("gen_ai.response.model", response_model)
-        status_code, status_reason = _response_status(last_chunk)
+        if observed_indexes:
+            status_code, status_reason = _stream_response_status(
+                finish_reasons_by_index, function_call_indexes, observed_indexes
+            )
+        else:
+            status_code, status_reason = _response_status(last_chunk)
         if status_code:
             span.set_attribute("gen_ai.response.status_code", status_code)
         if status_reason:
