@@ -12,7 +12,11 @@ on the core semantic conventions.
 
 ## Schema URL
 
-TODO
+Use `https://opentelemetry.io/schemas/semconv-genai-dev/X.Y.Z-dev` as the
+schema URL in telemetry that follows release `vX.Y.Z`.
+
+To load the registry in Weaver, use the `manifest-dev.yaml` asset from the
+matching [GitHub release](https://github.com/open-telemetry/semantic-conventions-genai/releases).
 
 ## Read the docs
 
