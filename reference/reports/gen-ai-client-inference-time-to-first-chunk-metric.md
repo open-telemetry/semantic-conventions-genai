@@ -21,7 +21,7 @@
 
 | Attribute | Supporting Libraries |
 | --- | --- |
-| gen_ai.request.service_tier | (none) |
+| gen_ai.request.service_tier | [openai] |
 | gen_ai.response.model | [anthropic], [openai], [openai-agents] |
 | gen_ai.response.service_tier | [openai], [openai-agents] |
 | server.address | [anthropic], [openai], [openai-agents] |

@@ -101,6 +101,9 @@ def usage_metric_attributes(inv, request_model, server_address, server_port):
         attributes["server.address"] = server_address
     if server_port is not None:
         attributes["server.port"] = server_port
+    request_service_tier = inv.attributes.get("gen_ai.request.service_tier")
+    if request_service_tier is not None:
+        attributes["gen_ai.request.service_tier"] = request_service_tier
     service_tier = inv.attributes.get("gen_ai.response.service_tier")
     if service_tier is not None:
         attributes["gen_ai.response.service_tier"] = service_tier
