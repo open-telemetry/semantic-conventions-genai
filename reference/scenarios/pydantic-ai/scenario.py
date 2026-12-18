@@ -6,7 +6,7 @@ against a mock OpenAI server, with manual OTel spans (no logfire/Agent.instrumen
 
 import os
 
-from opentelemetry._logs import SeverityNumber
+from opentelemetry._logs import LogRecord, SeverityNumber
 from opentelemetry.trace import StatusCode
 from reference_shared import (
     flush_and_shutdown,
@@ -275,12 +275,18 @@ def _emit_decision(decision_id, outcome, tool_call_id, model_supplies_id):
     else:
         assert tool_call_id is None
         assert "gen_ai.tool.call.id" not in attributes
-    _DECISION_RECORDS.append(dict(attributes))
-    reference_event_logger().emit(
+    record = LogRecord(
         event_name="gen_ai.authorization.decision",
         severity_number=SeverityNumber.INFO,
         attributes=attributes,
     )
+    reference_event_logger().emit(record)
+    # Record the attributes the emitted log record itself carries, not
+    # the dictionary handed to the logger: the decision checks below must
+    # validate the recorded telemetry, so a decision attribute that never
+    # reached the log record fails them instead of passing against the
+    # intended values. (The tool-span records follow the same rule.)
+    _DECISION_RECORDS.append(dict(record.attributes or {}))
 
 
 def _assert_exact_decision_join(tool_records, expected):
