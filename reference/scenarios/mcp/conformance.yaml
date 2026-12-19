@@ -50,8 +50,8 @@ scenarios:
         expect:
           count: 1
           attributes:
-            mcp.client.name: weather-agent
-            mcp.client.version: 1.2.0
+            mcp.client.name: Weather-Agent
+            mcp.client.version: 1.2.0-Beta
             mcp.protocol.version: "2025-11-25"
             mcp.session.id:
               present: true
@@ -75,3 +75,65 @@ scenarios:
             mcp.method.name: resources/read
           kind: server
           type: mcp.server
+      - match:
+          attributes:
+            jsonrpc.request.id: "2"
+            mcp.method.name: tools/list
+            mcp.protocol.version: "2025-11-25"
+          kind: server
+          type: mcp.server
+        expect:
+          count: 1
+          attributes:
+            mcp.client.name: Weather-Agent
+            mcp.client.version: 1.2.0-Beta
+      - match:
+          attributes:
+            jsonrpc.request.id: "1"
+            mcp.method.name: tools/list
+            mcp.protocol.version: "2026-07-28"
+          kind: server
+          type: mcp.server
+        expect:
+          count: 1
+          attributes:
+            mcp.client.name: Forecast-CLI
+            mcp.client.version: 0.9.1-Beta
+      - match:
+          attributes:
+            jsonrpc.request.id: "2"
+            mcp.method.name: tools/list
+            mcp.protocol.version: "2026-07-28"
+          kind: server
+          type: mcp.server
+        expect:
+          count: 1
+          attributes:
+            mcp.client.name: Radar-Desktop
+            mcp.client.version: 3.0.0-RC2
+      - match:
+          attributes:
+            jsonrpc.request.id: "3"
+            mcp.method.name: tools/list
+            mcp.protocol.version: "2026-07-28"
+          kind: server
+          type: mcp.server
+        expect:
+          count: 1
+          attributes:
+            mcp.client.name:
+              present: false
+            mcp.client.version:
+              present: false
+      - match:
+          attributes:
+            mcp.method.name: ping
+          kind: server
+          type: mcp.server
+        expect:
+          count: 1
+          attributes:
+            mcp.client.name:
+              present: false
+            mcp.client.version:
+              present: false

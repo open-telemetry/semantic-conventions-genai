@@ -30,6 +30,7 @@ from mcp_types import (
     INTERNAL_ERROR,
     INVALID_PARAMS,
     PROTOCOL_VERSION_META_KEY,
+    REQUEST_TIMEOUT,
     CallToolResult,
     EmbeddedResource,
     ImageContent,
@@ -128,8 +129,14 @@ _server_session_duration = _reference_meter.create_histogram(
 )
 
 
+# Server-side stateful connections by session ID, so the scenario can have the server ping the client.
+_server_connections: dict[str, Connection] = {}
+
+
 async def _serve_reference_connection(server, dispatcher, *, connection: Connection, **kwargs: Any) -> None:
     """Measure a stateful Streamable HTTP session around the SDK connection loop."""
+    if connection.session_id is not None:
+        _server_connections[connection.session_id] = connection
     started_at = time.perf_counter()
     attributes = {"network.protocol.name": "http"}
     try:
@@ -375,7 +382,8 @@ async def _serve_mcp(mcp_server: MCPServer) -> AsyncIterator[str]:
         await serving
 
 
-_CLIENT_INFO = Implementation(name="weather-agent", version="1.2.0")
+# Mixed case, so a recorder that normalizes the reported values fails the checks.
+_CLIENT_INFO = Implementation(name="Weather-Agent", version="1.2.0-Beta")
 
 
 class ReferenceMCPClientSession(ClientSession):
@@ -500,6 +508,47 @@ class ReferenceMCPClientSession(ClientSession):
                 assert "gen_ai.prompt.variables" not in metric_attrs
                 _client_operation_duration.record(time.perf_counter() - start_time, metric_attrs)
 
+    async def _on_request(self, dctx: Any, method: str, params: Any) -> dict[str, Any]:
+        """Emit an `mcp.server` span and `mcp.server.operation.duration` for a request from the server."""
+        metric_attrs: dict[str, Any] = {
+            "mcp.method.name": method,
+            "network.transport": "tcp",
+            "network.protocol.name": "http",
+            "network.protocol.version": "1.1",
+        }
+        if self._negotiated_version:
+            metric_attrs["mcp.protocol.version"] = self._negotiated_version
+        span_attrs = dict(metric_attrs)
+        if dctx.request_id is not None:
+            span_attrs["jsonrpc.request.id"] = str(dctx.request_id)
+        if self._transport.session_id:
+            span_attrs["mcp.session.id"] = self._transport.session_id
+        # The client sent its own identity in `initialize`; that is not the identity of
+        # the peer sending this request, so the span carries no `mcp.client.*` attributes.
+
+        start_time = time.perf_counter()
+        with _reference_tracer.start_as_current_span(
+            method,
+            kind=SpanKind.SERVER,
+            attributes=span_attrs,
+            context=extract_trace_context((params or {}).get("_meta")),
+            record_exception=False,
+            set_status_on_exception=False,
+        ) as span:
+            try:
+                return await super()._on_request(dctx, method, params)
+            except MCPError as error:
+                code = str(error.error.code)
+                span.set_attribute("rpc.status_code", code)
+                metric_attrs["rpc.status_code"] = code
+                if error.error.code not in (-32700, -32600, -32601, -32602, -32002):
+                    span.set_attribute("error.type", code)
+                    metric_attrs["error.type"] = code
+                    span.set_status(StatusCode.ERROR, error.error.message)
+                raise
+            finally:
+                _server_operation_duration.record(time.perf_counter() - start_time, metric_attrs)
+
 
 @contextlib.asynccontextmanager
 async def _connect_session(
@@ -615,7 +664,34 @@ async def run_tool_call_error_reference(session: ReferenceMCPClientSession) -> N
         raise AssertionError(f"Expected MCPError for {missing_uri}")
 
 
+async def run_server_ping_reference(session: ReferenceMCPClientSession) -> None:
+    """Scenario: after the legacy `initialize` handshake, the server pings the client.
+
+    The client receives the `ping`, so it reports an `mcp.server` span for it. That
+    span must not carry the client identity the client sent in `initialize`.
+    """
+    print("  [ping] server-initiated ping on the standalone stream")
+    connection = _server_connections[session._transport.session_id]
+    # The server drops a standalone message until the client's GET stream is open,
+    # so retry a ping that gets no answer.
+    for _ in range(20):
+        try:
+            await connection.ping(opts={"timeout": 0.5})
+        except MCPError as error:
+            if error.error.code != REQUEST_TIMEOUT:
+                raise
+        else:
+            print("    -> ping answered")
+            return
+    raise AssertionError("The client never answered the server ping")
+
+
 _MODERN_PROTOCOL_VERSION = "2026-07-28"
+# Each differs from `_CLIENT_INFO` and from the other, so a span that took another request's identity fails.
+_STATELESS_CLIENT_INFOS = (
+    Implementation(name="Forecast-CLI", version="0.9.1-Beta"),
+    Implementation(name="Radar-Desktop", version="3.0.0-RC2"),
+)
 
 
 def _jsonrpc_message(response: Any) -> dict[str, Any]:
@@ -630,14 +706,15 @@ def _jsonrpc_message(response: Any) -> dict[str, Any]:
 async def run_modern_envelope_reference(url: str) -> None:
     """Scenario: 2026-07-28 requests, where the client describes itself per request.
 
-    There is no `initialize` handshake. The first request carries
-    `io.modelcontextprotocol/clientInfo` in its `_meta` envelope; the second
-    omits it, as the protocol allows, so its server span must not carry the
-    client identity of an earlier request.
+    There is no `initialize` handshake. The first two requests carry
+    `io.modelcontextprotocol/clientInfo` in their `_meta` envelope, each with a
+    different identity, so each server span must carry its own request's values.
+    The third omits it, as the protocol allows, so its server span must not carry
+    the client identity of an earlier request. `conformance.yaml` checks the spans.
     """
     print("  [tools/list 2026-07-28] with and without clientInfo in the request envelope")
     async with create_mcp_http_client() as http_client:
-        for request_id, client_info in ((1, _CLIENT_INFO), (2, None)):
+        for request_id, client_info in ((1, _STATELESS_CLIENT_INFOS[0]), (2, _STATELESS_CLIENT_INFOS[1]), (3, None)):
             meta: dict[str, Any] = {
                 PROTOCOL_VERSION_META_KEY: _MODERN_PROTOCOL_VERSION,
                 CLIENT_CAPABILITIES_META_KEY: {},
@@ -674,6 +751,7 @@ async def run_scenarios() -> None:
             await run_prompt_get_reference(session)
             await run_resource_read_reference(session)
             await run_tool_call_error_reference(session)
+            await run_server_ping_reference(session)
         await run_modern_envelope_reference(url)
 
 
@@ -688,11 +766,14 @@ def main() -> None:
     finished_spans = span_exporter.get_finished_spans()
     client_spans = [s for s in finished_spans if s.kind == SpanKind.CLIENT and s.attributes]
     all_server_spans = [s for s in finished_spans if s.kind == SpanKind.SERVER and s.attributes]
-    # The 2026-07-28 requests are sent without a reference client span; check them on their own.
-    modern_server_spans = [
-        s for s in all_server_spans if s.attributes.get("mcp.protocol.version") == _MODERN_PROTOCOL_VERSION
+    # The 2026-07-28 requests are sent without a reference client span, and the client
+    # reports the server's `ping`; `conformance.yaml` checks those spans.
+    server_spans = [
+        s
+        for s in all_server_spans
+        if s.attributes.get("mcp.protocol.version") != _MODERN_PROTOCOL_VERSION
+        and s.attributes.get("mcp.method.name") != "ping"
     ]
-    server_spans = [s for s in all_server_spans if s not in modern_server_spans]
     for spans in (client_spans, server_spans):
         results = {
             s.attributes["gen_ai.tool.name"]: to_plain(s.attributes["gen_ai.tool.call.result"])
@@ -739,13 +820,6 @@ def main() -> None:
     for client_span in client_spans:
         assert "mcp.client.name" not in client_span.attributes
         assert "mcp.client.version" not in client_span.attributes
-
-    modern_by_id = {s.attributes["jsonrpc.request.id"]: s for s in modern_server_spans}
-    assert sorted(modern_by_id) == ["1", "2"], f"Expected two 2026-07-28 server spans, got {sorted(modern_by_id)}"
-    assert modern_by_id["1"].attributes["mcp.client.name"] == _CLIENT_INFO.name
-    assert modern_by_id["1"].attributes["mcp.client.version"] == _CLIENT_INFO.version
-    assert "mcp.client.name" not in modern_by_id["2"].attributes
-    assert "mcp.client.version" not in modern_by_id["2"].attributes
 
     prompt_spans = [s for s in finished_spans if s.attributes and s.attributes.get("mcp.method.name") == "prompts/get"]
     assert len(prompt_spans) == 2, f"Expected client and server prompts/get spans, got {len(prompt_spans)}"
