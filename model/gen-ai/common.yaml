@@ -5,7 +5,7 @@ attribute_groups:
     attributes:
       - ref: error.type
         requirement_level:
-          conditionally_required: "If the operation ended in an error."
+          conditionally_required: "If and only if the operation ended in an error."
         note: |
           The `error.type` SHOULD match the error code returned by the Generative AI provider or the client library,
           the canonical name of exception that occurred, or another low-cardinality error identifier.
@@ -16,7 +16,7 @@ attribute_groups:
     attributes:
       - ref: error.type
         requirement_level:
-          conditionally_required: "If the tool call failed or its result object indicates an error."
+          conditionally_required: "If and only if the tool call failed or its result object indicates an error."
         note: |
           If the tool call resulted in an exception, `error.type` SHOULD match
           the error code obtained from the exception, the canonical name of the
