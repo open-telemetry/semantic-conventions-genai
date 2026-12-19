@@ -12,10 +12,10 @@ import sys
 import tarfile
 import tempfile
 import urllib.parse
+import urllib.request
 import zipfile
 from pathlib import Path
 
-from semconv_genai.download import download_archive
 from semconv_genai.versions import require_pin
 
 logger = logging.getLogger(__name__)
@@ -84,7 +84,8 @@ def _download_file(url: str, destination: Path) -> None:
     parsed = urllib.parse.urlparse(url)
     if parsed.scheme != "https" or parsed.hostname != "github.com":
         raise RuntimeError(f"Refusing to download non-github.com URL: {url}")
-    download_archive(url, destination, name="Weaver")
+    with urllib.request.urlopen(url, timeout=120) as response, destination.open("wb") as out:
+        shutil.copyfileobj(response, out)
 
 
 def ensure_weaver() -> Path:
