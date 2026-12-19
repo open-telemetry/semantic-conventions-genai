@@ -20,4 +20,5 @@ def test_run_scenario_passes_through_runner_policy(library, flags, tmp_path):
 
     runner.assert_called_once()
     command = runner.call_args.args[0]
-    assert command[command.index("--registry") + 2 :] == flags
+    # Passthrough flags are appended after the arguments this repo owns.
+    assert command[len(command) - len(flags) :] == flags
