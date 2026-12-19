@@ -533,6 +533,10 @@ async def _emit_agent_span(client, agent, input_text, *, stream: bool = False, *
             if usage.total_tokens:
                 agent_span.set_attribute("gen_ai.usage.input_tokens", usage.input_tokens)
                 agent_span.set_attribute("gen_ai.usage.output_tokens", usage.output_tokens)
+                if usage.output_tokens_details.reasoning_tokens:
+                    agent_span.set_attribute(
+                        "gen_ai.usage.reasoning.output_tokens", usage.output_tokens_details.reasoning_tokens
+                    )
             if captured_finish_reasons:
                 agent_span.set_attribute("gen_ai.response.finish_reasons", captured_finish_reasons[-1])
             if result.final_output:
@@ -732,6 +736,11 @@ async def run_agent_as_tool_delegation():
                         "gen_ai.usage.output_tokens",
                         sum(response.usage.output_tokens for response in result.raw_responses),
                     )
+                    reasoning_tokens = sum(
+                        response.usage.output_tokens_details.reasoning_tokens for response in result.raw_responses
+                    )
+                    if reasoning_tokens:
+                        agent_span.set_attribute("gen_ai.usage.reasoning.output_tokens", reasoning_tokens)
                 finish_reasons = []
                 if responses:
                     finish_reasons = [
@@ -970,6 +979,9 @@ async def run_runner():
                 result = await original_run_single_turn(bindings=bindings, **kwargs)
                 span.set_attribute("gen_ai.usage.input_tokens", result.model_response.usage.input_tokens)
                 span.set_attribute("gen_ai.usage.output_tokens", result.model_response.usage.output_tokens)
+                reasoning_tokens = result.model_response.usage.output_tokens_details.reasoning_tokens
+                if reasoning_tokens:
+                    span.set_attribute("gen_ai.usage.reasoning.output_tokens", reasoning_tokens)
                 parts = []
                 for item in result.model_response.output:
                     if item.type == "message":
