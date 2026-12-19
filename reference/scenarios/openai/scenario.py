@@ -368,6 +368,7 @@ def run_chat_reference(client):
             for attr, value in usage.items():
                 span.set_attribute(attr, value)
             metric_attributes = usage_metric_attributes(request_model, resp.model, host, port)
+            metric_attributes["gen_ai.request.service_tier"] = request_service_tier
             if resp.service_tier is not None:
                 span.set_attribute("gen_ai.response.service_tier", resp.service_tier)
                 metric_attributes["gen_ai.response.service_tier"] = resp.service_tier
@@ -816,12 +817,14 @@ def run_chat_streaming_reference(client, *, close_early=False):
     """Scenario: streaming chat completion with reference implementation."""
     print("  [chat_streaming] streaming chat completion (reference implementation)")
     request_model = "gpt-4o-mini"
+    request_service_tier = "auto"
     request_messages = [{"role": "user", "content": "Tell me a joke."}]
     host, port = mock_server_host_port(MOCK_BASE_URL)
     span_attributes_2 = {
         "gen_ai.operation.name": "chat",
         "gen_ai.provider.name": "openai",
         "gen_ai.request.model": request_model,
+        "gen_ai.request.service_tier": request_service_tier,
         "gen_ai.request.stream": True,
     }
     if host:
@@ -840,6 +843,7 @@ def run_chat_streaming_reference(client, *, close_early=False):
             client.chat.completions.create(
                 model=request_model,
                 messages=request_messages,
+                service_tier=request_service_tier,
                 stream=True,
                 stream_options={"include_usage": True},
             )
@@ -878,6 +882,7 @@ def run_chat_streaming_reference(client, *, close_early=False):
                     if has_output:
                         if chunk_attributes is None:
                             chunk_attributes = usage_metric_attributes(request_model, model, host, port)
+                            chunk_attributes["gen_ai.request.service_tier"] = request_service_tier
                             if service_tier is not None:
                                 chunk_attributes["gen_ai.response.service_tier"] = service_tier
                             ttfc = received_at - request_started_at
@@ -932,6 +937,7 @@ def run_chat_streaming_reference(client, *, close_early=False):
                     exception=error,
                 )
             metric_attributes = usage_metric_attributes(request_model, model, host, port)
+            metric_attributes["gen_ai.request.service_tier"] = request_service_tier
             if service_tier is not None:
                 span.set_attribute("gen_ai.response.service_tier", service_tier)
                 metric_attributes["gen_ai.response.service_tier"] = service_tier

@@ -18,6 +18,9 @@ attribute_groups:
           for that request. If that agent is unnamed, leave the attribute unset.
         requirement_level:
           conditionally_required: If available.
+      - ref: gen_ai.request.service_tier
+        requirement_level:
+          recommended: If and only if provided in the request.
       - ref: gen_ai.response.service_tier
         requirement_level: recommended
 
@@ -31,6 +34,9 @@ attribute_groups:
           for that request. If that agent is unnamed, leave the attribute unset.
         requirement_level:
           conditionally_required: If available.
+      - ref: gen_ai.request.service_tier
+        requirement_level:
+          recommended: If and only if provided in the request.
       - ref: gen_ai.response.service_tier
         requirement_level: recommended
         note: |

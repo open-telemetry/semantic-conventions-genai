@@ -101,6 +101,9 @@ def usage_metric_attributes(inv, request_model, server_address, server_port):
         attributes["server.address"] = server_address
     if server_port is not None:
         attributes["server.port"] = server_port
+    request_service_tier = inv.attributes.get("gen_ai.request.service_tier")
+    if request_service_tier is not None:
+        attributes["gen_ai.request.service_tier"] = request_service_tier
     service_tier = inv.attributes.get("gen_ai.response.service_tier")
     if service_tier is not None:
         attributes["gen_ai.response.service_tier"] = service_tier
@@ -884,6 +887,7 @@ def run_chat_with_search_result_input(handler):
     print("  [chat_search_result] chat with search result block (util-genai handler)")
     request_model = "claude-sonnet-4-20250514"
     request_max_tokens = 100
+    request_service_tier = "auto"
     instruction = "Answer using the attached search result."
     search_result = {
         "type": "search_result",
@@ -909,6 +913,7 @@ def run_chat_with_search_result_input(handler):
         server_port=port,
     ) as inv:
         inv.max_tokens = request_max_tokens  # -> gen_ai.request.max_tokens
+        inv.attributes["gen_ai.request.service_tier"] = request_service_tier  # -> gen_ai.request.service_tier
         # util-genai has no type for `_OTHER` parts, so pass plain dicts.
         inv.input_messages = [  # -> gen_ai.input.messages
             InputMessage(
@@ -928,6 +933,7 @@ def run_chat_with_search_result_input(handler):
             max_tokens=request_max_tokens,
             messages=messages,
             tools=tools,
+            service_tier=request_service_tier,
         )
 
         inv.response_model_name = resp.model  # -> gen_ai.response.model
