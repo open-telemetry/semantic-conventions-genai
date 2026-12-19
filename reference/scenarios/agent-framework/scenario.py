@@ -144,7 +144,7 @@ def instrument_tool(function, *, find_skill=None):
     @wraps(invoke)
     async def invoke_with_span(*, arguments=None, tool_call_id=None, **kwargs):
         attributes = {
-            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.operation.name": "call_tool",
             "gen_ai.tool.name": function.name,
             "gen_ai.tool.type": "function",
             "gen_ai.tool.description": function.description,
@@ -156,7 +156,7 @@ def instrument_tool(function, *, find_skill=None):
         parameters = arguments.model_dump(mode="json") if isinstance(arguments, BaseModel) else arguments
         if parameters is not None:
             attributes["gen_ai.tool.call.arguments"] = parameters
-        span_name = f"execute_tool {function.name}"
+        span_name = f"call_tool {function.name}"
         if find_skill is not None and parameters is not None:
             skill_name = parameters.get("skill_name")
             resource_name = parameters.get("resource_name") or parameters.get("script_name")

@@ -1085,9 +1085,9 @@ def run_tool_runner(tracer_provider):
 
     def traced_run_tool(runner, tool, tool_use):
         with reference_tracer().start_as_current_span(
-            f"execute_tool {tool.name}",
+            f"call_tool {tool.name}",
             attributes={
-                "gen_ai.operation.name": "execute_tool",
+                "gen_ai.operation.name": "call_tool",
                 "gen_ai.tool.name": tool.name,
                 "gen_ai.tool.type": "function",
                 "gen_ai.tool.call.id": tool_use.id,

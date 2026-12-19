@@ -390,10 +390,10 @@ If tool call is [instrumented according to execute-tool span definition](/docs/g
 
 | Property                | Value                             |
 | ----------------------- | --------------------------------- |
-| Span name               | `"execute_tool get_weather"`      |
+| Span name               | `"call_tool get_weather"`         |
 | `gen_ai.tool.call.id`   | `"call_VSPygqKTWdrhaFErNvMV18Yl"` |
 | `gen_ai.tool.name`      | `"get_weather"`                   |
-| `gen_ai.operation.name` | `"execute_tool"`                  |
+| `gen_ai.operation.name` | `"call_tool"`                     |
 | `gen_ai.tool.type`      | `"function"`                      |
 
 **GenAI client span 2:**
@@ -512,10 +512,10 @@ If tool call is [instrumented according to execute-tool span definition](/docs/g
 
 | Property                | Value                             |
 | ----------------------- | --------------------------------- |
-| Span name               | `"execute_tool get_weather"`      |
+| Span name               | `"call_tool get_weather"`         |
 | `gen_ai.tool.call.id`   | `"call_VSPygqKTWdrhaFErNvMV18Yl"` |
 | `gen_ai.tool.name`      | `"get_weather"`                   |
-| `gen_ai.operation.name` | `"execute_tool"`                  |
+| `gen_ai.operation.name` | `"call_tool"`                     |
 | `gen_ai.tool.type`      | `"function"`                      |
 
 **GenAI client span 2:**
@@ -1181,7 +1181,7 @@ sequenceDiagram
 ## Realtime inference without tool calls
 
 This example shows one generation in a realtime session. The session lifecycle
-is recorded with events rather than a span. The optional `user_speech` span is
+is recorded with events rather than a span. The optional `capture_speech` span is
 recorded only when instrumentation can reliably determine its boundaries.
 
 ```mermaid
@@ -1204,7 +1204,7 @@ sequenceDiagram
     I->>S: Stream initial user audio
     S-->>I: Speech started, detected by VAD
     activate I
-    Note left of I: user_speech span, opt-in
+    Note left of I: capture_speech span, opt-in
     loop While user continues speaking
         A->>I: Stream user audio
         I->>S: Stream user audio
@@ -1214,7 +1214,7 @@ sequenceDiagram
     S-->>I: User input committed
     S-->>I: Generation started
     activate I
-    Note left of I: realtime_inference span
+    Note left of I: generate_realtime span
     loop While service generates response
         S-->>I: Output audio chunk
         I-->>A: Output audio chunk
@@ -1229,15 +1229,15 @@ sequenceDiagram
     I-->>A: Connection closed
 ```
 
-The session lifecycle events, `user_speech` span, and `realtime_inference` span
+The session lifecycle events, `capture_speech` span, and `generate_realtime` span
 use the same `gen_ai.realtime_session.id` when it is available.
 
 ### Realtime inference span when content capturing is disabled
 
 | Property                         | Value                               |
 | -------------------------------- | ----------------------------------- |
-| Span name                        | `"realtime_inference gpt-realtime"` |
-| `gen_ai.operation.name`          | `"realtime_inference"`              |
+| Span name                        | `"generate_realtime gpt-realtime"`  |
+| `gen_ai.operation.name`          | `"generate_realtime"`               |
 | `gen_ai.realtime_session.id`     | `"sess_5j66UpCpwteGg4YSxUnt7lPY"`   |
 | `gen_ai.response.finish_reasons` | `["stop"]`                          |
 
@@ -1245,8 +1245,8 @@ use the same `gen_ai.realtime_session.id` when it is available.
 
 | Property                         | Value                                 |
 | -------------------------------- | ------------------------------------- |
-| Span name                        | `"realtime_inference gpt-realtime"`   |
-| `gen_ai.operation.name`          | `"realtime_inference"`                |
+| Span name                        | `"generate_realtime gpt-realtime"`    |
+| `gen_ai.operation.name`          | `"generate_realtime"`                 |
 | `gen_ai.realtime_session.id`     | `"sess_5j66UpCpwteGg4YSxUnt7lPY"`     |
 | `gen_ai.input.messages`          | [`gen_ai.input.messages`](#gen-ai-input-messages-realtime) |
 | `gen_ai.output.messages`         | [`gen_ai.output.messages`](#gen-ai-output-messages-realtime) |
@@ -1302,11 +1302,11 @@ Realtime APIs expose different generation boundaries around tool calls.
 Recording tool calls when a single generation covers both the tool request and
 the final answer is TBD.
 
-The diagrams include the optional `user_speech` span. Instrumentation records
+The diagrams include the optional `capture_speech` span. Instrumentation records
 this span only when it can reliably determine when the user starts and stops
 speaking. The session lifecycle events and spans use the same
 `gen_ai.realtime_session.id` when it is available. The application or agent
-owns tool execution, and the parent of an `execute_tool` span depends on the
+owns tool execution, and the parent of an `call_tool` span depends on the
 active context in that layer.
 
 ### Tool execution across two generations
@@ -1335,7 +1335,7 @@ sequenceDiagram
     I->>S: Stream initial user audio
     S-->>I: Speech started, detected by VAD
     activate I
-    Note left of I: user_speech span, opt-in
+    Note left of I: capture_speech span, opt-in
     loop While user continues speaking
         A->>I: Stream user audio
         I->>S: Stream user audio
@@ -1345,13 +1345,13 @@ sequenceDiagram
     S-->>I: User input committed
     S-->>I: Generation started
     activate I
-    Note left of I: realtime_inference span 1
+    Note left of I: generate_realtime span 1
     S-->>I: Tool call
     S-->>I: Generation completed
     deactivate I
     I-->>A: Tool call
     activate A
-    Note right of A: execute_tool span
+    Note right of A: call_tool span
     A->>T: Execute tool
     T-->>A: Tool result
     deactivate A
@@ -1362,7 +1362,7 @@ sequenceDiagram
     end
     S-->>I: Generation started
     activate I
-    Note left of I: realtime_inference span 2
+    Note left of I: generate_realtime span 2
     loop While service generates final answer
         S-->>I: Output audio chunk
         I-->>A: Output audio chunk
@@ -1379,13 +1379,13 @@ sequenceDiagram
 
 #### Spans across two generations when content capturing is disabled
 
-The first `realtime_inference` span ends when the service reports generation
+The first `generate_realtime` span ends when the service reports generation
 completion after requesting the tool:
 
 | Property                         | Value                                 |
 | -------------------------------- | ------------------------------------- |
-| Span name                        | `"realtime_inference gpt-realtime"`   |
-| `gen_ai.operation.name`          | `"realtime_inference"`                |
+| Span name                        | `"generate_realtime gpt-realtime"`    |
+| `gen_ai.operation.name`          | `"generate_realtime"`                 |
 | `gen_ai.realtime_session.id`     | `"sess_5j66UpCpwteGg4YSxUnt7lPY"`     |
 | `gen_ai.response.finish_reasons` | `["tool_call"]`                       |
 
@@ -1393,27 +1393,27 @@ Application or agent instrumentation may record the tool execution:
 
 | Property                | Value                             |
 | ----------------------- | --------------------------------- |
-| Span name               | `"execute_tool get_weather"`      |
-| `gen_ai.operation.name` | `"execute_tool"`                  |
+| Span name               | `"call_tool get_weather"`         |
+| `gen_ai.operation.name` | `"call_tool"`                     |
 | `gen_ai.tool.name`      | `"get_weather"`                   |
 
-The second `realtime_inference` span records the model's final answer:
+The second `generate_realtime` span records the model's final answer:
 
 | Property                         | Value                                 |
 | -------------------------------- | ------------------------------------- |
-| Span name                        | `"realtime_inference gpt-realtime"`   |
-| `gen_ai.operation.name`          | `"realtime_inference"`                |
+| Span name                        | `"generate_realtime gpt-realtime"`    |
+| `gen_ai.operation.name`          | `"generate_realtime"`                 |
 | `gen_ai.realtime_session.id`     | `"sess_5j66UpCpwteGg4YSxUnt7lPY"`     |
 | `gen_ai.response.finish_reasons` | `["stop"]`                            |
 
 #### Spans across two generations when content capturing is enabled on span attributes
 
-The first `realtime_inference` span records the tool request:
+The first `generate_realtime` span records the tool request:
 
 | Property                         | Value                                 |
 | -------------------------------- | ------------------------------------- |
-| Span name                        | `"realtime_inference gpt-realtime"` |
-| `gen_ai.operation.name`          | `"realtime_inference"`                |
+| Span name                        | `"generate_realtime gpt-realtime"`  |
+| `gen_ai.operation.name`          | `"generate_realtime"`                 |
 | `gen_ai.realtime_session.id`     | `"sess_5j66UpCpwteGg4YSxUnt7lPY"`     |
 | `gen_ai.response.finish_reasons` | `["tool_call"]`                       |
 | `gen_ai.input.messages`          | [`gen_ai.input.messages`](#gen-ai-input-messages-realtime-tool-call-1) |
@@ -1464,17 +1464,17 @@ Application or agent instrumentation may record the tool execution:
 
 | Property                | Value                        |
 | ----------------------- | ---------------------------- |
-| Span name               | `"execute_tool get_weather"` |
-| `gen_ai.operation.name` | `"execute_tool"`             |
+| Span name               | `"call_tool get_weather"`    |
+| `gen_ai.operation.name` | `"call_tool"`                |
 | `gen_ai.tool.name`      | `"get_weather"`              |
 
-The second `realtime_inference` span records the tool result as input and the
+The second `generate_realtime` span records the tool result as input and the
 model's answer as output:
 
 | Property                         | Value                                 |
 | -------------------------------- | ------------------------------------- |
-| Span name                        | `"realtime_inference gpt-realtime"` |
-| `gen_ai.operation.name`          | `"realtime_inference"`                |
+| Span name                        | `"generate_realtime gpt-realtime"`  |
+| `gen_ai.operation.name`          | `"generate_realtime"`                 |
 | `gen_ai.realtime_session.id`     | `"sess_5j66UpCpwteGg4YSxUnt7lPY"`     |
 | `gen_ai.input.messages`          | [`gen_ai.input.messages`](#gen-ai-input-messages-realtime-tool-call-2) |
 | `gen_ai.output.messages`         | [`gen_ai.output.messages`](#gen-ai-output-messages-realtime-tool-call-2) |

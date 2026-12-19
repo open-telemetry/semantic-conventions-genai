@@ -19,21 +19,21 @@ scenarios:
     expected_violations:
       - id: genai_span_name_format
         context:
-          expected_form: execute_tool load_skill
+          expected_form: call_tool load_skill
           keyed_attr: gen_ai.tool.name
-          operation: execute_tool
+          operation: call_tool
         reason: The runner does not recognize the span-name refinements for skill and command tools.
       - id: genai_span_name_format
         context:
-          expected_form: execute_tool load_skill_resource
+          expected_form: call_tool load_skill_resource
           keyed_attr: gen_ai.tool.name
-          operation: execute_tool
+          operation: call_tool
         reason: The runner does not recognize the span-name refinements for skill and command tools.
       - id: genai_span_name_format
         context:
-          expected_form: execute_tool run_skill_script
+          expected_form: call_tool run_skill_script
           keyed_attr: gen_ai.tool.name
-          operation: execute_tool
+          operation: call_tool
         reason: The runner does not recognize the span-name refinements for skill and command tools.
     spans:
       - match:
@@ -46,5 +46,5 @@ scenarios:
           type: gen_ai.invoke_agent.internal
       - match:
           attributes:
-            gen_ai.operation.name: execute_tool
+            gen_ai.operation.name: call_tool
           type: gen_ai.execute_tool

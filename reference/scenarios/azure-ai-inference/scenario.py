@@ -370,7 +370,7 @@ def run_embeddings_reference(client):
     host, port = mock_server_host_port(MOCK_BASE_URL)
     encoding_format = "float"
     span_attributes_4 = {
-        "gen_ai.operation.name": "embeddings",
+        "gen_ai.operation.name": "embed",
         "gen_ai.provider.name": "azure.ai.inference",
         "gen_ai.request.model": request_model,
     }
@@ -382,7 +382,7 @@ def run_embeddings_reference(client):
     metric_attributes = dict(span_attributes_4)
     input_token_count = 0
     with _reference_tracer.start_as_current_span(
-        "embeddings text-embedding-3-small",
+        "embed text-embedding-3-small",
         kind=SpanKind.CLIENT,
         attributes=span_attributes_4,
         record_exception=False,
