@@ -843,7 +843,108 @@ def run_responses_reasoning_reference(*, response_id, request_model, request_rea
         for attr, value in usage.items():
             span.set_attribute(attr, value)
         record_inference_usage(usage, usage_metric_attributes(request_model, response.model, host, port))
+
+        event_attrs = {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.provider.name": "openai",
+            "gen_ai.request.model": request_model,
+            "gen_ai.request.reasoning.level": request_reasoning["effort"],
+            "gen_ai.response.id": response.id,
+            "gen_ai.response.model": response.model,
+            "gen_ai.input.messages": [
+                {"role": "user", "parts": [{"type": "text", "content": conversation[0]["content"]}]}
+            ],
+        }
+        if "summary" in request_reasoning:
+            event_attrs["openai.request.reasoning.summary"] = request_reasoning["summary"]
+        if finish_reason is not None:
+            event_attrs["gen_ai.response.finish_reasons"] = [finish_reason]
+        if output_messages:
+            event_attrs["gen_ai.output.messages"] = output_messages
+        event_attrs.update(usage)
+        if host:
+            event_attrs["server.address"] = host
+        if port is not None:
+            event_attrs["server.port"] = port
+        reference_event_logger().emit(
+            event_name="gen_ai.client.inference.operation.details",
+            body="Inference operation details",
+            attributes=event_attrs,
+        )
         print(f"    -> {len(output_messages[0]['parts'])} output parts")
+
+
+def run_responses_reasoning_checks():
+    """Check `content_kind` on the span and the operation details event.
+
+    Runs the reasoning scenarios on in-memory exporters because conformance can
+    only match events by name.
+    """
+    from unittest.mock import patch
+
+    from opentelemetry.sdk._logs import LoggerProvider
+    from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter, SimpleLogRecordProcessor
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+    span_exporter = InMemorySpanExporter()
+    tracer_provider = TracerProvider()
+    tracer_provider.add_span_processor(SimpleSpanProcessor(span_exporter))
+    log_exporter = InMemoryLogRecordExporter()
+    logger_provider = LoggerProvider()
+    logger_provider.add_log_record_processor(SimpleLogRecordProcessor(log_exporter))
+    cases = (
+        (
+            "resp-reasoning-gpt5",
+            "gpt-5-mini",
+            {"effort": "medium", "summary": "auto"},
+            {
+                "id": "rs_001",
+                "type": "reasoning",
+                "summary": [{"type": "summary_text", "text": "Multiplied 17 by 24 in two steps."}],
+            },
+            [("summary", "Multiplied 17 by 24 in two steps.")],
+        ),
+        (
+            "resp-reasoning-gpt-oss",
+            "gpt-oss-20b",
+            {"effort": "medium"},
+            {
+                "id": "rs_002",
+                "type": "reasoning",
+                "summary": [],
+                "content": [{"type": "reasoning_text", "text": "17 * 24 = 17 * 20 + 17 * 4 = 340 + 68."}],
+            },
+            [("raw", "17 * 24 = 17 * 20 + 17 * 4 = 340 + 68.")],
+        ),
+    )
+    with (
+        patch(f"{__name__}._reference_tracer", tracer_provider.get_tracer("gen_ai.reference")),
+        patch(f"{__name__}.reference_event_logger", return_value=logger_provider.get_logger("gen_ai.reference")),
+    ):
+        for response_id, request_model, request_reasoning, reasoning_item, _ in cases:
+            run_responses_reasoning_reference(
+                response_id=response_id,
+                request_model=request_model,
+                request_reasoning=request_reasoning,
+                reasoning_item=reasoning_item,
+            )
+
+    spans = {s.attributes["gen_ai.response.id"]: s.attributes for s in span_exporter.get_finished_spans()}
+    events = {r.log_record.attributes["gen_ai.response.id"]: r.log_record for r in log_exporter.get_finished_logs()}
+    for response_id, _, _, _, expected in cases:
+        event = events[response_id]
+        assert event.event_name == "gen_ai.client.inference.operation.details"
+        for source, attributes in (("span", spans[response_id]), ("event", event.attributes)):
+            messages = attributes["gen_ai.output.messages"]
+            if isinstance(messages, str):
+                messages = json.loads(messages)
+            actual = [
+                (p["content_kind"], p["content"]) for m in messages for p in m["parts"] if p["type"] == "reasoning"
+            ]
+            assert actual == expected, f"{source} {response_id}: expected {expected}, got {actual}"
+    print("  [responses_reasoning] content_kind matches on span and event")
 
 
 def run_responses_roleless_tool_items_reference(client):
@@ -2540,6 +2641,7 @@ def main(*, caller_close=False):
     run_chat_streaming_timing_checks()
     run_fetch_response_checks()
     run_background_inference_checks()
+    run_responses_reasoning_checks()
 
     tp, lp, mp = setup_otel()
 
