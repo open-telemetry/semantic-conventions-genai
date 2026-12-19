@@ -15,6 +15,7 @@
 | --- | --- |
 | gen_ai.agent.name | [openai-agents] |
 | gen_ai.request.model | [openai], [openai-agents] |
+| gen_ai.request.service_tier | (none) |
 | server.port | [openai], [openai-agents] |
 
 ## Recommended

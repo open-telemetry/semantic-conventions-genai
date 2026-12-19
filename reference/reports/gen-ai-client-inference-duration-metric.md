@@ -15,6 +15,7 @@
 | --- | --- |
 | gen_ai.agent.name | [openai-agents] |
 | gen_ai.request.model | [anthropic], [groq], [openai-agents] |
+| gen_ai.request.service_tier | (none) |
 | server.port | [anthropic], [groq], [openai-agents] |
 
 ## Recommended

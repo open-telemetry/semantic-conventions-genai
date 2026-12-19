@@ -368,6 +368,7 @@ def run_chat_reference(client):
             for attr, value in usage.items():
                 span.set_attribute(attr, value)
             metric_attributes = usage_metric_attributes(request_model, resp.model, host, port)
+            metric_attributes["gen_ai.request.service_tier"] = request_service_tier
             if resp.service_tier is not None:
                 span.set_attribute("gen_ai.response.service_tier", resp.service_tier)
                 metric_attributes["gen_ai.response.service_tier"] = resp.service_tier
