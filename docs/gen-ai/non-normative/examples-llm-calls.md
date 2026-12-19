@@ -233,26 +233,33 @@ response ID before the output is ready. Each poll is a separate
 ```mermaid
 sequenceDiagram
     participant A as Application
+    participant H as Library helper
     participant C as Instrumented client
     participant P as Provider
+    A->>+H: Create and poll
     rect rgba(128, 128, 128, 0.1)
-    Note over A,C: chat gpt-4o-mini (inference span, recorded by the library or framework that starts and polls)
-    A->>+C: Start background inference
+    Note over H,C: chat gpt-4o-mini (inference span)
+    H->>+C: Start background inference
     C->>P: POST /responses
     P-->>C: queued, resp_123
-    C-->>-A: resp_123
-    A->>+C: Retrieve resp_123
+    C-->>-H: resp_123
+    H->>+C: Retrieve resp_123
     C->>P: GET /responses/resp_123
     P-->>C: in_progress
-    C-->>-A: No usage yet
-    A->>+C: Retrieve resp_123
+    C-->>-H: No usage yet
+    H->>+C: Retrieve resp_123
     C->>P: GET /responses/resp_123
     P-->>C: completed
-    C-->>-A: Output and usage
+    C-->>-H: Output and usage
     end
+    H-->>-A: Completed response
+    A->>+C: Retrieve resp_123 later
+    C->>P: GET /responses/resp_123
+    P-->>C: completed
+    C-->>-A: Same output and usage
 ```
 
-The following spans share a trace. The HTTP client span for the initial
+The table shows the spans for the helper call. The HTTP client span for the initial
 `POST` and both `fetch_response` spans are children of the `chat` span.
 HTTP spans for the two reads and content attributes are omitted.
 
