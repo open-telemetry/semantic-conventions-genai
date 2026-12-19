@@ -10,6 +10,7 @@ applyTo: "model/**/*.yaml"
   but keep any explicit fallback level in the same note.
 - Use "if and only if" or an explicit omission note when the convention calls
   for leaving an attribute unset outside a stated condition.
-- Keep shared attribute wording and requirement levels true for every signal
-  that references the group. Put signal-specific guidance on the signal's own
+- Keep shared attribute wording and requirement levels true for signals that
+  inherit them unchanged. Check each signal's resolved attributes, allowing
+  intentional overrides, and put signal-specific guidance on the signal's own
   `ref`.
