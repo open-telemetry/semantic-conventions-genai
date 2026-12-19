@@ -5,7 +5,7 @@ requires-python = ">=3.12"
 dependencies = [
     "deepeval==4.3.7",
     "langchain==1.7.0",
-    "openai==3.69.1",
+    "openai==3.74.1",
     "genai-reference-shared",
 ]
 
