@@ -166,10 +166,10 @@ def run_retrieval_reference():
     )
     retriever = vector_store.as_retriever(search_kwargs={"k": 2})
 
-    metric_attributes = {"gen_ai.operation.name": "retrieval"}
+    metric_attributes = {"gen_ai.operation.name": "retrieve"}
     start_time = time.perf_counter()
     with _reference_tracer.start_as_current_span(
-        "retrieval", attributes=metric_attributes, record_exception=False
+        "retrieve", attributes=metric_attributes, record_exception=False
     ) as span:
         try:
             span.set_attribute("gen_ai.retrieval.top_k", retriever.search_kwargs["k"])
@@ -271,13 +271,13 @@ def run_execute_tool_reference(lc_tool):
 
     tool_call = response.tool_calls[0]
     tool_span_attributes = {
-        "gen_ai.operation.name": "execute_tool",
+        "gen_ai.operation.name": "call_tool",
         "gen_ai.tool.name": lc_tool.name,
         "gen_ai.tool.description": lc_tool.description,
         "gen_ai.tool.type": "function",
     }
     with _reference_tracer.start_as_current_span(
-        f"execute_tool {lc_tool.name}", attributes=tool_span_attributes, record_exception=False
+        f"call_tool {lc_tool.name}", attributes=tool_span_attributes, record_exception=False
     ) as tool_span:
         try:
             tool_span.set_attribute("gen_ai.tool.call.id", tool_call["id"])
@@ -334,12 +334,12 @@ def run_command_execution_reference():
 
     def traced_shell(*, runtime, command=None, restart=False):
         tool_span_attributes = {
-            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.operation.name": "call_tool",
             "gen_ai.tool.name": shell_tool.name,
             "gen_ai.tool.type": "function",
         }
         with _reference_tracer.start_as_current_span(
-            f"execute_tool {shell_tool.name}", attributes=tool_span_attributes, record_exception=False
+            f"call_tool {shell_tool.name}", attributes=tool_span_attributes, record_exception=False
         ) as tool_span:
             try:
                 tool_span.set_attribute("gen_ai.tool.description", shell_tool.description)

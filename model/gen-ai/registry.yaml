@@ -835,24 +835,24 @@ attributes:
           value: "generate_content"
           brief: 'Multimodal content generation operation such as [Gemini Generate Content](https://ai.google.dev/api/generate-content)'
           stability: development
-        - id: realtime_inference
-          value: "realtime_inference"
+        - id: generate_realtime
+          value: "generate_realtime"
           brief: 'Server-side model generation within a realtime, bidirectional streaming session such as [OpenAI Realtime](https://platform.openai.com/docs/guides/realtime) or [Gemini Live](https://ai.google.dev/gemini-api/docs/live).'
           stability: development
-        - id: user_speech
-          value: "user_speech"
+        - id: capture_speech
+          value: "capture_speech"
           brief: 'Describes the process of recording user speech input.'
           stability: development
-        - id: text_completion
-          value: "text_completion"
+        - id: complete_text
+          value: "complete_text"
           brief: 'Text completions operation such as [OpenAI Completions API (Legacy)](https://platform.openai.com/docs/api-reference/completions)'
           stability: development
-        - id: embeddings
-          value: "embeddings"
+        - id: embed
+          value: "embed"
           brief: 'Embeddings operation such as [OpenAI Create embeddings API](https://platform.openai.com/docs/api-reference/embeddings/create)'
           stability: development
-        - id: retrieval
-          value: "retrieval"
+        - id: retrieve
+          value: "retrieve"
           brief: 'Execution of a retrieval pipeline that returns documents relevant to a query'
           note: |
             Examples include LangChain, LlamaIndex, and Haystack retrievers.
@@ -872,8 +872,8 @@ attributes:
           value: "invoke_agent"
           brief: 'Invoke GenAI agent'
           stability: development
-        - id: execute_tool
-          value: "execute_tool"
+        - id: call_tool
+          value: "call_tool"
           brief: 'Execute a tool'
           stability: development
         - id: invoke_workflow

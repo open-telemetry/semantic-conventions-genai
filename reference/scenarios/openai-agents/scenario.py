@@ -372,14 +372,14 @@ def instrument_function_tool(tool: FunctionTool) -> FunctionTool:
 
     async def traced_on_invoke_tool(ctx, input_json):
         tool_span_attributes = {
-            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.operation.name": "call_tool",
             "gen_ai.tool.name": tool.name,
             "gen_ai.tool.type": "function",
         }
         if ctx.agent is not None and ctx.agent.name:
             tool_span_attributes["gen_ai.agent.name"] = ctx.agent.name
         with _reference_tracer.start_as_current_span(
-            f"execute_tool {tool.name}", attributes=tool_span_attributes, record_exception=False
+            f"call_tool {tool.name}", attributes=tool_span_attributes, record_exception=False
         ) as tool_span:
             try:
                 tool_span.set_attribute("gen_ai.tool.description", tool.description)
@@ -656,13 +656,13 @@ async def run_agent_as_tool_delegation():
             "gen_ai.transfer.target.name": "weather-specialist",
         }
         tool_span_attributes = {
-            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.operation.name": "call_tool",
             "gen_ai.tool.name": weather_tool.name,
             "gen_ai.tool.type": "function",
             **transfer_attributes,
         }
         with _reference_tracer.start_as_current_span(
-            f"execute_tool {weather_tool.name}", attributes=tool_span_attributes, record_exception=False
+            f"call_tool {weather_tool.name}", attributes=tool_span_attributes, record_exception=False
         ) as tool_span:
             try:
                 tool_span.set_attribute("gen_ai.tool.call.id", tool_context.tool_call_id)
@@ -799,13 +799,13 @@ async def run_command_execution():
             executable = args.shell
             executable_name = posixpath.basename(executable) if executable else None
             attributes = {
-                "gen_ai.operation.name": "execute_tool",
+                "gen_ai.operation.name": "call_tool",
                 "gen_ai.tool.name": self.name,
                 "gen_ai.tool.type": "function",
             }
             if ctx.agent is not None and ctx.agent.name:
                 attributes["gen_ai.agent.name"] = ctx.agent.name
-            span_name = f"execute_tool {self.name}"
+            span_name = f"call_tool {self.name}"
             if executable_name:
                 attributes["process.executable.name"] = executable_name
                 span_name = f"{span_name} {executable_name}"
@@ -919,13 +919,13 @@ async def run_runner():
 
         async def traced_invoke(context, arguments):
             attributes = {
-                "gen_ai.operation.name": "execute_tool",
+                "gen_ai.operation.name": "call_tool",
                 "gen_ai.tool.name": selected.tool_call.name,
                 "gen_ai.tool.type": "function",
                 "gen_ai.agent.name": public_agent.name,
             }
             with _reference_tracer.start_as_current_span(
-                f"execute_tool {selected.tool_call.name}", attributes=attributes, record_exception=False
+                f"call_tool {selected.tool_call.name}", attributes=attributes, record_exception=False
             ) as span:
                 try:
                     span.set_attribute("gen_ai.tool.call.id", selected.tool_call.call_id)

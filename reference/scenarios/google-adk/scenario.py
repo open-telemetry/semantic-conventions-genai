@@ -350,12 +350,12 @@ def run_agent_reference():
     class TracedWeatherTool(FunctionTool):
         async def run_async(self, *, args, tool_context):
             tool_span_attributes = {
-                "gen_ai.operation.name": "execute_tool",
+                "gen_ai.operation.name": "call_tool",
                 "gen_ai.tool.name": self.name,
                 "gen_ai.tool.type": "function",
                 "gen_ai.agent.name": tool_context.agent_name,
             }
-            with _tool_span(f"execute_tool {self.name}", tool_span_attributes) as (tool_span, _):
+            with _tool_span(f"call_tool {self.name}", tool_span_attributes) as (tool_span, _):
                 tool_span.set_attribute("gen_ai.conversation.id", tool_context.session.id)
                 tool_span.set_attribute("gen_ai.tool.description", self.description)
                 if tool_context.function_call_id:
@@ -456,13 +456,13 @@ def run_tool_media_reference():
         tool = prepared_call.tool
         tool_context = prepared_call.tool_context
         attributes = {
-            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.operation.name": "call_tool",
             "gen_ai.tool.name": tool.name,
             "gen_ai.tool.type": "function",
             "gen_ai.agent.name": tool_context.agent_name,
             "gen_ai.conversation.id": tool_context.session.id,
         }
-        with _tool_span(f"execute_tool {tool.name}", attributes) as (span, _):
+        with _tool_span(f"call_tool {tool.name}", attributes) as (span, _):
             span.set_attribute("gen_ai.tool.description", tool.description)
             if tool_context.function_call_id:
                 span.set_attribute("gen_ai.tool.call.id", tool_context.function_call_id)
@@ -550,13 +550,13 @@ def run_multi_agent_delegation_reference():
             "gen_ai.transfer.target.name": "weather_specialist",
         }
         tool_span_attributes = {
-            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.operation.name": "call_tool",
             "gen_ai.tool.name": agent_tool.name,
             "gen_ai.tool.type": "function",
             "gen_ai.conversation.id": tool_context.session.id,
             **transfer_attributes,
         }
-        with _tool_span(f"execute_tool {agent_tool.name}", tool_span_attributes) as (tool_span, _):
+        with _tool_span(f"call_tool {agent_tool.name}", tool_span_attributes) as (tool_span, _):
             if tool_context.function_call_id:
                 tool_span.set_attribute("gen_ai.tool.call.id", tool_context.function_call_id)
             tool_span.set_attribute("gen_ai.tool.call.arguments", args)
@@ -622,13 +622,13 @@ def run_multi_agent_handoff_reference():
 
     async def traced_tool_run(tool, *, args, tool_context):
         attributes = {
-            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.operation.name": "call_tool",
             "gen_ai.tool.name": tool.name,
             "gen_ai.tool.type": "function",
             "gen_ai.agent.name": tool_context.agent_name,
             "gen_ai.conversation.id": tool_context.session.id,
         }
-        with _tool_span(f"execute_tool {tool.name}", attributes) as (span, _):
+        with _tool_span(f"call_tool {tool.name}", attributes) as (span, _):
             if tool_context.function_call_id:
                 span.set_attribute("gen_ai.tool.call.id", tool_context.function_call_id)
             span.set_attribute("gen_ai.tool.call.arguments", args)
@@ -704,7 +704,7 @@ def run_skills_reference():
 
         def _span_name(self, skill_name, resource_name):
             """The generic `execute_tool` name; a refined tool qualifies it."""
-            return f"execute_tool {self.name}"
+            return f"call_tool {self.name}"
 
         async def run_async(self, *, args, tool_context):
             # `direct`: the model's function call names the skill it operates on.
@@ -716,7 +716,7 @@ def run_skills_reference():
             # tools take none.
             resource_name = args.get("file_path")
             attributes = {
-                "gen_ai.operation.name": "execute_tool",
+                "gen_ai.operation.name": "call_tool",
                 "gen_ai.tool.name": self.name,
                 "gen_ai.tool.type": "function",
                 "gen_ai.agent.name": tool_context.agent_name,
@@ -758,7 +758,7 @@ def run_skills_reference():
         Shared by the read-skill-resource and command refinements: the skill name
         is only appended alongside a resource, never by itself.
         """
-        parts = ("execute_tool", tool_name, skill_name, resource_name) if resource_name else ("execute_tool", tool_name)
+        parts = ("call_tool", tool_name, skill_name, resource_name) if resource_name else ("call_tool", tool_name)
         return " ".join(part for part in parts if part)
 
     def _with_enum(declaration, **enums):
@@ -789,7 +789,7 @@ def run_skills_reference():
             return _with_enum(super()._get_declaration(), skill_name=self.skill_names)
 
         def _span_name(self, skill_name, resource_name):
-            base = f"execute_tool {self.name}"
+            base = f"call_tool {self.name}"
             return f"{base} {skill_name}" if skill_name else base
 
     class _LoadSkillResourceTool(_TracedSkillTool, adk_skill_toolset.LoadSkillResourceTool):
@@ -942,7 +942,7 @@ def _run_and_check_delegation(span_exporter):
     )
     root, tool, specialist = (
         next(span for span in spans if span.name == name)
-        for name in ("invoke_agent root_agent", "execute_tool weather_specialist", "invoke_agent weather_specialist")
+        for name in ("invoke_agent root_agent", "call_tool weather_specialist", "invoke_agent weather_specialist")
     )
     assert tool.parent.span_id == root.context.span_id
     assert specialist.parent.span_id == tool.context.span_id
@@ -977,7 +977,7 @@ def main():
     ) == sorted(
         (span.attributes["gen_ai.tool.name"], (span.end_time - span.start_time) / 1_000_000_000)
         for span in spans
-        if span.attributes.get("gen_ai.operation.name") == "execute_tool"
+        if span.attributes.get("gen_ai.operation.name") == "call_tool"
     )
     assert {span.instrumentation_scope.name for span in spans} == {GENAI_REFERENCE_INSTRUMENTATION}
     print(f"\n  [diagnostic] Spans generated: {len(spans)}")

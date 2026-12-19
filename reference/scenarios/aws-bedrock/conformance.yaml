@@ -15,7 +15,7 @@ scenarios:
       - id: genai_expected_attribute_missing
         context:
           missing_attribute: gen_ai.response.model
-          operation: embeddings
+          operation: embed
         reason: The Titan embeddings response body does not include a model.
       - id: genai_expected_attribute_missing
         context:
@@ -38,11 +38,11 @@ scenarios:
           type: gen_ai.client.inference
       - match:
           attributes:
-            gen_ai.operation.name: text_completion
+            gen_ai.operation.name: complete_text
           type: gen_ai.client.inference
       - match:
           attributes:
-            gen_ai.operation.name: embeddings
+            gen_ai.operation.name: embed
           type: gen_ai.client.embeddings
     metrics:
       - gen_ai.client.embeddings.duration

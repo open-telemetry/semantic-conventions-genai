@@ -14,9 +14,9 @@ scenarios:
     spans:
       - match:
           attributes:
-            gen_ai.operation.name: execute_tool
+            gen_ai.operation.name: call_tool
           type: gen_ai.execute_tool
       - match:
           attributes:
-            gen_ai.operation.name: retrieval
+            gen_ai.operation.name: retrieve
           type: gen_ai.retrieval

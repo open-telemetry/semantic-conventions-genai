@@ -301,7 +301,7 @@ def run_embeddings():
     provider_name = _provider_name(litellm_model)
     encoding_format = "float"
     span_attributes_4 = {
-        "gen_ai.operation.name": "embeddings",
+        "gen_ai.operation.name": "embed",
         "gen_ai.provider.name": provider_name,
         "gen_ai.request.model": request_model,
         "server.address": _SERVER_ADDRESS,
@@ -311,7 +311,7 @@ def run_embeddings():
     metric_attributes = dict(span_attributes_4)
     input_token_count = 0
     with _reference_tracer.start_as_current_span(
-        "embeddings text-embedding-3-small",
+        "embed text-embedding-3-small",
         kind=SpanKind.CLIENT,
         attributes=span_attributes_4,
         record_exception=False,
