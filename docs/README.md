@@ -79,6 +79,7 @@ See [Evaluation](/docs/gen-ai/evaluation.md) for Generative AI evaluation result
 * [Anthropic](/docs/anthropic/README.md)
 * [Azure AI Inference](/docs/azure/README.md)
 * [AWS Bedrock](/docs/aws/README.md)
+* [Ollama](/docs/ollama/README.md)
 * [OpenAI](/docs/openai/README.md)
 
 ## Attributes shared across operations
