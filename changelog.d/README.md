@@ -12,8 +12,8 @@ Without a pull request number, use `+<description>.<type>.md`, for example
 
 Supported types:
 
-- `breaking` - breaking changes, including replacing a previously specified
-  recorded value for the same recording condition
+- `breaking` - breaking changes, including changing the value recorded for an
+  existing case
 - `deprecation` - deprecations
 - `component` - new components
 - `enhancement` - enhancements

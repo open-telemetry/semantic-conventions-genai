@@ -56,8 +56,8 @@ This regenerates the registry pages under `docs/<namespace>/registry/`,
 refreshes the generated tables embedded in the hand-written docs under
 `docs/gen-ai/` and regenerates the status reports.
 
-When a provider mapping changes, also update any affected hand-written
-telemetry examples under `docs/gen-ai/non-normative/`.
+When a change alters emitted telemetry, also update affected hand-written
+examples in `docs/gen-ai/non-normative/examples-*.md`.
 
 ### 3. Validate
 

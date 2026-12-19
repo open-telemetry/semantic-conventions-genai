@@ -34,9 +34,10 @@ vendored here: it is fetched at the `CONFORMANCE_REF` pinned in the
 repository-root [versions.env](../versions.env) and cached under
 `~/.cache/semconv-genai/conformance/`.
 
-Prefer extending the shared mock and updating `CONFORMANCE_REF` for reusable
-provider behavior rather than duplicating it in a local transport. A local
-fixture is appropriate when a case needs scenario-specific control.
+For provider behavior other scenarios can reuse, extend the conformance
+runner's mock LLM server and bump `CONFORMANCE_REF` instead of adding a
+scenario-local transport. Keep local fixtures for cases that need
+scenario-specific control.
 
 Runs are checked against the working tree's `model/`, not the registry that
 package pins, so a change to the conventions takes effect immediately.
