@@ -1106,6 +1106,11 @@ span_refinements:
       and override the semantic conventions for [Client Inference](/docs/gen-ai/client-inference.md).
     note: |
       `gen_ai.provider.name` MUST be set to `"openai"` and SHOULD be provided **at span creation time**.
+
+      Instrumentations SHOULD set `content_kind` on `reasoning` parts of
+      `gen_ai.output.messages` built from a reasoning item: `summary` for text
+      from `summary` entries (`summary_text`) and `raw` for text from `content`
+      entries (`reasoning_text`).
     stability: development
     attributes:
       - ref: gen_ai.provider.name
@@ -1130,6 +1135,9 @@ span_refinements:
       - ref: gen_ai.request.reasoning.level
         note: >
           Corresponds to the [`reasoning.effort`](https://platform.openai.com/docs/guides/reasoning#reasoning-effort) request parameter.
+      - ref: openai.request.reasoning.summary
+        requirement_level:
+          conditionally_required: If and only if provided in the request.
       - ref: openai.response.system_fingerprint
         requirement_level: recommended
       - ref: openai.api.type
@@ -1225,6 +1233,13 @@ span_refinements:
       and override the semantic conventions for [Client Inference](/docs/gen-ai/client-inference.md).
     note: |
       `gen_ai.provider.name` MUST be set to `"anthropic"` and SHOULD be provided **at span creation time**.
+
+      Instrumentations SHOULD set `content_kind` to `summary` on `reasoning`
+      parts built from a `thinking` block with non-empty `thinking` text
+      when the model is a Claude model, because Claude returns a summary of
+      its reasoning. Otherwise leave it unset, for example when the text is
+      empty (`thinking.display` is `omitted`) or when an Anthropic-compatible
+      server (such as vLLM) returns the model's raw reasoning in `thinking`.
     stability: development
     attributes:
       - ref: gen_ai.provider.name
@@ -1236,6 +1251,9 @@ span_refinements:
       - ref: gen_ai.request.reasoning.level
         note: >
           Corresponds to the [`output_config.effort`](https://docs.anthropic.com/en/docs/build-with-claude/effort) request parameter.
+      - ref: anthropic.request.thinking.display
+        requirement_level:
+          conditionally_required: If and only if provided in the request.
       - ref: gen_ai.usage.input_tokens
         note: |
           Anthropic `input_tokens` excludes cached tokens. Compute:

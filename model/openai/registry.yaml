@@ -18,3 +18,12 @@ attributes:
     brief: A fingerprint to track any eventual change in the Generative AI environment.
     examples: ["fp_44709d6fcb"]
     stability: development
+  - key: openai.request.reasoning.summary
+    type: string
+    brief: The reasoning summary detail level requested for a reasoning model.
+    note: >
+      The value SHOULD be the exact string value sent in the
+      [`reasoning.summary`](https://platform.openai.com/docs/guides/reasoning#reasoning-summaries)
+      request parameter of the Responses API.
+    examples: ["auto", "concise", "detailed"]
+    stability: development

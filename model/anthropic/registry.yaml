@@ -1,0 +1,11 @@
+file_format: definition/2
+attributes:
+  - key: anthropic.request.thinking.display
+    type: string
+    brief: Controls whether thinking blocks in the response carry reasoning text.
+    note: >
+      The value SHOULD be the exact string value sent in the
+      [`thinking.display`](https://platform.claude.com/docs/en/build-with-claude/thinking#controlling-thinking-display)
+      request parameter.
+    examples: ["summarized", "omitted"]
+    stability: development

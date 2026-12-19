@@ -6,6 +6,7 @@
 import base64
 import json
 import os
+from dataclasses import dataclass
 from tempfile import mkdtemp
 from time import perf_counter
 
@@ -21,6 +22,7 @@ from opentelemetry.util.genai.types import (
     FunctionToolDefinition,
     InputMessage,
     OutputMessage,
+    Reasoning,
     Text,
     ToolCallRequest,
     ToolCallResponse,
@@ -82,6 +84,13 @@ _reasoning_output_tokens = _reference_meter.create_counter(
     unit="{token}",
     description="The number of output tokens used for reasoning.",
 )
+
+
+@dataclass()
+class ReasoningWithKind(Reasoning):
+    """util-genai's reasoning part has no `content_kind` field yet."""
+
+    content_kind: str | None = None
 
 
 def usage_metric_attributes(inv, request_model, server_address, server_port):
@@ -351,6 +360,220 @@ def run_chat_with_thinking_tokens(handler):
         http_client=httpx2.Client(transport=httpx2.MockTransport(respond)),
     ) as client:
         run_chat(handler, client)
+
+
+def run_chat_with_thinking_block(
+    handler, *, response_id, display, thinking_text, request_model="claude-sonnet-4-20250514"
+):
+    """Scenario: chat whose response carries a thinking block.
+
+    `display` is the `thinking.display` request value, or None to leave it out.
+    The shared mock server returns no thinking blocks, so a local transport
+    answers with a Messages response that carries one. A non-Claude
+    `request_model` stands for an Anthropic-compatible server (for example vLLM
+    `/v1/messages`), where the `thinking` text may be the raw reasoning.
+    """
+    import httpx2
+
+    print(f"  [chat] thinking block, model={request_model}, display={display} (util-genai handler)")
+    request_max_tokens = 2048
+    request_thinking = {"type": "enabled", "budget_tokens": 1024}
+    if display is not None:
+        request_thinking["display"] = display
+    messages = [{"role": "user", "content": "What is 17 * 24?"}]
+
+    def respond(request):
+        assert request.url.path == "/v1/messages"
+        assert json.loads(request.content)["thinking"] == request_thinking
+        return httpx2.Response(
+            200,
+            json={
+                "id": response_id,
+                "type": "message",
+                "role": "assistant",
+                "model": request_model,
+                "content": [
+                    {"type": "thinking", "thinking": thinking_text, "signature": "c2ln"},
+                    {"type": "text", "text": "17 * 24 = 408."},
+                ],
+                "stop_reason": "end_turn",
+                "usage": {"input_tokens": 14, "output_tokens": 40, "output_tokens_details": {"thinking_tokens": 31}},
+            },
+        )
+
+    with anthropic.Anthropic(
+        api_key="mock-key",
+        base_url=MOCK_BASE_URL,
+        max_retries=0,
+        http_client=httpx2.Client(transport=httpx2.MockTransport(respond)),
+    ) as client:
+        host, port = mock_server_host_port(MOCK_BASE_URL)
+        with handler.inference(
+            provider="anthropic",
+            request_model=request_model,
+            server_address=host,
+            server_port=port,
+        ) as inv:
+            inv.max_tokens = request_max_tokens  # -> gen_ai.request.max_tokens
+            if display is not None:
+                inv.attributes["anthropic.request.thinking.display"] = display  # -> anthropic.request.thinking.display
+            (user_message,) = messages
+            inv.input_messages = [  # -> gen_ai.input.messages
+                InputMessage(role=user_message["role"], parts=[Text(content=user_message["content"])])
+            ]
+
+            resp = client.messages.create(
+                model=request_model,
+                max_tokens=request_max_tokens,
+                messages=messages,
+                thinking=request_thinking,
+            )
+
+            inv.response_model_name = resp.model  # -> gen_ai.response.model
+            inv.response_id = resp.id  # -> gen_ai.response.id
+            inv.finish_reasons = [resp.stop_reason]  # -> gen_ai.response.finish_reasons
+            inv.input_tokens = resp.usage.input_tokens  # -> gen_ai.usage.input_tokens
+            inv.output_tokens = resp.usage.output_tokens  # -> gen_ai.usage.output_tokens
+            details = resp.usage.output_tokens_details
+            if details is not None and details.thinking_tokens:
+                inv.attributes["gen_ai.usage.reasoning.output_tokens"] = (
+                    details.thinking_tokens  # -> gen_ai.usage.reasoning.output_tokens
+                )
+
+            output_parts = []
+            for block in resp.content:
+                if block.type == "thinking":
+                    output_parts.append(
+                        ReasoningWithKind(
+                            content=block.thinking,
+                            # Claude returns a summary of its reasoning; compatible
+                            # servers can return raw reasoning here
+                            content_kind="summary" if block.thinking and request_model.startswith("claude-") else None,
+                        )
+                    )
+                elif block.type == "text":
+                    output_parts.append(Text(content=block.text))
+            inv.output_messages = [  # -> gen_ai.output.messages
+                OutputMessage(role="assistant", parts=output_parts)
+            ]
+            record_inference_usage(inv, request_model, host, port)
+
+    print(f"    -> {resp.content[0].type}")
+
+
+def run_chat_with_thinking_continuation(
+    handler, *, response_id="msg-thinking-continuation", request_model="claude-sonnet-4-20250514", display="summarized"
+):
+    """Scenario: second turn that passes the prior thinking block back in `messages`.
+
+    A local transport answers the first turn with a thinking block and the
+    second with text. Only the second turn is instrumented, so the thinking
+    block appears as a reasoning part of `gen_ai.input.messages`. `display` is
+    the `thinking.display` request value, or None to leave it out.
+    """
+    import httpx2
+
+    print(
+        f"  [chat] thinking block passed back as input, model={request_model}, display={display} (util-genai handler)"
+    )
+    request_max_tokens = 2048
+    request_thinking = {"type": "enabled", "budget_tokens": 1024}
+    if display is not None:
+        request_thinking["display"] = display
+
+    def respond(request):
+        assert request.url.path == "/v1/messages"
+        first_turn = len(json.loads(request.content)["messages"]) == 1
+        content = (
+            [
+                {"type": "thinking", "thinking": "Multiplied 17 by 24 in two steps.", "signature": "c2ln"},
+                {"type": "text", "text": "17 * 24 = 408."},
+            ]
+            if first_turn
+            else [{"type": "text", "text": "408 / 24 = 17."}]
+        )
+        return httpx2.Response(
+            200,
+            json={
+                "id": "msg-thinking-first-turn" if first_turn else response_id,
+                "type": "message",
+                "role": "assistant",
+                "model": request_model,
+                "content": content,
+                "stop_reason": "end_turn",
+                "usage": {"input_tokens": 14, "output_tokens": 40},
+            },
+        )
+
+    with anthropic.Anthropic(
+        api_key="mock-key",
+        base_url=MOCK_BASE_URL,
+        max_retries=0,
+        http_client=httpx2.Client(transport=httpx2.MockTransport(respond)),
+    ) as client:
+        first = client.messages.create(
+            model=request_model,
+            max_tokens=request_max_tokens,
+            messages=[{"role": "user", "content": "What is 17 * 24?"}],
+            thinking=request_thinking,
+        )
+        messages = [
+            {"role": "user", "content": "What is 17 * 24?"},
+            {"role": "assistant", "content": first.content},
+            {"role": "user", "content": "Now divide that by 24."},
+        ]
+
+        host, port = mock_server_host_port(MOCK_BASE_URL)
+        with handler.inference(
+            provider="anthropic",
+            request_model=request_model,
+            server_address=host,
+            server_port=port,
+        ) as inv:
+            inv.max_tokens = request_max_tokens  # -> gen_ai.request.max_tokens
+            if display is not None:
+                inv.attributes["anthropic.request.thinking.display"] = display  # -> anthropic.request.thinking.display
+            input_messages = []
+            for message in messages:
+                if isinstance(message["content"], str):
+                    input_messages.append(InputMessage(role=message["role"], parts=[Text(content=message["content"])]))
+                    continue
+                parts = []
+                for block in message["content"]:
+                    if block.type == "thinking":
+                        parts.append(
+                            ReasoningWithKind(
+                                content=block.thinking,
+                                # Claude returns a summary of its reasoning; compatible
+                                # servers can return raw reasoning here
+                                content_kind="summary"
+                                if block.thinking and request_model.startswith("claude-")
+                                else None,
+                            )
+                        )
+                    elif block.type == "text":
+                        parts.append(Text(content=block.text))
+                input_messages.append(InputMessage(role=message["role"], parts=parts))
+            inv.input_messages = input_messages  # -> gen_ai.input.messages
+
+            resp = client.messages.create(
+                model=request_model,
+                max_tokens=request_max_tokens,
+                messages=messages,
+                thinking=request_thinking,
+            )
+
+            inv.response_model_name = resp.model  # -> gen_ai.response.model
+            inv.response_id = resp.id  # -> gen_ai.response.id
+            inv.finish_reasons = [resp.stop_reason]  # -> gen_ai.response.finish_reasons
+            inv.input_tokens = resp.usage.input_tokens  # -> gen_ai.usage.input_tokens
+            inv.output_tokens = resp.usage.output_tokens  # -> gen_ai.usage.output_tokens
+            inv.output_messages = [  # -> gen_ai.output.messages
+                OutputMessage(role="assistant", parts=[Text(content=block.text) for block in resp.content])
+            ]
+            record_inference_usage(inv, request_model, host, port)
+
+    print(f"    -> {resp.content[0].type}")
 
 
 def run_chat_streaming_close(handler, client, *, close_early=True):
@@ -976,6 +1199,67 @@ def run_chat_with_search_result_input(handler):
     print(f"    -> {resp.content[0].type}")
 
 
+def run_chat_with_unknown_summarization_checks():
+    """Check `content_kind` stays unset on span and event when summarization is unknown.
+
+    An Anthropic-compatible server (non-Claude model, no `thinking.display`)
+    can return the raw reasoning in a `thinking` block, so the reasoning parts
+    on the span and the operation details event keep the text and omit
+    `content_kind`. Runs on in-memory exporters because conformance can only
+    match events by name.
+    """
+    from opentelemetry.sdk._logs import LoggerProvider
+    from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter, SimpleLogRecordProcessor
+    from opentelemetry.sdk.metrics import MeterProvider
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+    from opentelemetry.util.genai.handler import TelemetryHandler
+
+    def reasoning_parts(messages):
+        if isinstance(messages, str):
+            messages = json.loads(messages)
+        return [part for message in messages for part in message["parts"] if part["type"] == "reasoning"]
+
+    os.environ["OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"] = "SPAN_AND_EVENT"
+    os.environ["OTEL_INSTRUMENTATION_GENAI_EMIT_EVENT"] = "true"
+    span_exporter = InMemorySpanExporter()
+    tracer_provider = TracerProvider()
+    tracer_provider.add_span_processor(SimpleSpanProcessor(span_exporter))
+    log_exporter = InMemoryLogRecordExporter()
+    logger_provider = LoggerProvider()
+    logger_provider.add_log_record_processor(SimpleLogRecordProcessor(log_exporter))
+    handler = TelemetryHandler(
+        tracer_provider=tracer_provider, meter_provider=MeterProvider(), logger_provider=logger_provider
+    )
+    request_model = "Qwen/Qwen3-8B"
+    thinking_text = "The user wants 17 * 24. 17 * 20 = 340 and 17 * 4 = 68, so 408."
+    run_chat_with_thinking_block(
+        handler,
+        response_id="msg-compatible-thinking",
+        display=None,
+        thinking_text=thinking_text,
+        request_model=request_model,
+    )
+    run_chat_with_thinking_continuation(
+        handler, response_id="msg-compatible-continuation", request_model=request_model, display=None
+    )
+
+    spans = {s.attributes["gen_ai.response.id"]: s for s in span_exporter.get_finished_spans()}
+    records = {
+        r.log_record.attributes["gen_ai.response.id"]: r.log_record.attributes for r in log_exporter.get_finished_logs()
+    }
+    for response_id, key in (
+        ("msg-compatible-thinking", "gen_ai.output.messages"),
+        ("msg-compatible-continuation", "gen_ai.input.messages"),
+    ):
+        for source, attributes in (("span", spans[response_id].attributes), ("event", records[response_id])):
+            (part,) = reasoning_parts(attributes[key])
+            assert part["content"], f"{source} {key}: reasoning text was dropped"
+            assert "content_kind" not in part, f"{source} {key}: content_kind must stay unset, got {part}"
+    print("  [chat] compatible server: content_kind absent on span and event")
+
+
 def run_create_agent(completion_hook):
     """Scenario: create a remote agent via the Managed Agents API (`beta.agents.create`).
 
@@ -1148,6 +1432,7 @@ def main(*, caller_close=False):
 
     # Keep controlled-clock checks separate from the OTLP-exported reference run.
     run_chat_streaming_checks()
+    run_chat_with_unknown_summarization_checks()
 
     os.environ["OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"] = "SPAN_AND_EVENT"
     os.environ["OTEL_INSTRUMENTATION_GENAI_EMIT_EVENT"] = "true"
@@ -1171,6 +1456,35 @@ def main(*, caller_close=False):
 
     run_chat(handler)
     run_chat_with_thinking_tokens(handler)
+    run_chat_with_thinking_block(
+        handler,
+        response_id="msg-thinking-summarized",
+        display="summarized",
+        thinking_text="Multiplied 17 by 24 in two steps.",
+    )
+    run_chat_with_thinking_block(
+        handler,
+        response_id="msg-thinking-default-display",
+        display=None,
+        thinking_text="Split 24 into 20 and 4.",
+    )
+    run_chat_with_thinking_block(
+        handler,
+        response_id="msg-thinking-omitted",
+        display="omitted",
+        thinking_text="",
+    )
+    run_chat_with_thinking_continuation(handler)
+    run_chat_with_thinking_block(
+        handler,
+        response_id="msg-compatible-thinking",
+        display=None,
+        thinking_text="The user wants 17 * 24. 17 * 20 = 340 and 17 * 4 = 68, so 408.",
+        request_model="Qwen/Qwen3-8B",
+    )
+    run_chat_with_thinking_continuation(
+        handler, response_id="msg-compatible-continuation", request_model="Qwen/Qwen3-8B", display=None
+    )
     run_chat_with_tool_result(handler)
     run_compaction(handler)
     run_chat_with_document_input(handler)
