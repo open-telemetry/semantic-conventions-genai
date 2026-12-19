@@ -30,7 +30,7 @@ This metric SHOULD be specified with [ExplicitBucketBoundaries](https://github.c
 | [`gen_ai.agent.name`](/docs/gen-ai/registry/README.md#gen-ai-agent-name) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` When applicable. | string | The human-readable name of the agent executing the tool. [3] | `Math Tutor`; `Fiction Writer` |
 | [`gen_ai.tool.type`](/docs/gen-ai/registry/README.md#gen-ai-tool-type) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` If available. | string | Type of the tool utilized by the agent [4] | `function`; `extension`; `datastore` |
 
-**[1] `error.type`:** If the tool call failed or its result object indicates an error.
+**[1] `error.type`:** If and only if the tool call failed or its result object indicates an error.
 
 **[2] `error.type`:** If the tool call resulted in an exception, `error.type` SHOULD match
 the error code obtained from the exception, the canonical name of the
