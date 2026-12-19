@@ -37,6 +37,11 @@ target's SDK turn begins. Each agent's turn has its own `invoke_agent` span.
 | execute_tool | Yes — the SDK runs the function tool | ✅ Implemented |
 | execute_tool (command) | Yes — the `Shell` sandbox capability runs a general command through `exec_command` | ✅ Implemented |
 
+The scenario records `gen_ai.execute_tool.duration` in seconds for function
+tools, agent-as-tool delegations, sandbox commands, and handoffs. It checks
+that each tool span has one matching duration measurement and that the SDK
+validation error appears on both the span and the metric as `error.type`.
+
 Tool execution also covers an SDK `ModelBehaviorError` raised by
 `FunctionTool.on_invoke_tool` for invalid function-tool arguments. The error
 handler records a correlated `gen_ai.execute_tool.exception` WARN log with SDK
