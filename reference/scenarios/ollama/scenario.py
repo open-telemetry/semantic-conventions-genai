@@ -2249,6 +2249,15 @@ def main():
     tp, lp, mp = setup_otel(metric_views=_metric_views())
     # NO instrument() call - reference implementation only
 
+    # Verify that _sanitize_base_url strips user information and query
+    # values, per the registry note for ollama.request.base_url. All scenario
+    # runs use clean local URLs, so without this check the sanitization logic
+    # would never be exercised against a URL that actually carries secrets.
+    sanitized = _sanitize_base_url("https://user:password@ollama.example.com:11434/api?token=secret&key=hidden")
+    assert sanitized == "https://ollama.example.com:11434/api", sanitized
+    sanitized_ipv6 = _sanitize_base_url("http://user:pass@[::1]:11434?api_key=secret")
+    assert sanitized_ipv6 == "http://[::1]:11434", sanitized_ipv6
+
     client = ollama.Client(host=MOCK_BASE_URL)
 
     run_chat(client, MOCK_BASE_URL)
