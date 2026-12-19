@@ -56,6 +56,7 @@ scenarios:
                 parts:
                   - type: reasoning
                     content: Split 24 into 20 and 4.
+                    content_kind: summary
                   - type: text
                     content: 17 * 24 = 408.
       - match:
