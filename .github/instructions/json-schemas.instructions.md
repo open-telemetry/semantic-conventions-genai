@@ -43,5 +43,7 @@ JSON schemas they generate, and the
   accepting malformed documents.
 - Cover new schema behavior with a valid case that uses the new field or
   part type. Add an invalid case when the change introduces a restriction.
+- When replacing a union fixture, retain coverage of any still-supported
+  branch or valid omission that the old fixture uniquely exercised.
 - Regenerate `errors:` blocks with `uv run pytest --update-snapshots` in
   `docs/gen-ai/non-normative/` rather than editing them by hand.

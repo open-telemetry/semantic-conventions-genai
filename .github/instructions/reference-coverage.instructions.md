@@ -38,5 +38,8 @@ applyTo: "model/**,docs/**,reference/scenarios/**"
   from the library under test.
 - Put [scenario checks](../../reference/AGENTS.md) in the conformance run
   instead of a standalone suite.
+- Target conformance checks at the call that demonstrates the change. Assert
+  the span kind, values, counts, or omissions that prove it, not incidental
+  fixture values.
 - Follow the [reference skill](../skills/reference/SKILL.md) for scenario code
   and READMEs.
