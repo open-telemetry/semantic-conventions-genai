@@ -1,6 +1,6 @@
 # Memory Span
 
-> **[Semantic Convention](../../docs/gen-ai/gen-ai-spans.md#memory)**
+> **[Semantic Convention](../../docs/gen-ai/registry/spans/gen_ai.memory.client.md)**
 
 ## Required
 
@@ -29,6 +29,8 @@
 | Attribute | Supporting Libraries |
 | --- | --- |
 | gen_ai.memory.query.text | [aws-bedrock-agentcore] |
+| gen_ai.memory.query.text_ref | [aws-bedrock-agentcore] |
 | gen_ai.memory.records | [aws-bedrock-agentcore] |
+| gen_ai.memory.records_ref | [aws-bedrock-agentcore] |
 
 [aws-bedrock-agentcore]: ../scenarios/aws-bedrock-agentcore/scenario.py

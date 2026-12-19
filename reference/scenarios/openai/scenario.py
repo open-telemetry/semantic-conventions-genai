@@ -1,8 +1,11 @@
 """Reference implementation for OpenAI."""
 
+import itertools
 import json
 import os
 import time
+from pathlib import Path
+from tempfile import mkdtemp
 from time import perf_counter
 
 from opentelemetry._logs import SeverityNumber
@@ -18,6 +21,15 @@ from reference_shared import (
 )
 
 MOCK_BASE_URL = os.environ["MOCK_LLM_URL"] + "/v1"
+_UPLOAD_DIR = Path(mkdtemp())
+_upload_counter = itertools.count(1)
+
+
+def _upload_json(name: str, payload: object) -> str:
+    path = _UPLOAD_DIR / f"{next(_upload_counter):03d}_{name}"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    return path.as_uri()
+
 
 _reference_tracer = reference_tracer()
 _reference_meter = reference_meter()
@@ -1307,7 +1319,7 @@ def run_chat_with_document_input_reference(client):
       content block. The `file_data` value is a data-URI a native
       instrumentation can parse without a separate Files-API roundtrip.
     - `mime_type` comes from the data-URI prefix (`application/pdf`).
-    - `content` is the base64 payload of the data-URI.
+    - `content` is the data-URI's base64 payload, decoded to bytes.
     - `modality: "document"` is the classification of `application/pdf`
       under the new enum value -- the whole point of this PR.
     """
@@ -1333,7 +1345,7 @@ def run_chat_with_document_input_reference(client):
     # Canonical OTel parts: TextPart + BlobPart(modality="document"). Each
     # field on the BlobPart traces back to the SDK arg above:
     #   - mime_type: parsed from the data-URI prefix
-    #   - content:   the base64 portion of the data-URI
+    #   - content:   the base64 portion of the data-URI, decoded to bytes
     #   - modality:  derived classification of mime_type "application/pdf"
     input_parts = [
         {"type": "text", "content": instruction},
@@ -1341,7 +1353,7 @@ def run_chat_with_document_input_reference(client):
             "type": "blob",
             "modality": "document",
             "mime_type": mime_type,
-            "content": pdf_b64,
+            "content": pdf_bytes,
         },
     ]
     input_messages = [{"role": "user", "parts": input_parts}]
@@ -1417,7 +1429,7 @@ def run_chat_image_reference(client):
             "type": "blob",
             "modality": "image",
             "mime_type": mime_type,
-            "content": image_b64,
+            "content": image_bytes,
         },
     ]
     input_messages = [{"role": "user", "parts": input_parts}]
@@ -1475,7 +1487,8 @@ def run_chat_audio_reference(client):
 
     print("  [chat_audio] audio chat completion (reference implementation)")
     request_model = "gpt-4o-audio-preview"
-    audio_b64 = base64.b64encode(b"\x00" * 16).decode()
+    audio_bytes = b"\x00" * 16
+    audio_b64 = base64.b64encode(audio_bytes).decode()
     messages = [
         {
             "role": "user",
@@ -1500,7 +1513,7 @@ def run_chat_audio_reference(client):
             "role": "user",
             "parts": [
                 {"type": "text", "content": "Respond to this audio clip."},
-                {"type": "blob", "mime_type": "audio/wav", "modality": "audio", "content": audio_b64},
+                {"type": "blob", "mime_type": "audio/wav", "modality": "audio", "content": audio_bytes},
             ],
         }
     ]
@@ -1679,7 +1692,9 @@ def run_responses_with_prompt_template_reference(client):
     with _reference_tracer.start_as_current_span(
         "chat gpt-4o-mini", kind=SpanKind.CLIENT, attributes=span_attributes
     ) as span:
+        prompt_variables_ref = _upload_json("prompt.variables.json", prompt_variables)
         span.set_attribute("gen_ai.prompt.variables", prompt_variables)
+        span.set_attribute("gen_ai.prompt.variables_ref", prompt_variables_ref)
         resp = client.responses.create(
             model=request_model,
             input="Help me with my order.",
@@ -1730,6 +1745,7 @@ def run_responses_with_prompt_template_reference(client):
             "gen_ai.prompt.name": prompt_id,
             "gen_ai.prompt.version": prompt_version,
             "gen_ai.prompt.variables": prompt_variables,
+            "gen_ai.prompt.variables_ref": prompt_variables_ref,
             "gen_ai.response.id": resp.id,
             "gen_ai.response.model": resp.model,
         }
@@ -1850,13 +1866,19 @@ def _emit_fetch_response_span(client, response_id, starting_after=None, stream=F
             # The fetched response does not carry the original input messages.
             instructions = getattr(fetched, "instructions", None)
             if instructions:
+                system_instructions = [{"type": "text", "content": instructions}]
+                span.set_attribute("gen_ai.system_instructions", system_instructions)
                 span.set_attribute(
-                    "gen_ai.system_instructions",
-                    [{"type": "text", "content": instructions}],
+                    "gen_ai.system_instructions_ref",
+                    _upload_json(f"{fetched.id}_system_instructions.json", system_instructions),
                 )
             output_messages = responses_output_messages(fetched)
             if output_messages:
                 span.set_attribute("gen_ai.output.messages", output_messages)
+                span.set_attribute(
+                    "gen_ai.output.messages_ref",
+                    _upload_json(f"{fetched.id}_output.messages.json", output_messages),
+                )
             tools = getattr(fetched, "tools", None)
             if tools is not None:
                 tool_definitions = []
@@ -1871,6 +1893,11 @@ def _emit_fetch_response_span(client, response_id, starting_after=None, stream=F
                             }
                         )
                 span.set_attribute("gen_ai.tool.definitions", tool_definitions)
+                if tool_definitions:
+                    span.set_attribute(
+                        "gen_ai.tool.definitions_ref",
+                        _upload_json(f"{fetched.id}_tool.definitions.json", tool_definitions),
+                    )
             span.set_attributes(responses_usage_attributes(fetched))
             print(f"    -> fetched {fetched.id} (status={getattr(fetched, 'status', None)})")
         except Exception as e:

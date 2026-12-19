@@ -1,37 +1,40 @@
 # Execute Tool Span
 
-> **[Semantic Convention](../../docs/gen-ai/execute-tool.md#span-gen_aiexecute_tool)**
+> **[Semantic Convention](../../docs/gen-ai/registry/spans/gen_ai.execute_tool.md)**
 
 ## Required
 
 | Attribute | Supporting Libraries |
 | --- | --- |
-| gen_ai.operation.name | [agent-framework], [autogen], [crewai], [google-adk], [google-genai], [langchain], [llamaindex], [openai-agents], [openai-assistants], [pydantic-ai], [vertexai] |
-| gen_ai.tool.name | [agent-framework], [autogen], [crewai], [google-adk], [google-genai], [langchain], [llamaindex], [openai-agents], [openai-assistants], [pydantic-ai], [vertexai] |
+| gen_ai.operation.name | [agent-framework], [anthropic], [autogen], [crewai], [google-adk], [google-genai], [langchain], [llamaindex], [openai-agents], [pydantic-ai], [vertexai] |
+| gen_ai.tool.name | [agent-framework], [anthropic], [autogen], [crewai], [google-adk], [google-genai], [langchain], [llamaindex], [openai-agents], [pydantic-ai], [vertexai] |
 
 ## Conditionally Required
 
 | Attribute | Supporting Libraries |
 | --- | --- |
 | gen_ai.agent.name | [agent-framework], [google-adk], [openai-agents], [pydantic-ai] |
-| gen_ai.conversation.id | [google-adk], [openai-assistants] |
-| gen_ai.tool.call.id | [agent-framework], [autogen], [google-adk], [google-genai], [langchain], [llamaindex], [openai-agents], [openai-assistants], [pydantic-ai], [vertexai] |
+| gen_ai.conversation.id | [google-adk] |
+| gen_ai.tool.call.id | [agent-framework], [anthropic], [autogen], [google-adk], [google-genai], [langchain], [llamaindex], [openai-agents], [pydantic-ai], [vertexai] |
 
 ## Recommended
 
 | Attribute | Supporting Libraries |
 | --- | --- |
-| gen_ai.tool.description | [agent-framework], [autogen], [crewai], [google-adk], [google-genai], [langchain], [llamaindex], [openai-agents], [openai-assistants], [pydantic-ai], [vertexai] |
-| gen_ai.tool.type | [agent-framework], [autogen], [crewai], [google-adk], [google-genai], [langchain], [llamaindex], [openai-agents], [openai-assistants], [pydantic-ai], [vertexai] |
+| gen_ai.tool.description | [agent-framework], [anthropic], [autogen], [crewai], [google-adk], [google-genai], [langchain], [llamaindex], [openai-agents], [pydantic-ai], [vertexai] |
+| gen_ai.tool.type | [agent-framework], [anthropic], [autogen], [crewai], [google-adk], [google-genai], [langchain], [llamaindex], [openai-agents], [pydantic-ai], [vertexai] |
 
 ## Opt-In
 
 | Attribute | Supporting Libraries |
 | --- | --- |
-| gen_ai.tool.call.arguments | [agent-framework], [autogen], [crewai], [google-adk], [google-genai], [langchain], [llamaindex], [openai-agents], [openai-assistants], [pydantic-ai], [vertexai] |
-| gen_ai.tool.call.result | [agent-framework], [autogen], [crewai], [google-adk], [google-genai], [langchain], [llamaindex], [openai-agents], [openai-assistants], [pydantic-ai], [vertexai] |
+| gen_ai.tool.call.arguments | [agent-framework], [anthropic], [autogen], [crewai], [google-adk], [google-genai], [langchain], [llamaindex], [openai-agents], [pydantic-ai], [vertexai] |
+| gen_ai.tool.call.arguments_ref | [langchain] |
+| gen_ai.tool.call.result | [agent-framework], [anthropic], [autogen], [crewai], [google-adk], [google-genai], [langchain], [llamaindex], [openai-agents], [pydantic-ai], [vertexai] |
+| gen_ai.tool.call.result_ref | [langchain] |
 
 [agent-framework]: ../scenarios/agent-framework/scenario.py
+[anthropic]: ../scenarios/anthropic/scenario.py
 [autogen]: ../scenarios/autogen/scenario.py
 [crewai]: ../scenarios/crewai/scenario.py
 [google-adk]: ../scenarios/google-adk/scenario.py
@@ -39,6 +42,5 @@
 [langchain]: ../scenarios/langchain/scenario.py
 [llamaindex]: ../scenarios/llamaindex/scenario.py
 [openai-agents]: ../scenarios/openai-agents/scenario.py
-[openai-assistants]: ../scenarios/openai-assistants/scenario.py
 [pydantic-ai]: ../scenarios/pydantic-ai/scenario.py
 [vertexai]: ../scenarios/vertexai/scenario.py
