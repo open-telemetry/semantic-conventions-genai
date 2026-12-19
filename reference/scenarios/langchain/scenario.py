@@ -1,9 +1,13 @@
 """Reference implementation for LangChain retrieval, planning, tool and workflow (LangGraph) runs."""
 
 import asyncio
+import itertools
+import json
 import os
 import time
 from contextlib import contextmanager
+from pathlib import Path
+from tempfile import mkdtemp
 from typing import TypedDict
 from unittest.mock import patch
 
@@ -25,6 +29,15 @@ from reference_shared import (
 )
 
 MOCK_BASE_URL = os.environ["MOCK_LLM_URL"] + "/v1"
+_UPLOAD_DIR = Path(mkdtemp())
+_upload_counter = itertools.count(1)
+
+
+def _upload_json(name: str, payload: object) -> str:
+    path = _UPLOAD_DIR / f"{next(_upload_counter):03d}_{name}"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    return path.as_uri()
+
 
 AGENT_MODEL = "gpt-4o-mini"
 AGENT_NAME = "weather-agent"
@@ -172,10 +185,16 @@ def run_retrieval_reference():
         try:
             span.set_attribute("gen_ai.retrieval.top_k", retriever.search_kwargs["k"])
             span.set_attribute("gen_ai.retrieval.query.text", query_text)
-            documents = retriever.invoke(query_text)
             span.set_attribute(
-                "gen_ai.retrieval.documents",
-                [{"id": document.id} for document in documents],
+                "gen_ai.retrieval.query.text_ref",
+                _upload_json("retrieval.query.text.json", query_text),
+            )
+            documents = retriever.invoke(query_text)
+            retrieved_documents = [{"id": document.id} for document in documents]
+            span.set_attribute("gen_ai.retrieval.documents", retrieved_documents)
+            span.set_attribute(
+                "gen_ai.retrieval.documents_ref",
+                _upload_json("retrieval.documents.json", retrieved_documents),
             )
             print(f"    -> {documents[0].page_content[:60]}")
         except Exception as e:
@@ -299,9 +318,17 @@ def run_execute_tool_reference(lc_tool):
     with _tool_span(lc_tool) as (tool_span, metric_attributes):
         tool_span.set_attribute("gen_ai.tool.call.id", tool_call["id"])
         tool_span.set_attribute("gen_ai.tool.call.arguments", tool_call["args"])
+        tool_span.set_attribute(
+            "gen_ai.tool.call.arguments_ref",
+            _upload_json(f"{tool_call['id']}_tool.call.arguments.json", tool_call["args"]),
+        )
         tool_message = lc_tool.invoke(tool_call)
-        result = deserialize_tool_result(tool_message.content)
-        tool_span.set_attribute("gen_ai.tool.call.result", {"value": result})
+        tool_result = {"value": deserialize_tool_result(tool_message.content)}
+        tool_span.set_attribute("gen_ai.tool.call.result", tool_result)
+        tool_span.set_attribute(
+            "gen_ai.tool.call.result_ref",
+            _upload_json(f"{tool_call['id']}_tool.call.result.json", tool_result),
+        )
         if tool_message.status == "error":
             # ToolMessage has no error code.
             metric_attributes["error.type"] = "_OTHER"
@@ -310,7 +337,7 @@ def run_execute_tool_reference(lc_tool):
     print(f"    -> status={tool_message.status}: {tool_message.content[:60]}")
 
 
-def run_command_execution_reference():
+def run_command_execution_reference(*, execution_policy=None):
     """Shell command execution via LangChain's `ShellToolMiddleware."""
     print("  [execute_tool] shell command execution via ShellToolMiddleware (reference implementation)")
     from typing import Annotated, Literal
@@ -328,7 +355,7 @@ def run_command_execution_reference():
         command: Literal["ls -1a"] = Field(description="The shell command to execute.")
         restart: Annotated[bool | None, SkipJsonSchema()] = None
 
-    middleware = ShellToolMiddleware()
+    middleware = ShellToolMiddleware(execution_policy=execution_policy)
     shell_tool = middleware.tools[0]
     shell_tool.args_schema = _AllowedShellInput
     run_shell = shell_tool.func
@@ -346,7 +373,10 @@ def run_command_execution_reference():
             result = deserialize_tool_result(tool_message.content)
             tool_span.set_attribute("gen_ai.tool.call.result", {"value": result})
             if tool_message.status == "error":
-                error_type = str(exit_code) if exit_code else "_OTHER"
+                if tool_message.artifact.get("timed_out"):
+                    error_type = "timeout"
+                else:
+                    error_type = str(exit_code) if exit_code else "_OTHER"
                 metric_attributes["error.type"] = error_type
                 tool_span.set_attribute("error.type", error_type)
                 tool_span.set_status(StatusCode.ERROR)
@@ -417,6 +447,8 @@ async def run_workflow_reference():
 
 
 def _run_and_check_tools(tp, lp):
+    from langchain.agents.middleware import HostExecutionPolicy
+
     span_exporter = InMemorySpanExporter()
     tp.add_span_processor(SimpleSpanProcessor(span_exporter))
     log_exporter = InMemoryLogRecordExporter()
@@ -432,6 +464,8 @@ def _run_and_check_tools(tp, lp):
         else:
             raise AssertionError("Expected get_forecast to raise ToolException")
         run_command_execution_reference()
+        # Expire the command immediately without relying on a slow shell command.
+        run_command_execution_reference(execution_policy=HostExecutionPolicy(command_timeout=0.0))
 
     tool_spans = [
         span
@@ -444,9 +478,12 @@ def _run_and_check_tools(tp, lp):
         assert duration == (span.end_time - span.start_time) / 1_000_000_000
         assert attributes == {key: span.attributes[key] for key in metric_keys if key in span.attributes}
 
-    weather, handled, raised, shell = tool_spans
+    weather, handled, raised, shell, timed_out = tool_spans
     assert "error.type" not in weather.attributes and "error.type" not in shell.attributes
     assert shell.attributes["gen_ai.agent.name"] == "shell-agent"
+    assert timed_out.status.status_code == StatusCode.ERROR
+    assert timed_out.attributes["error.type"] == "timeout"
+    assert "process.exit.code" not in timed_out.attributes
     assert handled.status.status_code == raised.status.status_code == StatusCode.ERROR
     assert handled.attributes["error.type"] == "_OTHER"
     assert raised.attributes["error.type"] == f"{ToolException.__module__}.{ToolException.__qualname__}"

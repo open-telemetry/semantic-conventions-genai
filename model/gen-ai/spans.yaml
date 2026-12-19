@@ -204,6 +204,8 @@ attribute_groups:
           conditionally_required: When `gen_ai.prompt.name` is set and a version is available.
       - ref: gen_ai.prompt.variables
         requirement_level: opt_in
+      - ref: gen_ai.prompt.variables_ref
+        requirement_level: opt_in
       - ref: gen_ai.conversation.id
         requirement_level:
           conditionally_required: If and only if the instrumented library has one readily available, or the user application provides one through OpenTelemetry context or library-specific mechanisms.
@@ -311,8 +313,7 @@ spans:
       - ref_group: attributes.gen_ai.usage.breakdown
       - ref_group: attributes.gen_ai.error
       - ref_group: attributes.gen_ai.realtime_session
-      - ref: gen_ai.system_instructions
-        requirement_level: opt_in
+      - ref_group: attributes.gen_ai.content
       - ref: gen_ai.input.messages
         requirement_level: opt_in
         note: >
@@ -344,6 +345,20 @@ spans:
           section for more details.
       - ref: gen_ai.request.max_tokens
         requirement_level: recommended
+      - ref: gen_ai.request.temperature
+        requirement_level: recommended
+      - ref: gen_ai.request.top_p
+        requirement_level: recommended
+      - ref: gen_ai.request.top_k
+        requirement_level:
+          conditionally_required: If applicable.
+      - ref: gen_ai.request.frequency_penalty
+        requirement_level: recommended
+      - ref: gen_ai.request.presence_penalty
+        requirement_level: recommended
+      - ref: gen_ai.request.seed
+        requirement_level:
+          conditionally_required: If applicable and if the request includes a seed.
       - ref: gen_ai.request.reasoning.level
         requirement_level:
           recommended: When applicable.
@@ -530,9 +545,13 @@ spans:
         sampling_relevant: true
       - ref: gen_ai.retrieval.query.text
         requirement_level: opt_in
+      - ref: gen_ai.retrieval.query.text_ref
+        requirement_level: opt_in
       - ref: gen_ai.retrieval.top_k
         requirement_level: recommended
       - ref: gen_ai.retrieval.documents
+        requirement_level: opt_in
+      - ref: gen_ai.retrieval.documents_ref
         requirement_level: opt_in
 
   - type: gen_ai.fetch_response.client
@@ -601,6 +620,12 @@ spans:
       - ref: gen_ai.tool.definitions
         requirement_level: opt_in
         brief: The list of tool definitions supplied to the model request that generated the fetched response.
+      - ref: gen_ai.system_instructions_ref
+        requirement_level: opt_in
+      - ref: gen_ai.output.messages_ref
+        requirement_level: opt_in
+      - ref: gen_ai.tool.definitions_ref
+        requirement_level: opt_in
       - ref: gen_ai.response.model
         requirement_level: recommended
       - ref: gen_ai.response.status
@@ -682,7 +707,11 @@ spans:
           recommended: If the operation involves memory records and the count is available.
       - ref: gen_ai.memory.query.text
         requirement_level: opt_in
+      - ref: gen_ai.memory.query.text_ref
+        requirement_level: opt_in
       - ref: gen_ai.memory.records
+        requirement_level: opt_in
+      - ref: gen_ai.memory.records_ref
         requirement_level: opt_in
 
   - type: gen_ai.create_agent.client
@@ -743,6 +772,8 @@ spans:
       - ref: gen_ai.system_instructions
         requirement_level: opt_in
         note: ""  # note is not needed here
+      - ref: gen_ai.system_instructions_ref
+        requirement_level: opt_in
 
 
   - type: gen_ai.client.invoke_agent
@@ -1015,7 +1046,11 @@ spans:
           conditionally_required: If available.
       - ref: gen_ai.tool.call.arguments
         requirement_level: opt_in
+      - ref: gen_ai.tool.call.arguments_ref
+        requirement_level: opt_in
       - ref: gen_ai.tool.call.result
+        requirement_level: opt_in
+      - ref: gen_ai.tool.call.result_ref
         requirement_level: opt_in
 
   - type: gen_ai.plan.internal
@@ -1204,16 +1239,18 @@ span_refinements:
       - ref: gen_ai.usage.input_tokens
         note: |
           Anthropic `input_tokens` excludes cached tokens. Compute:
-          `gen_ai.usage.input_tokens = input_tokens + cache_read_input_tokens + cache_write_input_tokens`
+          `gen_ai.usage.input_tokens = input_tokens + cache_read_input_tokens + cache_creation_input_tokens`
 
           The same tokens can be reported on multiple types of spans. See
           [how to aggregate token usage](/docs/README.md#how-to-aggregate-token-usage).
       - ref: gen_ai.usage.cache_read.input_tokens
         note: >
+          Corresponds to `usage.cache_read_input_tokens` in the model response.
           Anthropic reports this separately from `input_tokens`.
           This value MUST be added to the Anthropic `input_tokens` to compute `gen_ai.usage.input_tokens`.
       - ref: gen_ai.usage.cache_write.input_tokens
         note: >
+          Corresponds to `usage.cache_creation_input_tokens` in the model response.
           Anthropic reports this separately from `input_tokens`.
           This value MUST be added to the Anthropic `input_tokens` to compute `gen_ai.usage.input_tokens`.
       - ref: gen_ai.usage.reasoning.output_tokens
