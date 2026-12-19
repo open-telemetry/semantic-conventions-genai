@@ -454,6 +454,7 @@ def run_chat_parse_error_reference():
 
     request_model = "gpt-5.6-sol"
     request_max_tokens = 32
+    request_service_tier = "priority"
     messages = [
         {
             "role": "user",
@@ -487,6 +488,7 @@ def run_chat_parse_error_reference():
     )
     host, port = mock_server_host_port(MOCK_BASE_URL)
     span_attributes = usage_metric_attributes(request_model, None, host, port)
+    span_attributes["gen_ai.request.service_tier"] = request_service_tier
     with (
         openai.OpenAI(
             base_url=MOCK_BASE_URL,
@@ -513,6 +515,7 @@ def run_chat_parse_error_reference():
                 messages=messages,
                 max_completion_tokens=request_max_tokens,
                 response_format=Answer,
+                service_tier=request_service_tier,
             )
         except openai.LengthFinishReasonError as error:
             completion = error.completion
@@ -537,6 +540,7 @@ def run_chat_parse_error_reference():
                     usage["gen_ai.usage.reasoning.output_tokens"] = completion_details.reasoning_tokens
             span.set_attributes(usage)
             metric_attributes = usage_metric_attributes(request_model, completion.model, host, port)
+            metric_attributes["gen_ai.request.service_tier"] = request_service_tier
             record_inference_usage(usage, metric_attributes, error_type=error_type)
             reference_event_logger().emit(
                 event_name="gen_ai.client.inference.exception",
@@ -818,11 +822,13 @@ def run_chat_streaming_reference(client, *, close_early=False):
     print("  [chat_streaming] streaming chat completion (reference implementation)")
     request_model = "gpt-4o-mini"
     request_messages = [{"role": "user", "content": "Tell me a joke."}]
+    request_service_tier = "auto"
     host, port = mock_server_host_port(MOCK_BASE_URL)
     span_attributes_2 = {
         "gen_ai.operation.name": "chat",
         "gen_ai.provider.name": "openai",
         "gen_ai.request.model": request_model,
+        "gen_ai.request.service_tier": request_service_tier,
         "gen_ai.request.stream": True,
     }
     if host:
@@ -843,6 +849,7 @@ def run_chat_streaming_reference(client, *, close_early=False):
                 messages=request_messages,
                 stream=True,
                 stream_options={"include_usage": True},
+                service_tier=request_service_tier,
             )
         )
         text = ""
@@ -879,6 +886,7 @@ def run_chat_streaming_reference(client, *, close_early=False):
                     if has_output:
                         if chunk_attributes is None:
                             chunk_attributes = usage_metric_attributes(request_model, model, host, port)
+                            chunk_attributes["gen_ai.request.service_tier"] = request_service_tier
                             if service_tier is not None:
                                 chunk_attributes["gen_ai.response.service_tier"] = service_tier
                             ttfc = received_at - request_started_at
@@ -933,6 +941,7 @@ def run_chat_streaming_reference(client, *, close_early=False):
                     exception=error,
                 )
             metric_attributes = usage_metric_attributes(request_model, model, host, port)
+            metric_attributes["gen_ai.request.service_tier"] = request_service_tier
             if service_tier is not None:
                 span.set_attribute("gen_ai.response.service_tier", service_tier)
                 metric_attributes["gen_ai.response.service_tier"] = service_tier
@@ -1488,6 +1497,7 @@ def run_chat_audio_reference(client):
 
     print("  [chat_audio] audio chat completion (reference implementation)")
     request_model = "gpt-4o-audio-preview"
+    request_service_tier = "auto"
     audio_bytes = b"\x00" * 16
     audio_b64 = base64.b64encode(audio_bytes).decode()
     messages = [
@@ -1504,6 +1514,7 @@ def run_chat_audio_reference(client):
         "gen_ai.operation.name": "chat",
         "gen_ai.provider.name": "openai",
         "gen_ai.request.model": request_model,
+        "gen_ai.request.service_tier": request_service_tier,
     }
     if host:
         span_attributes["server.address"] = host
@@ -1524,6 +1535,7 @@ def run_chat_audio_reference(client):
             modalities=["text", "audio"],
             audio={"voice": "alloy", "format": "wav"},
             messages=messages,
+            service_tier=request_service_tier,
         )
         # Build usage attributes once so the span and the event stay identical.
         usage = {}
@@ -1547,6 +1559,7 @@ def run_chat_audio_reference(client):
         for attr, value in usage.items():
             span.set_attribute(attr, value)
         metric_attributes = usage_metric_attributes(request_model, resp.model, host, port)
+        metric_attributes["gen_ai.request.service_tier"] = request_service_tier
         if resp.service_tier is not None:
             span.set_attribute("gen_ai.response.service_tier", resp.service_tier)
             metric_attributes["gen_ai.response.service_tier"] = resp.service_tier
@@ -1564,6 +1577,7 @@ def run_chat_audio_reference(client):
             "gen_ai.operation.name": "chat",
             "gen_ai.provider.name": "openai",
             "gen_ai.request.model": request_model,
+            "gen_ai.request.service_tier": request_service_tier,
             "gen_ai.response.id": resp.id,
             "gen_ai.response.model": resp.model,
             "gen_ai.response.finish_reasons": finish_reasons,

@@ -15,13 +15,13 @@
 | --- | --- |
 | gen_ai.agent.name | [openai-agents] |
 | gen_ai.request.model | [anthropic], [groq], [openai-agents] |
-| gen_ai.request.service_tier | (none) |
 | server.port | [anthropic], [groq], [openai-agents] |
 
 ## Recommended
 
 | Attribute | Supporting Libraries |
 | --- | --- |
+| gen_ai.request.service_tier | [groq] |
 | gen_ai.response.model | [anthropic], [groq], [openai-agents] |
 | gen_ai.response.service_tier | [groq], [openai-agents] |
 | server.address | [anthropic], [groq], [openai-agents] |

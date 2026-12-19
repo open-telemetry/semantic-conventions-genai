@@ -15,13 +15,13 @@
 | --- | --- |
 | gen_ai.agent.name | [openai-agents] |
 | gen_ai.request.model | [openai], [openai-agents] |
-| gen_ai.request.service_tier | (none) |
 | server.port | [openai], [openai-agents] |
 
 ## Recommended
 
 | Attribute | Supporting Libraries |
 | --- | --- |
+| gen_ai.request.service_tier | [openai] |
 | gen_ai.response.model | [openai], [openai-agents] |
 | gen_ai.response.service_tier | [openai], [openai-agents] |
 | server.address | [openai], [openai-agents] |

@@ -15,13 +15,13 @@
 | --- | --- |
 | gen_ai.agent.name | [openai-agents] |
 | gen_ai.request.model | [anthropic], [azure-ai-inference], [azure-openai], [google-genai], [groq], [openai], [openai-agents] |
-| gen_ai.request.service_tier | [openai] |
 | server.port | [anthropic], [azure-ai-inference], [azure-openai], [groq], [openai], [openai-agents] |
 
 ## Recommended
 
 | Attribute | Supporting Libraries |
 | --- | --- |
+| gen_ai.request.service_tier | [groq], [openai] |
 | gen_ai.response.model | [anthropic], [azure-ai-inference], [azure-openai], [google-genai], [groq], [openai], [openai-agents] |
 | gen_ai.response.service_tier | [azure-openai], [groq], [openai], [openai-agents] |
 | server.address | [anthropic], [azure-ai-inference], [azure-openai], [groq], [openai], [openai-agents] |
