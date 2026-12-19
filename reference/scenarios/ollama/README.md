@@ -4,7 +4,7 @@ The `ollama` client is a **model-call boundary**: it calls the Ollama server dir
 so it owns inference and embeddings. Tool calling is supported by the API, with the
 tool itself running in application code.
 
-Demonstrates the [Ollama technology-specific semantic conventions](../../../docs/gen-ai/ollama.md)
+Demonstrates the [Ollama technology-specific semantic conventions](../../../docs/ollama/README.md)
 on the standard GenAI client spans, using the `ollama` SDK against the mock
 Ollama server. The scenarios cover a basic chat completion, a chat completion
 that offers a tool and receives a tool call, a formatted chat completion requesting
@@ -158,6 +158,6 @@ uv run run-scenario ollama
 
 ## References
 
-- [Ollama technology-specific semantic conventions](../../../docs/gen-ai/ollama.md)
+- [Ollama technology-specific semantic conventions](../../../docs/ollama/README.md)
 - [Ollama documentation](https://docs.ollama.com/)
 
