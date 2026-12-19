@@ -41,6 +41,8 @@ Queries are written in PromQL; adapt them to your backend.
 | Tool call latency p95 by tool | From `execute_tool` span durations only. | `histogram_quantile(0.95, sum by ("le", "gen_ai.tool.name") (rate({"gen_ai.execute_tool.duration_bucket"}[5m])))` |
 | Retrieval latency p95 | `histogram_quantile(0.95, sum by ("le") (rate({"gen_ai.client.operation.duration_bucket", "gen_ai.operation.name"="retrieval"}[5m])))` | `histogram_quantile(0.95, sum by ("le") (rate({"gen_ai.retrieval.duration_bucket"}[5m])))` for framework retrieval. Use database or other client metrics for calls to retrieval services. |
 | Model and tool calls per agent invocation | Not available. | `gen_ai.invoke_agent.inference_calls` and `gen_ai.invoke_agent.tool_calls` histograms. |
+| OpenAI model call latency p95 by service tier | `histogram_quantile(0.95, sum by ("le", "openai.response.service_tier") (rate({"gen_ai.client.operation.duration_bucket", "gen_ai.provider.name"="openai"}[5m])))` | `histogram_quantile(0.95, sum by ("le", "gen_ai.response.service_tier") (rate({"gen_ai.client.inference.duration_bucket"}[5m])))`; works for any provider that reports a tier. |
+| Tokens spent on failed operations | Not available as a metric. | `sum(increase({"gen_ai.client.inference.usage.input_tokens_total", "error.type"!=""}[5m]))` |
 
 ## Summary of changes
 
@@ -50,6 +52,9 @@ Queries are written in PromQL; adapt them to your backend.
 | --- | --- | --- |
 | `gen_ai.provider.name` value `mistral_ai` &rarr; `mistral` | [#506](https://github.com/open-telemetry/semantic-conventions-genai/pull/506) | |
 | Structured content attributes | [#634](https://github.com/open-telemetry/semantic-conventions-genai/pull/634) | Attributes with a JSON schema (for example `gen_ai.input.messages`, `gen_ai.tool.definitions`) are now always structured. The JSON-string fallback on spans is removed. |
+| Undocumented message parts, tool definitions, and server tool calls | [#769](https://github.com/open-telemetry/semantic-conventions-genai/pull/769) | `type` is `_OTHER` and the provider's type is in `type_original`. |
+| Properties with no value in structured content | [#771](https://github.com/open-telemetry/semantic-conventions-genai/pull/771) | Omitted instead of set to `null`, except in arrays. |
+| `gen_ai.tool.definitions` | [#722](https://github.com/open-telemetry/semantic-conventions-genai/pull/722) | Now controlled by the shared content-capture setting (`OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT`), off by default. |
 
 ### Inference span and event attributes
 
@@ -60,11 +65,37 @@ Queries are written in PromQL; adapt them to your backend.
 | `gen_ai.system_instructions` | [#257](https://github.com/open-telemetry/semantic-conventions-genai/pull/257) | Limited to text parts. |
 | `gen_ai.output.messages[].finish_reason` | [#363](https://github.com/open-telemetry/semantic-conventions-genai/pull/363) | Deprecated, use `gen_ai.response.finish_reasons`. |
 | `BlobPart.content` in `gen_ai.input.messages` and `gen_ai.output.messages` | [#144](https://github.com/open-telemetry/semantic-conventions-genai/pull/144) | Now optional. |
+| `openai.request.service_tier` &rarr; `gen_ai.request.service_tier` | [#718](https://github.com/open-telemetry/semantic-conventions-genai/pull/718) | |
+| `openai.response.service_tier` &rarr; `gen_ai.response.service_tier` | [#718](https://github.com/open-telemetry/semantic-conventions-genai/pull/718) | |
+| `gen_ai.response.finish_reasons` | [#678](https://github.com/open-telemetry/semantic-conventions-genai/pull/678) | `interrupted` instead of `error` when the caller closes the stream before a finish reason arrives. |
+| Span kind | [#776](https://github.com/open-telemetry/semantic-conventions-genai/pull/776) | Always `CLIENT`. `INTERNAL` is no longer allowed. |
 
 References:
 
 - [Model spans v1.41.0](https://github.com/open-telemetry/semantic-conventions/blob/v1.41.0/docs/gen-ai/gen-ai-spans.md)
 - [Client inference (latest)](/docs/gen-ai/client-inference.md)
+- [OpenAI (latest)](/docs/openai/README.md)
+
+### Execute tool span attributes
+
+| Change | PR | Comments |
+| --- | --- | --- |
+| `gen_ai.tool.call.result` | [#676](https://github.com/open-telemetry/semantic-conventions-genai/pull/676) | Now an object with `value` (the result) and `parts` (content blocks), not the result itself. |
+| `error.type` | [#759](https://github.com/open-telemetry/semantic-conventions-genai/pull/759) | Also set, with `Error` span status, when the tool result reports an error. Applies to `gen_ai.execute_tool.duration` too. |
+
+References:
+
+- [Execute tool (latest)](/docs/gen-ai/execute-tool.md)
+
+### Memory spans
+
+| Change | PR | Comments |
+| --- | --- | --- |
+| Span kind | [#783](https://github.com/open-telemetry/semantic-conventions-genai/pull/783) | Always `CLIENT`. `INTERNAL` is no longer allowed. |
+
+References:
+
+- [Client memory (latest)](/docs/gen-ai/client-memory.md)
 
 ### Retrieval spans
 
@@ -90,7 +121,7 @@ References:
 References:
 
 - [Agent spans v1.41.0](https://github.com/open-telemetry/semantic-conventions/blob/v1.41.0/docs/gen-ai/gen-ai-agent-spans.md)
-- [Agent spans (latest)](/docs/gen-ai/gen-ai-agent-spans.md)
+- [Invoke agent (latest)](/docs/gen-ai/invoke-agent.md)
 
 ### Invoke workflow span attributes
 
@@ -129,7 +160,7 @@ It remains for other GenAI client operations.
 References:
 
 - [Exceptions v1.41.0](https://github.com/open-telemetry/semantic-conventions/blob/v1.41.0/docs/gen-ai/gen-ai-exceptions.md)
-- [Exceptions (latest)](/docs/gen-ai/gen-ai-exceptions.md)
+- [GenAI registry (latest)](/docs/gen-ai/registry/README.md)
 
 ### Other events
 
@@ -140,8 +171,10 @@ References:
 ### GenAI client operation duration metric
 
 `gen_ai.client.operation.duration` is split into per-operation metrics. It
-remains for other GenAI client operations and SHOULD NOT be reported for the
-operations below.
+remains only for `create_agent`, `fetch_response`, and memory operations
+([#746](https://github.com/open-telemetry/semantic-conventions-genai/pull/746)).
+The OpenAI refinement of this metric is removed
+([#743](https://github.com/open-telemetry/semantic-conventions-genai/pull/743)).
 
 | Operation | Metric | PR |
 | --- | --- | --- |
@@ -151,8 +184,14 @@ operations below.
 | `execute_tool` | `gen_ai.execute_tool.duration` | [#636](https://github.com/open-telemetry/semantic-conventions-genai/pull/636) |
 | `retrieval` | `gen_ai.retrieval.duration` for framework retrieval; database or other client metrics for retrieval services | [#643](https://github.com/open-telemetry/semantic-conventions-genai/pull/643), [#644](https://github.com/open-telemetry/semantic-conventions-genai/pull/644) |
 
-Attributes are unchanged, except `gen_ai.client.invoke_agent.duration` adds
-`gen_ai.agent.name`.
+Attribute changes:
+
+- `gen_ai.client.invoke_agent.duration` adds `gen_ai.agent.name`.
+- `gen_ai.client.inference.duration` adds `gen_ai.agent.name`
+  ([#764](https://github.com/open-telemetry/semantic-conventions-genai/pull/764))
+  and `gen_ai.response.service_tier`, which replaces
+  `openai.response.service_tier`
+  ([#718](https://github.com/open-telemetry/semantic-conventions-genai/pull/718)).
 
 References:
 
@@ -173,7 +212,11 @@ Metric changes:
 - **Name**: `gen_ai.client.operation.time_per_output_chunk` &rarr;
   `gen_ai.client.inference.time_per_output_chunk`
   ([#521](https://github.com/open-telemetry/semantic-conventions-genai/pull/521))
-- **Attributes**: no change
+- **Attributes**: add `gen_ai.agent.name`
+  ([#764](https://github.com/open-telemetry/semantic-conventions-genai/pull/764))
+  and `gen_ai.response.service_tier` when known by the first chunk
+  ([#718](https://github.com/open-telemetry/semantic-conventions-genai/pull/718),
+  [#761](https://github.com/open-telemetry/semantic-conventions-genai/pull/761))
 
 References:
 
@@ -208,11 +251,17 @@ Histograms are recorded for every operation, including failed ones, with
 Counters record only known, positive values
 ([#602](https://github.com/open-telemetry/semantic-conventions-genai/pull/602)).
 Use histogram `_count` for per-operation averages, not counters.
+Counters set `error.type` when tokens come from a failed operation
+([#723](https://github.com/open-telemetry/semantic-conventions-genai/pull/723)).
+Inference token metrics also add `gen_ai.agent.name`
+([#764](https://github.com/open-telemetry/semantic-conventions-genai/pull/764))
+and `gen_ai.response.service_tier`
+([#718](https://github.com/open-telemetry/semantic-conventions-genai/pull/718)).
 
 References:
 
 - [Metric `gen_ai.client.token.usage` v1.41.0](https://github.com/open-telemetry/semantic-conventions/blob/v1.41.0/docs/gen-ai/gen-ai-metrics.md#metric-gen_aiclienttokenusage)
-- [Inference token metrics (latest)](/docs/gen-ai/gen-ai-token-metrics.md)
+- [Inference token metrics (latest)](/docs/README.md#inference-token-metrics)
 - [Client embeddings (latest)](/docs/gen-ai/client-embeddings.md)
 
 ### MCP spans and metrics
@@ -222,11 +271,26 @@ References:
 | `rpc.response.status_code` &rarr; `rpc.status_code` | [#732](https://github.com/open-telemetry/semantic-conventions-genai/pull/732) | JSON-RPC error code on spans and metrics. |
 | Server error reporting | [#389](https://github.com/open-telemetry/semantic-conventions-genai/pull/389) | Server telemetry no longer treats caller errors (`-32700`, `-32600`, `-32601`, `-32602`, `-32002`) as errors. Client telemetry treats all JSON-RPC error codes as errors. |
 | `mcp.client.session.duration`, `mcp.server.session.duration` | [#453](https://github.com/open-telemetry/semantic-conventions-genai/pull/453) | `network.transport` and `network.protocol.version` removed. |
+| `error.type` value `tool_error` &rarr; `_OTHER` | [#759](https://github.com/open-telemetry/semantic-conventions-genai/pull/759) | When `CallToolResult.isError` is `true`. |
 
 References:
 
 - [MCP v1.41.0](https://github.com/open-telemetry/semantic-conventions/blob/v1.41.0/docs/gen-ai/mcp.md)
-- [MCP (latest)](/docs/gen-ai/mcp.md)
+- [MCP (latest)](/docs/mcp/README.md)
+
+### Duration histogram buckets
+
+Recommended bucket boundaries changed
+([#655](https://github.com/open-telemetry/semantic-conventions-genai/pull/655),
+[#745](https://github.com/open-telemetry/semantic-conventions-genai/pull/745),
+[#779](https://github.com/open-telemetry/semantic-conventions-genai/pull/779)).
+Update queries and alerts that select specific `le` values.
+
+| Metrics | v1.41.0 | Now |
+| --- | --- | --- |
+| GenAI client operation, inference, embeddings, execute tool, retrieval, and server request durations; inference chunk timings | `0.01, 0.02, 0.04, ..., 81.92` (doubling) | `0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60` |
+| `gen_ai.invoke_agent.duration`, `gen_ai.client.invoke_agent.duration` | New | `0.1` to `86400`, with a 6-hour (`21600`) boundary |
+| MCP operation and session durations | See v1.41.0 | Same decimal sequence; see [MCP (latest)](/docs/mcp/README.md) |
 
 ### New agent and tool metrics
 
@@ -239,7 +303,8 @@ References:
 
 References:
 
-- [GenAI metrics (latest)](/docs/gen-ai/gen-ai-metrics.md)
+- [Invoke agent (latest)](/docs/gen-ai/invoke-agent.md)
+- [Execute tool (latest)](/docs/gen-ai/execute-tool.md)
 
 ### New conventions
 
@@ -261,9 +326,14 @@ Additions with no v1.41.0 equivalent. No migration needed.
 | `gen_ai.request.reasoning.level` | [#258](https://github.com/open-telemetry/semantic-conventions-genai/pull/258) |
 | Per-modality token usage attributes: `gen_ai.usage.{text,image,audio}.*` | [#440](https://github.com/open-telemetry/semantic-conventions-genai/pull/440) |
 | `gen_ai.main_agent` entity and resource attributes | [#270](https://github.com/open-telemetry/semantic-conventions-genai/pull/270) |
+| `gen_ai.request.service_tier` and `gen_ai.response.service_tier` for all providers | [#718](https://github.com/open-telemetry/semantic-conventions-genai/pull/718) |
+| `gen_ai.agent.invocation.root` on the internal `invoke_agent` span and `gen_ai.invoke_agent.duration` | [#689](https://github.com/open-telemetry/semantic-conventions-genai/pull/689) |
+| Token usage attributes on the `fetch_response` span | [#516](https://github.com/open-telemetry/semantic-conventions-genai/pull/516) |
+| More external content references: `gen_ai.tool.call.arguments_ref`, `gen_ai.tool.call.result_ref`, `gen_ai.retrieval.query.text_ref`, `gen_ai.retrieval.documents_ref`, `gen_ai.memory.query.text_ref`, `gen_ai.memory.records_ref`, `gen_ai.prompt.variables_ref` | [#704](https://github.com/open-telemetry/semantic-conventions-genai/pull/704) |
+| Model generation request attributes (`gen_ai.request.temperature`, `gen_ai.request.top_p`, and others) on the `realtime_inference` span | [#790](https://github.com/open-telemetry/semantic-conventions-genai/pull/790) |
 
 References:
 
 - [Execute tool (latest)](/docs/gen-ai/execute-tool.md)
-- [Realtime (latest)](/docs/gen-ai/gen-ai-realtime.md)
-- [A2A (latest)](/docs/gen-ai/a2a.md)
+- [Realtime (latest)](/docs/gen-ai/client-realtime-inference.md)
+- [A2A (latest)](/docs/a2a/README.md)
