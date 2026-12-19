@@ -6,6 +6,7 @@
   - [GenAI client span when content capturing is disabled](#genai-client-span-when-content-capturing-is-disabled)
   - [GenAI client span when content capturing is enabled on span attributes](#genai-client-span-when-content-capturing-is-enabled-on-span-attributes)
   - [GenAI telemetry when content capturing is enabled on event attributes](#genai-telemetry-when-content-capturing-is-enabled-on-event-attributes)
+- [Background inference](#background-inference)
 - [Multimodal chat completion](#multimodal-chat-completion)
   - [Multimodal inputs example](#multimodal-inputs-example)
   - [Multimodal output example](#multimodal-output-example)
@@ -219,6 +220,63 @@ Event:
   }
 ]
 ```
+
+## Background inference
+
+A library or agent framework helper starts an [OpenAI background response](https://developers.openai.com/api/docs/guides/background/)
+and polls until it completes. The helper sees where the inference begins and
+ends, so it records one [inference span](/docs/gen-ai/registry/spans/gen_ai.client.inference.md)
+from the start call to the completed poll. The initial request returns a
+response ID before the output is ready. Each poll is a separate
+[fetch](/docs/gen-ai/registry/spans/gen_ai.fetch_response.client.md).
+
+```mermaid
+sequenceDiagram
+    participant A as Application
+    participant C as Instrumented client
+    participant P as Provider
+    rect rgba(128, 128, 128, 0.1)
+    Note over A,C: chat gpt-4o-mini (inference span, recorded by the library or framework that starts and polls)
+    A->>+C: Start background inference
+    C->>P: POST /responses
+    P-->>C: queued, resp_123
+    C-->>-A: resp_123
+    A->>+C: Retrieve resp_123
+    C->>P: GET /responses/resp_123
+    P-->>C: in_progress
+    C-->>-A: No usage yet
+    A->>+C: Retrieve resp_123
+    C->>P: GET /responses/resp_123
+    P-->>C: completed
+    C-->>-A: Output and usage
+    end
+```
+
+The following spans share a trace. The HTTP client span for the initial
+`POST` and both `fetch_response` spans are children of the `chat` span.
+HTTP spans for the two reads and content attributes are omitted.
+
+| Property | Inference | First poll | Second poll |
+| --- | --- | --- | --- |
+| Span name | `"chat gpt-4o-mini"` | `"fetch_response"` | `"fetch_response"` |
+| `gen_ai.operation.name` | `"chat"` | `"fetch_response"` | `"fetch_response"` |
+| `gen_ai.provider.name` | `"openai"` | `"openai"` | `"openai"` |
+| `gen_ai.request.model` | `"gpt-4o-mini"` | | |
+| `gen_ai.response.id` | `"resp_123"` | `"resp_123"` | `"resp_123"` |
+| `gen_ai.response.status` | | `"in_progress"` | `"completed"` |
+| `gen_ai.response.model` | `"gpt-4o-mini"` | `"gpt-4o-mini"` | `"gpt-4o-mini"` |
+| `gen_ai.response.finish_reasons` | `["stop"]` | | `["stop"]` |
+| `gen_ai.usage.input_tokens` | `25` | | `25` |
+| `gen_ai.usage.output_tokens` | `12` | | `12` |
+
+The first poll returns no usage. The second reports the same 25 input
+and 12 output tokens as the inference span. Only the inference contributes
+to token usage metrics. Each fetch records its own duration.
+
+A later read of `resp_123`, after the helper returns, can return the same
+counts again. It starts a new fetch outside the completed inference. If no
+layer observes the full operation, the fetches can still be correlated by
+`gen_ai.response.id` without reconstructing an inference span from the reads.
 
 ## Multimodal chat completion
 
