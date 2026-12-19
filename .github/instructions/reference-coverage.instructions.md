@@ -40,3 +40,5 @@ applyTo: "model/**,docs/**,reference/scenarios/**"
   instead of a standalone suite.
 - Follow the [reference skill](../skills/reference/SKILL.md) for scenario code
   and READMEs.
+- Scenario READMEs hold only a short library description and the operations
+  table.
