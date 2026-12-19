@@ -20,6 +20,9 @@ metrics:
 
       When a contribution's modality cannot reliably be determined,
       instrumentation MUST set `gen_ai.token.modality` to `unknown`.
+
+      For a background generation, the layer that knows where the full
+      inference call begins and ends SHOULD report these metrics.
     stability: development
     annotations:
       markdown:
@@ -155,6 +158,9 @@ metrics:
       value SHOULD match the token count returned by the provider, including a
       partial count from a stream that ended early, or `0` if the response was
       not received or did not contain token usage.
+
+      For a background generation, the layer that knows where the full
+      inference call begins and ends SHOULD record this metric.
     stability: development
     annotations:
       markdown:
