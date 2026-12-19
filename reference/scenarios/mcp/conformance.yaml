@@ -13,6 +13,17 @@ scenarios:
     spans:
       - match:
           attributes:
+            mcp.method.name: initialize
+          kind: client
+          type: mcp.client
+        expect:
+          count: 1
+          attributes:
+            mcp.protocol.version: "2025-11-25"
+            mcp.session.id:
+              present: true
+      - match:
+          attributes:
             mcp.method.name: tools/list
           kind: client
           type: mcp.client
@@ -31,6 +42,19 @@ scenarios:
             mcp.method.name: resources/read
           kind: client
           type: mcp.client
+      - match:
+          attributes:
+            mcp.method.name: initialize
+          kind: server
+          type: mcp.server
+        expect:
+          count: 1
+          attributes:
+            mcp.client.name: weather-agent
+            mcp.client.version: 1.2.0
+            mcp.protocol.version: "2025-11-25"
+            mcp.session.id:
+              present: true
       - match:
           attributes:
             mcp.method.name: tools/list

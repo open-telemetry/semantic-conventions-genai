@@ -34,6 +34,7 @@ from mcp_types import (
     EmbeddedResource,
     ImageContent,
     Implementation,
+    InitializeResult,
     TextContent,
     TextResourceContents,
 )
@@ -159,7 +160,9 @@ class ReferenceMCPServerMiddleware(ServerMiddleware[Any]):
             "network.transport": "tcp",
             "network.protocol.name": "http",
         }
-        if ctx.protocol_version is not None:
+        # Before the handshake completes, `ctx.protocol_version` is not the negotiated
+        # version, so `initialize` takes it from its result instead.
+        if ctx.method != "initialize" and ctx.protocol_version is not None:
             metric_attrs["mcp.protocol.version"] = ctx.protocol_version
         if ctx.request is not None:
             http_version = ctx.request.scope.get("http_version")
@@ -180,6 +183,10 @@ class ReferenceMCPServerMiddleware(ServerMiddleware[Any]):
             span_attrs["jsonrpc.request.id"] = str(ctx.request_id)
         if ctx.request is not None:
             session_id = ctx.request.headers.get("mcp-session-id")
+            if ctx.method == "initialize":
+                # The `initialize` request carries no session ID header yet, but the SDK
+                # has already created the stateful connection and assigned its ID.
+                session_id = ctx.session._connection.session_id
             if session_id:
                 span_attrs["mcp.session.id"] = session_id
             if ctx.request.client:
@@ -244,6 +251,15 @@ class ReferenceMCPServerMiddleware(ServerMiddleware[Any]):
                     span.set_status(StatusCode.ERROR, str(error))
                     raise
 
+                if ctx.method == "initialize":
+                    negotiated = (
+                        result.get("protocolVersion")
+                        if isinstance(result, dict)
+                        else getattr(result, "protocol_version", None)
+                    )
+                    if isinstance(negotiated, str):
+                        span.set_attribute("mcp.protocol.version", negotiated)
+                        metric_attrs["mcp.protocol.version"] = negotiated
                 if ctx.method == "tools/call":
                     is_error = (
                         result.is_error
@@ -402,8 +418,6 @@ class ReferenceMCPClientSession(ClientSession):
         }
         if self._negotiated_version:
             metric_attrs["mcp.protocol.version"] = self._negotiated_version
-        elif method == "initialize" and isinstance(params.get("protocolVersion"), str):
-            metric_attrs["mcp.protocol.version"] = params["protocolVersion"]
         if self._host:
             metric_attrs["server.address"] = self._host
         if self._port is not None:
@@ -466,6 +480,12 @@ class ReferenceMCPClientSession(ClientSession):
                     span.set_status(StatusCode.ERROR, str(error))
                     raise
 
+                if method == "initialize" and isinstance(result, InitializeResult):
+                    # The offered version may differ from the one the server picks.
+                    span.set_attribute("mcp.protocol.version", result.protocol_version)
+                    metric_attrs["mcp.protocol.version"] = result.protocol_version
+                    if self._transport.session_id:
+                        span.set_attribute("mcp.session.id", self._transport.session_id)
                 if method == "tools/call" and isinstance(result, CallToolResult):
                     if result.is_error:
                         span.set_attribute("error.type", "_OTHER")
