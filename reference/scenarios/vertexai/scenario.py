@@ -4,13 +4,13 @@ Exercises: chat, chat_streaming
 against a mock Vertex AI server, with manual OTel spans.
 """
 
-import json
 import os
 import warnings
 from contextlib import contextmanager
 from urllib.parse import urlparse
 
-from opentelemetry.trace import SpanKind
+from opentelemetry._logs import SeverityNumber
+from opentelemetry.trace import SpanKind, StatusCode
 from reference_shared import flush_and_shutdown, reference_event_logger, reference_tracer, setup_otel
 
 MOCK_BASE_URL = os.environ["MOCK_LLM_URL"]
@@ -72,16 +72,24 @@ def _patch_automatic_function_calling():
             if description:
                 tool_span_attributes["gen_ai.tool.description"] = description
             with _reference_tracer.start_as_current_span(
-                f"execute_tool {raw_call['name']}", attributes=tool_span_attributes
+                f"execute_tool {raw_call['name']}", attributes=tool_span_attributes, record_exception=False
             ) as tool_span:
-                if raw_call.get("id"):
-                    tool_span.set_attribute("gen_ai.tool.call.id", raw_call["id"])
-                tool_span.set_attribute("gen_ai.tool.call.arguments", json.dumps(raw_call.get("args") or {}))
-                result = function(**kwargs)
-                tool_span.set_attribute(
-                    "gen_ai.tool.call.result", result if isinstance(result, str) else json.dumps(result)
-                )
-                return result
+                try:
+                    if raw_call.get("id"):
+                        tool_span.set_attribute("gen_ai.tool.call.id", raw_call["id"])
+                    tool_span.set_attribute("gen_ai.tool.call.arguments", raw_call.get("args") or {})
+                    result = function(**kwargs)
+                    tool_span.set_attribute("gen_ai.tool.call.result", {"value": result})
+                    return result
+                except Exception as e:
+                    tool_span.set_status(StatusCode.ERROR, str(e))
+                    tool_span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
+                    reference_event_logger().emit(
+                        event_name="gen_ai.execute_tool.exception",
+                        severity_number=SeverityNumber.WARN,
+                        exception=e,
+                    )
+                    raise
 
         return instrumented_function
 
@@ -165,8 +173,8 @@ def _emit_inference_event(
         "gen_ai.operation.name": "chat",
         "gen_ai.provider.name": "gcp.vertex_ai",
         "gen_ai.request.model": request_model,
-        "gen_ai.input.messages": json.dumps(input_messages),
-        "gen_ai.output.messages": json.dumps(output_messages),
+        "gen_ai.input.messages": input_messages,
+        "gen_ai.output.messages": output_messages,
     }
     if response_model:
         event_attrs["gen_ai.response.model"] = response_model
@@ -207,6 +215,11 @@ def run_chat():
 
     print("  [chat] basic chat completion via Vertex AI (reference implementation)")
     request_model = "gemini-2.0-flash"
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        warnings.simplefilter("ignore", UserWarning)
+        model = GenerativeModel(request_model)
+    prompt_text = "Say hello."
     span_attributes = {
         "gen_ai.operation.name": "chat",
         "gen_ai.provider.name": "gcp.vertex_ai",
@@ -219,10 +232,8 @@ def run_chat():
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", DeprecationWarning)
             warnings.simplefilter("ignore", UserWarning)
-            model = GenerativeModel(request_model)
-            prompt_text = "Say hello."
             response = model.generate_content(prompt_text)
-        response_model = response.to_dict().get("modelVersion")
+        response_model = response.to_dict().get("model_version")
         response_id = response.to_dict().get("response_id")
         if response_id:
             span.set_attribute("gen_ai.response.id", response_id)
@@ -244,7 +255,7 @@ def run_chat():
         input_messages = [{"role": "user", "parts": [{"type": "text", "content": prompt_text}]}]
         output_messages = [
             {
-                "role": "assistant",
+                "role": response.candidates[0].content.role,
                 "parts": [{"type": "text", "content": response.text}],
             }
         ]
@@ -277,6 +288,12 @@ def run_chat_tool_call():
         return f"Sunny in {location}"
 
     tool = Tool(function_declarations=[CallableFunctionDeclaration.from_func(get_weather)])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        warnings.simplefilter("ignore", UserWarning)
+        model = GenerativeModel(request_model)
+        responder = AutomaticFunctionCallingResponder(max_automatic_function_calls=1)
+        chat = model.start_chat(responder=responder)
     span_attributes_2 = {
         "gen_ai.operation.name": "chat",
         "gen_ai.provider.name": "gcp.vertex_ai",
@@ -291,31 +308,30 @@ def run_chat_tool_call():
     ):
         span.set_attribute(
             "gen_ai.tool.definitions",
-            json.dumps(
-                [
-                    {
-                        "type": "function",
-                        "name": "get_weather",
-                        "description": "Get the current weather",
-                        "parameters": {
-                            "type": "object",
-                            "properties": {"location": {"type": "string", "description": "City name"}},
-                            "required": ["location"],
-                        },
-                    }
-                ]
-            ),
+            [
+                {
+                    "type": "function",
+                    "name": "get_weather",
+                    "description": "Get the current weather",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {"location": {"type": "string", "description": "City name"}},
+                        "required": ["location"],
+                    },
+                }
+            ],
         )
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", DeprecationWarning)
             warnings.simplefilter("ignore", UserWarning)
-            model = GenerativeModel(request_model)
-            chat = model.start_chat(responder=AutomaticFunctionCallingResponder(max_automatic_function_calls=1))
             response = chat.send_message(
                 "What's the weather in Seattle?",
                 tools=[tool],
             )
-        response_model = response.to_dict().get("modelVersion")
+        response_model = response.to_dict().get("model_version")
+        response_id = response.to_dict().get("response_id")
+        if response_id:
+            span.set_attribute("gen_ai.response.id", response_id)
         if response_model:
             span.set_attribute("gen_ai.response.model", response_model)
         finish_reason = (
@@ -339,7 +355,7 @@ def run_chat_tool_call():
         input_messages = [{"role": "user", "parts": [{"type": "text", "content": "What's the weather in Seattle?"}]}]
         output_messages = [
             {
-                "role": "assistant",
+                "role": response.candidates[0].content.role,
                 "parts": (
                     [{"type": "tool_call", "name": tool_call.name, "arguments": dict(tool_call.args)}]
                     if tool_call
@@ -347,7 +363,9 @@ def run_chat_tool_call():
                 ),
             }
         ]
-        _emit_inference_event(request_model, input_messages, output_messages, response_model, finish_reason, usage)
+        _emit_inference_event(
+            request_model, input_messages, output_messages, response_model, finish_reason, usage, response_id
+        )
         print(f"    -> tool_call: {tool_call.name}" if tool_call else f"    -> {response.text[:60]}")
 
 
@@ -359,27 +377,32 @@ def run_chat_multimodal():
     request_model = "gemini-2.0-flash"
     # Payload bytes are ignored by the mock, which only inspects the MIME type.
     blob = b"\x00" * 16
-    import base64
-
-    blob_b64 = base64.b64encode(blob).decode("ascii")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        warnings.simplefilter("ignore", UserWarning)
+        model = GenerativeModel(request_model)
+    contents = [
+        "Summarize the attached media.",
+        Part.from_data(data=blob, mime_type="image/png"),
+        Part.from_data(data=blob, mime_type="audio/wav"),
+    ]
     span_attributes = {
         "gen_ai.operation.name": "chat",
         "gen_ai.provider.name": "gcp.vertex_ai",
         "gen_ai.request.model": request_model,
+        "server.address": _SERVER_ADDRESS,
     }
-    with _reference_tracer.start_as_current_span("chat gemini-2.0-flash", attributes=span_attributes) as span:
+    with _reference_tracer.start_as_current_span(
+        "chat gemini-2.0-flash", kind=SpanKind.CLIENT, attributes=span_attributes
+    ) as span:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", DeprecationWarning)
             warnings.simplefilter("ignore", UserWarning)
-            model = GenerativeModel(request_model)
-            response = model.generate_content(
-                [
-                    "Summarize the attached media.",
-                    Part.from_data(data=blob, mime_type="image/png"),
-                    Part.from_data(data=blob, mime_type="audio/wav"),
-                ]
-            )
-        response_model = response.to_dict().get("modelVersion")
+            response = model.generate_content(contents)
+        response_model = response.to_dict().get("model_version")
+        response_id = response.to_dict().get("response_id")
+        if response_id:
+            span.set_attribute("gen_ai.response.id", response_id)
         if response_model:
             span.set_attribute("gen_ai.response.model", response_model)
         finish_reason = (
@@ -400,13 +423,17 @@ def run_chat_multimodal():
                 "role": "user",
                 "parts": [
                     {"type": "text", "content": "Summarize the attached media."},
-                    {"type": "blob", "mime_type": "image/png", "modality": "image", "content": blob_b64},
-                    {"type": "blob", "mime_type": "audio/wav", "modality": "audio", "content": blob_b64},
+                    {"type": "blob", "mime_type": "image/png", "modality": "image", "content": blob},
+                    {"type": "blob", "mime_type": "audio/wav", "modality": "audio", "content": blob},
                 ],
             }
         ]
-        output_messages = [{"role": "assistant", "parts": [{"type": "text", "content": response.text}]}]
-        _emit_inference_event(request_model, input_messages, output_messages, response_model, finish_reason, usage)
+        output_messages = [
+            {"role": response.candidates[0].content.role, "parts": [{"type": "text", "content": response.text}]}
+        ]
+        _emit_inference_event(
+            request_model, input_messages, output_messages, response_model, finish_reason, usage, response_id
+        )
         print("    -> multimodal usage captured")
 
 
@@ -416,6 +443,12 @@ def run_chat_streaming():
 
     print("  [chat_streaming] streaming chat completion via Vertex AI (reference implementation)")
     request_model = "gemini-2.0-flash"
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        warnings.simplefilter("ignore", UserWarning)
+        model = GenerativeModel(request_model)
+    text = ""
+    last_chunk = None
     span_attributes_3 = {
         "gen_ai.operation.name": "chat",
         "gen_ai.provider.name": "gcp.vertex_ai",
@@ -428,14 +461,14 @@ def run_chat_streaming():
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", DeprecationWarning)
             warnings.simplefilter("ignore", UserWarning)
-            model = GenerativeModel(request_model)
-            text = ""
-            last_chunk = None
             for chunk in model.generate_content("Tell me a joke.", stream=True):
                 text += chunk.text
                 last_chunk = chunk
         if last_chunk:
-            response_model = last_chunk.to_dict().get("modelVersion")
+            response_model = last_chunk.to_dict().get("model_version")
+            response_id = last_chunk.to_dict().get("response_id")
+            if response_id:
+                span.set_attribute("gen_ai.response.id", response_id)
             if response_model:
                 span.set_attribute("gen_ai.response.model", response_model)
         if last_chunk and last_chunk.candidates and last_chunk.candidates[0].finish_reason:

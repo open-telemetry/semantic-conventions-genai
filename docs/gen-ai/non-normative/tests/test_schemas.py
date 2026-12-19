@@ -8,11 +8,12 @@ in ``errors``, and review the result. A later schema change that alters the
 errors fails the plain ``uv run pytest`` run with a diff.
 """
 
+import base64
 import io
 import json
 import re
 from pathlib import Path
-from typing import TypedDict
+from typing import Any, TypedDict
 
 import pytest
 from jsonschema import Draft202012Validator
@@ -74,7 +75,9 @@ def unwrap(error: ValidationError) -> list[ValidationError]:
         b
         for b in non_null
         if not any(
-            list(e.relative_path) == ["type"] or (e.validator == "required" and "'type'" in e.message) for e in b
+            list(e.relative_path) == ["type"]
+            or (e.validator == "required" and not e.relative_path and "'type'" in e.message)
+            for e in b
         )
     ]
     if len(type_matched) == 1:
@@ -85,6 +88,21 @@ def unwrap(error: ValidationError) -> list[ValidationError]:
     if common:
         return [leaf for e in non_null[0] if sort_key(e) in common for leaf in unwrap(e)]
     return [error]
+
+
+def to_json(value: Any) -> Any:
+    """
+    Read the document as a consumer would: bytes (YAML `!!binary`) become base64
+    strings like in the AnyValue JSON mapping, and properties with a null value
+    are dropped since consumers should treat them the same as absent properties.
+    """
+    if isinstance(value, bytes):
+        return base64.b64encode(value).decode("ascii")
+    if isinstance(value, dict):
+        return {k: to_json(v) for k, v in value.items() if v is not None}
+    if isinstance(value, list):
+        return [to_json(v) for v in value]
+    return value
 
 
 def snapshot(error: ValidationError) -> Error:
@@ -132,7 +150,7 @@ def test_schema(case_file: Path, request: pytest.FixtureRequest):
         f"{case_file}: expected keys description, schema, document (and optional {ERRORS_KEY})"
     )
 
-    raw_errors = VALIDATORS[case["schema"]].iter_errors(case["document"])
+    raw_errors = VALIDATORS[case["schema"]].iter_errors(to_json(case["document"]))
     errors = sorted((leaf for e in raw_errors for leaf in unwrap(e)), key=sort_key)
     actual = [snapshot(e) for e in errors]
 

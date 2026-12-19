@@ -10,6 +10,8 @@ input messages, output messages, and tool definitions.
 
 The scenario publishes inference durations from `opentelemetry-util-genai`
 under `gen_ai.client.inference.duration` using an OTel SDK view.
+When a Messages stream fails, counters for reported token usage carry the same
+`error.type` as the span.
 
 The same client also drives the **Managed Agents** service (`beta.agents`,
 `beta.sessions`, `beta.memory_stores`), where agents run server-side. The client
@@ -20,7 +22,7 @@ observe.
 | Operation | Should be instrumented here | Status |
 | --- | --- | --- |
 | inference (`chat`) | Yes — Messages API, calls the model directly | ✅ Implemented |
-| execute_tool | No — the Messages API returns tool-use requests but doesn't execute tools; the tool runs in app code | ➖ Not instrumentable |
+| execute_tool | Yes — the SDK tool runner (`beta.messages.tool_runner`) executes tools | ✅ Implemented |
 | create_agent | Yes — Managed Agents `beta.agents.create` | ✅ Implemented |
 | invoke_agent (client) | Yes — a Managed Agents session runs the remote agent | ❌ Not implemented |
 | memory | Yes — Managed Agents memory stores | ❌ Not implemented |

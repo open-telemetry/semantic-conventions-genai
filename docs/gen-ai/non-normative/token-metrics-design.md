@@ -1,12 +1,12 @@
 # Design choices behind token metrics
 
 This document explains the design of the token instruments in
-[Semantic conventions for generative AI inference token metrics](/docs/gen-ai/gen-ai-token-metrics.md).
+[client inference metrics](/docs/gen-ai/client-inference.md#metrics).
 
 ## TL;DR
 
 - **Histograms** (`gen_ai.client.inference.operation.*`) measure per-operation token size distributions. It is invalid to record more than one observation per operation that a histogram represents, so breakdowns like modality cannot go on the histogram without corrupting percentiles.
-- **Counters** (`gen_ai.client.inference.usage.*`) measure cumulative token consumption over time for cost and spend tracking. They safely carry breakdowns like modality where each token bucket increments independently.
+- **Counters** (`gen_ai.client.inference.usage.*`) measure cumulative token consumption over time for cost and spend tracking. Except for the reasoning counter, they safely carry breakdowns like modality where each token bucket increments independently.
 
 ## Why is modality on counters instead of histograms? Why two sets of metrics?
 
@@ -74,10 +74,13 @@ Summing a counter across `gen_ai.token.modality` must equal the known total, eve
 for providers that report no modality breakdown.
 
 The counters aggregate cleanly because each token lands in one modality bucket,
-and `gen_ai.token.modality` is required on all of them. When a provider reports
-no breakdown, instrumentation still has to put tokens somewhere. Without
-`unknown`, both options fail: omitting the attribute breaks sums across
-different providers, and guessing `text` invents data.
+and `gen_ai.token.modality` is required on all of them except
+`gen_ai.client.inference.usage.reasoning.output_tokens`. Providers report
+reasoning tokens without a modality breakdown and bill them as text or general
+output tokens, so that counter has nothing to split. When a provider reports no
+breakdown for the other counters, instrumentation still has to put tokens
+somewhere. Without `unknown`, both options fail: omitting the attribute breaks
+sums across different providers, and guessing `text` invents data.
 
 `unknown` means "the positive count is known but its modality cannot reliably be
 determined", not "the count is unknown".
@@ -134,7 +137,7 @@ Embeddings responses report one input token count per request, with no output,
 cached, or reasoning tokens.
 
 So total embeddings usage comes from the sum of
-[`gen_ai.client.embeddings.operation.input_tokens`](/docs/gen-ai/client-embeddings.md#metric-gen_aiclientembeddingsoperationinput_tokens).
+[`gen_ai.client.embeddings.operation.input_tokens`](/docs/gen-ai/registry/metrics/gen_ai.client.embeddings.operation.input_tokens.md).
 
 Detailed usage for embeddings may be added later, see
 [#577](https://github.com/open-telemetry/semantic-conventions-genai/issues/577).

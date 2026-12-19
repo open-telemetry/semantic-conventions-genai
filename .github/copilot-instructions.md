@@ -13,7 +13,7 @@ through several coupled surfaces:
 
 - `model/<namespace>/*.yaml` — source of truth for attributes, spans, metrics,
   and events. All attributes must be defined in `registry.yaml`.
-- `docs/gen-ai/` and `docs/registry/` — generated from the model via Weaver
+- `docs/<namespace>/` — hand-written docs with tables generated from the model via Weaver, and `docs/<namespace>/registry/` — pages fully generated from the model
   (`make generate-all`). Generated tables and registry pages should not be
   hand-edited.
 - `model/gen-ai/*.json` — JSON schemas for structured attribute values
@@ -33,10 +33,8 @@ through several coupled surfaces:
   the "Keep PRs small" guidance in `CONTRIBUTING.md`.
 - Non-editorial convention changes need a Towncrier fragment under `changelog.d/`.
   Editorial-only changes (typos, rewording, tooling) do not need one.
-- Convention changes under `model/` or `docs/` need a matching change under
-  `reference/scenarios/` that shows a real library producing the values. A
-  scenario that just emits the new attributes does not count; flag it. See
-  `.github/instructions/evaluate-reference.instructions.md`.
+- Convention changes need reference scenario coverage. See
+  `.github/instructions/reference-coverage.instructions.md`.
 
 ## Review stance
 
@@ -55,9 +53,9 @@ through several coupled surfaces:
 
 ## What not to flag in review
 
-- Generated files under `docs/registry/`
+- Generated files under `docs/<namespace>/registry/`
   — review the model changes that produced them instead.
-- Generated tables inside `docs/gen-ai/*.md` — review the model changes
+- Generated tables inside `docs/<namespace>/*.md` — review the model changes
   that produced them instead.
 
 ## Pull request descriptions

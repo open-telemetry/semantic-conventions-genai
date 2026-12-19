@@ -12,12 +12,25 @@
 - [Tool calls (functions)](#tool-calls-functions)
   - [GenAI client spans when content capturing is disabled](#genai-client-spans-when-content-capturing-is-disabled)
   - [GenAI client spans when content capturing is enabled on span attributes](#genai-client-spans-when-content-capturing-is-enabled-on-span-attributes)
+- [Tool call results](#tool-call-results)
+  - [Object](#object)
+  - [Serialized JSON](#serialized-json)
+  - [Content blocks](#content-blocks)
+  - [Structured content and content blocks](#structured-content-and-content-blocks)
+  - [Unrecognized content blocks](#unrecognized-content-blocks)
 - [System instructions along with chat history (content enabled)](#system-instructions-along-with-chat-history-content-enabled)
 - [Chat completion with reasoning (content enabled)](#chat-completion-with-reasoning-content-enabled)
 - [Tool calls (built-in)](#tool-calls-built-in)
 - [Content without a matching part type](#content-without-a-matching-part-type)
+  - [Undocumented part](#undocumented-part)
+  - [Part documented by provider conventions](#part-documented-by-provider-conventions)
 - [Chat completion with multiple choices](#chat-completion-with-multiple-choices)
   - [GenAI client span when content capturing is enabled on span attributes](#genai-client-span-when-content-capturing-is-enabled-on-span-attributes-1)
+- [Realtime inference without tool calls](#realtime-inference-without-tool-calls)
+  - [Realtime inference span when content capturing is disabled](#realtime-inference-span-when-content-capturing-is-disabled)
+  - [Realtime inference span when content capturing is enabled on span attributes](#realtime-inference-span-when-content-capturing-is-enabled-on-span-attributes)
+- [Realtime inference with tool calls](#realtime-inference-with-tool-calls)
+  - [Tool execution across two generations](#tool-execution-across-two-generations)
 
 <!-- tocstop -->
 
@@ -278,6 +291,12 @@ See the [normative JSON schema](/model/gen-ai/gen-ai-input-messages.json) for mo
         "modality": "document",
         "mime_type": "application/pdf",
         "uri": "s3://my-bucket/kyc-form.pdf"
+      },
+      // An inline video without `content`
+      {
+        "type": "blob",
+        "modality": "video",
+        "mime_type": "video/mp4"
       }
     ]
   }
@@ -367,7 +386,7 @@ They are likely to be siblings if there is an encompassing span.
 
 **Tool call:**
 
-If tool call is [instrumented according to execute-tool span definition](/docs/gen-ai/gen-ai-spans.md#execute-tool-span), it may look like
+If tool call is [instrumented according to execute-tool span definition](/docs/gen-ai/registry/spans/gen_ai.execute_tool.md), it may look like
 
 | Property                | Value                             |
 | ----------------------- | --------------------------------- |
@@ -489,7 +508,7 @@ They are likely to be siblings if there is an encompassing span.
 
 **Tool call:**
 
-If tool call is [instrumented according to execute-tool span definition](/docs/gen-ai/gen-ai-spans.md#execute-tool-span), it may look like this:
+If tool call is [instrumented according to execute-tool span definition](/docs/gen-ai/registry/spans/gen_ai.execute_tool.md), it may look like this:
 
 | Property                | Value                             |
 | ----------------------- | --------------------------------- |
@@ -571,6 +590,159 @@ If tool call is [instrumented according to execute-tool span definition](/docs/g
     ]
   }
 ]
+```
+
+## Tool call results
+
+These examples show how the result a tool returns is recorded in the
+`gen_ai.tool.call.result` attribute on the
+[execute tool span](/docs/gen-ai/registry/spans/gen_ai.execute_tool.md).
+
+### Object
+
+An OpenAI Agents SDK function tool can return any value. It returns a
+dictionary, which is recorded as is. A string it returns would be recorded as a
+string, without deserializing.
+
+```py
+@function_tool
+def get_weather(location: str) -> dict:
+    return {"temperature": 57, "conditions": "rainy"}
+```
+
+```json
+{
+  "value": {
+    "temperature": 57,
+    "conditions": "rainy"
+  }
+}
+```
+
+### Serialized JSON
+
+An Anthropic tool runner tool can return only a string or content blocks, so it
+returns structured data serialized. The instrumentation deserializes the
+string. A string that isn't valid JSON is recorded as is.
+
+```py
+@beta_tool
+def get_weather(location: str):
+    return json.dumps({"temperature": 57, "conditions": "rainy"})
+```
+
+```json
+{
+  "value": {
+    "temperature": 57,
+    "conditions": "rainy"
+  }
+}
+```
+
+### Content blocks
+
+An Anthropic tool runner tool returns a list of content blocks. The SDK sends
+them to the model as `tool_result` content. The blocks are recorded as message
+parts.
+
+```py
+@beta_tool
+def get_weather_map(location: str):
+    return [
+        {"type": "text", "text": "Weather map for Seattle"},
+        {"type": "image", "source": {"type": "url", "url": "https://example.com/weather-map.png"}},
+    ]
+```
+
+```json
+{
+  "parts": [
+    {
+      "type": "text",
+      "content": "Weather map for Seattle"
+    },
+    {
+      "type": "uri",
+      "modality": "image",
+      "uri": "https://example.com/weather-map.png"
+    }
+  ]
+}
+```
+
+### Structured content and content blocks
+
+An MCP tool returns a `CallToolResult` with `structuredContent` and `content`
+blocks. The protocol sends both to the client, so both are recorded.
+
+```json
+{
+  "structuredContent": {"temperature": 57, "conditions": "rainy"},
+  "content": [
+    {"type": "text", "text": "{\"temperature\": 57, \"conditions\": \"rainy\"}"},
+    {"type": "image", "data": "iVBORw0KGgo...", "mimeType": "image/png"}
+  ]
+}
+```
+
+```json
+{
+  "value": {
+    "temperature": 57,
+    "conditions": "rainy"
+  },
+  "parts": [
+    {
+      "type": "text",
+      "content": "{\"temperature\": 57, \"conditions\": \"rainy\"}"
+    },
+    {
+      "type": "blob",
+      "modality": "image",
+      "mime_type": "image/png",
+      "content": "iVBORw0KGgo..."
+    }
+  ]
+}
+```
+
+### Unrecognized content blocks
+
+An MCP tool returns a `CallToolResult` with a text block and an embedded
+`resource` block. Semantic conventions don't document a `resource` part, so it's
+recorded as an `_OTHER` part with its original fields.
+
+```json
+{
+  "content": [
+    {"type": "text", "text": "Weather report for Seattle"},
+    {
+      "type": "resource",
+      "resource": {"uri": "file:///weather/seattle.md", "mimeType": "text/markdown", "text": "# Seattle\n57 degrees and rainy"}
+    }
+  ]
+}
+```
+
+```json
+{
+  "parts": [
+    {
+      "type": "text",
+      "content": "Weather report for Seattle"
+    },
+    {
+      "type": "_OTHER",
+      "type_original": "resource",
+      "resource": {
+        "uri": "file:///weather/seattle.md",
+        "mimeType": "text/markdown",
+        "text": "# Seattle\n57 degrees and rainy"
+      }
+    }
+  ]
+}
 ```
 
 ## System instructions along with chat history (content enabled)
@@ -730,10 +902,11 @@ Span:
 This is an example of telemetry generated for OpenAI Responses API call with `code_interpreter` tool that results in
 a model provider executing a tool and returning response along with tool call details. Built-in tools use
 `server_tool_call` and `server_tool_call_response` part types with polymorphic content to separate them from
-client-side function tool calls.
+client-side function tool calls. Semantic conventions don't document `code_interpreter`, so the example assumes
+the user opted in to recording undocumented content and records it as `_OTHER`.
 
 ```py
-response = client.responses.create(   
+response = client.responses.create(
   model="gpt-4",
   input="Write Python code that generates a random number, executes it, and returns the result.",
   tools=[{"type": "code_interpreter"}],
@@ -818,7 +991,8 @@ sequenceDiagram
         "id": "call_VSPygqKTWdrhaFErNvMV18Yl",
         "name": "code_interpreter",
         "server_tool_call": {
-          "type": "code_interpreter",
+          "type": "_OTHER",
+          "type_original": "code_interpreter_call",
           "code": "import random\n\n# Generate a random number\nrandom_number = random.randint(1, 100)\n\n# Execute some operation with the random number (e.g., squaring it)\nresult = random_number ** 2\n\nrandom_number, result",
           "container_id": "cntr_690bdbfed8688190884efd4c7ae6435b0db1f006442e8941"
         }
@@ -827,7 +1001,8 @@ sequenceDiagram
         "type": "server_tool_call_response",
         "id": "call_VSPygqKTWdrhaFErNvMV18Yl",
         "server_tool_call_response": {
-          "type": "code_interpreter",
+          "type": "_OTHER",
+          "type_original": "code_interpreter_call",
           "outputs": [
             {
               "type": "logs",
@@ -847,9 +1022,13 @@ sequenceDiagram
 
 ## Content without a matching part type
 
-This example is an Anthropic Messages API call with a `search_result` content
-block recorded with `type` prefixed by `gen_ai.provider.name`
-(`"anthropic.search_result"`):
+These examples are an Anthropic Messages API call with a `search_result`
+content block, which general semantic conventions don't define a part type for.
+
+### Undocumented part
+
+Assuming Anthropic semantic conventions don't document a `search_result` part,
+the block is recorded as an `_OTHER` part with its original fields:
 
 ```jsonc
 [
@@ -862,7 +1041,8 @@ block recorded with `type` prefixed by `gen_ai.provider.name`
       },
       // Anthropic search_result block, recorded with its original fields
       {
-        "type": "anthropic.search_result",
+        "type": "_OTHER",
+        "type_original": "search_result",
         "source": "https://example.com/docs/otel",
         "title": "OpenTelemetry overview",
         "content": [
@@ -874,6 +1054,33 @@ block recorded with `type` prefixed by `gen_ai.provider.name`
         "citations": {
           "enabled": true
         }
+      }
+    ]
+  }
+]
+```
+
+### Part documented by provider conventions
+
+Assuming Anthropic semantic conventions document a hypothetical
+`anthropic.search_result` part with `source`, `title`, and `content` fields,
+the block is recorded with that type and the documented fields:
+
+```jsonc
+[
+  {
+    "role": "user",
+    "parts": [
+      {
+        "type": "text",
+        "content": "Answer using the attached search result."
+      },
+      // Hypothetical part documented by Anthropic semantic conventions
+      {
+        "type": "anthropic.search_result",
+        "source": "https://example.com/docs/otel",
+        "title": "OpenTelemetry overview",
+        "content": "OpenTelemetry is an observability framework."
       }
     ]
   }
@@ -965,6 +1172,350 @@ sequenceDiagram
       {
         "type": "text",
         "content": " Why did OpenTelemetry get promoted? It had great span of control!"
+      }
+    ]
+  }
+]
+```
+
+## Realtime inference without tool calls
+
+This example shows one generation in a realtime session. The session lifecycle
+is recorded with events rather than a span. The optional `user_speech` span is
+recorded only when instrumentation can reliably determine its boundaries.
+
+```mermaid
+%%{init:
+{
+  "sequence": { "messageAlign": "left", "htmlLabels":true },
+  "themeVariables": { "noteBkgColor" : "green", "noteTextColor": "black", "activationBkgColor": "green", "htmlLabels":true }
+}
+}%%
+sequenceDiagram
+    participant A as Application
+    participant I as Instrumented realtime client
+    participant S as Realtime service
+    A->>I: Open realtime connection
+    I->>S: Establish realtime connection
+    S-->>I: Connection established
+    I-->>A: Connection established
+    Note left of I: realtime_session.started event
+    A->>I: Stream initial user audio
+    I->>S: Stream initial user audio
+    S-->>I: Speech started, detected by VAD
+    activate I
+    Note left of I: user_speech span, opt-in
+    loop While user continues speaking
+        A->>I: Stream user audio
+        I->>S: Stream user audio
+    end
+    S-->>I: Speech stopped, detected by VAD
+    deactivate I
+    S-->>I: User input committed
+    S-->>I: Generation started
+    activate I
+    Note left of I: realtime_inference span
+    loop While service generates response
+        S-->>I: Output audio chunk
+        I-->>A: Output audio chunk
+        A->>A: Play audio
+    end
+    S-->>I: Generation completed
+    deactivate I
+    A->>I: Close realtime connection
+    I->>S: Close realtime connection
+    S-->>I: Connection closed
+    Note left of I: realtime_session.ended event
+    I-->>A: Connection closed
+```
+
+The session lifecycle events, `user_speech` span, and `realtime_inference` span
+use the same `gen_ai.realtime_session.id` when it is available.
+
+### Realtime inference span when content capturing is disabled
+
+| Property                         | Value                               |
+| -------------------------------- | ----------------------------------- |
+| Span name                        | `"realtime_inference gpt-realtime"` |
+| `gen_ai.operation.name`          | `"realtime_inference"`              |
+| `gen_ai.realtime_session.id`     | `"sess_5j66UpCpwteGg4YSxUnt7lPY"`   |
+| `gen_ai.response.finish_reasons` | `["stop"]`                          |
+
+### Realtime inference span when content capturing is enabled on span attributes
+
+| Property                         | Value                                 |
+| -------------------------------- | ------------------------------------- |
+| Span name                        | `"realtime_inference gpt-realtime"`   |
+| `gen_ai.operation.name`          | `"realtime_inference"`                |
+| `gen_ai.realtime_session.id`     | `"sess_5j66UpCpwteGg4YSxUnt7lPY"`     |
+| `gen_ai.input.messages`          | [`gen_ai.input.messages`](#gen-ai-input-messages-realtime) |
+| `gen_ai.output.messages`         | [`gen_ai.output.messages`](#gen-ai-output-messages-realtime) |
+| `gen_ai.response.finish_reasons` | `["stop"]`                            |
+
+<span id="gen-ai-input-messages-realtime">`gen_ai.input.messages` value</span>
+
+```json
+[
+  {
+    "role": "user",
+    "parts": [
+      {
+        "type": "blob",
+        "modality": "audio",
+        "mime_type": "audio/pcm",
+        "content": "UklGRi4uLg=="
+      },
+      {
+        "type": "transcription",
+        "content": "What is the weather in Paris?"
+      }
+    ]
+  }
+]
+```
+
+<span id="gen-ai-output-messages-realtime">`gen_ai.output.messages` value</span>
+
+```json
+[
+  {
+    "role": "assistant",
+    "parts": [
+      {
+        "type": "blob",
+        "modality": "audio",
+        "mime_type": "audio/pcm",
+        "content": "UklGRi4uLg=="
+      },
+      {
+        "type": "transcription",
+        "content": "It is rainy and 57 degrees in Paris."
+      }
+    ]
+  }
+]
+```
+
+## Realtime inference with tool calls
+
+Realtime APIs expose different generation boundaries around tool calls.
+Recording tool calls when a single generation covers both the tool request and
+the final answer is TBD.
+
+The diagrams include the optional `user_speech` span. Instrumentation records
+this span only when it can reliably determine when the user starts and stops
+speaking. The session lifecycle events and spans use the same
+`gen_ai.realtime_session.id` when it is available. The application or agent
+owns tool execution, and the parent of an `execute_tool` span depends on the
+active context in that layer.
+
+### Tool execution across two generations
+
+OpenAI Realtime and Gemini Live 2.5 report the tool call as the end of a
+generation. The model output after the tool result belongs to a new generation:
+
+```mermaid
+%%{init:
+{
+  "sequence": { "messageAlign": "left", "htmlLabels":true },
+  "themeVariables": { "noteBkgColor" : "green", "noteTextColor": "black", "activationBkgColor": "green", "htmlLabels":true }
+}
+}%%
+sequenceDiagram
+    participant A as Application or agent
+    participant I as Instrumented realtime client
+    participant S as Realtime service
+    participant T as Tool
+    A->>I: Open realtime connection
+    I->>S: Establish realtime connection
+    S-->>I: Connection established
+    I-->>A: Connection established
+    Note left of I: realtime_session.started event
+    A->>I: Stream initial user audio
+    I->>S: Stream initial user audio
+    S-->>I: Speech started, detected by VAD
+    activate I
+    Note left of I: user_speech span, opt-in
+    loop While user continues speaking
+        A->>I: Stream user audio
+        I->>S: Stream user audio
+    end
+    S-->>I: Speech stopped, detected by VAD
+    deactivate I
+    S-->>I: User input committed
+    S-->>I: Generation started
+    activate I
+    Note left of I: realtime_inference span 1
+    S-->>I: Tool call
+    S-->>I: Generation completed
+    deactivate I
+    I-->>A: Tool call
+    activate A
+    Note right of A: execute_tool span
+    A->>T: Execute tool
+    T-->>A: Tool result
+    deactivate A
+    A->>I: Send tool result
+    I->>S: Send tool result
+    opt Provider requires an explicit continuation request
+        I->>S: Request next generation
+    end
+    S-->>I: Generation started
+    activate I
+    Note left of I: realtime_inference span 2
+    loop While service generates final answer
+        S-->>I: Output audio chunk
+        I-->>A: Output audio chunk
+        A->>A: Play audio
+    end
+    S-->>I: Generation completed
+    deactivate I
+    A->>I: Close realtime connection
+    I->>S: Close realtime connection
+    S-->>I: Connection closed
+    Note left of I: realtime_session.ended event
+    I-->>A: Connection closed
+```
+
+#### Spans across two generations when content capturing is disabled
+
+The first `realtime_inference` span ends when the service reports generation
+completion after requesting the tool:
+
+| Property                         | Value                                 |
+| -------------------------------- | ------------------------------------- |
+| Span name                        | `"realtime_inference gpt-realtime"`   |
+| `gen_ai.operation.name`          | `"realtime_inference"`                |
+| `gen_ai.realtime_session.id`     | `"sess_5j66UpCpwteGg4YSxUnt7lPY"`     |
+| `gen_ai.response.finish_reasons` | `["tool_call"]`                       |
+
+Application or agent instrumentation may record the tool execution:
+
+| Property                | Value                             |
+| ----------------------- | --------------------------------- |
+| Span name               | `"execute_tool get_weather"`      |
+| `gen_ai.operation.name` | `"execute_tool"`                  |
+| `gen_ai.tool.name`      | `"get_weather"`                   |
+
+The second `realtime_inference` span records the model's final answer:
+
+| Property                         | Value                                 |
+| -------------------------------- | ------------------------------------- |
+| Span name                        | `"realtime_inference gpt-realtime"`   |
+| `gen_ai.operation.name`          | `"realtime_inference"`                |
+| `gen_ai.realtime_session.id`     | `"sess_5j66UpCpwteGg4YSxUnt7lPY"`     |
+| `gen_ai.response.finish_reasons` | `["stop"]`                            |
+
+#### Spans across two generations when content capturing is enabled on span attributes
+
+The first `realtime_inference` span records the tool request:
+
+| Property                         | Value                                 |
+| -------------------------------- | ------------------------------------- |
+| Span name                        | `"realtime_inference gpt-realtime"` |
+| `gen_ai.operation.name`          | `"realtime_inference"`                |
+| `gen_ai.realtime_session.id`     | `"sess_5j66UpCpwteGg4YSxUnt7lPY"`     |
+| `gen_ai.response.finish_reasons` | `["tool_call"]`                       |
+| `gen_ai.input.messages`          | [`gen_ai.input.messages`](#gen-ai-input-messages-realtime-tool-call-1) |
+| `gen_ai.output.messages`         | [`gen_ai.output.messages`](#gen-ai-output-messages-realtime-tool-call-1) |
+
+<span id="gen-ai-input-messages-realtime-tool-call-1">`gen_ai.input.messages` value</span>
+
+```json
+[
+  {
+    "role": "user",
+    "parts": [
+      {
+        "type": "blob",
+        "modality": "audio",
+        "mime_type": "audio/pcm",
+        "content": "UklGRi4uLg=="
+      },
+      {
+        "type": "transcription",
+        "content": "What is the weather in Paris?"
+      }
+    ]
+  }
+]
+```
+
+<span id="gen-ai-output-messages-realtime-tool-call-1">`gen_ai.output.messages` value</span>
+
+```json
+[
+  {
+    "parts": [
+      {
+        "type": "tool_call",
+        "id": "call_VSPygqKTWdrhaFErNvMV18Yl",
+        "name": "get_weather",
+        "arguments": {
+          "location": "Paris"
+        }
+      }
+    ]
+  }
+]
+```
+
+Application or agent instrumentation may record the tool execution:
+
+| Property                | Value                        |
+| ----------------------- | ---------------------------- |
+| Span name               | `"execute_tool get_weather"` |
+| `gen_ai.operation.name` | `"execute_tool"`             |
+| `gen_ai.tool.name`      | `"get_weather"`              |
+
+The second `realtime_inference` span records the tool result as input and the
+model's answer as output:
+
+| Property                         | Value                                 |
+| -------------------------------- | ------------------------------------- |
+| Span name                        | `"realtime_inference gpt-realtime"` |
+| `gen_ai.operation.name`          | `"realtime_inference"`                |
+| `gen_ai.realtime_session.id`     | `"sess_5j66UpCpwteGg4YSxUnt7lPY"`     |
+| `gen_ai.input.messages`          | [`gen_ai.input.messages`](#gen-ai-input-messages-realtime-tool-call-2) |
+| `gen_ai.output.messages`         | [`gen_ai.output.messages`](#gen-ai-output-messages-realtime-tool-call-2) |
+| `gen_ai.response.finish_reasons` | `["stop"]`                            |
+
+<span id="gen-ai-input-messages-realtime-tool-call-2">`gen_ai.input.messages` value</span>
+
+```json
+[
+  {
+    "parts": [
+      {
+        "type": "tool_call_response",
+        "id": "call_VSPygqKTWdrhaFErNvMV18Yl",
+        "response": {
+          "location": "Paris",
+          "temperature_f": 57,
+          "conditions": "rainy"
+        }
+      }
+    ]
+  }
+]
+```
+
+<span id="gen-ai-output-messages-realtime-tool-call-2">`gen_ai.output.messages` value</span>
+
+```json
+[
+  {
+    "role": "assistant",
+    "parts": [
+      {
+        "type": "blob",
+        "modality": "audio",
+        "mime_type": "audio/pcm",
+        "content": "UklGRi4uLg=="
+      },
+      {
+        "type": "transcription",
+        "content": "It is rainy and 57 degrees in Paris."
       }
     ]
   }
