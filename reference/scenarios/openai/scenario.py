@@ -37,9 +37,9 @@ _reference_meter = reference_meter()
 _CLIENT_DURATION_BUCKETS = [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]
 
 _fetch_response_duration = _reference_meter.create_histogram(
-    "gen_ai.client.operation.duration",
+    "gen_ai.client.fetch_response.duration",
     unit="s",
-    description="GenAI operation duration.",
+    description="GenAI client fetch response operation duration.",
     explicit_bucket_boundaries_advisory=_CLIENT_DURATION_BUCKETS,
 )
 
@@ -1858,6 +1858,7 @@ def _emit_fetch_response_span(client, response_id, starting_after=None, stream=F
             status = getattr(fetched, "status", None)
             if status is not None:
                 span.set_attribute("gen_ai.response.status", status)
+                metric_attributes["gen_ai.response.status"] = status
             if finish_reason is not None:
                 span.set_attribute("gen_ai.response.finish_reasons", [finish_reason])
             service_tier = getattr(fetched, "service_tier", None)

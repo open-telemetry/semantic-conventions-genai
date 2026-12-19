@@ -39,6 +39,7 @@
 | --- | --- | --- |
 | [`gen_ai.client.embeddings.duration`](/docs/gen-ai/registry/metrics/gen_ai.client.embeddings.duration.md) | ![Development](https://img.shields.io/badge/-development-blue) | GenAI client embeddings operation duration. |
 | [`gen_ai.client.embeddings.operation.input_tokens`](/docs/gen-ai/registry/metrics/gen_ai.client.embeddings.operation.input_tokens.md) | ![Development](https://img.shields.io/badge/-development-blue) | The number of input tokens used per embeddings operation. |
+| [`gen_ai.client.fetch_response.duration`](/docs/gen-ai/registry/metrics/gen_ai.client.fetch_response.duration.md) | ![Development](https://img.shields.io/badge/-development-blue) | GenAI client fetch response operation duration. |
 | [`gen_ai.client.inference.duration`](/docs/gen-ai/registry/metrics/gen_ai.client.inference.duration.md) | ![Development](https://img.shields.io/badge/-development-blue) | GenAI client inference operation duration. |
 | [`gen_ai.client.inference.operation.input_tokens`](/docs/gen-ai/registry/metrics/gen_ai.client.inference.operation.input_tokens.md) | ![Development](https://img.shields.io/badge/-development-blue) | The number of input (prompt) tokens used per inference operation. |
 | [`gen_ai.client.inference.operation.output_tokens`](/docs/gen-ai/registry/metrics/gen_ai.client.inference.operation.output_tokens.md) | ![Development](https://img.shields.io/badge/-development-blue) | The number of output (completion) tokens used per inference operation. |

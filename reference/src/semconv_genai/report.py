@@ -113,6 +113,7 @@ SEMCONV_DOC_LINKS: dict[str, str] = {
     "gen_ai.client.inference.time_to_first_chunk": "../../docs/gen-ai/registry/metrics/gen_ai.client.inference.time_to_first_chunk.md",
     "gen_ai.client.inference.time_per_output_chunk": "../../docs/gen-ai/registry/metrics/gen_ai.client.inference.time_per_output_chunk.md",
     "gen_ai.client.embeddings.duration": "../../docs/gen-ai/registry/metrics/gen_ai.client.embeddings.duration.md",
+    "gen_ai.client.fetch_response.duration": "../../docs/gen-ai/registry/metrics/gen_ai.client.fetch_response.duration.md",
     "gen_ai.client.embeddings.operation.input_tokens": "../../docs/gen-ai/registry/metrics/gen_ai.client.embeddings.operation.input_tokens.md",
     "gen_ai.server.request.duration": "../../docs/gen-ai/registry/metrics/gen_ai.server.request.duration.md",
     "gen_ai.server.time_to_first_token": "../../docs/gen-ai/registry/metrics/gen_ai.server.time_to_first_token.md",

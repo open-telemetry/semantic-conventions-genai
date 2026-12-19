@@ -79,6 +79,7 @@ _METRICS = {
     "gen_ai.client.inference.time_to_first_chunk": "Client Inference Time To First Chunk",
     "gen_ai.client.inference.time_per_output_chunk": "Client Inference Time Per Output Chunk",
     "gen_ai.client.embeddings.duration": "Client Embeddings Duration",
+    "gen_ai.client.fetch_response.duration": "Client Fetch Response Duration",
     "gen_ai.client.embeddings.operation.input_tokens": "Client Embeddings Operation Input Tokens",
     "gen_ai.server.request.duration": "Server Request Duration",
     "gen_ai.server.time_to_first_token": "Server Time To First Token",

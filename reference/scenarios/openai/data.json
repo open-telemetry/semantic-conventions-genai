@@ -144,6 +144,15 @@
       "server.address",
       "server.port"
     ],
+    "gen_ai.client.fetch_response.duration": [
+      "error.type",
+      "gen_ai.operation.name",
+      "gen_ai.provider.name",
+      "gen_ai.response.model",
+      "gen_ai.response.status",
+      "server.address",
+      "server.port"
+    ],
     "gen_ai.client.inference.operation.input_tokens": [
       "error.type",
       "gen_ai.operation.name",
@@ -233,14 +242,6 @@
       "gen_ai.request.model",
       "gen_ai.response.model",
       "gen_ai.response.service_tier",
-      "server.address",
-      "server.port"
-    ],
-    "gen_ai.client.operation.duration": [
-      "error.type",
-      "gen_ai.operation.name",
-      "gen_ai.provider.name",
-      "gen_ai.response.model",
       "server.address",
       "server.port"
     ]
