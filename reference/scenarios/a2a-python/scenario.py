@@ -321,14 +321,14 @@ async def run_message_send_reference(card: a2a_types.AgentCard) -> str:
         span_attrs["server.address"] = host
     if port is not None:
         span_attrs["server.port"] = port
-    with _reference_tracer.start_as_current_span(method, kind=SpanKind.CLIENT, attributes=span_attrs) as span:
-        async with await _create_a2a_client(card, streaming=False) as client:
+    async with await _create_a2a_client(card, streaming=False) as client:
+        with _reference_tracer.start_as_current_span(method, kind=SpanKind.CLIENT, attributes=span_attrs) as span:
             response = await anext(client.send_message(request))
-        task = response.task
-        task_state = _task_state_value(task.status.state)
-        span.set_attribute("a2a.task.id", task.id)
-        span.set_attribute("a2a.task.state", task_state)
-        span.set_attribute("gen_ai.conversation.id", task.context_id)
+            task = response.task
+            task_state = _task_state_value(task.status.state)
+            span.set_attribute("a2a.task.id", task.id)
+            span.set_attribute("a2a.task.state", task_state)
+            span.set_attribute("gen_ai.conversation.id", task.context_id)
     print(f"    -> {task.id} {task_state}")
     return task.id
 
@@ -361,8 +361,8 @@ async def run_message_stream_reference(card: a2a_types.AgentCard) -> None:
         span_attrs["server.address"] = host
     if port is not None:
         span_attrs["server.port"] = port
-    with _reference_tracer.start_as_current_span(method, kind=SpanKind.CLIENT, attributes=span_attrs) as span:
-        async with await _create_a2a_client(card, streaming=True) as client:
+    async with await _create_a2a_client(card, streaming=True) as client:
+        with _reference_tracer.start_as_current_span(method, kind=SpanKind.CLIENT, attributes=span_attrs) as span:
             async for event in client.send_message(request):
                 event_count += 1
                 if event.HasField("task"):
@@ -377,15 +377,15 @@ async def run_message_stream_reference(card: a2a_types.AgentCard) -> None:
                     task_ids.add(event.artifact_update.task_id)
                     context_ids.add(event.artifact_update.context_id)
 
-        assert task_ids
-        assert task_states
-        assert context_ids
-        if len(task_ids) == 1:
-            span.set_attribute("a2a.task.id", next(iter(task_ids)))
-        if len(task_states) == 1:
-            span.set_attribute("a2a.task.state", next(iter(task_states)))
-        if len(context_ids) == 1:
-            span.set_attribute("gen_ai.conversation.id", next(iter(context_ids)))
+            if len(task_ids) == 1:
+                span.set_attribute("a2a.task.id", next(iter(task_ids)))
+            if len(task_states) == 1:
+                span.set_attribute("a2a.task.state", next(iter(task_states)))
+            if len(context_ids) == 1:
+                span.set_attribute("gen_ai.conversation.id", next(iter(context_ids)))
+    assert task_ids
+    assert task_states
+    assert context_ids
     print(f"    -> {event_count} events")
 
 
@@ -410,12 +410,12 @@ async def run_tasks_get_reference(card: a2a_types.AgentCard, task_id: str) -> No
         span_attrs["server.address"] = host
     if port is not None:
         span_attrs["server.port"] = port
-    with _reference_tracer.start_as_current_span(method, kind=SpanKind.CLIENT, attributes=span_attrs) as span:
-        async with await _create_a2a_client(card, streaming=False) as client:
+    async with await _create_a2a_client(card, streaming=False) as client:
+        with _reference_tracer.start_as_current_span(method, kind=SpanKind.CLIENT, attributes=span_attrs) as span:
             task = await client.get_task(request)
-        task_state = _task_state_value(task.status.state)
-        span.set_attribute("a2a.task.state", task_state)
-        span.set_attribute("gen_ai.conversation.id", task.context_id)
+            task_state = _task_state_value(task.status.state)
+            span.set_attribute("a2a.task.state", task_state)
+            span.set_attribute("gen_ai.conversation.id", task.context_id)
     print(f"    -> {request.id} {task_state}")
 
 
