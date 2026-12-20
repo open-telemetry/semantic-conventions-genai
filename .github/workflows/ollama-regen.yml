@@ -1,0 +1,71 @@
+name: Ollama regen
+
+on:
+  workflow_dispatch:
+    inputs:
+      lock:
+        description: 'Regenerate uv.lock'
+        required: false
+        default: false
+        type: boolean
+      scenario:
+        description: 'Run scenario and regenerate data.json'
+        required: false
+        default: true
+        type: boolean
+      reports:
+        description: 'Regenerate reports'
+        required: false
+        default: true
+        type: boolean
+      docs:
+        description: 'Regenerate generated docs'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  regen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/ollama-v3
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+      - uses: astral-sh/setup-uv@v5
+
+      - name: Regenerate uv.lock
+        if: github.event.inputs.lock
+        run: uv lock --project reference/scenarios/ollama
+
+      - name: Regenerate docs
+        if: github.event.inputs.docs
+        run: make generate-all
+
+      - name: Run scenario
+        if: github.event.inputs.scenario
+        run: uv run --locked run-scenario ollama
+
+      - name: Regenerate reports
+        if: github.event.inputs.reports
+        run: uv run --locked update-reports
+
+      - name: Commit changes
+        run: |
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes"
+            exit 0
+          fi
+          git commit -m "chore(reference/ollama): regenerate outputs"
+          git push origin HEAD:feat/ollama-v3
