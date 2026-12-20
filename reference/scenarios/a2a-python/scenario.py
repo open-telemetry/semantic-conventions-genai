@@ -5,13 +5,16 @@ import json
 import socket
 from contextlib import asynccontextmanager
 
+import grpc
 import httpx
 import uvicorn
 from a2a import types as a2a_types
 from a2a.client import ClientConfig, create_client
+from a2a.server.request_handlers.grpc_handler import GrpcHandler
 from a2a.server.routes import create_agent_card_routes
 from a2a.server.routes.jsonrpc_dispatcher import JsonRpcDispatcher
 from a2a.server.routes.rest_dispatcher import RestDispatcher
+from a2a.types.a2a_pb2_grpc import A2AServiceStub, add_A2AServiceServicer_to_server
 from a2a.utils.constants import VERSION_HEADER, TransportProtocol
 from agent import agent_card, request_handler
 from opentelemetry.instrumentation.asgi import OpenTelemetryMiddleware
@@ -34,6 +37,7 @@ RPC_PATH = "/a2a"
 # run stay distinguishable in the recorded telemetry.
 TENANT = "billing"
 TENANT_OVER_HTTP = "billing-http"
+TENANT_OVER_GRPC = "billing-grpc"
 
 _reference_tracer = reference_tracer()
 
@@ -471,14 +475,97 @@ async def run_server_over_http_reference(card: a2a_types.AgentCard) -> None:
     print(f"    -> {task.id} {_task_state_value(task.status.state)}, {events} streamed events")
 
 
-async def run_scenarios() -> str:
+class GrpcServerInterceptor(grpc.aio.ServerInterceptor):
+    """Create the transport span at the unary RPC boundary, before A2A dispatch."""
+
+    async def intercept_service(self, continuation, handler_call_details):
+        handler = await continuation(handler_call_details)
+        if handler is None or handler.unary_unary is None:
+            return handler
+        method = handler_call_details.method.removeprefix("/")
+
+        async def traced_call(request, context):
+            attributes = {"rpc.system.name": "grpc", "rpc.method": method}
+            peer = context.peer()
+            if peer.startswith("ipv4:"):
+                _, address, port = peer.split(":")
+                attributes["network.peer.address"] = address
+                attributes["network.peer.port"] = int(port)
+            with _reference_tracer.start_as_current_span(method, kind=SpanKind.SERVER, attributes=attributes) as span:
+                response = await handler.unary_unary(request, context)
+                span.set_attribute("rpc.status_code", (context.code() or grpc.StatusCode.OK).name)
+                return response
+
+        return grpc.unary_unary_rpc_method_handler(
+            traced_call,
+            request_deserializer=handler.request_deserializer,
+            response_serializer=handler.response_serializer,
+        )
+
+
+class ReferenceGrpcHandler(GrpcHandler):
+    """Enrich the existing RPC span without changing its name."""
+
+    def __init__(self, card: a2a_types.AgentCard):
+        super().__init__(request_handler(card))
+        self._card = card
+
+    async def SendMessage(self, request, context):
+        span = get_current_span()
+        interface = next(i for i in self._card.supported_interfaces if i.protocol_binding == TransportProtocol.GRPC)
+        span.set_attributes(
+            {
+                "a2a.method.name": "SendMessage",
+                "a2a.protocol.version": interface.protocol_version,
+                "a2a.tenant": request.tenant,
+                "a2a.message.id": request.message.message_id,
+                "gen_ai.agent.name": self._card.name,
+                "gen_ai.agent.description": self._card.description,
+                "gen_ai.agent.version": self._card.version,
+            }
+        )
+        if request.message.reference_task_ids:
+            span.set_attribute("gen_ai.request.reference_task_ids", list(request.message.reference_task_ids))
+        response = await super().SendMessage(request, context)
+        if response.HasField("task"):
+            span.set_attribute("gen_ai.task.id", response.task.id)
+            span.set_attribute("a2a.task.state", _task_state_value(response.task.status.state))
+            span.set_attribute("gen_ai.conversation.id", response.task.context_id)
+        return response
+
+
+async def run_server_over_grpc_reference() -> str:
+    server = grpc.aio.server(interceptors=[GrpcServerInterceptor()])
+    port = server.add_insecure_port("127.0.0.1:0")
+    target = f"127.0.0.1:{port}"
+    card = agent_card(target, tenant=TENANT_OVER_GRPC, binding=TransportProtocol.GRPC)
+    add_A2AServiceServicer_to_server(ReferenceGrpcHandler(card), server)
+    await server.start()
+    try:
+        async with grpc.aio.insecure_channel(target) as channel:
+            request = a2a_types.SendMessageRequest(
+                tenant=TENANT_OVER_GRPC,
+                message=_message(
+                    "Summarize my calendar.",
+                    message_id="msg-grpc",
+                    reference_task_ids=["task-calendar-prior", "task-calendar-other"],
+                ),
+            )
+            response = await A2AServiceStub(channel).SendMessage(request)
+            assert response.HasField("task") and response.task.id
+            return response.task.id
+    finally:
+        await server.stop(0)
+
+
+async def run_scenarios() -> tuple[str, str]:
     async with serve_agents() as (standalone, over_http):
         task_id = await run_message_send_reference(standalone)
         await run_message_stream_reference(standalone)
         await run_tasks_get_reference(standalone, task_id)
         await run_server_over_http_reference(over_http)
         await run_server_error_reference(over_http)
-        return task_id
+    return task_id, await run_server_over_grpc_reference()
 
 
 async def run_server_error_reference(card: a2a_types.AgentCard) -> None:
@@ -528,7 +615,7 @@ def main() -> None:
 
     exporter = InMemorySpanExporter()
     tp.add_span_processor(SimpleSpanProcessor(exporter))
-    task_id = asyncio.run(run_scenarios())
+    task_id, grpc_task_id = asyncio.run(run_scenarios())
 
     # Compare SDK-assigned IDs across spans, which conformance.yaml cannot express.
     spans = exporter.get_finished_spans()
@@ -544,6 +631,10 @@ def main() -> None:
         span.attributes.get("a2a.message.id"): span.attributes for span in spans if span.kind == SpanKind.SERVER
     }
     assert messages["msg-user-5"]["gen_ai.request.reference_task_ids"] == (messages["msg-user-3"]["gen_ai.task.id"],)
+
+    (grpc_span,) = [span for span in spans if span.attributes.get("a2a.tenant") == TENANT_OVER_GRPC]
+    assert grpc_span.name == grpc_span.attributes["rpc.method"]
+    assert grpc_span.attributes["gen_ai.task.id"] == grpc_task_id
 
     flush_and_shutdown(tp, lp, mp)
 

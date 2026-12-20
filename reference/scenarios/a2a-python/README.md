@@ -15,10 +15,14 @@ references but no `gen_ai.task.id`. When a message targets a missing task,
 the server records `Message.taskId` separately from the references even
 though the response contains only a `TASK_NOT_FOUND` error.
 
+For gRPC, a unary server interceptor starts the RPC span. The SDK's
+`GrpcHandler.SendMessage` records the request's references and the returned
+task ID on that same span, preserving the fully qualified RPC method name.
+
 | Operation | Should be instrumented here | Status |
 | --- | --- | --- |
 | SendMessage | Yes, sends a message to an agent | Implemented |
 | SendStreamingMessage | Yes, streams an agent response | Implemented |
 | GetTask | Yes, retrieves an agent task | Implemented |
-| Server request handling | Yes, handles A2A requests | Implemented with standalone and enriched HTTP server spans |
+| Server request handling | Yes, handles A2A requests | Implemented with standalone and enriched HTTP and gRPC server spans |
 | invoke_agent | No, owned by the agent framework | Not instrumentable |

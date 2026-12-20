@@ -67,6 +67,17 @@ scenarios:
           kind: server
           type: a2a.server
         expect: *single_task
+      # The gRPC transport span keeps its full RPC method name.
+      - match:
+          attributes:
+            a2a.method.name: SendMessage
+            a2a.tenant: billing-grpc
+            rpc.system.name: grpc
+            rpc.method: lf.a2a.v1.A2AService/SendMessage
+            rpc.status_code: OK
+          kind: server
+          type: a2a.server
+        expect: *referencing_task
       # The same A2A server spans, hosted on the transport span rather than
       # reported standalone (the a2a.http.server refinement). The runner has no
       # type for a refinement, so they are declared as the A2A server spans they are.

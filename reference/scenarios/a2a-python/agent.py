@@ -22,7 +22,7 @@ from a2a.types.a2a_pb2 import (
 from a2a.utils.constants import PROTOCOL_VERSION_1_0, TransportProtocol
 
 
-def agent_card(url: str, *, tenant: str) -> AgentCard:
+def agent_card(url: str, *, tenant: str, binding: TransportProtocol = TransportProtocol.JSONRPC) -> AgentCard:
     """The card this agent publishes, and the one its own spans are read from."""
     return AgentCard(
         name="calendar-agent",
@@ -31,7 +31,7 @@ def agent_card(url: str, *, tenant: str) -> AgentCard:
         supported_interfaces=[
             AgentInterface(
                 url=url,
-                protocol_binding=TransportProtocol.JSONRPC,
+                protocol_binding=binding,
                 protocol_version=PROTOCOL_VERSION_1_0,
                 tenant=tenant,
             )
