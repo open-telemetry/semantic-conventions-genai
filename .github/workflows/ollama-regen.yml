@@ -1,0 +1,74 @@
+name: Ollama regen
+
+on:
+  workflow_dispatch:
+    inputs:
+      lock:
+        description: 'Regenerate uv.lock'
+        required: false
+        default: false
+        type: boolean
+      scenario:
+        description: 'Run scenario and regenerate data.json'
+        required: false
+        default: true
+        type: boolean
+      reports:
+        description: 'Regenerate reports'
+        required: false
+        default: true
+        type: boolean
+      docs:
+        description: 'Regenerate generated docs'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  regen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: feat/ollama-v3
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Configure git with token
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(echo -n "x-access-token:${{ secrets.GITHUB_TOKEN }}" | base64)"
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v5
+
+      - name: Regenerate uv.lock
+        if: github.event.inputs.lock
+        run: uv lock --project reference/scenarios/ollama
+
+      - name: Regenerate docs
+        if: github.event.inputs.docs
+        run: make generate-all
+
+      - name: Run scenario
+        if: github.event.inputs.scenario
+        working-directory: reference
+        run: uv run --locked run-scenario ollama
+
+      - name: Regenerate reports
+        if: github.event.inputs.reports
+        working-directory: reference
+        run: uv run --locked update-reports
+
+      - name: Commit changes
+        run: |
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes"
+            exit 0
+          fi
+          git commit -m "chore(reference/ollama): regenerate outputs"
+          git push origin HEAD:feat/ollama-v3
