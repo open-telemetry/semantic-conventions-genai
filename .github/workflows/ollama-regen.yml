@@ -37,11 +37,10 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Configure git with token
+      - name: Configure git
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
-          git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(echo -n "x-access-token:${{ secrets.GITHUB_TOKEN }}" | base64)"
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v5
 
@@ -71,4 +70,7 @@ jobs:
             exit 0
           fi
           git commit -m "chore(reference/ollama): regenerate outputs"
-          git push origin HEAD:feat/ollama-v3
+
+      - name: Push changes
+        run: |
+          git push "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/kurosiniso/semantic-conventions-genai.git" HEAD:feat/ollama-v3
