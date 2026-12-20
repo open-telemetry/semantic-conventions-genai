@@ -18,15 +18,12 @@ Attributes defined in the `ollama` namespace. Application developers are encoura
 
 | Key | Stability | Value Type | Description | Example Values |
 | --- | --- | --- | --- | --- |
-| <a id="ollama-request-base-url" href="#ollama-request-base-url">`ollama.request.base_url`</a> | ![Development](https://img.shields.io/badge/-development-blue) | string | The base URL of the Ollama API endpoint. [1] | `http://localhost:11434`; `https://ollama.example.com` |
 | <a id="ollama-request-main-gpu" href="#ollama-request-main-gpu">`ollama.request.main_gpu`</a> | ![Development](https://img.shields.io/badge/-development-blue) | int | The index of the main GPU to use. | `0`; `1` |
 | <a id="ollama-request-num-batch" href="#ollama-request-num-batch">`ollama.request.num_batch`</a> | ![Development](https://img.shields.io/badge/-development-blue) | int | The number of tokens to process in parallel. | `8`; `16`; `32` |
-| <a id="ollama-request-num-ctx" href="#ollama-request-num-ctx">`ollama.request.num_ctx`</a> | ![Development](https://img.shields.io/badge/-development-blue) | int | The size of the context window for the model. [2] | `2048`; `4096`; `32768` |
-| <a id="ollama-request-num-gpu" href="#ollama-request-num-gpu">`ollama.request.num_gpu`</a> | ![Development](https://img.shields.io/badge/-development-blue) | int | The number of model layers to offload to GPUs for inference. [3] | `1`; `2`; `4` |
+| <a id="ollama-request-num-ctx" href="#ollama-request-num-ctx">`ollama.request.num_ctx`</a> | ![Development](https://img.shields.io/badge/-development-blue) | int | The size of the context window for the model. [1] | `2048`; `4096`; `32768` |
+| <a id="ollama-request-num-gpu" href="#ollama-request-num-gpu">`ollama.request.num_gpu`</a> | ![Development](https://img.shields.io/badge/-development-blue) | int | The number of model layers to offload to GPUs for inference. [2] | `1`; `2`; `4` |
 
 
-**[1] `ollama.request.base_url`:** This is useful when using a custom or self-hosted Ollama instance: beyond `server.address` and `server.port`, the base URL carries the scheme (plain HTTP versus TLS) and any path prefix, for example the route of a reverse proxy in front of the instance, which those attributes do not record. User information (credentials) embedded in the URL MUST be removed before the URL is recorded, and sensitive query parameter values MUST be scrubbed.
+**[1] `ollama.request.num_ctx`:** This represents the maximum number of tokens the model can consider from the conversation history.
 
-**[2] `ollama.request.num_ctx`:** This represents the maximum number of tokens the model can consider from the conversation history.
-
-**[3] `ollama.request.num_gpu`:** This corresponds to the Ollama `num_gpu` option. It controls how many model layers are offloaded to the GPU(s) for inference, not the number of GPU devices used.
+**[2] `ollama.request.num_gpu`:** This corresponds to the Ollama `num_gpu` option. It controls how many model layers are offloaded to the GPU(s) for inference, not the number of GPU devices used.
