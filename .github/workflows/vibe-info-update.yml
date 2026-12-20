@@ -1,0 +1,70 @@
+name: Update vibe-info knowledge base
+
+on:
+  workflow_dispatch:
+    inputs:
+      summary:
+        description: 'Summary of recent work to append to knowledge.md'
+        required: true
+        type: string
+  schedule:
+    - cron: '0 4 * * *'
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: vibe-info
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: Append work summary to knowledge.md
+        run: |
+          cat >> knowledge.md << 'EOF'
+
+
+Wave-$(date +%Y%m%d) ($(date -u +"%Y-%m-%d")):
+${{ github.event.inputs.summary || 'Scheduled knowledge base update' }}
+
+Current repo state:
+- Default branch: main
+- PR branch: feat/ollama-v3
+- Knowledge branch: vibe-info
+- Auto-sync: daily at 03:00 UTC
+- Ollama regen: manual trigger via Actions tab
+EOF
+
+      - name: Generate repo report
+        run: |
+          {
+            echo "# Repository Report — $(date -u +'%Y-%m-%d %H:%M UTC')"
+            echo ""
+            echo "## Branches"
+            gh api repos/kurosiniso/semantic-conventions-genai/branches --jq '.[].name' 2>/dev/null || echo "(cannot fetch)"
+            echo ""
+            echo "## Open PRs"
+            gh pr list --repo kurosiniso/semantic-conventions-genai --state open 2>/dev/null || echo "(cannot fetch)"
+            echo ""
+            echo "## Active Workflows"
+            ls .github/workflows/*.yml 2>/dev/null | head -10
+          } > repo-report.md
+
+      - name: Commit updates
+        run: |
+          git add knowledge.md repo-report.md
+          if git diff --cached --quiet; then
+            echo "No changes"
+            exit 0
+          fi
+          git commit -m "docs: update knowledge base and repo report"
+          git push origin vibe-info
