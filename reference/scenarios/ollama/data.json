@@ -14,7 +14,6 @@
       "ollama.request.num_ctx",
       "ollama.request.num_gpu",
       "ollama.response.load_duration",
-      "ollama.response.total_duration",
       "server.address",
       "server.port"
     ],
@@ -48,7 +47,6 @@
       "ollama.request.num_ctx",
       "ollama.request.num_gpu",
       "ollama.response.load_duration",
-      "ollama.response.total_duration",
       "server.address",
       "server.port"
     ]
