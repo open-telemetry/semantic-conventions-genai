@@ -38,7 +38,7 @@ attribute_groups:
           `gen_ai.request.service_tier` when `auto` is requested.
           For example, `service_tier` in [OpenAI](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create),
           `usage.service_tier` in [Anthropic](https://platform.claude.com/docs/en/api/service-tiers),
-          or [`usageMetadata.trafficType`](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/rest/v1/GenerateContentResponse#UsageMetadata.FIELDS.traffic_type) in Vertex AI.
+          or [`usageMetadata.trafficType`](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/rest/v1/GenerateContentResponse#GenerateContentResponse.UsageMetadata.FIELDS.traffic_type) in Vertex AI.
 
           Instrumentation SHOULD set this attribute only if the provider reports it by the time the first chunk is received.
           When set, it SHOULD be the same on all measurements from a streaming response.
@@ -64,16 +64,21 @@ attribute_groups:
 
 metrics:
   - name: gen_ai.client.operation.duration
-    requirement_level: recommended
     instrument: histogram
     unit: "s"
     brief: 'GenAI operation duration.'
     note: >
-      This metric SHOULD NOT be reported for inference, embeddings, execute tool, or invoke agent client
-      operations; use `gen_ai.client.inference.duration`, `gen_ai.client.embeddings.duration`,
-      `gen_ai.execute_tool.duration`, or `gen_ai.client.invoke_agent.duration` instead.
+      Applies only to client operations that do not have a dedicated duration metric:
+      `create_agent`, `fetch_response`, `create_memory_store`, `search_memory`,
+      `create_memory`, `update_memory`, `upsert_memory`, `delete_memory`, and
+      `delete_memory_store`.
 
-      This metric SHOULD NOT be reported for retrieval operations.
+      Instrumentations SHOULD NOT report this metric for other operations (for
+      example, `realtime_inference` or `user_speech`), and SHOULD use dedicated
+      metrics for inference (`gen_ai.client.inference.duration`), embeddings
+      (`gen_ai.client.embeddings.duration`), execute tool
+      (`gen_ai.execute_tool.duration`), retrieval (`gen_ai.retrieval.duration`),
+      and client invoke agent (`gen_ai.client.invoke_agent.duration`).
     stability: development
     annotations:
       code_generation:
@@ -82,11 +87,20 @@ metrics:
     attributes:
       - ref_group: metric_attributes.gen_ai
       - ref_group: attributes.gen_ai.error
+      - ref: gen_ai.operation.name
+        annotations:
+          markdown:
+            omit_enum_table: true
+        requirement_level: required
+        examples: ["create_agent", "fetch_response", "search_memory"]
+        note: >
+          SHOULD be one of `create_agent`, `fetch_response`, `create_memory_store`,
+          `search_memory`, `create_memory`, `update_memory`, `upsert_memory`,
+          `delete_memory`, or `delete_memory_store`.
       - ref: gen_ai.provider.name
         requirement_level:
           conditionally_required: If the operation involves a call to a GenAI provider.
   - name: gen_ai.client.inference.duration
-    requirement_level: recommended
     instrument: histogram
     unit: "s"
     brief: 'GenAI client inference operation duration.'
@@ -99,6 +113,8 @@ metrics:
       span, the metric value SHOULD be the same as the span duration.
     stability: development
     annotations:
+      markdown:
+        operation: gen_ai.client.inference
       code_generation:
         explicit_bucket_boundaries: [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]
         metric_value_type: double
@@ -107,7 +123,6 @@ metrics:
       - ref_group: metric_attributes.gen_ai.inference
       - ref_group: attributes.gen_ai.error
   - name: gen_ai.client.embeddings.duration
-    requirement_level: recommended
     instrument: histogram
     unit: "s"
     brief: 'GenAI client embeddings operation duration.'
@@ -120,6 +135,8 @@ metrics:
       span, the metric value SHOULD be the same as the span duration.
     stability: development
     annotations:
+      markdown:
+        operation: gen_ai.client.embeddings
       code_generation:
         explicit_bucket_boundaries: [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]
         metric_value_type: double
@@ -128,7 +145,6 @@ metrics:
       - ref_group: attributes.gen_ai.address_and_port
       - ref_group: attributes.gen_ai.error
   - name: gen_ai.client.invoke_agent.duration
-    requirement_level: recommended
     instrument: histogram
     unit: "s"
     brief: 'GenAI client invoke agent operation duration.'
@@ -145,6 +161,8 @@ metrics:
       to a protocol or framework name, such as `a2a`.
     stability: development
     annotations:
+      markdown:
+        operation: gen_ai.client.invoke_agent
       code_generation:
         explicit_bucket_boundaries: [0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300, 600, 1800, 3600, 7200, 21600, 43200, 86400]
         metric_value_type: double
@@ -163,16 +181,17 @@ metrics:
         examples: ["invoke_agent"]
         note: SHOULD be `invoke_agent`.
   - name: gen_ai.client.inference.time_to_first_chunk
-    requirement_level: recommended
     instrument: histogram
     unit: "s"
     brief: 'Time from the start of a logical inference operation to the first chunk in its streaming response.'
     note: |
       Instrumentations SHOULD report this metric for streaming calls when the first chunk is received, SHOULD NOT report it for non-streaming calls, and MUST NOT report it if no chunk is received.
 
-      The chunk definition and measurement boundaries are the same as for [`gen_ai.response.time_to_first_chunk`](/docs/registry/attributes/gen-ai.md#gen-ai-response-time-to-first-chunk).
+      The chunk definition and measurement boundaries are the same as for [`gen_ai.response.time_to_first_chunk`](/docs/gen-ai/registry/README.md#gen-ai-response-time-to-first-chunk).
     stability: development
     annotations:
+      markdown:
+        operation: gen_ai.client.inference
       code_generation:
         explicit_bucket_boundaries: [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]
         metric_value_type: double
@@ -180,7 +199,6 @@ metrics:
       - ref_group: metric_attributes.gen_ai
       - ref_group: metric_attributes.gen_ai.inference.streaming
   - name: gen_ai.client.inference.time_per_output_chunk
-    requirement_level: recommended
     instrument: histogram
     unit: "s"
     brief: >
@@ -188,11 +206,13 @@ metrics:
     note: |
       This metric SHOULD be reported for streaming calls and SHOULD NOT be reported otherwise.
 
-      The chunk definition is the same as for [`gen_ai.response.time_to_first_chunk`](/docs/registry/attributes/gen-ai.md#gen-ai-response-time-to-first-chunk).
+      The chunk definition is the same as for [`gen_ai.response.time_to_first_chunk`](/docs/gen-ai/registry/README.md#gen-ai-response-time-to-first-chunk).
 
       Chunk timestamps SHOULD be taken when each chunk is fully received by the client, before application processing.
     stability: development
     annotations:
+      markdown:
+        operation: gen_ai.client.inference
       code_generation:
         explicit_bucket_boundaries: [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]
         metric_value_type: double
@@ -200,12 +220,13 @@ metrics:
       - ref_group: metric_attributes.gen_ai
       - ref_group: metric_attributes.gen_ai.inference.streaming
   - name: gen_ai.server.request.duration
-    requirement_level: recommended
     instrument: histogram
     unit: "s"
     brief: 'Generative AI server request duration such as time-to-last byte or last output token.'
     stability: development
     annotations:
+      markdown:
+        operation: gen_ai.server.inference
       code_generation:
         explicit_bucket_boundaries: [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]
         metric_value_type: double
@@ -213,7 +234,6 @@ metrics:
       - ref_group: metric_attributes.gen_ai
       - ref_group: attributes.gen_ai.error
   - name: gen_ai.server.time_per_output_token
-    requirement_level: recommended
     instrument: histogram
     unit: "s"
     brief: 'Time per output token generated after the first token for successful responses.'
@@ -222,13 +242,14 @@ metrics:
       tokens after the first. Reflects decode-phase performance.
     stability: development
     annotations:
+      markdown:
+        operation: gen_ai.server.inference
       code_generation:
         explicit_bucket_boundaries: [0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1]
         metric_value_type: double
     attributes:
       - ref_group: metric_attributes.gen_ai
   - name: gen_ai.server.time_to_first_token
-    requirement_level: recommended
     instrument: histogram
     unit: "s"
     brief: 'Time to generate first token for successful responses.'
@@ -236,14 +257,17 @@ metrics:
       Includes queue time and the prefill phase.
     stability: development
     annotations:
+      markdown:
+        operation: gen_ai.server.inference
       code_generation:
         explicit_bucket_boundaries: [0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10]
         metric_value_type: double
     attributes:
       - ref_group: metric_attributes.gen_ai
   - name: gen_ai.invoke_agent.duration
-    requirement_level: recommended
     annotations:
+      markdown:
+        operation: gen_ai.invoke_agent
       code_generation:
         explicit_bucket_boundaries: [0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300, 600, 1800, 3600, 7200, 21600, 43200, 86400]
         metric_value_type: double
@@ -278,6 +302,8 @@ metrics:
           recommended: When `gen_ai.operation.name` is `invoke_agent`, if applicable.
   - name: gen_ai.invoke_agent.inference_calls
     annotations:
+      markdown:
+        operation: gen_ai.invoke_agent
       code_generation:
         explicit_bucket_boundaries: [1, 2, 4, 8, 16, 32, 64, 128]
         metric_value_type: int
@@ -310,6 +336,8 @@ metrics:
       - ref_group: metric_attributes.gen_ai.invoke_agent.calls
   - name: gen_ai.invoke_agent.tool_calls
     annotations:
+      markdown:
+        operation: gen_ai.invoke_agent
       code_generation:
         explicit_bucket_boundaries: [1, 2, 4, 8, 16, 32, 64, 128]
         metric_value_type: int
@@ -342,8 +370,9 @@ metrics:
     attributes:
       - ref_group: metric_attributes.gen_ai.invoke_agent.calls
   - name: gen_ai.execute_tool.duration
-    requirement_level: recommended
     annotations:
+      markdown:
+        operation: gen_ai.execute_tool
       code_generation:
         explicit_bucket_boundaries: [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]
         metric_value_type: double
@@ -362,8 +391,9 @@ metrics:
       - ref_group: attributes.gen_ai.execute_tool.error
       - ref_group: attributes.gen_ai.execute_tool.common
   - name: gen_ai.retrieval.duration
-    requirement_level: recommended
     annotations:
+      markdown:
+        operation: gen_ai.retrieval
       code_generation:
         explicit_bucket_boundaries: [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]
         metric_value_type: double

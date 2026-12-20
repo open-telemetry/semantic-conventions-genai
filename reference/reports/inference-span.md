@@ -1,6 +1,6 @@
 # Inference Span
 
-> **[Semantic Convention](../../docs/gen-ai/client-inference.md#span-gen_aiclientinference)**
+> **[Semantic Convention](../../docs/gen-ai/registry/spans/gen_ai.client.inference.md)**
 
 ## Required
 
@@ -21,7 +21,7 @@
 | gen_ai.request.model | [anthropic], [aws-bedrock], [azure-ai-inference], [azure-openai], [cohere], [google-genai], [groq], [litellm], [mistralai], [openai], [vertexai] |
 | gen_ai.request.seed | [openai] |
 | gen_ai.request.service_tier | [anthropic], [groq], [openai] |
-| gen_ai.request.stream | [anthropic], [openai] |
+| gen_ai.request.stream | [anthropic], [azure-ai-inference], [openai] |
 | gen_ai.request.top_k | (none) |
 | gen_ai.response.service_tier | [azure-openai], [groq], [openai] |
 | server.port | [anthropic], [aws-bedrock], [azure-ai-inference], [azure-openai], [cohere], [google-genai], [litellm], [mistralai], [openai] |
@@ -53,7 +53,7 @@
 | gen_ai.usage.image.output_tokens | [google-genai] |
 | gen_ai.usage.input_tokens | [anthropic], [aws-bedrock], [azure-ai-inference], [azure-openai], [claude-agent-sdk], [cohere], [google-genai], [groq], [litellm], [mistralai], [openai], [vertexai] |
 | gen_ai.usage.output_tokens | [anthropic], [aws-bedrock], [azure-ai-inference], [azure-openai], [claude-agent-sdk], [cohere], [google-genai], [groq], [litellm], [mistralai], [openai], [vertexai] |
-| gen_ai.usage.reasoning.output_tokens | [google-genai], [groq], [openai], [vertexai] |
+| gen_ai.usage.reasoning.output_tokens | [anthropic], [google-genai], [groq], [openai], [vertexai] |
 | gen_ai.usage.text.cache_read.input_tokens | [google-genai], [vertexai] |
 | gen_ai.usage.text.input_tokens | [google-genai], [vertexai] |
 | gen_ai.usage.text.output_tokens | [google-genai], [vertexai] |
@@ -68,6 +68,7 @@
 | gen_ai.output.messages | [anthropic], [aws-bedrock], [claude-agent-sdk], [litellm], [mistralai], [openai] |
 | gen_ai.output.messages_ref | [anthropic] |
 | gen_ai.prompt.variables | [aws-bedrock], [openai] |
+| gen_ai.prompt.variables_ref | [openai] |
 | gen_ai.system_instructions | [anthropic], [aws-bedrock], [google-genai] |
 | gen_ai.system_instructions_ref | [anthropic] |
 | gen_ai.tool.definitions | [anthropic], [aws-bedrock], [azure-ai-inference], [cohere], [google-genai], [groq], [litellm], [mistralai], [openai], [vertexai] |

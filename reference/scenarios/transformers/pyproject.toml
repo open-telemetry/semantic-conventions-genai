@@ -5,8 +5,8 @@ requires-python = ">=3.12"
 dependencies = [
     "genai-reference-shared",
     "httpx==0.29.0",
-    "torch==2.15.0",
-    "transformers[serving]==5.24.1",
+    "torch==2.16.0",
+    "transformers[serving]==5.27.1",
 ]
 
 [tool.uv.sources]

@@ -12,37 +12,24 @@
 # Namespace bucketing: split the attribute key on `.` and group by the first
 # segment. `aws.bedrock.*` therefore lands under "aws"; refine by hand-list if
 # we ever need finer granularity.
+params:
+  otel_naming_recommendations_url: https://opentelemetry.io/docs/specs/semconv/general/naming/#recommendations-for-application-developers
+
+jq_modules:
+  - jq/docs.jq
+
 templates:
-  - pattern: attributes_readme.md.j2
-    filter: semconv_grouped_attributes({"v2":true})
-    application_mode: single
-    file_name: attributes/README.md
-
-  - pattern: attribute_namespace.md.j2
-    filter: semconv_grouped_attributes({"v2":true})
+  # Index of a namespace's signals and attributes.
+  - template: registry_readme.md.j2
+    filter: namespace_registry
     application_mode: each
-    file_name: "attributes/{{ ctx.root_namespace | kebab_case }}.md"
+    file_name: "{{ ctx.namespace | kebab_case }}/registry/README.md"
 
-  - pattern: registry_readme.md.j2
-    filter: "."
-    application_mode: single
-    file_name: README.md
-
-  # entity registry
-  - template: entity_readme.md.j2
-    filter: >
-      try (semconv_signal("entity"; {"v2":true, "exclude_deprecated":true})
-      | group_by(.root_namespace)
-      | map({ root_namespace: .[0].root_namespace, entities: . | sort_by(.type) })) catch empty
-    application_mode: single
-    file_name: "entities/README.md"
-  - template: entity_namespace.md.j2
-    filter: >
-      try (semconv_signal("entity"; {"v2":true, "exclude_deprecated":true})
-      | group_by(.root_namespace)
-      | map({ root_namespace: .[0].root_namespace, entities: . | sort_by(.type) })) catch empty
+  # One page per signal.
+  - template: signal_page.md.j2
+    filter: signal_pages
     application_mode: each
-    file_name: "entities/{{ ctx.root_namespace | kebab_case }}.md"
+    file_name: "{% import 'operations.j2' as ops %}{{ ops.signal_path(ctx.signal, ctx.id) | trim }}"
 
 acronyms:
   - A2A

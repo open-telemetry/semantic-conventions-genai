@@ -2,7 +2,6 @@
 
 import asyncio
 import contextlib
-import contextvars
 import os
 import time
 
@@ -18,7 +17,6 @@ from reference_shared import (
 MOCK_BASE_URL = os.environ["MOCK_LLM_URL"] + "/v1"
 
 _reference_tracer = reference_tracer()
-_current_tool_call_id = contextvars.ContextVar("autogen_tool_call_id", default=None)
 
 
 def run_agent_reference():
@@ -44,23 +42,27 @@ def run_agent_reference():
 
     async def get_weather(location: str) -> str:
         """Get the current weather."""
-        tool_call_id = _current_tool_call_id.get()
+        return f"Sunny in {location}"
+
+    weather_tool = FunctionTool(get_weather, description=get_weather.__doc__ or "")
+    original_run_json = weather_tool.run_json
+
+    async def _run_tool_with_span(args, cancellation_token, call_id=None):
         tool_span_attributes = {
             "gen_ai.operation.name": "execute_tool",
-            "gen_ai.tool.name": "get_weather",
+            "gen_ai.tool.name": weather_tool.name,
             "gen_ai.tool.type": "function",
         }
         with _reference_tracer.start_as_current_span(
-            "execute_tool get_weather", attributes=tool_span_attributes, record_exception=False
+            f"execute_tool {weather_tool.name}", attributes=tool_span_attributes, record_exception=False
         ) as tool_span:
             try:
-                tool_span.set_attribute("gen_ai.tool.description", get_weather.__doc__ or "")
-                if tool_call_id:
-                    tool_span.set_attribute("gen_ai.tool.call.id", tool_call_id)
-                tool_span.set_attribute("gen_ai.tool.call.arguments", {"location": location})
-                result = f"Sunny in {location}"
-                # TODO: Determine how to represent this string result in the object-only schema.
-                tool_span.set_attribute("gen_ai.tool.call.result", result)
+                tool_span.set_attribute("gen_ai.tool.description", weather_tool.description)
+                if call_id:
+                    tool_span.set_attribute("gen_ai.tool.call.id", call_id)
+                tool_span.set_attribute("gen_ai.tool.call.arguments", dict(args))
+                result = await original_run_json(args, cancellation_token, call_id=call_id)
+                tool_span.set_attribute("gen_ai.tool.call.result", {"value": result})
                 return result
             except Exception as e:
                 tool_span.set_status(StatusCode.ERROR, str(e))
@@ -72,7 +74,6 @@ def run_agent_reference():
                 )
                 raise
 
-    weather_tool = FunctionTool(get_weather, description=get_weather.__doc__ or "")
     model_client = OpenAIChatCompletionClient(
         model=request_model,
         base_url=MOCK_BASE_URL,
@@ -93,17 +94,10 @@ def run_agent_reference():
     def _disabled_autogen_span(*_args, **_kwargs):
         return contextlib.nullcontext()
 
-    @contextlib.contextmanager
-    def _capture_tool_call_id(*_args, tool_call_id=None, **_kwargs):
-        token = _current_tool_call_id.set(tool_call_id)
-        try:
-            yield None
-        finally:
-            _current_tool_call_id.reset(token)
-
     _base_chat_agent.trace_create_agent_span = _disabled_autogen_span
     _base_chat_agent.trace_invoke_agent_span = _disabled_autogen_span
-    _tool_base.trace_tool_span = _capture_tool_call_id
+    _tool_base.trace_tool_span = _disabled_autogen_span
+    weather_tool.run_json = _run_tool_with_span
 
     try:
         agent_name = "test_agent"
@@ -220,6 +214,7 @@ def run_agent_reference():
         _base_chat_agent.trace_create_agent_span = previous_create_agent_span
         _base_chat_agent.trace_invoke_agent_span = previous_invoke_agent_span
         _tool_base.trace_tool_span = previous_tool_span
+        weather_tool.run_json = original_run_json
 
 
 def main():

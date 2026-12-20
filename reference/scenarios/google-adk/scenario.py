@@ -1,6 +1,7 @@
 """Reference implementation for Google ADK."""
 
 import asyncio
+import base64
 import contextlib
 import os
 import pathlib
@@ -30,6 +31,10 @@ from reference_shared import (
 
 MOCK_BASE_URL = os.environ["MOCK_LLM_URL"]
 SKILLS_DIR = pathlib.Path(__file__).parent / "skills"
+# A 1x1 PNG.
+_WEATHER_MAP_PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+)
 _ADK_SCOPE = "gcp.vertex.agent"
 
 _reference_tracer = reference_tracer()
@@ -118,20 +123,11 @@ def _runner_span():
 
 @contextlib.contextmanager
 def _suppress_adk_native_telemetry():
-    class _DisabledTracer:
-        @contextlib.contextmanager
-        def start_as_current_span(self, *_args, **_kwargs):
-            # The reference parent must stay current while ADK runs.
-            yield _trace.INVALID_SPAN
-
-        def start_span(self, *_args, **_kwargs):
-            return _trace.INVALID_SPAN
-
     original_get_tracer = _trace.get_tracer
 
     def get_tracer(instrumenting_module_name, *args, **kwargs):
         if instrumenting_module_name == _ADK_SCOPE:
-            return _DisabledTracer()
+            return _trace.NoOpTracer()
         return original_get_tracer(instrumenting_module_name, *args, **kwargs)
 
     # ADK's modules copy this tracer at import time.
@@ -366,8 +362,7 @@ def run_agent_reference():
                     tool_span.set_attribute("gen_ai.tool.call.id", tool_context.function_call_id)
                 tool_span.set_attribute("gen_ai.tool.call.arguments", args)
                 result = await super().run_async(args=args, tool_context=tool_context)
-                # TODO: Determine how to represent this string result in the object-only schema.
-                tool_span.set_attribute("gen_ai.tool.call.result", result)
+                tool_span.set_attribute("gen_ai.tool.call.result", {"value": result})
             return result
 
     agent = Agent(
@@ -418,85 +413,98 @@ def run_agent_reference():
     asyncio.run(_run())
 
 
-def run_memory_reference():
-    """Scenario: Google ADK memory add/search with reference implementation."""
-    from google.adk.events.event import Event
-    from google.adk.memory.in_memory_memory_service import InMemoryMemoryService
-    from google.adk.sessions.session import Session
+def _function_response_part_to_message_part(part):
+    if part.inline_data is not None:
+        return {
+            "type": "blob",
+            "modality": part.inline_data.mime_type.split("/")[0],
+            "mime_type": part.inline_data.mime_type,
+            "content": part.inline_data.data,
+        }
+    return {
+        "type": "uri",
+        "modality": part.file_data.mime_type.split("/")[0],
+        "mime_type": part.file_data.mime_type,
+        "uri": part.file_data.file_uri,
+    }
+
+
+def run_tool_media_reference():
+    """Scenario: a tool returns data with an image; ADK moves the image into `FunctionResponse.parts`."""
+    from google.adk.agents import Agent
+    from google.adk.flows.llm_flows.tools import _batch_executor as adk_batch_executor
+    from google.adk.models.google_llm import Gemini
+    from google.adk.runners import Runner
+    from google.adk.sessions import InMemorySessionService
     from google.genai import types
 
-    print("  [memory] ADK in-memory memory service (reference implementation)")
+    print("  [tool_media] ADK tool returning data and an image (reference implementation)")
+    os.environ.setdefault("GOOGLE_API_KEY", "mock-key")
 
-    app_name = "test_app"
-    user_id = "test_user"
-    session_id = "session_memory_1"
-    # `derivable`: ADK's InMemoryMemoryService keys its internal store on
-    # (app_name, user_id), so this tuple is the library's own scope unit
-    # for memory storage and retrieval.
-    store_id = f"{app_name}/{user_id}"
-    memory_text = "User prefers vegetarian meals and dark mode."
-    query_text = "vegetarian meals"
-
-    async def _run():
-        # ADK's InMemoryMemoryService has no public store-lifecycle API and
-        # produces no store identifier at construction, so create_memory_store
-        # is an honest capture gap for this library. The operation is covered
-        # by reference/scenarios/aws-bedrock-agentcore/ where the returned
-        # memoryId is captured directly.
-        memory_service = InMemoryMemoryService()
-
-        event = Event(
-            author="user",
-            content=types.Content(role="user", parts=[types.Part(text=memory_text)]),
-        )
-        session = Session(
-            id=session_id,
-            app_name=app_name,
-            user_id=user_id,
-            events=[event],
-        )
-        memory_records = [
-            {
-                "content": memory_text,
-                "id": event.id,
-                "metadata": {"author": event.author, "session_id": session.id},
-            }
-        ]
-
-        upsert_span_attributes = {
-            "gen_ai.operation.name": "upsert_memory",
-            "gen_ai.memory.store.id": store_id,
+    def get_weather_map(location: str) -> dict:
+        """Get the current weather with a map."""
+        return {
+            "location": location,
+            "temperature_f": 72,
+            "map": types.Part.from_bytes(data=_WEATHER_MAP_PNG, mime_type="image/png"),
         }
-        with _reference_tracer.start_as_current_span("upsert_memory", attributes=upsert_span_attributes) as upsert_span:
-            upsert_span.set_attribute("gen_ai.memory.record.count", len(session.events))
-            upsert_span.set_attribute("gen_ai.memory.records", memory_records)
-            await memory_service.add_session_to_memory(session)
 
-        search_span_attributes = {
-            "gen_ai.operation.name": "search_memory",
-            "gen_ai.memory.store.id": store_id,
+    original_execute = adk_batch_executor._execute_single_prepared_call_async
+
+    # Runs the tool and builds the FunctionResponse event ADK sends to the model.
+    async def traced_execute(invocation_context, prepared_call, agent):
+        tool = prepared_call.tool
+        tool_context = prepared_call.tool_context
+        attributes = {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": tool.name,
+            "gen_ai.tool.type": "function",
+            "gen_ai.agent.name": tool_context.agent_name,
+            "gen_ai.conversation.id": tool_context.session.id,
         }
-        with _reference_tracer.start_as_current_span("search_memory", attributes=search_span_attributes) as search_span:
-            search_span.set_attribute("gen_ai.memory.query.text", query_text)
-            response = await memory_service.search_memory(
-                app_name=app_name,
-                user_id=user_id,
-                query=query_text,
-            )
-            search_records = []
-            for memory in response.memories:
-                content_text = " ".join(part.text for part in memory.content.parts if part.text)
-                search_record = {
-                    "content": content_text,
-                    "metadata": {"author": memory.author},
-                }
-                if memory.id:
-                    search_record["id"] = memory.id
-                search_records.append(search_record)
-            search_span.set_attribute("gen_ai.memory.record.count", len(search_records))
-            search_span.set_attribute("gen_ai.memory.records", search_records)
+        with _tool_span(f"execute_tool {tool.name}", attributes) as (span, _):
+            span.set_attribute("gen_ai.tool.description", tool.description)
+            if tool_context.function_call_id:
+                span.set_attribute("gen_ai.tool.call.id", tool_context.function_call_id)
+            span.set_attribute("gen_ai.tool.call.arguments", prepared_call.function_args)
+            event = await original_execute(invocation_context, prepared_call, agent)
+            function_response = event.content.parts[0].function_response if event else None
+            if function_response is not None:
+                # ADK moves media to `parts` and sends the rest in `response`, which is `{}` when
+                # nothing is left.
+                tool_result = {}
+                response = function_response.response
+                if response or not function_response.parts:
+                    tool_result["value"] = response
+                if function_response.parts:
+                    tool_result["parts"] = [
+                        _function_response_part_to_message_part(part) for part in function_response.parts
+                    ]
+                if tool_result:
+                    span.set_attribute("gen_ai.tool.call.result", tool_result)
+            return event
 
-    asyncio.run(_run())
+    with patch.object(adk_batch_executor, "_execute_single_prepared_call_async", traced_execute):
+        agent = Agent(
+            name="weather_map_agent",
+            model=Gemini(model="gemini-2.0-flash", base_url=MOCK_BASE_URL),
+            instruction="Show the weather map.",
+            tools=[get_weather_map],
+        )
+        session_service = InMemorySessionService()
+        runner = Runner(agent=agent, app_name="tool_media_app", session_service=session_service)
+
+        async def _run():
+            session = await session_service.create_session(app_name="tool_media_app", user_id="test_user")
+            async for event in runner.run_async(
+                user_id="test_user",
+                session_id=session.id,
+                new_message=types.Content(role="user", parts=[types.Part(text="Show the weather map for Seattle.")]),
+            ):
+                if event.content and event.content.parts and event.content.parts[0].text:
+                    print(f"    -> {event.content.parts[0].text[:60]}")
+
+        asyncio.run(_run())
 
 
 def run_multi_agent_delegation_reference():
@@ -553,8 +561,7 @@ def run_multi_agent_delegation_reference():
                 tool_span.set_attribute("gen_ai.tool.call.id", tool_context.function_call_id)
             tool_span.set_attribute("gen_ai.tool.call.arguments", args)
             result = await original_run_async(args=args, tool_context=tool_context)
-            # TODO: Determine how to represent this string result in the object-only schema.
-            tool_span.set_attribute("gen_ai.tool.call.result", result)
+            tool_span.set_attribute("gen_ai.tool.call.result", {"value": result})
         return result
 
     root_agent = Agent(
@@ -630,8 +637,7 @@ def run_multi_agent_handoff_reference():
             if target_name:
                 span.set_attribute("gen_ai.transfer.mode", "pass_control")
                 span.set_attribute("gen_ai.transfer.target.name", target_name)
-            if result is not None:
-                span.set_attribute("gen_ai.tool.call.result", result)
+            span.set_attribute("gen_ai.tool.call.result", {"value": result})
             return result
 
     async def run():
@@ -739,8 +745,7 @@ def run_skills_reference():
                     duration_attributes["error.type"] = error_type
                     span.set_attribute("error.type", error_type)
                     span.set_status(StatusCode.ERROR, result.get("error", ""))
-                # TODO: Determine how to represent this string result in the object-only schema.
-                span.set_attribute("gen_ai.tool.call.result", result)
+                span.set_attribute("gen_ai.tool.call.result", {"value": result})
                 self._record_skill_signals(span, args, result, error_type, tool_context)
                 return result
 
@@ -759,8 +764,8 @@ def run_skills_reference():
     def _with_enum(declaration, **enums):
         """Narrows declared parameters to the values that exist.
 
-        The base declarations type `skill_name`, `file_path` and `command` as
-        open strings. Constraining them to what the toolset actually holds is
+        The base declarations type `skill_name` and `file_path` as open
+        strings. Constraining them to what the toolset actually holds is
         what a deployment does to stop a model inventing names, and it is what
         lets the mock model server choose a resolvable value. Only the
         declaration sent to the model changes; `run_async`, which the telemetry
@@ -808,46 +813,32 @@ def run_skills_reference():
     class _RunSkillScriptTool(_TracedSkillTool, adk_skill_toolset.RunSkillScriptTool):
         """Command execution: a script bundled with the skill runs in the environment."""
 
-        def __init__(self, toolset, skill_names, script_paths, commands):
+        def __init__(self, toolset, skill_names, script_paths):
             super().__init__(toolset)
             self.skill_names = skill_names
             self.script_paths = script_paths
-            self.commands = commands
 
         def _get_declaration(self):
             return _with_enum(
                 super()._get_declaration(),
                 skill_name=self.skill_names,
                 file_path=self.script_paths,
-                command=self.commands,
             )
 
         def _span_name(self, skill_name, resource_name):
             return _resource_span_name(self.name, skill_name, resource_name)
 
         def _record_skill_signals(self, span, args, result, error_type, tool_context):
-            # `direct`: the environment reports the status the command exited
-            # with. Absent when the tool failed before running anything.
+            # `direct`: ADK returns the exit code when a script ran.
             exit_code = result.get("exit_code") if isinstance(result, dict) else None
             if exit_code is not None:
                 span.set_attribute("process.exit.code", exit_code)
-            # `process.executable.*` stay unset: the environment hands the
-            # model's command string to a shell, so the library never resolves a
-            # single executable of its own.
 
-    # An explicit workspace, so the path the skills are materialized under is
-    # known before the first call rather than only once a script has run.
     working_dir = pathlib.Path(tempfile.mkdtemp(prefix="adk_skills_"))
     environment = LocalEnvironment(working_dir=working_dir)
     toolset = SkillToolset(skills, environment=environment)
-    script_path = "scripts/run_checks.py"
-    # The environment materializes the skill's files under the toolset's
-    # `skills_folder`, and the toolset's system instruction tells the model to
-    # build the command from that path, so this is the command a model call
-    # carries.
-    script_command = f"python3 {toolset.skills_folder / 'code-review' / script_path}"
     load_skill_tool = _LoadSkillTool(toolset, ["code-review"])
-    run_script_tool = _RunSkillScriptTool(toolset, ["code-review"], [script_path], [script_command])
+    run_script_tool = _RunSkillScriptTool(toolset, ["code-review"], ["scripts/run_checks.py"])
     toolset._tools = [
         _ListSkillsTool(toolset),
         load_skill_tool,
@@ -911,7 +902,6 @@ def run_skills_reference():
         # execution carries `error.type` and no exit code — the two describe
         # different outcomes and neither substitutes for the other.
         run_script_tool.script_paths = ["scripts/lint.sh"]
-        run_script_tool.commands = [f"bash {toolset.skills_folder / 'code-review' / 'scripts/lint.sh'}"]
         session = await session_service.create_session(app_name="test_app", user_id=user_id)
         await invoke(lifecycle_runner, session.id, "Lint it too.", "run_skill_script")
 
@@ -972,13 +962,13 @@ def main():
         patch.object(_tool_execution_duration, "record", wraps=_tool_execution_duration.record) as tool_durations,
     ):
         run_agent_reference()
+        run_tool_media_reference()
         _run_and_check_delegation(span_exporter)
         with patch.object(_tool_calls, "record", wraps=_tool_calls.record) as handoff_tool_calls:
             run_multi_agent_handoff_reference()
         handoff_tool_calls.assert_called_once_with(
             1, {"gen_ai.operation.name": "invoke_agent", "gen_ai.agent.name": "root_agent"}
         )
-        run_memory_reference()
         run_skills_reference()
 
     spans = span_exporter.get_finished_spans()
