@@ -99,6 +99,7 @@ _PREMATURE_STREAM_CLOSE = "premature_stream_close"
 # decimal 1/2.5/5 subdivisions aligned with minutes, hours, and days.
 _DURATION_BOUNDARIES = [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]
 _TOKEN_BOUNDARIES = [1, 4, 16, 64, 256, 1024, 4096, 16384, 65536, 262144, 1048576, 4194304, 16777216, 67108864]
+_LOAD_DURATION_BOUNDARIES = [0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10]
 
 _reference_tracer = reference_tracer()
 _reference_meter = reference_meter()
@@ -153,6 +154,11 @@ _embeddings_input_tokens = _reference_meter.create_histogram(
     unit="{token}",
     description="The number of input tokens used per embeddings operation.",
 )
+_load_duration = _reference_meter.create_histogram(
+    "ollama.client.inference.load_duration",
+    unit="s",
+    description="The time in seconds the model took to load, as reported by the Ollama response.",
+)
 
 
 def _bucket_view(instrument_name, boundaries):
@@ -170,6 +176,7 @@ def _metric_views():
         _bucket_view("gen_ai.client.inference.time_per_output_chunk", _DURATION_BOUNDARIES),
         _bucket_view("gen_ai.client.embeddings.duration", _DURATION_BOUNDARIES),
         _bucket_view("gen_ai.client.embeddings.operation.input_tokens", _TOKEN_BOUNDARIES),
+        _bucket_view("ollama.client.inference.load_duration", _LOAD_DURATION_BOUNDARIES),
     )
 
 
@@ -643,6 +650,8 @@ def run_chat(client, base_url, *, expect_error=False, capture_mode=None, seed=42
             if port is not None:
                 metric_attributes["server.port"] = port
             _inference_duration.record(elapsed, metric_attributes)
+            if resp.load_duration is not None:
+                _load_duration.record(resp.load_duration / 1e9, metric_attributes)
             # The per-operation histograms are recorded for every operation,
             # so a failure records zero tokens.
             _operation_input_tokens.record(0, metric_attributes)
@@ -671,8 +680,6 @@ def run_chat(client, base_url, *, expect_error=False, capture_mode=None, seed=42
             if resp.eval_count is not None:
                 output_tokens = int(resp.eval_count)
                 span.set_attribute("gen_ai.usage.output_tokens", output_tokens)
-            if resp.load_duration is not None:
-                span.set_attribute("ollama.response.load_duration", int(resp.load_duration))
 
             metric_attributes = {
                 "gen_ai.operation.name": "chat",
@@ -686,6 +693,8 @@ def run_chat(client, base_url, *, expect_error=False, capture_mode=None, seed=42
             if port is not None:
                 metric_attributes["server.port"] = port
             _inference_duration.record(elapsed, metric_attributes)
+            if resp.load_duration is not None:
+                _load_duration.record(resp.load_duration / 1e9, metric_attributes)
             # The per-operation histograms are recorded for every inference
             # operation: the value is the token count returned by the
             # provider, or 0 when the response contains no token usage.
@@ -866,6 +875,8 @@ def run_chat_with_tools(client, base_url, *, capture_mode=None, seed=43):
             if port is not None:
                 metric_attributes["server.port"] = port
             _inference_duration.record(elapsed, metric_attributes)
+            if resp.load_duration is not None:
+                _load_duration.record(resp.load_duration / 1e9, metric_attributes)
             _operation_input_tokens.record(0, metric_attributes)
             _operation_output_tokens.record(0, metric_attributes)
             reference_event_logger().emit(
@@ -892,8 +903,6 @@ def run_chat_with_tools(client, base_url, *, capture_mode=None, seed=43):
             if resp.eval_count is not None:
                 output_tokens = int(resp.eval_count)
                 span.set_attribute("gen_ai.usage.output_tokens", output_tokens)
-            if resp.load_duration is not None:
-                span.set_attribute("ollama.response.load_duration", int(resp.load_duration))
 
             metric_attributes = {
                 "gen_ai.operation.name": "chat",
@@ -907,6 +916,8 @@ def run_chat_with_tools(client, base_url, *, capture_mode=None, seed=43):
             if port is not None:
                 metric_attributes["server.port"] = port
             _inference_duration.record(elapsed, metric_attributes)
+            if resp.load_duration is not None:
+                _load_duration.record(resp.load_duration / 1e9, metric_attributes)
             _operation_input_tokens.record(input_tokens if input_tokens is not None else 0, metric_attributes)
             _operation_output_tokens.record(output_tokens if output_tokens is not None else 0, metric_attributes)
             if input_tokens:
@@ -1082,6 +1093,8 @@ def run_chat_formatted(client, base_url):
             if port is not None:
                 metric_attributes["server.port"] = port
             _inference_duration.record(elapsed, metric_attributes)
+            if resp.load_duration is not None:
+                _load_duration.record(resp.load_duration / 1e9, metric_attributes)
             _operation_input_tokens.record(0, metric_attributes)
             _operation_output_tokens.record(0, metric_attributes)
             reference_event_logger().emit(
@@ -1108,8 +1121,6 @@ def run_chat_formatted(client, base_url):
             if resp.eval_count is not None:
                 output_tokens = int(resp.eval_count)
                 span.set_attribute("gen_ai.usage.output_tokens", output_tokens)
-            if resp.load_duration is not None:
-                span.set_attribute("ollama.response.load_duration", int(resp.load_duration))
 
             metric_attributes = {
                 "gen_ai.operation.name": "chat",
@@ -1123,6 +1134,8 @@ def run_chat_formatted(client, base_url):
             if port is not None:
                 metric_attributes["server.port"] = port
             _inference_duration.record(elapsed, metric_attributes)
+            if resp.load_duration is not None:
+                _load_duration.record(resp.load_duration / 1e9, metric_attributes)
             _operation_input_tokens.record(input_tokens if input_tokens is not None else 0, metric_attributes)
             _operation_output_tokens.record(output_tokens if output_tokens is not None else 0, metric_attributes)
             if input_tokens:
@@ -1428,6 +1441,8 @@ def run_chat_streaming(
             if stream_model:
                 metric_attributes["gen_ai.response.model"] = stream_model
             _inference_duration.record(elapsed, metric_attributes)
+            if final_chunk.load_duration is not None:
+                _load_duration.record(final_chunk.load_duration / 1e9, metric_attributes)
             # The per-operation histograms are recorded for every operation,
             # so a failure records zero tokens; the streaming chunk
             # histograms above are only recorded when a chunk arrived.
@@ -1489,8 +1504,6 @@ def run_chat_streaming(
                 if final_chunk.eval_count is not None:
                     output_tokens = int(final_chunk.eval_count)
                     span.set_attribute("gen_ai.usage.output_tokens", output_tokens)
-                if final_chunk.load_duration is not None:
-                    span.set_attribute("ollama.response.load_duration", int(final_chunk.load_duration))
             if response_model is None and stream_model:
                 # The final chunk omitted the model, so the one seen first
                 # on an intermediate chunk is kept.
@@ -1534,6 +1547,8 @@ def run_chat_streaming(
             if port is not None:
                 metric_attributes["server.port"] = port
             _inference_duration.record(elapsed, metric_attributes)
+            if final_chunk.load_duration is not None:
+                _load_duration.record(final_chunk.load_duration / 1e9, metric_attributes)
             _operation_input_tokens.record(input_tokens if input_tokens is not None else 0, metric_attributes)
             _operation_output_tokens.record(output_tokens if output_tokens is not None else 0, metric_attributes)
             if input_tokens:
@@ -1690,6 +1705,8 @@ def run_embed(client, base_url, *, expect_error=False):
             if port is not None:
                 metric_attributes["server.port"] = port
             _embeddings_duration.record(elapsed, metric_attributes)
+            if resp.load_duration is not None:
+                _load_duration.record(resp.load_duration / 1e9, metric_attributes)
             # The input-token histogram is recorded for every operation, so
             # a failure records zero tokens.
             _embeddings_input_tokens.record(0, metric_attributes)
@@ -1723,9 +1740,9 @@ def run_embed(client, base_url, *, expect_error=False):
             if resp.prompt_eval_count is not None:
                 input_token_count = int(resp.prompt_eval_count)
                 span.set_attribute("gen_ai.usage.input_tokens", input_token_count)
-            if resp.load_duration is not None:
-                span.set_attribute("ollama.response.load_duration", int(resp.load_duration))
             _embeddings_duration.record(elapsed, metric_attributes)
+            if resp.load_duration is not None:
+                _load_duration.record(resp.load_duration / 1e9, metric_attributes)
             _embeddings_input_tokens.record(input_token_count, metric_attributes)
 
     if failure is not None:
@@ -1829,6 +1846,8 @@ def run_text_completion(client=None, base_url=None, *, expect_error=False):
                 metric_attributes["server.address"] = server_host
                 metric_attributes["server.port"] = server_port
                 _inference_duration.record(elapsed, metric_attributes)
+                if resp.load_duration is not None:
+                    _load_duration.record(resp.load_duration / 1e9, metric_attributes)
                 # The per-operation histograms are recorded for every
                 # operation, so a failure records zero tokens.
                 _operation_input_tokens.record(0, metric_attributes)
@@ -1859,8 +1878,6 @@ def run_text_completion(client=None, base_url=None, *, expect_error=False):
                 if resp.eval_count is not None:
                     output_tokens = int(resp.eval_count)
                     span.set_attribute("gen_ai.usage.output_tokens", output_tokens)
-                if resp.load_duration is not None:
-                    span.set_attribute("ollama.response.load_duration", int(resp.load_duration))
 
                 metric_attributes = {
                     "gen_ai.operation.name": "text_completion",
@@ -1872,6 +1889,8 @@ def run_text_completion(client=None, base_url=None, *, expect_error=False):
                 metric_attributes["server.address"] = server_host
                 metric_attributes["server.port"] = server_port
                 _inference_duration.record(elapsed, metric_attributes)
+                if resp.load_duration is not None:
+                    _load_duration.record(resp.load_duration / 1e9, metric_attributes)
                 _operation_input_tokens.record(input_tokens if input_tokens is not None else 0, metric_attributes)
                 _operation_output_tokens.record(output_tokens if output_tokens is not None else 0, metric_attributes)
                 if input_tokens:
@@ -2010,8 +2029,6 @@ def run_chat_cached_prompt(seed=50):
             # value, per the requirement level of the generic attribute.
             if transport.cached_prompt_tokens:
                 span.set_attribute("gen_ai.usage.cache_read.input_tokens", transport.cached_prompt_tokens)
-            if resp.load_duration is not None:
-                span.set_attribute("ollama.response.load_duration", int(resp.load_duration))
 
             metric_attributes = {
                 "gen_ai.operation.name": "chat",
@@ -2023,6 +2040,8 @@ def run_chat_cached_prompt(seed=50):
             metric_attributes["server.address"] = "127.0.0.1"
             metric_attributes["server.port"] = port
             _inference_duration.record(elapsed, metric_attributes)
+            if resp.load_duration is not None:
+                _load_duration.record(resp.load_duration / 1e9, metric_attributes)
             _operation_input_tokens.record(input_tokens if input_tokens is not None else 0, metric_attributes)
             _operation_output_tokens.record(output_tokens if output_tokens is not None else 0, metric_attributes)
             # Ollama reports no per-modality token breakdown, so every counter

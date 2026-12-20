@@ -11,7 +11,6 @@ span_refinements:
     stability: development
     attributes:
       - ref_group: ollama.client.request.attributes
-      - ref_group: ollama.client.response.attributes
 
   - id: ollama.gen_ai.client.embeddings
     ref: gen_ai.client.embeddings
@@ -23,4 +22,3 @@ span_refinements:
     stability: development
     attributes:
       - ref_group: ollama.client.request.attributes
-      - ref_group: ollama.client.response.attributes

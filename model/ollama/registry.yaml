@@ -44,9 +44,3 @@ attributes:
     brief: The index of the main GPU to use.
     examples: [0, 1]
     stability: development
-
-  - key: ollama.response.load_duration
-    type: int
-    brief: The time in nanoseconds the model took to load.
-    examples: [500000000]
-    stability: development

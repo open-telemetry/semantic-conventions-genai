@@ -48,7 +48,7 @@ rule.
   - `ollama.request.base_url` and the `num_ctx`, `num_batch`, `num_gpu`, and
     `main_gpu` Ollama-specific request options, each read from the same
     `options` object handed to the SDK call
-  - `ollama.response.load_duration` from the native Ollama response timings
+  - `ollama.client.inference.load_duration` histogram metric from the native Ollama load duration
   - `gen_ai.usage.cache_read.input_tokens` for the cached prompt-token chat: the
     scenario-local mock reports a non-zero `prompt_eval_cached_count` that
     `ollama-python` drops when parsing, so a capture transport injected into the

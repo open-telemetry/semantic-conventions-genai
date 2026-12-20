@@ -30,11 +30,3 @@ attribute_groups:
           conditionally_required: If the request `options` include `main_gpu`.
         note: >
           Corresponds to the `main_gpu` option in the request `options` object.
-
-  - id: ollama.client.response.attributes
-    visibility: internal
-    attributes:
-      - ref: ollama.response.load_duration
-        requirement_level: recommended
-        note: >
-          Corresponds to the `load_duration` field of the Ollama response.

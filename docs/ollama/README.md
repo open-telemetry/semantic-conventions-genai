@@ -105,7 +105,8 @@ counts, the field appears on the final chunk of a streaming response.
 
 For streaming chat requests, `gen_ai.request.stream` and `gen_ai.response.time_to_first_chunk`
 follow the generic GenAI client conventions; the usage counts and the `load_duration`
-timing are read from the final chunk of the stream.
+timing (recorded as the `ollama.client.inference.load_duration` metric) are read from
+the final chunk of the stream.
 
 When a streaming response ends without its final chunk, the generation has ended
 unexpectedly: per the generic finish-reason guidance the finish reason falls back
@@ -206,7 +207,6 @@ Semantic conventions for individual GenAI systems and frameworks MAY specify dif
 | [`gen_ai.usage.text.input_tokens`](/docs/gen-ai/registry/README.md#gen-ai-usage-text-input-tokens) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` When available and non-zero. | int | The number of text input tokens, as reported by the provider for this inference operation. [37] | `100` |
 | [`gen_ai.usage.text.output_tokens`](/docs/gen-ai/registry/README.md#gen-ai-usage-text-output-tokens) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` When available and non-zero. | int | The number of text output tokens, as reported by the provider for this inference operation. [38] | `180` |
 | [`ollama.request.base_url`](/docs/ollama/registry/README.md#ollama-request-base-url) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string | The base URL of the Ollama API endpoint. [39] | `http://localhost:11434`; `https://ollama.example.com` |
-| [`ollama.response.load_duration`](/docs/ollama/registry/README.md#ollama-response-load-duration) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | int | The time in nanoseconds the model took to load. [40] | `500000000` |
 | [`server.address`](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/registry/attributes/server.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Recommended` | string | GenAI server address. [41] | `example.com`; `10.1.2.80`; `/tmp/my.sock` |
 | [`gen_ai.input.messages`](/docs/gen-ai/registry/README.md#gen-ai-input-messages) | ![Development](https://img.shields.io/badge/-development-blue) | `Opt-In` | any | The chat history provided to the model as an input. [42] | [<br>&nbsp;&nbsp;{<br>&nbsp;&nbsp;&nbsp;&nbsp;"role": "user",<br>&nbsp;&nbsp;&nbsp;&nbsp;"parts": [<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;{<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"type": "text",<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"content": "Weather in Paris?"<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;}<br>&nbsp;&nbsp;&nbsp;&nbsp;]<br>&nbsp;&nbsp;},<br>&nbsp;&nbsp;{<br>&nbsp;&nbsp;&nbsp;&nbsp;"role": "assistant",<br>&nbsp;&nbsp;&nbsp;&nbsp;"parts": [<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;{<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"type": "tool_call",<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"id": "call_VSPygqKTWdrhaFErNvMV18Yl",<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"name": "get_weather",<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"arguments": {<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"location": "Paris"<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;}<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;}<br>&nbsp;&nbsp;&nbsp;&nbsp;]<br>&nbsp;&nbsp;},<br>&nbsp;&nbsp;{<br>&nbsp;&nbsp;&nbsp;&nbsp;"role": "tool",<br>&nbsp;&nbsp;&nbsp;&nbsp;"parts": [<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;{<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"type": "tool_call_response",<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"id": "call_VSPygqKTWdrhaFErNvMV18Yl",<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"response": "rainy, 57°F"<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;}<br>&nbsp;&nbsp;&nbsp;&nbsp;]<br>&nbsp;&nbsp;}<br>] |
 | [`gen_ai.input.messages_ref`](/docs/gen-ai/registry/README.md#gen-ai-input-messages-ref) | ![Development](https://img.shields.io/badge/-development-blue) | `Opt-In` | string | An absolute URI identifying the input messages in external storage. [43] | `s3://example-bucket/gen-ai/674f35f4-e3f6-41f5-b104-864b3964f6d3_inputs.json` |
@@ -379,7 +379,6 @@ The same tokens can be reported on multiple types of spans. See
 
 **[39] `ollama.request.base_url`:** Corresponds to the `host` configuration of the Ollama client: the base URL of the API endpoint the client connects to. User information (credentials) embedded in the URL MUST be removed before the URL is recorded, and sensitive query parameter values MUST be scrubbed.
 
-**[40] `ollama.response.load_duration`:** Corresponds to the `load_duration` field of the Ollama response.
 
 **[41] `server.address`:** When observed from the client side, and when communicating through an intermediary, `server.address` SHOULD represent the server address behind any intermediaries, for example proxies, if it's available.
 
@@ -635,7 +634,6 @@ Semantic Conventions for [Ollama](https://ollama.com/) embeddings operations ext
 | [`gen_ai.response.model`](/docs/gen-ai/registry/README.md#gen-ai-response-model) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string | The name of the model that generated the response. | `text-embedding-3-small` |
 | [`gen_ai.usage.input_tokens`](/docs/gen-ai/registry/README.md#gen-ai-usage-input-tokens) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | int | The total number of input (prompt) tokens across all modalities. [10] | `100` |
 | [`ollama.request.base_url`](/docs/ollama/registry/README.md#ollama-request-base-url) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string | The base URL of the Ollama API endpoint. [11] | `http://localhost:11434`; `https://ollama.example.com` |
-| [`ollama.response.load_duration`](/docs/ollama/registry/README.md#ollama-response-load-duration) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | int | The time in nanoseconds the model took to load. [12] | `500000000` |
 | [`server.address`](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/registry/attributes/server.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Recommended` | string | GenAI server address. [13] | `example.com`; `10.1.2.80`; `/tmp/my.sock` |
 
 **[1] `gen_ai.operation.name`:** SHOULD be `embeddings`.
@@ -669,7 +667,6 @@ The same tokens can be reported on multiple types of spans. See
 
 **[11] `ollama.request.base_url`:** Corresponds to the `host` configuration of the Ollama client: the base URL of the API endpoint the client connects to. User information (credentials) embedded in the URL MUST be removed before the URL is recorded, and sensitive query parameter values MUST be scrubbed.
 
-**[12] `ollama.response.load_duration`:** Corresponds to the `load_duration` field of the Ollama response.
 
 **[13] `server.address`:** When observed from the client side, and when communicating through an intermediary, `server.address` SHOULD represent the server address behind any intermediaries, for example proxies, if it's available.
 
@@ -711,7 +708,6 @@ of the standard [GenAI client inference](/docs/gen-ai/client-inference.md) and
 - `ollama.request.num_batch`: the number of tokens to process in parallel.
 - `ollama.request.num_gpu`: the number of model layers to offload to GPUs for inference.
 - `ollama.request.main_gpu`: the index of the main GPU to use.
-- `ollama.response.load_duration`: the time in nanoseconds the model took to load.
 
 [DocumentStatus]: https://opentelemetry.io/docs/specs/otel/document-status
 
