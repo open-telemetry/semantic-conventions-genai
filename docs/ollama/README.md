@@ -37,10 +37,7 @@ Ollama calls use the standard GenAI client spans; no Ollama-specific span types 
 | `/api/embed` | `gen_ai.client.embeddings` | `embeddings` |
 
 The `/api/generate` endpoint maps to `gen_ai.client.inference` with
-`gen_ai.operation.name = "text_completion"`. The shared conformance mock server
-implements `/api/chat` and `/api/embed` only, so the reference scenario serves a
-canned `/api/generate` response from a scenario-local HTTP server to exercise the
-endpoint.
+`gen_ai.operation.name = "text_completion"`.
 
 Tool calling is supported by the `/api/chat` endpoint, with the tool itself running in
 application code: `execute_tool` operations are not instrumented at the client boundary.
@@ -48,8 +45,7 @@ Offered tools are recorded as `gen_ai.tool.definitions`, and a tool call the mod
 is recorded as `tool_call` parts of the output message. Ollama's API defines an optional
 tool-call identifier (`ToolCall.ID` in `api/types.go`), which instrumentations SHOULD
 preserve as the part identifier when the server provides one, while the part schema also
-permits omitting it. The reference mock omits the identifier and the current ollama-python
-release does not expose the field, so the scenario records `tool_call` parts without one. `gen_ai.tool.definitions` can
+permits omitting it. `gen_ai.tool.definitions` can
 contain large or sensitive tool schemas, so whether an instrumentation records it
 is Opt-In: follow the registry note for the attribute and the content-recording
 guidance when deciding whether to populate it.
@@ -102,21 +98,10 @@ documentation](https://docs.ollama.com/api/usage) defines `prompt_eval_count` as
 the number of input tokens in the prompt, and `prompt_eval_cached_count` as the
 number of prompt tokens read from the cache. This is consistent with the
 generic convention that `gen_ai.usage.cache_read.input_tokens` is included in
-`gen_ai.usage.input_tokens`. `ollama-python` does not expose the field as of 0.6.3, so
-the reference scenario demonstrates the mapping on a cached prompt-token chat served
-by a scenario-local `/api/chat` mock: a capture transport injected into the SDK's
-httpx client through the supported `transport` argument reads the field from the raw
-response, as instrumentations with access to the raw response SHOULD record it as
-`gen_ai.usage.cache_read.input_tokens` when the server reports a non-zero value,
-following the requirement level of the generic attribute. The transport is a
-workaround: it skips streamed responses so the time-to-first-chunk timing is
-preserved, and it is removed once an SDK release exposes the field, which is tracked
-in [ollama/ollama-python#773](https://github.com/ollama/ollama-python/issues/773),
-with pull requests open to surface it. Like the other usage counts, the field appears
-on the final chunk of a streaming response. The reference scenario also counts the cached
-tokens on the `gen_ai.client.inference.usage.cache_read.input_tokens`
-counter, a subset of the input-token usage counter, per the generic
-token metrics.
+`gen_ai.usage.input_tokens`. Instrumentations with access to the raw response SHOULD
+record it as `gen_ai.usage.cache_read.input_tokens` when the server reports a non-zero
+value, following the requirement level of the generic attribute. Like the other usage
+counts, the field appears on the final chunk of a streaming response.
 
 For streaming chat requests, `gen_ai.request.stream` and `gen_ai.response.time_to_first_chunk`
 follow the generic GenAI client conventions; the usage counts and the `load_duration`
@@ -126,16 +111,12 @@ When a streaming response ends without its final chunk, the generation has ended
 unexpectedly: per the generic finish-reason guidance the finish reason falls back
 to `error`, and since the operation has ended in an error, the span is set to
 `ERROR` and `error.type` records a documented low-cardinality identifier
-(`premature_stream_close` in the reference scenario) alongside the duration.
+alongside the duration.
 
 When the operation fails through an exception, `error.type` records the canonical
-name of the exception raised by the client library: a refused connection reports
-the builtin `ConnectionError`, which `ollama-python` raises in place of the
-underlying `httpx.ConnectError`, a non-2xx status is collapsed by `ollama-python`
-into `ResponseError`, and a mid-stream transport failure reports the transport
-exception raised at that point. The names follow the client library's exception
-hierarchy, so the reference conformance suite pins only the deterministic
-`ResponseError` case and asserts presence for the transport-dependent ones.
+name of the exception raised by the client library. The names follow the client
+library's exception hierarchy; instrumentations SHOULD document the list of errors
+they report.
 
 When the caller closes or disposes of the stream before its final chunk, the
 generation ends in the caller-closed state: per the generic finish-reason guidance
