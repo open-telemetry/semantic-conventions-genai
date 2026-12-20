@@ -2,11 +2,10 @@ name: Watch upstream PR 700 and the stabilization wave
 
 on:
   schedule:
-    - cron: '*/30 * * * *'
+    - cron: '0 */6 * * *'
   workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: watch-upstream-pr-700
@@ -72,8 +71,15 @@ jobs:
           api "repos/$UPSTREAM_REPO/pulls/$UPSTREAM_PR/commits?per_page=100" \
             | jq -r --arg cutoff "$cutoff" '.[] | select(((.commit.committer.date // "") >= $cutoff) and ((.author.login // .commit.author.name) != "kurosiniso")) | "commit:" + .sha + "\tNew commit by " + (.author.login // .commit.author.name) + ": " + (.commit.message | split("\n")[0] | .[0:140])' >> "$events" || true
 
-          # Previously reported ids live in this PR's comments
-          gh pr view "$FORK_PR" --json comments --jq '.comments[].body' > "$reported" || true
+          # Find existing bot comment to update (rolling comment pattern)
+          existing_comment_id=$(gh pr view "$FORK_PR" --json comments --jq '.comments[] | select(.author.login == "github-actions[bot]" and (.body | contains("PR #700 watch"))) | .id' | head -1)
+
+          # Previously reported ids live in the bot comment body
+          if [ -n "$existing_comment_id" ]; then
+            gh api "repos/$GH_REPO/issues/comments/$existing_comment_id" --jq '.body' > "$reported" || true
+          else
+            : > "$reported"
+          fi
 
           # Deduplicate against previously reported ids
           while IFS=$'\t' read -r id desc; do
@@ -87,16 +93,41 @@ jobs:
             exit 0
           fi
 
-          {
-            echo "New activity detected on upstream PR #$UPSTREAM_PR:"
-            echo ""
-            cat "$report"
-            echo ""
-            echo "https://github.com/$UPSTREAM_REPO/pull/$UPSTREAM_PR"
-          } > "$bodyfile"
+          if [ -n "$existing_comment_id" ]; then
+            # Update existing rolling comment
+            {
+              echo "## PR #700 watch"
+              echo ""
+              echo "Last updated: $(date -u +'%Y-%m-%d %H:%M UTC')"
+              echo ""
+              echo "### New activity"
+              echo ""
+              cat "$report"
+              echo ""
+              echo "---"
+              echo "Full history in previous updates. https://github.com/$UPSTREAM_REPO/pull/$UPSTREAM_PR"
+            } > "$bodyfile"
 
-          gh pr comment "$FORK_PR" --body-file "$bodyfile"
-          echo "Posted update to fork PR #$FORK_PR."
+            gh api -X PATCH "repos/$GH_REPO/issues/comments/$existing_comment_id" -f body="$(cat "$bodyfile")" > /dev/null
+            echo "Updated rolling comment $existing_comment_id on fork PR #$FORK_PR."
+          else
+            # Create new rolling comment
+            {
+              echo "## PR #700 watch"
+              echo ""
+              echo "Last updated: $(date -u +'%Y-%m-%d %H:%M UTC')"
+              echo ""
+              echo "### New activity"
+              echo ""
+              cat "$report"
+              echo ""
+              echo "---"
+              echo "https://github.com/$UPSTREAM_REPO/pull/$UPSTREAM_PR"
+            } > "$bodyfile"
+
+            gh pr comment "$FORK_PR" --body-file "$bodyfile"
+            echo "Created rolling comment on fork PR #$FORK_PR."
+          fi
 
   wave:
     runs-on: ubuntu-latest
@@ -111,7 +142,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - name: Detect newly merged stabilization wave PRs
+      - name: Detect stabilization wave PRs affecting Ollama
         run: |
           set -euo pipefail
 
@@ -120,13 +151,25 @@ jobs:
           bodyfile=$(mktemp)
           report=$(mktemp)
 
-          # Previously reported wave ids live in this PR's comments
-          gh pr view "$FORK_PR" --json comments --jq '.comments[].body' > "$reported" || true
+          # Find existing wave bot comment to update
+          existing_comment_id=$(gh pr view "$FORK_PR" --json comments --jq '.comments[] | select(.author.login == "github-actions[bot]" and (.body | contains("Stabilization wave watch"))) | .id' | head -1)
 
-          # PRs labeled "stabilization wave" merged upstream within the lookback
-          query="repo:$UPSTREAM_REPO is:pr is:merged label:\"stabilization wave\" merged:>=$cutoff"
+          if [ -n "$existing_comment_id" ]; then
+            gh api "repos/$GH_REPO/issues/comments/$existing_comment_id" --jq '.body' > "$reported" || true
+          else
+            : > "$reported"
+          fi
+
+          # PRs labeled "stabilization wave" — open or merged within lookback
+          # Also check for PRs that modify files we touch (model/ollama, reference/scenarios/ollama)
+          query="repo:$UPSTREAM_REPO is:pr label:\"stabilization wave\" updated:>=$cutoff"
           items=$(gh api -X GET search/issues -f q="$query" -f per_page=50 2>/dev/null \
-            | jq -r '.items[]? | select(.number != 700) | "wave:\(.number)\tMERGED upstream: #\(.number) \(.title) (merged \(.pull_request.merged_at // "unknown")) - a sync of feat/ollama-v3 with upstream main keeps the Ollama PR current. \(.html_url)"') || true
+            | jq -r '.items[]? | select(.number != 700) | "wave:\(.number)\t\(.state | ascii_upcase): #\(.number) \(.title) — \(.html_url)"') || true
+
+          # Also check for PRs touching Ollama files
+          ollama_query="repo:$UPSTREAM_REPO is:pr updated:>=$cutoff ollama in:title"
+          ollama_items=$(gh api -X GET search/issues -f q="$ollama_query" -f per_page=20 2>/dev/null \
+            | jq -r '.items[]? | select(.number != 700) | "ollama:\(.number)\tOLLAMA-RELEVANT: #\(.number) \(.title) — \(.html_url)"') || true
 
           while IFS=$'\t' read -r id desc; do
             [ -z "$id" ] && continue
@@ -134,16 +177,49 @@ jobs:
             printf -- '- [id:%s] %s\n' "$id" "$desc" >> "$report"
           done <<< "$items"
 
+          while IFS=$'\t' read -r id desc; do
+            [ -z "$id" ] && continue
+            if grep -qF "[id:$id]" "$reported"; then continue; fi
+            printf -- '- [id:%s] %s\n' "$id" "$desc" >> "$report"
+          done <<< "$ollama_items"
+
           if [ ! -s "$report" ]; then
-            echo "No newly merged stabilization wave PRs since $cutoff (after dedup)."
+            echo "No new stabilization wave or Ollama-relevant PRs since $cutoff (after dedup)."
             exit 0
           fi
 
-          {
-            echo "New stabilization wave merges detected upstream:"
-            echo ""
-            cat "$report"
-          } > "$bodyfile"
+          if [ -n "$existing_comment_id" ]; then
+            # Update existing rolling comment
+            {
+              echo "## Stabilization wave watch"
+              echo ""
+              echo "Last updated: $(date -u +'%Y-%m-%d %H:%M UTC')"
+              echo ""
+              echo "### New activity"
+              echo ""
+              cat "$report"
+              echo ""
+              echo "---"
+              echo "Watching for PRs labeled 'stabilization wave' and Ollama-relevant changes."
+            } > "$bodyfile"
 
-          gh pr comment "$FORK_PR" --body-file "$bodyfile"
-          echo "Posted wave update to fork PR #$FORK_PR."
+            gh api -X PATCH "repos/$GH_REPO/issues/comments/$existing_comment_id" -f body="$(cat "$bodyfile")" > /dev/null
+            echo "Updated wave rolling comment $existing_comment_id on fork PR #$FORK_PR."
+          else
+            # Create new rolling comment
+            {
+              echo "## Stabilization wave watch"
+              echo ""
+              echo "Last updated: $(date -u +'%Y-%m-%d %H:%M UTC')"
+              echo ""
+              echo "### New activity"
+              echo ""
+              cat "$report"
+              echo ""
+              echo "---"
+              echo "Watching for PRs labeled 'stabilization wave' and Ollama-relevant changes."
+            } > "$bodyfile"
+
+            gh pr comment "$FORK_PR" --body-file "$bodyfile"
+            echo "Created wave rolling comment on fork PR #$FORK_PR."
+          fi
