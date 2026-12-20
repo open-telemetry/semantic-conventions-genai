@@ -254,30 +254,40 @@ If an unrecognized or invalid value is provided, instrumentations SHOULD default
 
 Instrumentations MAY support user-defined in-process hooks to handle content upload.
 Uploading content and emitting external references SHOULD be explicitly enabled
-independently of the opt-in flags that control recording
-`gen_ai.system_instructions`, `gen_ai.input.messages`, `gen_ai.output.messages`,
-and `gen_ai.tool.definitions` directly on telemetry signals.
+independently of the opt-in flags that control recording unbounded content attributes
+(`gen_ai.system_instructions`, `gen_ai.input.messages`, `gen_ai.output.messages`,
+`gen_ai.tool.definitions`, `gen_ai.tool.call.arguments`, `gen_ai.tool.call.result`,
+`gen_ai.retrieval.query.text`, `gen_ai.retrieval.documents`, `gen_ai.memory.query.text`,
+`gen_ai.memory.records`, and `gen_ai.prompt.variables`) directly on telemetry signals.
 
 If such a hook is supported and explicitly configured, instrumentations SHOULD
 invoke it regardless of the span sampling decision with:
 
-- the [instructions](/model/gen-ai/gen-ai-system-instructions.json), [inputs](/model/gen-ai/gen-ai-input-messages.json),
-  [outputs](/model/gen-ai/gen-ai-output-messages.json), and
-  [tool definitions](/model/gen-ai/gen-ai-tool-definitions.json) objects using the
+- the applicable content payloads for the operation — [instructions](/model/gen-ai/gen-ai-system-instructions.json),
+  [inputs](/model/gen-ai/gen-ai-input-messages.json), [outputs](/model/gen-ai/gen-ai-output-messages.json),
+  [tool definitions](/model/gen-ai/gen-ai-tool-definitions.json),
+  [tool call arguments](/model/gen-ai/gen-ai-tool-call-arguments.json),
+  [tool call results](/model/gen-ai/gen-ai-tool-call-result.json),
+  retrieval query text (`gen_ai.retrieval.query.text`),
+  [retrieved documents](/model/gen-ai/gen-ai-retrieval-documents.json),
+  memory query text (`gen_ai.memory.query.text`),
+  [memory records](/model/gen-ai/gen-ai-memory-records.json), and
+  [prompt variables](/model/gen-ai/gen-ai-prompt-variables.json) — using the
   structures defined in this convention;
 - the span instance
 
-The hook SHOULD receive the same instructions, inputs, outputs, and tool definitions that the
-instrumentation would record in these attributes.
+The hook SHOULD receive the same content payloads that the instrumentation would record in the
+corresponding inline attributes.
 
-The hook implementation SHOULD be able to enrich and modify provided span, instructions,
-message, and tool definition objects.
+The hook implementation SHOULD be able to enrich and modify the provided span and content
+payloads.
 
-If instrumentation is configured to also record `gen_ai.system_instructions`,
-`gen_ai.input.messages`, `gen_ai.output.messages`, and
-`gen_ai.tool.definitions` attributes, it SHOULD do it after calling the hook and
-SHOULD record values that were potentially modified within the hook
-implementation.
+If instrumentation is configured to also record the corresponding inline content attributes
+(`gen_ai.system_instructions`, `gen_ai.input.messages`, `gen_ai.output.messages`,
+`gen_ai.tool.definitions`, `gen_ai.tool.call.arguments`, `gen_ai.tool.call.result`,
+`gen_ai.retrieval.query.text`, `gen_ai.retrieval.documents`, `gen_ai.memory.query.text`,
+`gen_ai.memory.records`, and `gen_ai.prompt.variables`), it SHOULD do so after calling the hook
+and SHOULD record values that were potentially modified within the hook implementation.
 
 The hook API SHOULD be generic. The application or distro is responsible for the hook
 implementation including
@@ -286,10 +296,12 @@ implementation including
 - recording references to the uploaded content on the span,
 - handling content in a different way.
 
-When a hook handles content externally, it SHOULD use
-`gen_ai.system_instructions_ref`, `gen_ai.input.messages_ref`,
-`gen_ai.output.messages_ref`, or `gen_ai.tool.definitions_ref`. This convention
-does not prescribe the URI scheme, object layout, serialization format,
+When a hook handles content externally, it SHOULD use the corresponding reference attribute:
+`gen_ai.system_instructions_ref`, `gen_ai.input.messages_ref`, `gen_ai.output.messages_ref`,
+`gen_ai.tool.definitions_ref`, `gen_ai.tool.call.arguments_ref`, `gen_ai.tool.call.result_ref`,
+`gen_ai.retrieval.query.text_ref`, `gen_ai.retrieval.documents_ref`,
+`gen_ai.memory.query.text_ref`, `gen_ai.memory.records_ref`, or `gen_ai.prompt.variables_ref`.
+This convention does not prescribe the URI scheme, object layout, serialization format,
 retention policy, or access mechanism.
 
 Implementations MAY use content-derived identifiers to deduplicate repeated
@@ -297,10 +309,12 @@ content, such as system instructions or tool definitions.
 
 Application or OpenTelemetry distributions MAY also implement content uploading
 in the telemetry processing pipeline (in-process or via a collector), based on the
-`gen_ai.system_instructions`, `gen_ai.input.messages`, `gen_ai.output.messages`,
-and `gen_ai.tool.definitions` attributes. Given the potential data volume, it is
-RECOMMENDED to tune batching and export settings accordingly in the OpenTelemetry
-SDK pipeline.
+inline content attributes (`gen_ai.system_instructions`, `gen_ai.input.messages`,
+`gen_ai.output.messages`, `gen_ai.tool.definitions`, `gen_ai.tool.call.arguments`,
+`gen_ai.tool.call.result`, `gen_ai.retrieval.query.text`, `gen_ai.retrieval.documents`,
+`gen_ai.memory.query.text`, `gen_ai.memory.records`, and `gen_ai.prompt.variables`).
+Given the potential data volume, it is RECOMMENDED to tune batching and export settings
+accordingly in the OpenTelemetry SDK pipeline.
 
 ##### Content upload configuration
 

@@ -5,6 +5,8 @@ against a mock OpenAI server, with manual OTel spans (no logfire/Agent.instrumen
 """
 
 import os
+from contextlib import contextmanager
+from time import time_ns
 
 from opentelemetry._logs import LogRecord, SeverityNumber
 from opentelemetry.trace import StatusCode
@@ -18,6 +20,70 @@ from reference_shared import (
 MOCK_BASE_URL = os.environ["MOCK_LLM_URL"] + "/v1"
 
 _reference_tracer = reference_tracer()
+
+
+@contextmanager
+def _trace_tool_calls(*, decisions: dict[str | None, tuple[str, bool]] | None = None, capture_content=False):
+    """Trace each SDK dispatch once. Approval state belongs to this resumption only."""
+    from pydantic_ai.toolsets.function import FunctionToolset
+
+    original_call_tool = FunctionToolset.call_tool
+
+    async def _call_tool_with_span(self, name, tool_args, ctx, tool):
+        tool_span_attributes = {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": name,
+            "gen_ai.tool.type": "function",
+        }
+        if ctx.agent is not None and ctx.agent.name:
+            tool_span_attributes["gen_ai.agent.name"] = ctx.agent.name
+        export_call_id = True
+        if decisions is not None:
+            # Match the SDK's executing call to its own approval, even for
+            # parallel calls with identical arguments. A generated id can
+            # select a decision without appearing in exported telemetry.
+            assert ctx.tool_call_approved
+            decision_id, export_call_id = decisions[ctx.tool_call_id]
+            tool_span_attributes["gen_ai.authorization.decision.id"] = decision_id
+        with _reference_tracer.start_as_current_span(
+            f"execute_tool {name}", attributes=tool_span_attributes, record_exception=False
+        ) as tool_span:
+            try:
+                if tool.tool_def.description:
+                    tool_span.set_attribute("gen_ai.tool.description", tool.tool_def.description)
+                if export_call_id and ctx.tool_call_id is not None:
+                    tool_span.set_attribute("gen_ai.tool.call.id", ctx.tool_call_id)
+                if capture_content:
+                    tool_span.set_attribute("gen_ai.tool.call.arguments", tool_args)
+                result = await original_call_tool(self, name, tool_args, ctx, tool)
+                if capture_content:
+                    tool_span.set_attribute("gen_ai.tool.call.result", {"value": result})
+                if decisions is not None:
+                    # Check the actual span, including the absence of withheld ids.
+                    _TOOL_SPAN_RECORDS.append(
+                        {
+                            "attributes": dict(tool_span.attributes or {}),
+                            "trace_id": tool_span.get_span_context().trace_id,
+                            "span_id": tool_span.get_span_context().span_id,
+                            "parent_span_id": tool_span.parent.span_id if tool_span.parent is not None else None,
+                        }
+                    )
+                return result
+            except Exception as e:
+                tool_span.set_status(StatusCode.ERROR, str(e))
+                tool_span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
+                reference_event_logger().emit(
+                    event_name="gen_ai.execute_tool.exception",
+                    severity_number=SeverityNumber.WARN,
+                    exception=e,
+                )
+                raise
+
+    FunctionToolset.call_tool = _call_tool_with_span
+    try:
+        yield
+    finally:
+        FunctionToolset.call_tool = original_call_tool
 
 
 def run_tool_call():
@@ -43,33 +109,7 @@ def run_tool_call():
 
     def get_weather(ctx: RunContext[None], location: str) -> str:
         """Get the current weather for a location."""
-        tool_span_attributes = {
-            "gen_ai.operation.name": "execute_tool",
-            "gen_ai.tool.name": "get_weather",
-            "gen_ai.tool.type": "function",
-        }
-        if ctx.agent is not None and ctx.agent.name:
-            tool_span_attributes["gen_ai.agent.name"] = ctx.agent.name
-        with _reference_tracer.start_as_current_span(
-            "execute_tool get_weather", attributes=tool_span_attributes, record_exception=False
-        ) as tool_span:
-            try:
-                tool_span.set_attribute("gen_ai.tool.description", get_weather.__doc__ or "")
-                if ctx.tool_call_id:
-                    tool_span.set_attribute("gen_ai.tool.call.id", ctx.tool_call_id)
-                tool_span.set_attribute("gen_ai.tool.call.arguments", {"location": location})
-                result = "Sunny, 72°F"
-                tool_span.set_attribute("gen_ai.tool.call.result", {"value": result})
-                return result
-            except Exception as e:
-                tool_span.set_status(StatusCode.ERROR, str(e))
-                tool_span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
-                reference_event_logger().emit(
-                    event_name="gen_ai.execute_tool.exception",
-                    severity_number=SeverityNumber.WARN,
-                    exception=e,
-                )
-                raise
+        return "Sunny, 72°F"
 
     tools = [Tool(get_weather)]
     agent = Agent(model, system_prompt=system_prompt, tools=tools, name="weather_agent")
@@ -91,9 +131,12 @@ def run_tool_call():
         "gen_ai.agent.name": agent_name,
         "gen_ai.agent.invocation.root": True,
     }
-    with _reference_tracer.start_as_current_span(
-        "invoke_agent weather_agent", attributes=agent_span_attributes, record_exception=False
-    ) as agent_span:
+    with (
+        _trace_tool_calls(capture_content=True),
+        _reference_tracer.start_as_current_span(
+            "invoke_agent weather_agent", attributes=agent_span_attributes, record_exception=False
+        ) as agent_span,
+    ):
         try:
             agent_span.set_attribute("gen_ai.request.temperature", request_temperature)
             agent_span.set_attribute("gen_ai.request.top_p", request_top_p)
@@ -195,7 +238,6 @@ def run_tool_call():
 #   batch first ("duplicate ids: [None]"); that rejection is an
 #   artifact of the explicit-None construction, not a framework
 #   limitation on calls whose ids the model omitted.
-_DECISION_BY_CALL_ID: dict[str | None, tuple[str, bool]] = {}
 # Scripted-call marker: build the ToolCallPart without a tool_call_id
 # argument, so the framework generates the runtime id (the "generated"
 # origin above).
@@ -285,11 +327,16 @@ def _assert_invocation_spans(agent_spans_before, first_span, dispatch_spans):
         assert attributes.get("gen_ai.usage.output_tokens") is not None
 
 
-def _emit_decision(decision_id, outcome, tool_call_id, export_call_id):
+def _emit_decision(decision_id, call, approval, export_call_id):
+    from pydantic_ai import ToolApproved, ToolDenied
+
+    assert isinstance(approval, ToolApproved | ToolDenied)
+    tool_call_id = call.tool_call_id
     attributes = {
         "gen_ai.authorization.decision.id": decision_id,
-        "gen_ai.authorization.decision.outcome": outcome,
-        "gen_ai.tool.name": "get_weather",
+        "gen_ai.authorization.decision.outcome": "approved" if isinstance(approval, ToolApproved) else "denied",
+        "gen_ai.tool.name": call.tool_name,
+        # The scenario models a human approval source. The SDK cannot infer the decider type.
         "gen_ai.authorization.decider.type": "human",
     }
     if export_call_id:
@@ -303,6 +350,7 @@ def _emit_decision(decision_id, outcome, tool_call_id, export_call_id):
         # is omitted entirely, never nulled.
         assert "gen_ai.tool.call.id" not in attributes
     record = LogRecord(
+        timestamp=time_ns(),
         event_name="gen_ai.authorization.decision",
         severity_number=SeverityNumber.INFO,
         attributes=attributes,
@@ -402,55 +450,7 @@ def _approval_agent(call_ids, locations=None):
 
     def get_weather(ctx: RunContext[None], location: str) -> str:
         """Get the current weather for a location."""
-        attributes = {
-            "gen_ai.operation.name": "execute_tool",
-            "gen_ai.tool.name": "get_weather",
-            "gen_ai.tool.type": "function",
-            # The tool description is available (it is this function's
-            # docstring, the same source the base case records from), so
-            # the Recommended-if-available attribute is recorded here too.
-            "gen_ai.tool.description": get_weather.__doc__ or "",
-        }
-        if ctx.agent is not None and ctx.agent.name:
-            attributes["gen_ai.agent.name"] = ctx.agent.name
-        assert attributes.get("gen_ai.agent.name") == "weather_agent"
-        # The executing call's own identity selects its decision: the same
-        # runtime tool_call_id the framework used to match the deferred
-        # result to this call — model-supplied, framework-generated, or,
-        # in the explicit-None edge case, None.
-        entry = _DECISION_BY_CALL_ID.get(ctx.tool_call_id)
-        assert entry is not None, f"no decision registered for call id {ctx.tool_call_id!r}"
-        decision_id, export_call_id = entry
-        if export_call_id:
-            # Model/provider-supplied id: exported on the span.
-            assert ctx.tool_call_id is not None
-            attributes["gen_ai.tool.call.id"] = ctx.tool_call_id
-        else:
-            # No call id is exported for this call: the framework
-            # generated one the instrumentation withholds, or the id is
-            # genuinely None (the explicit-None edge case). Either way
-            # the decision id is the only exported join.
-            assert "gen_ai.tool.call.id" not in attributes
-        attributes["gen_ai.authorization.decision.id"] = decision_id
-        with _reference_tracer.start_as_current_span(
-            "execute_tool get_weather", attributes=attributes, record_exception=False
-        ) as tool_span:
-            # Record the attributes the span itself carries, not the input
-            # dictionary handed to the tracer: the exact-join check below
-            # must validate the recorded telemetry, so a decision id that
-            # never reached the span (dropped, or never set on it) fails
-            # the check instead of passing against the intended values.
-            recorded_attributes = dict(tool_span.attributes or {})
-            assert recorded_attributes.get("gen_ai.authorization.decision.id") == decision_id
-            _TOOL_SPAN_RECORDS.append(
-                {
-                    "attributes": recorded_attributes,
-                    "trace_id": tool_span.get_span_context().trace_id,
-                    "span_id": tool_span.get_span_context().span_id,
-                    "parent_span_id": (tool_span.parent.span_id if tool_span.parent is not None else None),
-                }
-            )
-            return "Sunny, 72°F"
+        return "Sunny, 72°F"
 
     return Agent(
         FunctionModel(model_fn),
@@ -468,7 +468,7 @@ def _run_approval_case(
     outcomes / call_id_modes / decision_ids are parallel lists, one entry
     per tool call the model makes. call_id_modes gives each call's id
     origin — "supplied", "generated" or "absent" (see the note above
-    _DECISION_BY_CALL_ID). Denied calls produce no execute_tool span.
+    _UNEXPORTED). Denied calls produce no execute_tool span.
     locations, when given, scripts the calls' location arguments (used to
     exercise distinct calls with identical arguments).
     """
@@ -487,6 +487,7 @@ def _run_approval_case(
     exported_call_ids = [cid if mode == "supplied" else None for cid, mode in zip(call_ids, call_id_modes, strict=True)]
     agent = _approval_agent(call_ids, locations=locations)
     approvals = {}
+    decisions = {}
     tool_records_before = len(_TOOL_SPAN_RECORDS)
     decision_records_before = len(_DECISION_RECORDS)
     agent_spans_before = len(_AGENT_SPAN_RECORDS)
@@ -509,7 +510,8 @@ def _run_approval_case(
     # trace the deferred calls belong to — the same treatment the delayed
     # path below uses when a decision arrives after the span has ended.
     for call, outcome, mode, decision_id in deferred:
-        _DECISION_BY_CALL_ID[call.tool_call_id] = (decision_id, mode == "supplied")
+        if outcome == "approved":
+            decisions[call.tool_call_id] = (decision_id, mode == "supplied")
         if mode == "supplied":
             assert call.tool_call_id is not None
         elif mode == "generated":
@@ -521,8 +523,8 @@ def _run_approval_case(
         approvals[call.tool_call_id] = ToolApproved() if outcome == "approved" else ToolDenied()
     if not decide_after_span_end:
         with trace.use_span(first_span, end_on_exit=False):
-            for call, outcome, mode, decision_id in deferred:
-                _emit_decision(decision_id, outcome, call.tool_call_id, mode == "supplied")
+            for call, _, mode, decision_id in deferred:
+                _emit_decision(decision_id, call, approvals[call.tool_call_id], mode == "supplied")
     message_history = result.all_messages()
     dispatch_span = None
     if resume and not decide_after_span_end:
@@ -532,7 +534,7 @@ def _run_approval_case(
         # invocation.
         dispatch_span = _start_invocation_span(parent_context=trace.set_span_in_context(first_span))
         try:
-            with trace.use_span(dispatch_span, end_on_exit=False):
+            with trace.use_span(dispatch_span, end_on_exit=False), _trace_tool_calls(decisions=decisions):
                 resumed = agent.run_sync(
                     message_history=message_history,
                     deferred_tool_results=DeferredToolResults(approvals=approvals),
@@ -545,12 +547,12 @@ def _run_approval_case(
         # the log event and resumed run use the original trace context.
         token = otel_context.attach(trace.set_span_in_context(first_span))
         try:
-            for call, outcome, mode, decision_id in deferred:
-                _emit_decision(decision_id, outcome, call.tool_call_id, mode == "supplied")
+            for call, _, mode, decision_id in deferred:
+                _emit_decision(decision_id, call, approvals[call.tool_call_id], mode == "supplied")
             if resume:
                 dispatch_span = _start_invocation_span()
                 try:
-                    with trace.use_span(dispatch_span, end_on_exit=False):
+                    with trace.use_span(dispatch_span, end_on_exit=False), _trace_tool_calls(decisions=decisions):
                         resumed = agent.run_sync(
                             message_history=message_history,
                             deferred_tool_results=DeferredToolResults(approvals=approvals),
@@ -630,15 +632,15 @@ def _run_repeated_dispatch_case():
     assert isinstance(result.output, DeferredToolRequests)
     assert len(result.output.approvals) == 1
     call = result.output.approvals[0]
-    _DECISION_BY_CALL_ID[call.tool_call_id] = (decision_id, True)
+    decisions = {call.tool_call_id: (decision_id, True)}
     assert call.tool_call_id == call_id
     # The single decision evaluation is application-side, between
     # invocations; its log event keeps the originating invocation's
     # context.
-    with trace.use_span(first_span, end_on_exit=False):
-        _emit_decision(decision_id, "approved", call.tool_call_id, True)
-    message_history = result.all_messages()
     approvals = {call.tool_call_id: ToolApproved()}
+    with trace.use_span(first_span, end_on_exit=False):
+        _emit_decision(decision_id, call, approvals[call.tool_call_id], True)
+    message_history = result.all_messages()
     # Dispatch the approved call twice from the same history with the
     # same approval: the retry reuses the decision, so this loop must
     # not evaluate or record another decision. Each dispatch is its own
@@ -649,7 +651,7 @@ def _run_repeated_dispatch_case():
         dispatch_span = _start_invocation_span(parent_context=trace.set_span_in_context(first_span))
         dispatch_spans.append(dispatch_span)
         try:
-            with trace.use_span(dispatch_span, end_on_exit=False):
+            with trace.use_span(dispatch_span, end_on_exit=False), _trace_tool_calls(decisions=decisions):
                 dispatched = agent.run_sync(
                     message_history=list(message_history),
                     deferred_tool_results=DeferredToolResults(approvals=approvals),

@@ -17,6 +17,11 @@ scenarios:
           missing_attribute: gen_ai.authorization.decision.id
           operation: execute_tool
         reason: The reference scenario performs no authorization step for tool calls, so no authorization decision id is recorded.
+    events:
+      - gen_ai.execute_tool.exception
+    metrics:
+      - gen_ai.execute_tool.duration
+      - gen_ai.retrieval.duration
     spans:
       - match:
           attributes:
@@ -30,6 +35,8 @@ scenarios:
           attributes:
             gen_ai.operation.name: execute_tool
           type: gen_ai.execute_tool
+        expect:
+          count: 5
       - match:
           attributes:
             gen_ai.operation.name: invoke_workflow
