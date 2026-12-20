@@ -8,6 +8,7 @@ OTel spans and metrics.
 """
 
 import json
+import math
 import os
 import threading
 import traceback
@@ -18,6 +19,7 @@ from urllib.parse import urlsplit
 import httpx
 import ollama
 from opentelemetry._logs import SeverityNumber
+from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 from opentelemetry.sdk.metrics.view import ExplicitBucketHistogramAggregation, View
 from opentelemetry.trace import SpanKind, StatusCode
 from reference_shared import (
@@ -2195,7 +2197,8 @@ def run_chat_streaming_failure():
 def main():
     print("=== Reference Implementation: Ollama ===")
 
-    tp, lp, mp = setup_otel(metric_views=_metric_views())
+    metric_reader = InMemoryMetricReader()
+    tp, lp, mp = setup_otel(metric_views=_metric_views(), metric_readers=(metric_reader,))
     # NO instrument() call - reference implementation only
 
     client = ollama.Client(host=MOCK_BASE_URL)
@@ -2251,6 +2254,38 @@ def main():
     failing_client = ollama.Client(host=UNREACHABLE_BASE_URL)
     for operation in (run_chat, run_embed, run_text_completion):
         _require_failure(operation, failing_client, UNREACHABLE_BASE_URL)
+
+    # Verify the load_duration metric: the mock server returns
+    # load_duration=100000000 ns (0.1 s), and the scenario records the
+    # converted value in seconds. Assert the metric was recorded with
+    # the expected value and attributes, and that error.type is absent.
+    metrics_data = metric_reader.get_metrics_data()
+    load_duration_points = []
+    if metrics_data is not None:
+        for resource in metrics_data.resource_metrics:
+            for scope in resource.scope_metrics:
+                for metric in scope.metrics:
+                    if metric.name == "ollama.client.inference.load_duration":
+                        load_duration_points.extend(metric.data.data_points)
+    assert load_duration_points, "load_duration metric was not recorded"
+    for point in load_duration_points:
+        assert point.count >= 1, f"Expected at least 1 sample, got {point.count}"
+        # Each mock response returns 100000000 ns = 0.1 s
+        expected_sum = point.count * 0.1
+        assert math.isclose(point.sum, expected_sum, abs_tol=1e-9), (
+            f"Expected sum~={expected_sum}, got {point.sum}"
+        )
+        attrs = point.attributes
+        assert attrs.get("gen_ai.provider.name") == "ollama", (
+            f"Expected provider.name=ollama, got {attrs.get('gen_ai.provider.name')}"
+        )
+        assert "gen_ai.operation.name" in attrs, (
+            f"Missing gen_ai.operation.name in {attrs}"
+        )
+        assert "error.type" not in attrs, (
+            f"error.type should not be on load_duration metric: {attrs}"
+        )
+    print(f"load_duration metric verified: {len(load_duration_points)} data point(s)")
 
     flush_and_shutdown(tp, lp, mp)
 
