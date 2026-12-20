@@ -31,6 +31,7 @@ scenarios:
         expect: &no_references
           count: 1
           attributes:
+            gen_ai.request.choice.count: 2
             gen_ai.request.seed: 7
             gen_ai.task.id: {present: true}
             gen_ai.request.reference_task_ids: {present: false}
@@ -50,6 +51,7 @@ scenarios:
         expect:
           count: 1
           attributes:
+            gen_ai.request.choice.count: 2
             gen_ai.request.seed: 7
             gen_ai.task.id: {present: true}
             gen_ai.request.reference_task_ids: {present: true}

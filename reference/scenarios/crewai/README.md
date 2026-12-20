@@ -14,7 +14,8 @@ and is captured as a child span.
 | execute_tool | Yes — CrewAI runs the tool | ✅ Implemented |
 
 The crew runs locally without A2A. Each `Agent.execute_task` invocation
-records its own `Task.id` as `gen_ai.task.id` and the configured LLM seed.
+records its own `Task.id` as `gen_ai.task.id` along with the LLM's configured
+choice count (`n=2`) and seed.
 The travel planner receives the weather report implicitly.
 Only the editor explicitly selects the research and planning tasks in
 `Task.context`, so only its span records both IDs in

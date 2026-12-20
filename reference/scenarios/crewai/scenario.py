@@ -92,6 +92,8 @@ def run_crew():
                 "gen_ai.request.model": self.llm.model,
                 "gen_ai.task.id": str(task.id),
             }
+            if self.llm.n is not None and self.llm.n != 1:
+                attributes["gen_ai.request.choice.count"] = self.llm.n
             if self.llm.seed is not None:
                 attributes["gen_ai.request.seed"] = self.llm.seed
             # CrewAI also passes rendered context for implicit sequential inputs.
