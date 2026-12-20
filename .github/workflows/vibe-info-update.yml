@@ -17,16 +17,17 @@ jobs:
   update:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           ref: vibe-info
           fetch-depth: 0
-          persist-credentials: true
+          persist-credentials: false
 
-      - name: Configure git
+      - name: Configure git with token
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(echo -n "x-access-token:${{ secrets.GITHUB_TOKEN }}" | base64)"
 
       - name: Append work summary to knowledge.md
         run: |
@@ -35,13 +36,6 @@ jobs:
 
 Wave-$(date +%Y%m%d) ($(date -u +"%Y-%m-%d")):
 ${{ github.event.inputs.summary || 'Scheduled knowledge base update' }}
-
-Current repo state:
-- Default branch: main
-- PR branch: feat/ollama-v3
-- Knowledge branch: vibe-info
-- Auto-sync: daily at 03:00 UTC
-- Ollama regen: manual trigger via Actions tab
 EOF
 
       - name: Generate repo report
@@ -50,12 +44,9 @@ EOF
             echo "# Repository Report — $(date -u +'%Y-%m-%d %H:%M UTC')"
             echo ""
             echo "## Branches"
-            gh api repos/kurosiniso/semantic-conventions-genai/branches --jq '.[].name' 2>/dev/null || echo "(cannot fetch)"
+            git branch -r | grep origin | head -10
             echo ""
-            echo "## Open PRs"
-            gh pr list --repo kurosiniso/semantic-conventions-genai --state open 2>/dev/null || echo "(cannot fetch)"
-            echo ""
-            echo "## Active Workflows"
+            echo "## Workflows"
             ls .github/workflows/*.yml 2>/dev/null | head -10
           } > repo-report.md
 

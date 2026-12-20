@@ -2,10 +2,8 @@ name: Auto-sync with upstream
 
 on:
   schedule:
-    # Run daily at 03:00 UTC
     - cron: '0 3 * * *'
   workflow_dispatch:
-    # Allow manual triggering
 
 permissions:
   contents: write
@@ -16,9 +14,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out the fork
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           fetch-depth: 0
+          persist-credentials: false
+
+      - name: Configure git with token
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(echo -n "x-access-token:${{ secrets.GITHUB_TOKEN }}" | base64)"
 
       - name: Add upstream remote
         run: |
@@ -27,8 +32,6 @@ jobs:
 
       - name: Sync main branch
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
           git checkout main
           git merge upstream/main --no-edit --no-gpg-sign || true
           git push origin main
