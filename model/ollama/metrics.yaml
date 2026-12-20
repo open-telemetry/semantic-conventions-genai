@@ -1,4 +1,17 @@
 file_format: definition/2
+attribute_groups:
+  - id: ollama.client.inference.metrics.attributes
+    visibility: internal
+    attributes:
+      - ref: gen_ai.operation.name
+        requirement_level: required
+        examples: ["chat", "embeddings", "text_completion"]
+      - ref: gen_ai.provider.name
+        requirement_level: required
+        examples: ["ollama"]
+      - ref: error.type
+        requirement_level:
+          conditionally_required: If the operation ended in an error.
 
 metrics:
   - name: ollama.client.inference.load_duration
@@ -13,12 +26,4 @@ metrics:
         explicit_bucket_boundaries: [0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10]
         metric_value_type: double
     attributes:
-      - ref: gen_ai.operation.name
-        requirement_level: required
-        examples: ["chat", "embeddings"]
-      - ref: gen_ai.provider.name
-        requirement_level: required
-        examples: ["ollama"]
-      - ref: error.type
-        requirement_level:
-          conditionally_required: If the operation ended in an error.
+      - ref_group: ollama.client.inference.metrics.attributes
