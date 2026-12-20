@@ -1,14 +1,24 @@
 """Reference implementation for LangChain retrieval, planning, tool and workflow (LangGraph) runs."""
 
 import asyncio
+import itertools
+import json
 import os
 import time
+from contextlib import contextmanager
+from pathlib import Path
+from tempfile import mkdtemp
 from typing import TypedDict
+from unittest.mock import patch
 
 from langchain_core.tools import StructuredTool, ToolException, tool
-from opentelemetry._logs import SeverityNumber
+from opentelemetry.logs import SeverityNumber
+from opentelemetry.sdk.logs.export import InMemoryLogRecordExporter, SimpleLogRecordProcessor
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import StatusCode
 from reference_shared import (
+    deserialize_tool_result,
     flush_and_shutdown,
     invocation_scope,
     is_root_invocation,
@@ -19,6 +29,15 @@ from reference_shared import (
 )
 
 MOCK_BASE_URL = os.environ["MOCK_LLM_URL"] + "/v1"
+_UPLOAD_DIR = Path(mkdtemp())
+_upload_counter = itertools.count(1)
+
+
+def _upload_json(name: str, payload: object) -> str:
+    path = _UPLOAD_DIR / f"{next(_upload_counter):03d}_{name}"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    return path.as_uri()
+
 
 AGENT_MODEL = "gpt-4o-mini"
 AGENT_NAME = "weather-agent"
@@ -26,6 +45,12 @@ AGENT_SYSTEM_PROMPT = "You are a helpful weather assistant."
 
 _reference_tracer = reference_tracer()
 _reference_meter = reference_meter()
+_tool_duration = _reference_meter.create_histogram(
+    name="gen_ai.execute_tool.duration",
+    unit="s",
+    description="The duration of a single tool execution.",
+    explicit_bucket_boundaries_advisory=[0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60],
+)
 _retrieval_duration = _reference_meter.create_histogram(
     name="gen_ai.retrieval.duration",
     unit="s",
@@ -160,10 +185,16 @@ def run_retrieval_reference():
         try:
             span.set_attribute("gen_ai.retrieval.top_k", retriever.search_kwargs["k"])
             span.set_attribute("gen_ai.retrieval.query.text", query_text)
-            documents = retriever.invoke(query_text)
             span.set_attribute(
-                "gen_ai.retrieval.documents",
-                [{"id": document.id} for document in documents],
+                "gen_ai.retrieval.query.text_ref",
+                _upload_json("retrieval.query.text.json", query_text),
+            )
+            documents = retriever.invoke(query_text)
+            retrieved_documents = [{"id": document.id} for document in documents]
+            span.set_attribute("gen_ai.retrieval.documents", retrieved_documents)
+            span.set_attribute(
+                "gen_ai.retrieval.documents_ref",
+                _upload_json("retrieval.documents.json", retrieved_documents),
             )
             print(f"    -> {documents[0].page_content[:60]}")
         except Exception as e:
@@ -222,6 +253,40 @@ def _get_forecast(location: str) -> str:
 get_forecast = StructuredTool.from_function(_get_forecast, name="get_forecast", handle_tool_error=True)
 
 
+@contextmanager
+def _tool_span(lc_tool, *, agent_name=None):
+    metric_attributes = {"gen_ai.tool.name": lc_tool.name, "gen_ai.tool.type": "function"}
+    if agent_name:
+        metric_attributes["gen_ai.agent.name"] = agent_name
+    start_time = time.time_ns()
+    start = time.perf_counter_ns()
+    with _reference_tracer.start_as_current_span(
+        f"execute_tool {lc_tool.name}",
+        attributes={"gen_ai.operation.name": "execute_tool", **metric_attributes},
+        start_time=start_time,
+        record_exception=False,
+        end_on_exit=False,
+    ) as span:
+        try:
+            span.set_attribute("gen_ai.tool.description", lc_tool.description)
+            yield span, metric_attributes
+        except Exception as exc:
+            error_type = f"{type(exc).__module__}.{type(exc).__qualname__}"
+            metric_attributes["error.type"] = error_type
+            span.set_attribute("error.type", error_type)
+            span.set_status(StatusCode.ERROR, str(exc))
+            reference_event_logger().emit(
+                event_name="gen_ai.execute_tool.exception",
+                severity_number=SeverityNumber.WARN,
+                exception=exc,
+            )
+            raise
+        finally:
+            elapsed = time.perf_counter_ns() - start
+            span.end(end_time=start_time + elapsed)
+            _tool_duration.record(elapsed / 1_000_000_000, metric_attributes)
+
+
 def run_execute_tool_reference(lc_tool):
     """Scenario: tool execution via LangChain's tool runner.
 
@@ -250,38 +315,29 @@ def run_execute_tool_reference(lc_tool):
         return
 
     tool_call = response.tool_calls[0]
-    tool_span_attributes = {
-        "gen_ai.operation.name": "execute_tool",
-        "gen_ai.tool.name": lc_tool.name,
-        "gen_ai.tool.description": lc_tool.description,
-        "gen_ai.tool.type": "function",
-    }
-    with _reference_tracer.start_as_current_span(
-        f"execute_tool {lc_tool.name}", attributes=tool_span_attributes, record_exception=False
-    ) as tool_span:
-        try:
-            tool_span.set_attribute("gen_ai.tool.call.id", tool_call["id"])
-            tool_span.set_attribute("gen_ai.tool.call.arguments", tool_call["args"])
-            tool_message = lc_tool.invoke(tool_call)
-            # TODO: Determine how to represent this string result in the object-only schema.
-            tool_span.set_attribute("gen_ai.tool.call.result", tool_message.content)
-            if tool_message.status == "error":
-                # ToolMessage has no error code.
-                tool_span.set_attribute("error.type", "_OTHER")
-                tool_span.set_status(StatusCode.ERROR)
-        except Exception as e:
-            tool_span.set_status(StatusCode.ERROR, str(e))
-            tool_span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
-            reference_event_logger().emit(
-                event_name="gen_ai.execute_tool.exception",
-                severity_number=SeverityNumber.WARN,
-                exception=e,
-            )
-            raise
+    with _tool_span(lc_tool) as (tool_span, metric_attributes):
+        tool_span.set_attribute("gen_ai.tool.call.id", tool_call["id"])
+        tool_span.set_attribute("gen_ai.tool.call.arguments", tool_call["args"])
+        tool_span.set_attribute(
+            "gen_ai.tool.call.arguments_ref",
+            _upload_json(f"{tool_call['id']}_tool.call.arguments.json", tool_call["args"]),
+        )
+        tool_message = lc_tool.invoke(tool_call)
+        tool_result = {"value": deserialize_tool_result(tool_message.content)}
+        tool_span.set_attribute("gen_ai.tool.call.result", tool_result)
+        tool_span.set_attribute(
+            "gen_ai.tool.call.result_ref",
+            _upload_json(f"{tool_call['id']}_tool.call.result.json", tool_result),
+        )
+        if tool_message.status == "error":
+            # ToolMessage has no error code.
+            metric_attributes["error.type"] = "_OTHER"
+            tool_span.set_attribute("error.type", "_OTHER")
+            tool_span.set_status(StatusCode.ERROR)
     print(f"    -> status={tool_message.status}: {tool_message.content[:60]}")
 
 
-def run_command_execution_reference():
+def run_command_execution_reference(*, execution_policy=None):
     """Shell command execution via LangChain's `ShellToolMiddleware."""
     print("  [execute_tool] shell command execution via ShellToolMiddleware (reference implementation)")
     from typing import Annotated, Literal
@@ -299,43 +355,32 @@ def run_command_execution_reference():
         command: Literal["ls -1a"] = Field(description="The shell command to execute.")
         restart: Annotated[bool | None, SkipJsonSchema()] = None
 
-    middleware = ShellToolMiddleware()
+    middleware = ShellToolMiddleware(execution_policy=execution_policy)
     shell_tool = middleware.tools[0]
     shell_tool.args_schema = _AllowedShellInput
     run_shell = shell_tool.func
 
     def traced_shell(*, runtime, command=None, restart=False):
-        tool_span_attributes = {
-            "gen_ai.operation.name": "execute_tool",
-            "gen_ai.tool.name": shell_tool.name,
-            "gen_ai.tool.type": "function",
-        }
-        with _reference_tracer.start_as_current_span(
-            f"execute_tool {shell_tool.name}", attributes=tool_span_attributes, record_exception=False
-        ) as tool_span:
-            try:
-                tool_span.set_attribute("gen_ai.tool.description", shell_tool.description)
-                tool_span.set_attribute("gen_ai.tool.call.id", runtime.tool_call_id)
-                tool_span.set_attribute("gen_ai.tool.call.arguments", {"command": command})
-                tool_message = run_shell(runtime=runtime, command=command, restart=restart)
-                # `direct`: the middleware reports the status the command exited
-                # with on the artifact of the tool message it builds. It is None
-                # when the command timed out and was killed before exiting.
-                exit_code = tool_message.artifact.get("exit_code")
-                if exit_code is not None:
-                    tool_span.set_attribute("process.exit.code", exit_code)
-                # TODO: Determine how to represent this string result in the object-only schema.
-                tool_span.set_attribute("gen_ai.tool.call.result", tool_message.content)
-                return tool_message
-            except Exception as e:
-                tool_span.set_status(StatusCode.ERROR, str(e))
-                tool_span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
-                reference_event_logger().emit(
-                    event_name="gen_ai.execute_tool.exception",
-                    severity_number=SeverityNumber.WARN,
-                    exception=e,
-                )
-                raise
+        agent_name = runtime.config.get("metadata", {}).get("lc_agent_name")
+        with _tool_span(shell_tool, agent_name=agent_name) as (tool_span, metric_attributes):
+            tool_span.set_attribute("gen_ai.tool.call.id", runtime.tool_call_id)
+            tool_span.set_attribute("gen_ai.tool.call.arguments", {"command": command})
+            tool_message = run_shell(runtime=runtime, command=command, restart=restart)
+            # The middleware reports no exit code when a timeout kills the command.
+            exit_code = tool_message.artifact.get("exit_code")
+            if exit_code is not None:
+                tool_span.set_attribute("process.exit.code", exit_code)
+            result = deserialize_tool_result(tool_message.content)
+            tool_span.set_attribute("gen_ai.tool.call.result", {"value": result})
+            if tool_message.status == "error":
+                if tool_message.artifact.get("timed_out"):
+                    error_type = "timeout"
+                else:
+                    error_type = str(exit_code) if exit_code else "_OTHER"
+                metric_attributes["error.type"] = error_type
+                tool_span.set_attribute("error.type", error_type)
+                tool_span.set_status(StatusCode.ERROR)
+            return tool_message
 
     shell_tool.func = traced_shell
 
@@ -401,15 +446,61 @@ async def run_workflow_reference():
         print(f"    -> {final_output[:60]}")
 
 
+def _run_and_check_tools(tp, lp):
+    from langchain.agents.middleware import HostExecutionPolicy
+
+    span_exporter = InMemorySpanExporter()
+    tp.add_span_processor(SimpleSpanProcessor(span_exporter))
+    log_exporter = InMemoryLogRecordExporter()
+    lp.add_log_record_processor(SimpleLogRecordProcessor(log_exporter))
+    with patch.object(_tool_duration, "record", wraps=_tool_duration.record) as durations:
+        run_execute_tool_reference(get_weather)
+        run_execute_tool_reference(get_forecast)
+        # Run the same tool with LangChain error handling disabled.
+        try:
+            run_execute_tool_reference(get_forecast.model_copy(update={"handle_tool_error": False}))
+        except ToolException:
+            pass
+        else:
+            raise AssertionError("Expected get_forecast to raise ToolException")
+        run_command_execution_reference()
+        # Expire the command immediately without relying on a slow shell command.
+        run_command_execution_reference(execution_policy=HostExecutionPolicy(command_timeout=0.0))
+
+    tool_spans = [
+        span
+        for span in span_exporter.get_finished_spans()
+        if span.attributes.get("gen_ai.operation.name") == "execute_tool"
+    ]
+    metric_keys = ("gen_ai.tool.name", "gen_ai.tool.type", "gen_ai.agent.name", "error.type")
+    for span, measurement in zip(tool_spans, durations.call_args_list, strict=True):
+        duration, attributes = measurement.args
+        assert duration == (span.end_time - span.start_time) / 1_000_000_000
+        assert attributes == {key: span.attributes[key] for key in metric_keys if key in span.attributes}
+
+    weather, handled, raised, shell, timed_out = tool_spans
+    assert "error.type" not in weather.attributes and "error.type" not in shell.attributes
+    assert shell.attributes["gen_ai.agent.name"] == "shell-agent"
+    assert timed_out.status.status_code == StatusCode.ERROR
+    assert timed_out.attributes["error.type"] == "timeout"
+    assert "process.exit.code" not in timed_out.attributes
+    assert handled.status.status_code == raised.status.status_code == StatusCode.ERROR
+    assert handled.attributes["error.type"] == "_OTHER"
+    assert raised.attributes["error.type"] == f"{ToolException.__module__}.{ToolException.__qualname__}"
+    (record,) = log_exporter.get_finished_logs()
+    log = record.log_record
+    assert log.event_name == "gen_ai.execute_tool.exception"
+    assert log.severity_number == SeverityNumber.WARN
+    assert log.trace_id == raised.context.trace_id and log.span_id == raised.context.span_id
+
+
 def main():
     print("=== Reference Implementation: LangChain Reference ===")
 
     tp, lp, mp = setup_otel()
     run_retrieval_reference()
     run_plan_and_execute_reference()
-    run_execute_tool_reference(get_weather)
-    run_execute_tool_reference(get_forecast)
-    run_command_execution_reference()
+    _run_and_check_tools(tp, lp)
     asyncio.run(run_workflow_reference())
 
     flush_and_shutdown(tp, lp, mp)

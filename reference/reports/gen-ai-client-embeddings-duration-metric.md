@@ -1,6 +1,6 @@
 # Client Embeddings Duration Metric
 
-> **[Semantic Convention](../../docs/gen-ai/client-embeddings.md#metric-gen_aiclientembeddingsduration)**
+> **[Semantic Convention](../../docs/gen-ai/registry/metrics/gen_ai.client.embeddings.duration.md)**
 
 ## Required
 

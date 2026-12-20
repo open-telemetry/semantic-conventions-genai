@@ -5,6 +5,10 @@ which call tools and plan. It delegates the actual model call to the underlying
 LLM client, so it does **not** own inference — that belongs to the LLM library
 and is captured as a child span.
 
+Tool spans wrap `Tool.run`, which CrewAI calls for native function calls in
+both crew and standalone agent runs, rather than instrumenting application
+callbacks.
+
 | Operation | Should be instrumented here | Status |
 | --- | --- | --- |
 | inference (`chat`) | No — delegates to the LLM client | ✅ Correctly not emitted |
@@ -22,8 +26,8 @@ Only the editor explicitly selects the research and planning tasks in
 `gen_ai.request.reference_task_ids`. The workflow and the text-only
 `Agent.kickoff` call record neither task attribute.
 
-The tool execution error handlers record a correlated
-`gen_ai.execute_tool.exception` WARN log. This scenario does not exercise those paths.
+The tool execution error handler records a correlated
+`gen_ai.execute_tool.exception` WARN log. This scenario does not exercise that path.
 
 The internal agent invocation error handler records a correlated
 `gen_ai.invoke_agent.exception` WARN log. This scenario does not exercise that path.

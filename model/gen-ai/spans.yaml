@@ -204,6 +204,8 @@ attribute_groups:
           conditionally_required: When `gen_ai.prompt.name` is set and a version is available.
       - ref: gen_ai.prompt.variables
         requirement_level: opt_in
+      - ref: gen_ai.prompt.variables_ref
+        requirement_level: opt_in
       - ref: gen_ai.conversation.id
         requirement_level:
           conditionally_required: If and only if the instrumented library has one readily available, or the user application provides one through OpenTelemetry context or library-specific mechanisms.
@@ -213,7 +215,6 @@ attribute_groups:
 
 spans:
   - type: gen_ai.client.inference
-    requirement_level: recommended
     kind: client
     name:
       templates:
@@ -229,6 +230,12 @@ spans:
       automatic retries, until the response is fully received or the operation fails
       or is cancelled.
 
+      For streaming responses, the span ends when the stream completes, fails, or is
+      closed by the caller. Instrumentation SHOULD set the `gen_ai.usage.*` attributes
+      from the token usage the provider reported before then, including usage reported
+      after the last output chunk. If the stream ends early, these counts can be lower
+      than the tokens actually used.
+
       One client call may involve multiple inference operations. The model provider,
       when instrumented, may record them as nested client inference spans or other
       spans describing its internal processing.
@@ -236,6 +243,9 @@ spans:
       Telemetry consumers should group inference spans by [`service.name`](https://opentelemetry.io/docs/specs/semconv/registry/entities/service/)
       when counting operations or tokens.
     stability: development
+    annotations:
+      markdown:
+        operation: gen_ai.client.inference
     attributes:
       - ref_group: attributes.gen_ai.common
       - ref_group: attributes.gen_ai.address_and_port
@@ -257,7 +267,6 @@ spans:
         sampling_relevant: true
 
   - type: gen_ai.realtime_inference.client
-    requirement_level: recommended
     kind: client
     name:
       templates:
@@ -294,6 +303,9 @@ spans:
 
       The `gen_ai.operation.name` SHOULD be `realtime_inference`.
     stability: development
+    annotations:
+      markdown:
+        operation: gen_ai.client.realtime_inference
     attributes:
       - ref_group: attributes.gen_ai.common
       - ref_group: attributes.gen_ai.address_and_port
@@ -301,8 +313,7 @@ spans:
       - ref_group: attributes.gen_ai.usage.breakdown
       - ref_group: attributes.gen_ai.error
       - ref_group: attributes.gen_ai.realtime_session
-      - ref: gen_ai.system_instructions
-        requirement_level: opt_in
+      - ref_group: attributes.gen_ai.content
       - ref: gen_ai.input.messages
         requirement_level: opt_in
         note: >
@@ -334,6 +345,20 @@ spans:
           section for more details.
       - ref: gen_ai.request.max_tokens
         requirement_level: recommended
+      - ref: gen_ai.request.temperature
+        requirement_level: recommended
+      - ref: gen_ai.request.top_p
+        requirement_level: recommended
+      - ref: gen_ai.request.top_k
+        requirement_level:
+          conditionally_required: If applicable.
+      - ref: gen_ai.request.frequency_penalty
+        requirement_level: recommended
+      - ref: gen_ai.request.presence_penalty
+        requirement_level: recommended
+      - ref: gen_ai.request.seed
+        requirement_level:
+          conditionally_required: If applicable and if the request includes a seed.
       - ref: gen_ai.request.reasoning.level
         requirement_level:
           recommended: When applicable.
@@ -367,7 +392,6 @@ spans:
         sampling_relevant: true
 
   - type: gen_ai.user_speech.internal
-    requirement_level: opt_in
     kind: internal
     name:
       templates:
@@ -392,6 +416,11 @@ spans:
 
       The `gen_ai.operation.name` SHOULD be `user_speech`.
     stability: development
+    annotations:
+      advisory:
+        opt_in: true
+      markdown:
+        operation: gen_ai.client.realtime_inference
     attributes:
       - ref_group: attributes.gen_ai.error
       - ref_group: attributes.gen_ai.realtime_session
@@ -404,7 +433,6 @@ spans:
         sampling_relevant: true
 
   - type: gen_ai.client.embeddings
-    requirement_level: recommended
     kind: client
     name:
       templates:
@@ -418,6 +446,9 @@ spans:
       automatic retries, until the response is fully received or the operation fails
       or is cancelled.
     stability: development
+    annotations:
+      markdown:
+        operation: gen_ai.client.embeddings
     attributes:
       - ref_group: attributes.gen_ai.embeddings
       - ref_group: attributes.gen_ai.address_and_port
@@ -449,7 +480,6 @@ spans:
         requirement_level: recommended
 
   - type: gen_ai.retrieval.client
-    requirement_level: recommended
     kind: client
     name:
       note: |
@@ -461,6 +491,9 @@ spans:
     note: |
       The `gen_ai.operation.name` SHOULD be `retrieval`.
     stability: development
+    annotations:
+      markdown:
+        operation: gen_ai.retrieval
     # Hosted retrieval and search APIs are not GenAI-specific, see
     # https://github.com/open-telemetry/semantic-conventions-genai/issues/637 and
     # https://github.com/open-telemetry/semantic-conventions/issues/1869
@@ -488,7 +521,6 @@ spans:
           conditionally_required: When applicable.
 
   - type: gen_ai.retrieval
-    requirement_level: recommended
     kind: internal
     name:
       templates:
@@ -501,6 +533,9 @@ spans:
       automatic retries, until the response is fully received or the operation fails
       or is cancelled.
     stability: development
+    annotations:
+      markdown:
+        operation: gen_ai.retrieval
     entity_associations:
       - "gen_ai.main_agent"
     attributes:
@@ -510,9 +545,13 @@ spans:
         sampling_relevant: true
       - ref: gen_ai.retrieval.query.text
         requirement_level: opt_in
+      - ref: gen_ai.retrieval.query.text_ref
+        requirement_level: opt_in
       - ref: gen_ai.retrieval.top_k
         requirement_level: recommended
       - ref: gen_ai.retrieval.documents
+        requirement_level: opt_in
+      - ref: gen_ai.retrieval.documents_ref
         requirement_level: opt_in
 
   - type: gen_ai.fetch_response.client
@@ -537,6 +576,9 @@ spans:
       token usage metrics for this operation.
 
     stability: development
+    annotations:
+      markdown:
+        operation: gen_ai.client.fetch_response
     attributes:
       - ref_group: attributes.gen_ai.address_and_port
       - ref_group: attributes.gen_ai.error
@@ -578,6 +620,12 @@ spans:
       - ref: gen_ai.tool.definitions
         requirement_level: opt_in
         brief: The list of tool definitions supplied to the model request that generated the fetched response.
+      - ref: gen_ai.system_instructions_ref
+        requirement_level: opt_in
+      - ref: gen_ai.output.messages_ref
+        requirement_level: opt_in
+      - ref: gen_ai.tool.definitions_ref
+        requirement_level: opt_in
       - ref: gen_ai.response.model
         requirement_level: recommended
       - ref: gen_ai.response.status
@@ -611,7 +659,6 @@ spans:
           recommended: When available and non-zero.
 
   - type: gen_ai.memory.client
-    requirement_level: recommended
     kind: client
     name:
       templates:
@@ -638,6 +685,9 @@ spans:
       For `delete_memory`, lack of `gen_ai.memory.record.id` may indicate that
       the operation intends to delete all memory records in the specified store.
     stability: development
+    annotations:
+      markdown:
+        operation: gen_ai.client.memory
     attributes:
       - ref: gen_ai.operation.name
         requirement_level: required
@@ -657,11 +707,14 @@ spans:
           recommended: If the operation involves memory records and the count is available.
       - ref: gen_ai.memory.query.text
         requirement_level: opt_in
+      - ref: gen_ai.memory.query.text_ref
+        requirement_level: opt_in
       - ref: gen_ai.memory.records
+        requirement_level: opt_in
+      - ref: gen_ai.memory.records_ref
         requirement_level: opt_in
 
   - type: gen_ai.create_agent.client
-    requirement_level: recommended
     kind: client
     name:
       templates:
@@ -679,6 +732,9 @@ spans:
 
       The `gen_ai.operation.name` SHOULD be `create_agent`.
     stability: development
+    annotations:
+      markdown:
+        operation: gen_ai.client.create_agent
     attributes:
       - ref_group: attributes.gen_ai.common
       - ref_group: attributes.gen_ai.address_and_port
@@ -716,10 +772,11 @@ spans:
       - ref: gen_ai.system_instructions
         requirement_level: opt_in
         note: ""  # note is not needed here
+      - ref: gen_ai.system_instructions_ref
+        requirement_level: opt_in
 
 
   - type: gen_ai.client.invoke_agent
-    requirement_level: recommended
     kind: client
     name:
       templates:
@@ -751,6 +808,9 @@ spans:
       For local agent invocations, refer to the
       `gen_ai.invoke_agent.internal` span.
     stability: development
+    annotations:
+      markdown:
+        operation: gen_ai.client.invoke_agent
     attributes:
       - ref_group: attributes.gen_ai.invoke_agent.common
       - ref_group: attributes.gen_ai.invoked_agent
@@ -795,7 +855,6 @@ spans:
           conditionally_required: When available.
 
   - type: gen_ai.invoke_agent.internal
-    requirement_level: recommended
     kind: internal
     name:
       templates:
@@ -844,6 +903,9 @@ spans:
       application SHOULD be reported even when nested, for example a sub-graph invoked as a node
       of another graph.
     stability: development
+    annotations:
+      markdown:
+        operation: gen_ai.invoke_agent
     entity_associations:
       - "gen_ai.main_agent"
     attributes:
@@ -927,7 +989,6 @@ spans:
           recommended: When `gen_ai.operation.name` is `invoke_agent`.
 
   - type: gen_ai.execute_tool
-    requirement_level: recommended
     kind: internal
     name:
       templates:
@@ -945,7 +1006,7 @@ spans:
       GenAI instrumentations that can instrument tool execution calls SHOULD do so,
       unless another instrumentation can reliably cover all supported tool types.
       MCP tool executions may also be traced by the
-      [corresponding MCP instrumentation](/docs/gen-ai/mcp.md#client).
+      [corresponding MCP instrumentation](/docs/mcp/README.md#client).
 
       Tools are often executed directly by application code. Application developers
       are encouraged to follow this semantic convention for tools invoked by their
@@ -960,6 +1021,9 @@ spans:
       [Agent Skills](/docs/gen-ai/execute-tool.md#agent-skills), and
       [command execution](/docs/gen-ai/execute-tool.md#command-execution-span).
     stability: development
+    annotations:
+      markdown:
+        operation: gen_ai.execute_tool
     entity_associations:
       - "gen_ai.main_agent"
     attributes:
@@ -988,11 +1052,14 @@ spans:
           conditionally_required: If available.
       - ref: gen_ai.tool.call.arguments
         requirement_level: opt_in
+      - ref: gen_ai.tool.call.arguments_ref
+        requirement_level: opt_in
       - ref: gen_ai.tool.call.result
+        requirement_level: opt_in
+      - ref: gen_ai.tool.call.result_ref
         requirement_level: opt_in
 
   - type: gen_ai.plan.internal
-    requirement_level: recommended
     kind: internal
     name:
       templates:
@@ -1018,6 +1085,9 @@ spans:
       NOT be reported when the instrumentation cannot distinguish planning from generic
       reasoning or normal inference.
     stability: development
+    annotations:
+      markdown:
+        operation: gen_ai.plan
     entity_associations:
       - "gen_ai.main_agent"
     attributes:
@@ -1039,7 +1109,7 @@ span_refinements:
     ref: gen_ai.client.inference
     brief: >
       Semantic Conventions for [OpenAI](https://openai.com/) client spans extend
-      and override the semantic conventions for [Gen AI Spans](gen-ai-spans.md).
+      and override the semantic conventions for [Client Inference](/docs/gen-ai/client-inference.md).
     note: |
       `gen_ai.provider.name` MUST be set to `"openai"` and SHOULD be provided **at span creation time**.
     stability: development
@@ -1075,7 +1145,7 @@ span_refinements:
     ref: gen_ai.fetch_response.client
     brief: >
       Semantic Conventions for the [OpenAI](https://openai.com/) [Get a model response](https://platform.openai.com/docs/api-reference/responses/get)
-      operation extend and override the semantic conventions for [Gen AI Spans](gen-ai-spans.md).
+      operation extend and override the semantic conventions for [Client Fetch Response](/docs/gen-ai/client-fetch-response.md).
     note: |
       Describes the [OpenAI Get a model response](https://platform.openai.com/docs/api-reference/responses/get)
       operation, which fetches a stored response from the Responses API by its identifier. No
@@ -1129,7 +1199,7 @@ span_refinements:
     ref: gen_ai.client.inference
     brief: >
       Semantic Conventions for [Azure AI Inference](https://learn.microsoft.com/rest/api/microsoft-foundry/modelinference/)
-      client spans extend and override the semantic conventions for [Gen AI Spans](gen-ai-spans.md).
+      client spans extend and override the semantic conventions for [Client Inference](/docs/gen-ai/client-inference.md).
     note: |
       `gen_ai.provider.name` MUST be set to `"azure.ai.inference"` and SHOULD be provided **at span creation time**.
     stability: development
@@ -1158,7 +1228,7 @@ span_refinements:
     ref: gen_ai.client.inference
     brief: >
       Semantic Conventions for [Anthropic](https://www.anthropic.com/) client spans extend
-      and override the semantic conventions for [Gen AI Spans](gen-ai-spans.md).
+      and override the semantic conventions for [Client Inference](/docs/gen-ai/client-inference.md).
     note: |
       `gen_ai.provider.name` MUST be set to `"anthropic"` and SHOULD be provided **at span creation time**.
     stability: development
@@ -1175,24 +1245,29 @@ span_refinements:
       - ref: gen_ai.usage.input_tokens
         note: |
           Anthropic `input_tokens` excludes cached tokens. Compute:
-          `gen_ai.usage.input_tokens = input_tokens + cache_read_input_tokens + cache_write_input_tokens`
+          `gen_ai.usage.input_tokens = input_tokens + cache_read_input_tokens + cache_creation_input_tokens`
 
           The same tokens can be reported on multiple types of spans. See
           [how to aggregate token usage](/docs/README.md#how-to-aggregate-token-usage).
       - ref: gen_ai.usage.cache_read.input_tokens
         note: >
+          Corresponds to `usage.cache_read_input_tokens` in the model response.
           Anthropic reports this separately from `input_tokens`.
           This value MUST be added to the Anthropic `input_tokens` to compute `gen_ai.usage.input_tokens`.
       - ref: gen_ai.usage.cache_write.input_tokens
         note: >
+          Corresponds to `usage.cache_creation_input_tokens` in the model response.
           Anthropic reports this separately from `input_tokens`.
           This value MUST be added to the Anthropic `input_tokens` to compute `gen_ai.usage.input_tokens`.
+      - ref: gen_ai.usage.reasoning.output_tokens
+        note: >
+          Corresponds to `usage.output_tokens_details.thinking_tokens` in the model response.
 
   - id: aws.bedrock.gen_ai.client.inference
     ref: gen_ai.client.inference
     brief: >
       Semantic Conventions for [AWS Bedrock](https://aws.amazon.com/bedrock/) client spans extend
-      and override the semantic conventions for [Gen AI Spans](gen-ai-spans.md).
+      and override the semantic conventions for [Client Inference](/docs/gen-ai/client-inference.md).
     note: |
       `gen_ai.provider.name` MUST be set to `"aws.bedrock"` and SHOULD be provided **at span creation time**.
     stability: development

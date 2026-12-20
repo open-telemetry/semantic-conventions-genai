@@ -1,6 +1,6 @@
 # Invoke Agent Internal Span
 
-> **[Semantic Convention](../../docs/gen-ai/gen-ai-agent-spans.md#invoke-agent-internal-span)**
+> **[Semantic Convention](../../docs/gen-ai/registry/spans/gen_ai.invoke_agent.internal.md)**
 
 ## Required
 

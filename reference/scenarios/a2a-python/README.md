@@ -1,7 +1,10 @@
 # a2a-python
 
-The A2A Python SDK sends and handles Agent2Agent requests. The scenario
-uses the task ID returned by `SendMessage` to call `GetTask` in a separate
+The A2A Python SDK sends requests to remote agents and serves agent requests.
+Client spans wrap the SDK operation and stream consumption, excluding client
+creation, context entry, and cleanup.
+
+The scenario uses the task ID returned by `SendMessage` to call `GetTask` in a separate
 trace. Both operations record the same `gen_ai.task.id`.
 
 The client and server record `Message.referenceTaskIds` on `SendMessage`
@@ -14,6 +17,8 @@ though the response contains only a `TASK_NOT_FOUND` error.
 
 | Operation | Should be instrumented here | Status |
 | --- | --- | --- |
-| A2A client | Yes — send, stream and poll | ✅ Implemented |
-| A2A server | Yes — standalone or on the HTTP server span | ✅ Implemented |
-| invoke_agent | No — owned by the agent framework | ➖ Not instrumentable |
+| SendMessage | Yes, sends a message to an agent | Implemented |
+| SendStreamingMessage | Yes, streams an agent response | Implemented |
+| GetTask | Yes, retrieves an agent task | Implemented |
+| Server request handling | Yes, handles A2A requests | Implemented with standalone and enriched HTTP server spans |
+| invoke_agent | No, owned by the agent framework | Not instrumentable |
