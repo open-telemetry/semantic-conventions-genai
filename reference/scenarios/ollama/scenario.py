@@ -2278,8 +2278,9 @@ def main():
 
     # Verify the load_duration metric: the mock server returns
     # load_duration=100000000 ns (0.1 s), and the scenario records the
-    # converted value in seconds. Assert the metric was recorded with
-    # the expected value and attributes, and that error.type is absent.
+    # converted value in seconds. Assert the metric was recorded for all
+    # three operations (chat, embeddings, text_completion) with the expected
+    # value and attributes, and that error.type is absent.
     metrics_data = metric_reader.get_metrics_data()
     load_duration_points = []
     if metrics_data is not None:
@@ -2289,18 +2290,32 @@ def main():
                     if metric.name == "ollama.client.inference.load_duration":
                         load_duration_points.extend(metric.data.data_points)
     assert load_duration_points, "load_duration metric was not recorded"
+
+    # Group data points by operation name and verify all three operations
+    # are represented.
+    operations_seen = set()
     for point in load_duration_points:
-        assert point.count >= 1, f"Expected at least 1 sample, got {point.count}"
+        attrs = point.attributes
+        op_name = attrs.get("gen_ai.operation.name")
+        assert op_name is not None, f"Missing gen_ai.operation.name in {attrs}"
+        operations_seen.add(op_name)
+
+        assert point.count >= 1, f"Expected at least 1 sample for {op_name}, got {point.count}"
         # Each mock response returns 100000000 ns = 0.1 s
         expected_sum = point.count * 0.1
         assert math.isclose(point.sum, expected_sum, abs_tol=1e-9), f"Expected sum~={expected_sum}, got {point.sum}"
-        attrs = point.attributes
         assert attrs.get("gen_ai.provider.name") == "ollama", (
             f"Expected provider.name=ollama, got {attrs.get('gen_ai.provider.name')}"
         )
-        assert "gen_ai.operation.name" in attrs, f"Missing gen_ai.operation.name in {attrs}"
         assert "error.type" not in attrs, f"error.type should not be on load_duration metric: {attrs}"
-    print(f"load_duration metric verified: {len(load_duration_points)} data point(s)")
+
+    expected_operations = {"chat", "embeddings", "text_completion"}
+    assert expected_operations.issubset(operations_seen), (
+        f"Expected operations {expected_operations}, got {operations_seen}"
+    )
+    print(
+        f"load_duration metric verified: {len(load_duration_points)} data point(s) across operations {sorted(operations_seen)}"
+    )
 
     flush_and_shutdown(tp, lp, mp)
 
