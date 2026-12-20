@@ -3,7 +3,14 @@
 
 # Ollama registry
 
+- [Metrics](#metrics)
 - [Attributes](#attributes)
+
+## Metrics
+
+| Metric | Stability | Description |
+| --- | --- | --- |
+| [`ollama.client.inference.load_duration`](/docs/ollama/registry/metrics/ollama.client.inference.load_duration.md) | ![Development](https://img.shields.io/badge/-development-blue) | The time in seconds the model took to load, as reported by the Ollama response's `load_duration` field (converted from nanoseconds). |
 
 ## Attributes
 
@@ -16,7 +23,6 @@ Attributes defined in the `ollama` namespace. Application developers are encoura
 | <a id="ollama-request-num-batch" href="#ollama-request-num-batch">`ollama.request.num_batch`</a> | ![Development](https://img.shields.io/badge/-development-blue) | int | The number of tokens to process in parallel. | `8`; `16`; `32` |
 | <a id="ollama-request-num-ctx" href="#ollama-request-num-ctx">`ollama.request.num_ctx`</a> | ![Development](https://img.shields.io/badge/-development-blue) | int | The size of the context window for the model. [2] | `2048`; `4096`; `32768` |
 | <a id="ollama-request-num-gpu" href="#ollama-request-num-gpu">`ollama.request.num_gpu`</a> | ![Development](https://img.shields.io/badge/-development-blue) | int | The number of model layers to offload to GPUs for inference. [3] | `1`; `2`; `4` |
-| <a id="ollama-response-load-duration" href="#ollama-response-load-duration">`ollama.response.load_duration`</a> | ![Development](https://img.shields.io/badge/-development-blue) | int | The time in nanoseconds the model took to load. | `500000000` |
 
 
 **[1] `ollama.request.base_url`:** This is useful when using a custom or self-hosted Ollama instance: beyond `server.address` and `server.port`, the base URL carries the scheme (plain HTTP versus TLS) and any path prefix, for example the route of a reverse proxy in front of the instance, which those attributes do not record. User information (credentials) embedded in the URL MUST be removed before the URL is recorded, and sensitive query parameter values MUST be scrubbed.

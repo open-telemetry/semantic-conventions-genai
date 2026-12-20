@@ -13,7 +13,6 @@
       "ollama.request.num_batch",
       "ollama.request.num_ctx",
       "ollama.request.num_gpu",
-      "ollama.response.load_duration",
       "server.address",
       "server.port"
     ],
@@ -46,7 +45,6 @@
       "ollama.request.num_batch",
       "ollama.request.num_ctx",
       "ollama.request.num_gpu",
-      "ollama.response.load_duration",
       "server.address",
       "server.port"
     ]
@@ -178,6 +176,10 @@
       "gen_ai.token.modality",
       "server.address",
       "server.port"
+    ],
+    "ollama.client.inference.load_duration": [
+      "gen_ai.operation.name",
+      "gen_ai.provider.name"
     ]
   },
   "entities": {},
