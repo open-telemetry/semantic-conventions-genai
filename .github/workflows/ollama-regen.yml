@@ -37,28 +37,29 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Configure git
+      - name: Configure git with token
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(echo -n "x-access-token:${{ secrets.GITHUB_TOKEN }}" | base64)"
 
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       - name: Regenerate uv.lock
-        if: github.event.inputs.lock
+        if: inputs.lock
         run: uv lock --project reference/scenarios/ollama
 
       - name: Regenerate docs
-        if: github.event.inputs.docs
+        if: inputs.docs
         run: make generate-all
 
       - name: Run scenario
-        if: github.event.inputs.scenario
+        if: inputs.scenario
         working-directory: reference
         run: uv run --locked run-scenario ollama
 
       - name: Regenerate reports
-        if: github.event.inputs.reports
+        if: inputs.reports
         working-directory: reference
         run: uv run --locked update-reports
 

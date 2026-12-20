@@ -30,13 +30,15 @@ jobs:
           git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(echo -n "x-access-token:${{ secrets.GITHUB_TOKEN }}" | base64)"
 
       - name: Append work summary to knowledge.md
+        env:
+          SUMMARY: ${{ github.event.inputs.summary || 'Scheduled knowledge base update' }}
         run: |
-          cat >> knowledge.md << 'EOF'
-
-
-Wave-$(date +%Y%m%d) ($(date -u +"%Y-%m-%d")):
-${{ github.event.inputs.summary || 'Scheduled knowledge base update' }}
-EOF
+          {
+            echo ""
+            echo ""
+            echo "Wave-$(date +%Y%m%d) ($(date -u +"%Y-%m-%d")):"
+            echo "$SUMMARY"
+          } >> knowledge.md
 
       - name: Generate repo report
         run: |

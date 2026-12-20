@@ -33,13 +33,13 @@ jobs:
       - name: Sync main branch
         run: |
           git checkout main
-          git merge upstream/main --no-edit --no-gpg-sign || true
+          git merge upstream/main --no-edit --no-gpg-sign
           git push origin main
 
       - name: Sync feat/ollama-v3 branch (if exists)
         run: |
           if git ls-remote --heads origin | grep -q feat/ollama-v3; then
             git checkout feat/ollama-v3
-            git merge upstream/main --no-edit --no-gpg-sign || true
+            git merge upstream/main --no-edit --no-gpg-sign
             git push origin feat/ollama-v3
           fi
