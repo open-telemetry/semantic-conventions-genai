@@ -1,0 +1,42 @@
+name: Auto-sync with upstream
+
+on:
+  schedule:
+    # Run daily at 03:00 UTC
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+    # Allow manual triggering
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the fork
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Add upstream remote
+        run: |
+          git remote add upstream https://github.com/open-telemetry/semantic-conventions-genai.git
+          git fetch upstream
+
+      - name: Sync main branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git checkout main
+          git merge upstream/main --no-edit --no-gpg-sign || true
+          git push origin main
+
+      - name: Sync feat/ollama-v3 branch (if exists)
+        run: |
+          if git ls-remote --heads origin | grep -q feat/ollama-v3; then
+            git checkout feat/ollama-v3
+            git merge upstream/main --no-edit --no-gpg-sign || true
+            git push origin feat/ollama-v3
+          fi
