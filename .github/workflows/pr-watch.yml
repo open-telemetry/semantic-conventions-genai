@@ -7,7 +7,6 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write
 
 concurrency:
   group: watch-upstream-pr-700
@@ -17,6 +16,9 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
     env:
       UPSTREAM_REPO: open-telemetry/semantic-conventions-genai
       UPSTREAM_PR: "700"
@@ -99,6 +101,9 @@ jobs:
   wave:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
     env:
       UPSTREAM_REPO: open-telemetry/semantic-conventions-genai
       FORK_PR: "1"
