@@ -161,6 +161,19 @@ _load_duration = _reference_meter.create_histogram(
 )
 
 
+def _load_duration_attributes(metric_attributes):
+    """Return attributes for the load_duration metric (no error.type).
+
+    The load_duration metric only records when a successful response
+    includes a load duration, so error.type is never applicable.
+    """
+    return {
+        k: v
+        for k, v in metric_attributes.items()
+        if k != "error.type"
+    }
+
+
 def _bucket_view(instrument_name, boundaries):
     """Return a metric view pinning the recommended explicit bucket boundaries."""
     return View(instrument_name=instrument_name, aggregation=ExplicitBucketHistogramAggregation(boundaries=boundaries))
@@ -627,7 +640,7 @@ def run_chat(client, base_url, *, expect_error=False, capture_mode=None, seed=42
                 metric_attributes["server.port"] = port
             _inference_duration.record(elapsed, metric_attributes)
             if "resp" in locals() and resp is not None and resp.load_duration is not None:
-                _load_duration.record(resp.load_duration / 1e9, metric_attributes)
+                _load_duration.record(resp.load_duration / 1e9, _load_duration_attributes(metric_attributes))
             # The per-operation histograms are recorded for every operation,
             # so a failure records zero tokens.
             _operation_input_tokens.record(0, metric_attributes)
@@ -670,7 +683,7 @@ def run_chat(client, base_url, *, expect_error=False, capture_mode=None, seed=42
                 metric_attributes["server.port"] = port
             _inference_duration.record(elapsed, metric_attributes)
             if "resp" in locals() and resp is not None and resp.load_duration is not None:
-                _load_duration.record(resp.load_duration / 1e9, metric_attributes)
+                _load_duration.record(resp.load_duration / 1e9, _load_duration_attributes(metric_attributes))
             # The per-operation histograms are recorded for every inference
             # operation: the value is the token count returned by the
             # provider, or 0 when the response contains no token usage.
@@ -845,7 +858,7 @@ def run_chat_with_tools(client, base_url, *, capture_mode=None, seed=43):
                 metric_attributes["server.port"] = port
             _inference_duration.record(elapsed, metric_attributes)
             if "resp" in locals() and resp is not None and resp.load_duration is not None:
-                _load_duration.record(resp.load_duration / 1e9, metric_attributes)
+                _load_duration.record(resp.load_duration / 1e9, _load_duration_attributes(metric_attributes))
             _operation_input_tokens.record(0, metric_attributes)
             _operation_output_tokens.record(0, metric_attributes)
             reference_event_logger().emit(
@@ -886,7 +899,7 @@ def run_chat_with_tools(client, base_url, *, capture_mode=None, seed=43):
                 metric_attributes["server.port"] = port
             _inference_duration.record(elapsed, metric_attributes)
             if "resp" in locals() and resp is not None and resp.load_duration is not None:
-                _load_duration.record(resp.load_duration / 1e9, metric_attributes)
+                _load_duration.record(resp.load_duration / 1e9, _load_duration_attributes(metric_attributes))
             _operation_input_tokens.record(input_tokens if input_tokens is not None else 0, metric_attributes)
             _operation_output_tokens.record(output_tokens if output_tokens is not None else 0, metric_attributes)
             if input_tokens:
@@ -1056,7 +1069,7 @@ def run_chat_formatted(client, base_url):
                 metric_attributes["server.port"] = port
             _inference_duration.record(elapsed, metric_attributes)
             if "resp" in locals() and resp is not None and resp.load_duration is not None:
-                _load_duration.record(resp.load_duration / 1e9, metric_attributes)
+                _load_duration.record(resp.load_duration / 1e9, _load_duration_attributes(metric_attributes))
             _operation_input_tokens.record(0, metric_attributes)
             _operation_output_tokens.record(0, metric_attributes)
             reference_event_logger().emit(
@@ -1097,7 +1110,7 @@ def run_chat_formatted(client, base_url):
                 metric_attributes["server.port"] = port
             _inference_duration.record(elapsed, metric_attributes)
             if "resp" in locals() and resp is not None and resp.load_duration is not None:
-                _load_duration.record(resp.load_duration / 1e9, metric_attributes)
+                _load_duration.record(resp.load_duration / 1e9, _load_duration_attributes(metric_attributes))
             _operation_input_tokens.record(input_tokens if input_tokens is not None else 0, metric_attributes)
             _operation_output_tokens.record(output_tokens if output_tokens is not None else 0, metric_attributes)
             if input_tokens:
@@ -1397,7 +1410,7 @@ def run_chat_streaming(
                 metric_attributes["gen_ai.response.model"] = stream_model
             _inference_duration.record(elapsed, metric_attributes)
             if "final_chunk" in locals() and final_chunk is not None and final_chunk.load_duration is not None:
-                _load_duration.record(final_chunk.load_duration / 1e9, metric_attributes)
+                _load_duration.record(final_chunk.load_duration / 1e9, _load_duration_attributes(metric_attributes))
             # The per-operation histograms are recorded for every operation,
             # so a failure records zero tokens; the streaming chunk
             # histograms above are only recorded when a chunk arrived.
@@ -1503,7 +1516,7 @@ def run_chat_streaming(
                 metric_attributes["server.port"] = port
             _inference_duration.record(elapsed, metric_attributes)
             if "final_chunk" in locals() and final_chunk is not None and final_chunk.load_duration is not None:
-                _load_duration.record(final_chunk.load_duration / 1e9, metric_attributes)
+                _load_duration.record(final_chunk.load_duration / 1e9, _load_duration_attributes(metric_attributes))
             _operation_input_tokens.record(input_tokens if input_tokens is not None else 0, metric_attributes)
             _operation_output_tokens.record(output_tokens if output_tokens is not None else 0, metric_attributes)
             if input_tokens:
@@ -1654,7 +1667,7 @@ def run_embed(client, base_url, *, expect_error=False):
                 metric_attributes["server.port"] = port
             _embeddings_duration.record(elapsed, metric_attributes)
             if "resp" in locals() and resp is not None and resp.load_duration is not None:
-                _load_duration.record(resp.load_duration / 1e9, metric_attributes)
+                _load_duration.record(resp.load_duration / 1e9, _load_duration_attributes(metric_attributes))
             # The input-token histogram is recorded for every operation, so
             # a failure records zero tokens.
             _embeddings_input_tokens.record(0, metric_attributes)
@@ -1690,7 +1703,7 @@ def run_embed(client, base_url, *, expect_error=False):
                 span.set_attribute("gen_ai.usage.input_tokens", input_token_count)
             _embeddings_duration.record(elapsed, metric_attributes)
             if "resp" in locals() and resp is not None and resp.load_duration is not None:
-                _load_duration.record(resp.load_duration / 1e9, metric_attributes)
+                _load_duration.record(resp.load_duration / 1e9, _load_duration_attributes(metric_attributes))
             _embeddings_input_tokens.record(input_token_count, metric_attributes)
 
     if failure is not None:
@@ -1788,7 +1801,7 @@ def run_text_completion(client=None, base_url=None, *, expect_error=False):
                 metric_attributes["server.port"] = server_port
                 _inference_duration.record(elapsed, metric_attributes)
                 if "resp" in locals() and resp is not None and resp.load_duration is not None:
-                    _load_duration.record(resp.load_duration / 1e9, metric_attributes)
+                    _load_duration.record(resp.load_duration / 1e9, _load_duration_attributes(metric_attributes))
                 # The per-operation histograms are recorded for every
                 # operation, so a failure records zero tokens.
                 _operation_input_tokens.record(0, metric_attributes)
@@ -1831,7 +1844,7 @@ def run_text_completion(client=None, base_url=None, *, expect_error=False):
                 metric_attributes["server.port"] = server_port
                 _inference_duration.record(elapsed, metric_attributes)
                 if "resp" in locals() and resp is not None and resp.load_duration is not None:
-                    _load_duration.record(resp.load_duration / 1e9, metric_attributes)
+                    _load_duration.record(resp.load_duration / 1e9, _load_duration_attributes(metric_attributes))
                 _operation_input_tokens.record(input_tokens if input_tokens is not None else 0, metric_attributes)
                 _operation_output_tokens.record(output_tokens if output_tokens is not None else 0, metric_attributes)
                 if input_tokens:
@@ -1975,7 +1988,7 @@ def run_chat_cached_prompt(seed=50):
             metric_attributes["server.port"] = port
             _inference_duration.record(elapsed, metric_attributes)
             if "resp" in locals() and resp is not None and resp.load_duration is not None:
-                _load_duration.record(resp.load_duration / 1e9, metric_attributes)
+                _load_duration.record(resp.load_duration / 1e9, _load_duration_attributes(metric_attributes))
             _operation_input_tokens.record(input_tokens if input_tokens is not None else 0, metric_attributes)
             _operation_output_tokens.record(output_tokens if output_tokens is not None else 0, metric_attributes)
             # Ollama reports no per-modality token breakdown, so every counter
