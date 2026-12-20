@@ -360,8 +360,19 @@ def _emit_decision(decision_id, call, approval, export_call_id):
     # the dictionary handed to the logger: the decision checks below must
     # validate the recorded telemetry, so a decision attribute that never
     # reached the log record fails them instead of passing against the
-    # intended values. (The tool-span records follow the same rule.)
-    _DECISION_RECORDS.append(dict(record.attributes or {}))
+    # intended values. (The tool-span records follow the same rule.) The
+    # record's own trace/span ids and timestamp are retained alongside
+    # the attributes — the span records retain theirs the same way — so
+    # the delayed-decision case can assert the event's correlation and
+    # timing instead of only its attributes.
+    _DECISION_RECORDS.append(
+        {
+            "attributes": dict(record.attributes or {}),
+            "trace_id": record.trace_id,
+            "span_id": record.span_id,
+            "timestamp": record.timestamp,
+        }
+    )
 
 
 def _assert_exact_decision_join(tool_records, expected):
@@ -571,9 +582,9 @@ def _run_approval_case(
     new_decisions = _DECISION_RECORDS[decision_records_before:]
     actual_decisions = sorted(
         (
-            record["gen_ai.authorization.decision.id"],
-            record["gen_ai.authorization.decision.outcome"],
-            record.get("gen_ai.tool.call.id"),
+            record["attributes"]["gen_ai.authorization.decision.id"],
+            record["attributes"]["gen_ai.authorization.decision.outcome"],
+            record["attributes"].get("gen_ai.tool.call.id"),
         )
         for record in new_decisions
     )
@@ -583,8 +594,27 @@ def _run_approval_case(
     )
     assert actual_decisions == expected_decisions
     for record in new_decisions:
-        if record.get("gen_ai.tool.call.id") is None:
-            assert "gen_ai.tool.call.id" not in record
+        if record["attributes"].get("gen_ai.tool.call.id") is None:
+            assert "gen_ai.tool.call.id" not in record["attributes"]
+    if decide_after_span_end:
+        # The delayed decision is emitted under the originating
+        # invocation's context after that invocation's span has ended.
+        # The event must carry that span's trace and span ids and a
+        # timestamp after the span ended: a decision event with zero or
+        # foreign context, or one timestamped before the span ended,
+        # does not record the delayed correlation this case exists to
+        # exercise, however correct its attributes are.
+        first_context = first_span.get_span_context()
+        for record in new_decisions:
+            assert record["trace_id"] != 0 and record["trace_id"] == first_context.trace_id, (
+                "delayed decision event does not carry the originating invocation's trace id"
+            )
+            assert record["span_id"] != 0 and record["span_id"] == first_context.span_id, (
+                "delayed decision event does not carry the originating invocation's span id"
+            )
+            assert record["timestamp"] is not None and record["timestamp"] > first_span.end_time, (
+                "delayed decision event is not timestamped after the originating span ended"
+            )
     if resume:
         new_records = _TOOL_SPAN_RECORDS[tool_records_before:]
         assert len(new_records) == outcomes.count("approved")
@@ -670,7 +700,7 @@ def _run_repeated_dispatch_case():
     ]
     new_decisions = _DECISION_RECORDS[decision_records_before:]
     assert len(new_decisions) == 1
-    assert new_decisions[0]["gen_ai.authorization.decision.id"] == decision_id
+    assert new_decisions[0]["attributes"]["gen_ai.authorization.decision.id"] == decision_id
     _assert_exact_decision_join(new_records, [(decision_id, call_id), (decision_id, call_id)])
 
 
@@ -688,7 +718,10 @@ def _run_fresh_evaluation_case():
     _run_approval_case("retry_fresh_evaluation_first", ["approved"], ["supplied"], ["decision_r1"])
     _run_approval_case("retry_fresh_evaluation_second", ["approved"], ["supplied"], ["decision_r2"])
     new_decisions = _DECISION_RECORDS[decision_records_before:]
-    assert [r["gen_ai.authorization.decision.id"] for r in new_decisions] == ["decision_r1", "decision_r2"]
+    assert [r["attributes"]["gen_ai.authorization.decision.id"] for r in new_decisions] == [
+        "decision_r1",
+        "decision_r2",
+    ]
     new_records = _TOOL_SPAN_RECORDS[tool_records_before:]
     assert [r["attributes"]["gen_ai.authorization.decision.id"] for r in new_records] == [
         "decision_r1",
