@@ -54,6 +54,28 @@ def _trace_tool_calls():
         Tool.run = original_run
 
 
+@contextmanager
+def _capture_last_completion(llm):
+    """CrewAI's completion event exposes only the first choice's finish reason."""
+    completions = llm._get_sync_client().chat.completions.with_raw_response
+    original_create = completions.create
+    last_response = None
+
+    def capture(*args, **kwargs):
+        nonlocal last_response
+        last_response = original_create(*args, **kwargs)
+        return last_response
+
+    def get_completion():
+        return last_response.parse() if last_response is not None else None
+
+    completions.create = capture
+    try:
+        yield get_completion
+    finally:
+        completions.create = original_create
+
+
 def run_crew():
     """Run a sequential crew with implicit and explicit task context."""
     print("  [crew] agent tasks with implicit and explicit context")
@@ -61,7 +83,6 @@ def run_crew():
     os.environ["CREWAI_DISABLE_TRACKING"] = "true"
     os.environ["CREWAI_TRACING_ENABLED"] = "false"
     from crewai import LLM, Agent, Crew, Task
-    from crewai.events import LLMCallCompletedEvent, crewai_event_bus
     from crewai.tools import tool
 
     request_model = "gpt-4o-mini"
@@ -106,6 +127,12 @@ def run_crew():
                 "gen_ai.operation.name": "invoke_agent",
                 "gen_ai.agent.name": self.role,
                 "gen_ai.request.model": self.llm.model,
+                "gen_ai.request.max_tokens": self.llm.max_completion_tokens,
+                "gen_ai.request.temperature": self.llm.temperature,
+                "gen_ai.request.top_p": self.llm.top_p,
+                "gen_ai.request.stop_sequences": self.llm.stop_sequences,
+                "gen_ai.request.frequency_penalty": self.llm.frequency_penalty,
+                "gen_ai.request.presence_penalty": self.llm.presence_penalty,
                 "gen_ai.task.id": str(task.id),
             }
             if self.llm.n is not None and self.llm.n != 1:
@@ -120,16 +147,14 @@ def run_crew():
             with _reference_tracer.start_as_current_span(f"invoke_agent {self.role}", attributes=attributes) as span:
                 before = self.llm.get_token_usage_summary()
 
-                @crewai_event_bus.on(LLMCallCompletedEvent)
-                def on_completion(source, event):
-                    if event.task_id == str(task.id) and event.finish_reason:
-                        span.set_attribute("gen_ai.response.finish_reasons", [event.finish_reason])
-
-                try:
+                with _capture_last_completion(self.llm) as get_completion:
                     result = super().execute_task(task, context=context, tools=tools)
-                    crewai_event_bus.flush()
-                finally:
-                    crewai_event_bus.off(LLMCallCompletedEvent, on_completion)
+                completion = get_completion()
+                if completion is not None:
+                    span.set_attribute(
+                        "gen_ai.response.finish_reasons",
+                        [choice.finish_reason or "error" for choice in completion.choices],
+                    )
                 usage = self.llm.get_token_usage_summary().delta_since(before)
                 span.set_attribute("gen_ai.usage.input_tokens", usage.prompt_tokens)
                 span.set_attribute("gen_ai.usage.output_tokens", usage.completion_tokens)
@@ -239,7 +264,6 @@ def run_agent():
         frequency_penalty=request_frequency_penalty,
         presence_penalty=request_presence_penalty,
     )
-    captured_completion = None
 
     @tool
     def get_weather(location: str) -> str:
@@ -299,23 +323,10 @@ def run_agent():
                     for t in researcher.tools
                 ],
             )
-            original_create = researcher.llm._client.chat.completions.create
-
-            def _capture_completion(*args, **kwargs):
-                nonlocal captured_completion
-                response = original_create(*args, **kwargs)
-                captured_completion = response
-                return response
-
-            researcher.llm._client.chat.completions.create = _capture_completion
-            try:
+            with _capture_last_completion(researcher.llm) as get_completion:
                 result = researcher.kickoff(task_description)
-            finally:
-                researcher.llm._client.chat.completions.create = original_create
-
+            captured_completion = get_completion()
             if captured_completion is not None:
-                if hasattr(captured_completion, "parse"):
-                    captured_completion = captured_completion.parse()
                 agent_span.set_attribute("gen_ai.response.model", captured_completion.model)
                 agent_span.set_attribute("gen_ai.response.id", captured_completion.id)
                 agent_span.set_attribute(
