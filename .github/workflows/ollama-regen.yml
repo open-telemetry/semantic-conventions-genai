@@ -54,10 +54,12 @@ jobs:
 
       - name: Run scenario
         if: github.event.inputs.scenario
+        working-directory: reference
         run: uv run --locked run-scenario ollama
 
       - name: Regenerate reports
         if: github.event.inputs.reports
+        working-directory: reference
         run: uv run --locked update-reports
 
       - name: Commit changes
