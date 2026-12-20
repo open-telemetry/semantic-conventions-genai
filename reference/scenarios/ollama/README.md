@@ -45,7 +45,6 @@ rule.
     configuration of the generic conventions
   - `gen_ai.output.type = "json"` when the request passes `format = "json"`
   - `gen_ai.request.stream` and `gen_ai.response.time_to_first_chunk` for streaming requests
-  - `ollama.request.base_url` and the `num_ctx`, `num_batch`, `num_gpu`, and
     `main_gpu` Ollama-specific request options, each read from the same
     `options` object handed to the SDK call
   - `ollama.client.inference.load_duration` histogram metric from the native Ollama load duration

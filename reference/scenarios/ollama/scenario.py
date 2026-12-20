@@ -180,23 +180,6 @@ def _metric_views():
     )
 
 
-def _sanitize_base_url(url):
-    """Return the base URL without user information or query values.
-
-    Client hosts may embed credentials, for example `https://user:password@host`.
-    Recording them would leak secrets into telemetry, so the user information
-    and the query string are dropped before emitting `ollama.request.base_url`.
-    """
-    parts = urlsplit(url)
-    # urlsplit().hostname strips the brackets of an IPv6 literal, but the
-    # authority requires them, so they are restored before the port is added.
-    host = parts.hostname or ""
-    netloc = f"[{host}]" if ":" in host else host
-    if parts.port is not None:
-        netloc = f"{netloc}:{parts.port}"
-    return urlunsplit((parts.scheme, netloc, parts.path, "", ""))
-
-
 def _capture_mode():
     """Return the configured message-content capture mode.
 
@@ -587,7 +570,6 @@ def run_chat(client, base_url, *, expect_error=False, capture_mode=None, seed=42
         "gen_ai.request.presence_penalty": request_options["presence_penalty"],
         "gen_ai.request.stop_sequences": request_options["stop"],
         "gen_ai.request.seed": request_options["seed"],
-        "ollama.request.base_url": _sanitize_base_url(base_url),
         "ollama.request.num_ctx": request_options["num_ctx"],
         "ollama.request.num_batch": request_options["num_batch"],
         "ollama.request.num_gpu": request_options["num_gpu"],
@@ -811,7 +793,6 @@ def run_chat_with_tools(client, base_url, *, capture_mode=None, seed=43):
         "gen_ai.request.presence_penalty": request_options["presence_penalty"],
         "gen_ai.request.stop_sequences": request_options["stop"],
         "gen_ai.request.seed": request_options["seed"],
-        "ollama.request.base_url": _sanitize_base_url(base_url),
         "ollama.request.num_ctx": request_options["num_ctx"],
         "ollama.request.num_batch": request_options["num_batch"],
         "ollama.request.num_gpu": request_options["num_gpu"],
@@ -1034,7 +1015,6 @@ def run_chat_formatted(client, base_url):
         "gen_ai.request.stop_sequences": request_options["stop"],
         "gen_ai.request.seed": request_options["seed"],
         "gen_ai.output.type": "json",
-        "ollama.request.base_url": _sanitize_base_url(base_url),
         "ollama.request.num_ctx": request_options["num_ctx"],
         "ollama.request.num_batch": request_options["num_batch"],
         "ollama.request.num_gpu": request_options["num_gpu"],
@@ -1292,7 +1272,6 @@ def run_chat_streaming(
         "gen_ai.request.presence_penalty": request_options["presence_penalty"],
         "gen_ai.request.stop_sequences": request_options["stop"],
         "gen_ai.request.seed": request_options["seed"],
-        "ollama.request.base_url": _sanitize_base_url(base_url),
         "ollama.request.num_ctx": request_options["num_ctx"],
         "ollama.request.num_batch": request_options["num_batch"],
         "ollama.request.num_gpu": request_options["num_gpu"],
@@ -1667,7 +1646,6 @@ def run_embed(client, base_url, *, expect_error=False):
         "gen_ai.operation.name": "embeddings",
         "gen_ai.provider.name": "ollama",
         "gen_ai.request.model": request_model,
-        "ollama.request.base_url": _sanitize_base_url(base_url),
         "ollama.request.num_ctx": request_options["num_ctx"],
         "ollama.request.num_batch": request_options["num_batch"],
         "ollama.request.num_gpu": request_options["num_gpu"],
@@ -1799,7 +1777,6 @@ def run_text_completion(client=None, base_url=None, *, expect_error=False):
             "gen_ai.operation.name": "text_completion",
             "gen_ai.provider.name": "ollama",
             "gen_ai.request.model": request_model,
-            "ollama.request.base_url": _sanitize_base_url(base_url),
             "ollama.request.num_ctx": request_options["num_ctx"],
             "ollama.request.num_batch": request_options["num_batch"],
             "ollama.request.num_gpu": request_options["num_gpu"],
@@ -1986,7 +1963,6 @@ def run_chat_cached_prompt(seed=50):
             "gen_ai.provider.name": "ollama",
             "gen_ai.request.model": request_model,
             "gen_ai.request.seed": request_options["seed"],
-            "ollama.request.base_url": _sanitize_base_url(base_url),
             "ollama.request.num_ctx": request_options["num_ctx"],
             "ollama.request.num_batch": request_options["num_batch"],
             "ollama.request.num_gpu": request_options["num_gpu"],
@@ -2250,15 +2226,6 @@ def main():
 
     tp, lp, mp = setup_otel(metric_views=_metric_views())
     # NO instrument() call - reference implementation only
-
-    # Verify that _sanitize_base_url strips user information and query
-    # values, per the registry note for ollama.request.base_url. All scenario
-    # runs use clean local URLs, so without this check the sanitization logic
-    # would never be exercised against a URL that actually carries secrets.
-    sanitized = _sanitize_base_url("https://user:password@ollama.example.com:11434/api?token=secret&key=hidden")
-    assert sanitized == "https://ollama.example.com:11434/api", sanitized
-    sanitized_ipv6 = _sanitize_base_url("http://user:pass@[::1]:11434?api_key=secret")
-    assert sanitized_ipv6 == "http://[::1]:11434", sanitized_ipv6
 
     client = ollama.Client(host=MOCK_BASE_URL)
 

@@ -360,7 +360,6 @@ scenarios:
         expect:
           count: 1
           attributes:
-            ollama.request.base_url: 'http://127.0.0.1:1'
             gen_ai.response.finish_reasons: [error]
             error.type:
               present: true
@@ -376,7 +375,6 @@ scenarios:
         expect:
           count: 1
           attributes:
-            ollama.request.base_url: 'http://127.0.0.1:1'
             gen_ai.response.finish_reasons: [error]
             error.type:
               present: true
@@ -405,7 +403,6 @@ scenarios:
         expect:
           count: 1
           attributes:
-            ollama.request.base_url: 'http://127.0.0.1:1'
             error.type:
               present: true
 
