@@ -91,11 +91,7 @@ scenarios:
         expect:
           count: 11
           attributes:
-            ollama.request.num_ctx: 2048
-            ollama.request.num_batch: 512
-            ollama.request.num_gpu: 1
-            ollama.request.main_gpu: 0
-      # The tool-call scenario is singled out by its seed: the run uses the
+            ollama.request.num_ctx: 2048      # The tool-call scenario is singled out by its seed: the run uses the
       # SPAN_AND_EVENT capture mode, so the content capture configuration
       # enables recording the offered tool definitions on the span, alongside
       # the provider-reported finish reason.
@@ -344,11 +340,7 @@ scenarios:
             gen_ai.response.finish_reasons: [stop]
             gen_ai.usage.input_tokens: 42
             gen_ai.usage.output_tokens: 17
-            ollama.request.num_ctx: 2048
-            ollama.request.num_batch: 512
-            ollama.request.num_gpu: 1
-            ollama.request.main_gpu: 0
-      # The failure-path text completion span points at a server that
+            ollama.request.num_ctx: 2048      # The failure-path text completion span points at a server that
       # accepts no connections: the sanitized base URL, an error type, and
       # the "error" finish reason required when the operation fails before
       # any generation exists.
@@ -389,11 +381,7 @@ scenarios:
         expect:
           count: 1
           attributes:
-            ollama.request.num_ctx: 2048
-            ollama.request.num_batch: 512
-            ollama.request.num_gpu: 1
-            ollama.request.main_gpu: 0
-      # The failure-path embeddings span points at a server that accepts no
+            ollama.request.num_ctx: 2048      # The failure-path embeddings span points at a server that accepts no
       # connections: the sanitized base URL and an error type.
       - match:
           attributes:

@@ -45,7 +45,6 @@ rule.
     configuration of the generic conventions
   - `gen_ai.output.type = "json"` when the request passes `format = "json"`
   - `gen_ai.request.stream` and `gen_ai.response.time_to_first_chunk` for streaming requests
-    `main_gpu` Ollama-specific request options, each read from the same
     `options` object handed to the SDK call
   - `ollama.client.inference.load_duration` histogram metric from the native Ollama load duration
   - `gen_ai.usage.cache_read.input_tokens` for the cached prompt-token chat: the
@@ -61,7 +60,6 @@ rule.
 - `gen_ai.client.embeddings` span for an embedding generation
   (`gen_ai.operation.name = "embeddings"`) with the embedding dimension count, the
   input token usage, the native Ollama response timings, and the `num_ctx`,
-  `num_batch`, `num_gpu`, and `main_gpu` request options passed through the SDK
   `options` object
 - `gen_ai.client.inference.operation.details` event (DEBUG severity) with the input
   and output messages — the event carries them when the `EVENT_ONLY` or

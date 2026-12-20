@@ -9,24 +9,3 @@ attributes:
       This represents the maximum number of tokens the model can consider from the
       conversation history.
 
-  - key: ollama.request.num_batch
-    type: int
-    brief: The number of tokens to process in parallel.
-    examples: [8, 16, 32]
-    stability: development
-
-  - key: ollama.request.num_gpu
-    type: int
-    brief: The number of model layers to offload to GPUs for inference.
-    examples: [1, 2, 4]
-    stability: development
-    note: >
-      This corresponds to the Ollama `num_gpu` option. It controls how many model
-      layers are offloaded to the GPU(s) for inference, not the number of GPU
-      devices used.
-
-  - key: ollama.request.main_gpu
-    type: int
-    brief: The index of the main GPU to use.
-    examples: [0, 1]
-    stability: development

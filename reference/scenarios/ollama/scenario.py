@@ -555,9 +555,6 @@ def run_chat(client, base_url, *, expect_error=False, capture_mode=None, seed=42
         "stop": ["\n\n"],
         "seed": seed,
         "num_ctx": 2048,
-        "num_batch": 512,
-        "num_gpu": 1,
-        "main_gpu": 0,
     }
     span_attributes = {
         "gen_ai.operation.name": "chat",
@@ -571,9 +568,6 @@ def run_chat(client, base_url, *, expect_error=False, capture_mode=None, seed=42
         "gen_ai.request.stop_sequences": request_options["stop"],
         "gen_ai.request.seed": request_options["seed"],
         "ollama.request.num_ctx": request_options["num_ctx"],
-        "ollama.request.num_batch": request_options["num_batch"],
-        "ollama.request.num_gpu": request_options["num_gpu"],
-        "ollama.request.main_gpu": request_options["main_gpu"],
     }
     # Ollama uses negative num_predict values as sentinels (-1 requests
     # unlimited generation), so gen_ai.request.max_tokens is only recorded
@@ -776,9 +770,6 @@ def run_chat_with_tools(client, base_url, *, capture_mode=None, seed=43):
         "stop": ["\n\n"],
         "seed": seed,
         "num_ctx": 2048,
-        "num_batch": 512,
-        "num_gpu": 1,
-        "main_gpu": 0,
     }
     tools = _WEATHER_TOOLS
     tool_definitions = _WEATHER_TOOL_DEFINITIONS
@@ -794,9 +785,6 @@ def run_chat_with_tools(client, base_url, *, capture_mode=None, seed=43):
         "gen_ai.request.stop_sequences": request_options["stop"],
         "gen_ai.request.seed": request_options["seed"],
         "ollama.request.num_ctx": request_options["num_ctx"],
-        "ollama.request.num_batch": request_options["num_batch"],
-        "ollama.request.num_gpu": request_options["num_gpu"],
-        "ollama.request.main_gpu": request_options["main_gpu"],
     }
     # Tool definitions are content: they are recorded on the span when the
     # SPAN_ONLY or SPAN_AND_EVENT capture mode is enabled, per the content
@@ -999,9 +987,6 @@ def run_chat_formatted(client, base_url):
         "stop": ["\n\n"],
         "seed": 45,
         "num_ctx": 2048,
-        "num_batch": 512,
-        "num_gpu": 1,
-        "main_gpu": 0,
     }
     span_attributes = {
         "gen_ai.operation.name": "chat",
@@ -1016,9 +1001,6 @@ def run_chat_formatted(client, base_url):
         "gen_ai.request.seed": request_options["seed"],
         "gen_ai.output.type": "json",
         "ollama.request.num_ctx": request_options["num_ctx"],
-        "ollama.request.num_batch": request_options["num_batch"],
-        "ollama.request.num_gpu": request_options["num_gpu"],
-        "ollama.request.main_gpu": request_options["main_gpu"],
     }
     if request_options["num_predict"] >= 0:
         span_attributes["gen_ai.request.max_tokens"] = request_options["num_predict"]
@@ -1256,9 +1238,6 @@ def run_chat_streaming(
         "stop": ["\n\n"],
         "seed": seed,
         "num_ctx": 2048,
-        "num_batch": 512,
-        "num_gpu": 1,
-        "main_gpu": 0,
     }
     span_attributes = {
         "gen_ai.operation.name": "chat",
@@ -1273,9 +1252,6 @@ def run_chat_streaming(
         "gen_ai.request.stop_sequences": request_options["stop"],
         "gen_ai.request.seed": request_options["seed"],
         "ollama.request.num_ctx": request_options["num_ctx"],
-        "ollama.request.num_batch": request_options["num_batch"],
-        "ollama.request.num_gpu": request_options["num_gpu"],
-        "ollama.request.main_gpu": request_options["main_gpu"],
     }
     # Tool definitions are content: they are recorded on the span when the
     # SPAN_ONLY or SPAN_AND_EVENT capture mode is enabled, per the content
@@ -1638,18 +1614,12 @@ def run_embed(client, base_url, *, expect_error=False):
     # inference refinement, because client.embed accepts the same options.
     request_options = {
         "num_ctx": 2048,
-        "num_batch": 512,
-        "num_gpu": 1,
-        "main_gpu": 0,
     }
     span_attributes = {
         "gen_ai.operation.name": "embeddings",
         "gen_ai.provider.name": "ollama",
         "gen_ai.request.model": request_model,
         "ollama.request.num_ctx": request_options["num_ctx"],
-        "ollama.request.num_batch": request_options["num_batch"],
-        "ollama.request.num_gpu": request_options["num_gpu"],
-        "ollama.request.main_gpu": request_options["main_gpu"],
     }
     if host:
         span_attributes["server.address"] = host
@@ -1768,9 +1738,6 @@ def run_text_completion(client=None, base_url=None, *, expect_error=False):
         request_model = "llama3.2"
         request_options = {
             "num_ctx": 2048,
-            "num_batch": 512,
-            "num_gpu": 1,
-            "main_gpu": 0,
         }
         prompt = "Say hello."
         span_attributes = {
@@ -1778,9 +1745,6 @@ def run_text_completion(client=None, base_url=None, *, expect_error=False):
             "gen_ai.provider.name": "ollama",
             "gen_ai.request.model": request_model,
             "ollama.request.num_ctx": request_options["num_ctx"],
-            "ollama.request.num_batch": request_options["num_batch"],
-            "ollama.request.num_gpu": request_options["num_gpu"],
-            "ollama.request.main_gpu": request_options["main_gpu"],
             "server.address": server_host,
             "server.port": server_port,
         }
@@ -1953,9 +1917,6 @@ def run_chat_cached_prompt(seed=50):
         request_options = {
             "seed": seed,
             "num_ctx": 2048,
-            "num_batch": 512,
-            "num_gpu": 1,
-            "main_gpu": 0,
         }
         messages = [{"role": "user", "content": "Say hello."}]
         span_attributes = {
@@ -1964,9 +1925,6 @@ def run_chat_cached_prompt(seed=50):
             "gen_ai.request.model": request_model,
             "gen_ai.request.seed": request_options["seed"],
             "ollama.request.num_ctx": request_options["num_ctx"],
-            "ollama.request.num_batch": request_options["num_batch"],
-            "ollama.request.num_gpu": request_options["num_gpu"],
-            "ollama.request.main_gpu": request_options["main_gpu"],
             "server.address": "127.0.0.1",
             "server.port": port,
         }

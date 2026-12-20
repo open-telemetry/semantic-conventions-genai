@@ -174,10 +174,7 @@ Semantic conventions for individual GenAI systems and frameworks MAY specify dif
 | [`gen_ai.request.stream`](/docs/gen-ai/registry/README.md#gen-ai-request-stream) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` [11] | boolean | Indicates whether the GenAI request was made in streaming mode. | |
 | [`gen_ai.request.top_k`](/docs/gen-ai/registry/README.md#gen-ai-request-top-k) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` If applicable. | int | The top-K sampling setting for the GenAI request: restricts token generation at each step to the K most likely next tokens. [12] | `40` |
 | [`gen_ai.response.service_tier`](/docs/gen-ai/registry/README.md#gen-ai-response-service-tier) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` If and only if returned by the provider. | string | The service tier that processed the inference operation. [13] | `default`; `priority`; `ON_DEMAND` |
-| [`ollama.request.main_gpu`](/docs/ollama/registry/README.md#ollama-request-main-gpu) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` If the request `options` include `main_gpu`. | int | The index of the main GPU to use. [14] | `0`; `1` |
-| [`ollama.request.num_batch`](/docs/ollama/registry/README.md#ollama-request-num-batch) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` If the request `options` include `num_batch`. | int | The number of tokens to process in parallel. [15] | `8`; `16`; `32` |
 | [`ollama.request.num_ctx`](/docs/ollama/registry/README.md#ollama-request-num-ctx) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` If the request `options` include `num_ctx`. | int | The size of the context window for the model. [16] | `2048`; `4096`; `32768` |
-| [`ollama.request.num_gpu`](/docs/ollama/registry/README.md#ollama-request-num-gpu) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` If the request `options` include `num_gpu`. | int | The number of model layers to offload to GPUs for inference. [17] | `1`; `2`; `4` |
 | [`server.port`](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/registry/attributes/server.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Conditionally Required` If `server.address` is set. | int | GenAI server port. [18] | `80`; `8080`; `443` |
 | [`gen_ai.conversation.compacted`](/docs/gen-ai/registry/README.md#gen-ai-conversation-compacted) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` When available. | boolean | Indicates whether the effective conversation context used for this operation is a compacted view of a prior conversation. [19] | `true` |
 | [`gen_ai.request.frequency_penalty`](/docs/gen-ai/registry/README.md#gen-ai-request-frequency-penalty) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | double | The frequency penalty setting for the GenAI request. | `0.1` |
@@ -276,13 +273,10 @@ For example, `service_tier` in [OpenAI](https://developers.openai.com/api/refere
 `usage.service_tier` in [Anthropic](https://platform.claude.com/docs/en/api/service-tiers),
 or [`usageMetadata.trafficType`](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/rest/v1/GenerateContentResponse#GenerateContentResponse.UsageMetadata.FIELDS.traffic_type) in Vertex AI.
 
-**[14] `ollama.request.main_gpu`:** Corresponds to the `main_gpu` option in the request `options` object.
 
-**[15] `ollama.request.num_batch`:** Corresponds to the `num_batch` option in the request `options` object.
 
 **[16] `ollama.request.num_ctx`:** Corresponds to the `num_ctx` option in the request `options` object.
 
-**[17] `ollama.request.num_gpu`:** Corresponds to the `num_gpu` option in the request `options` object.
 
 **[18] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
 
@@ -620,10 +614,7 @@ Semantic Conventions for [Ollama](https://ollama.com/) embeddings operations ext
 | [`gen_ai.operation.name`](/docs/gen-ai/registry/README.md#gen-ai-operation-name) | ![Development](https://img.shields.io/badge/-development-blue) | `Required` | string | The name of the operation being performed. [1] | `embeddings` |
 | [`error.type`](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/registry/attributes/error.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Conditionally Required` If the operation ended in an error. | string | Describes a class of error the operation ended with. [2] | `timeout`; `java.net.UnknownHostException`; `server_certificate_invalid`; `500` |
 | [`gen_ai.request.model`](/docs/gen-ai/registry/README.md#gen-ai-request-model) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` If available. | string | The name of the GenAI model a request is being made to. [3] | `text-embedding-3-small`; `gemini-embedding-001` |
-| [`ollama.request.main_gpu`](/docs/ollama/registry/README.md#ollama-request-main-gpu) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` If the request `options` include `main_gpu`. | int | The index of the main GPU to use. [4] | `0`; `1` |
-| [`ollama.request.num_batch`](/docs/ollama/registry/README.md#ollama-request-num-batch) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` If the request `options` include `num_batch`. | int | The number of tokens to process in parallel. [5] | `8`; `16`; `32` |
 | [`ollama.request.num_ctx`](/docs/ollama/registry/README.md#ollama-request-num-ctx) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` If the request `options` include `num_ctx`. | int | The size of the context window for the model. [6] | `2048`; `4096`; `32768` |
-| [`ollama.request.num_gpu`](/docs/ollama/registry/README.md#ollama-request-num-gpu) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` If the request `options` include `num_gpu`. | int | The number of model layers to offload to GPUs for inference. [7] | `1`; `2`; `4` |
 | [`server.port`](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/registry/attributes/server.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Conditionally Required` If `server.address` is set. | int | GenAI server port. [8] | `80`; `8080`; `443` |
 | [`gen_ai.embeddings.dimension.count`](/docs/gen-ai/registry/README.md#gen-ai-embeddings-dimension-count) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | int | The number of dimensions the resulting output embeddings should have. | `512`; `1024` |
 | [`gen_ai.request.encoding_formats`](/docs/gen-ai/registry/README.md#gen-ai-request-encoding-formats) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string[] | The encoding formats requested in an embeddings operation, if specified. [9] | `["base64"]`; `["float", "binary"]` |
@@ -639,13 +630,10 @@ Instrumentations SHOULD document the list of errors they report.
 
 **[3] `gen_ai.request.model`:** The name of the GenAI model a request is being made to. If the model is supplied by a vendor, then the value must be the exact name of the model requested. If the model is a fine-tuned custom model, the value should have a more specific name than the base model that's been fine-tuned.
 
-**[4] `ollama.request.main_gpu`:** Corresponds to the `main_gpu` option in the request `options` object.
 
-**[5] `ollama.request.num_batch`:** Corresponds to the `num_batch` option in the request `options` object.
 
 **[6] `ollama.request.num_ctx`:** Corresponds to the `num_ctx` option in the request `options` object.
 
-**[7] `ollama.request.num_gpu`:** Corresponds to the `num_gpu` option in the request `options` object.
 
 **[8] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
 
@@ -696,9 +684,6 @@ of the standard [GenAI client inference](/docs/gen-ai/client-inference.md) and
   prefix, for example the route of a reverse proxy in front of the instance, which the
   server attributes do not record.
 - `ollama.request.num_ctx`: the size of the context window for the model.
-- `ollama.request.num_batch`: the number of tokens to process in parallel.
-- `ollama.request.num_gpu`: the number of model layers to offload to GPUs for inference.
-- `ollama.request.main_gpu`: the index of the main GPU to use.
 
 [DocumentStatus]: https://opentelemetry.io/docs/specs/otel/document-status
 
