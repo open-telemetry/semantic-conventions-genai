@@ -45,15 +45,6 @@ attributes:
     examples: [0, 1]
     stability: development
 
-  - key: ollama.response.total_duration
-    type: int
-    brief: The total time in nanoseconds the model took to generate the response.
-    examples: [1500000000]
-    stability: development
-    note: >
-      Ollama reports this value natively in the response. It measures the full
-      server-side generation time, including model load time.
-
   - key: ollama.response.load_duration
     type: int
     brief: The time in nanoseconds the model took to load.

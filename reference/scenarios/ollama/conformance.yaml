@@ -95,7 +95,6 @@ scenarios:
             ollama.request.num_batch: 512
             ollama.request.num_gpu: 1
             ollama.request.main_gpu: 0
-            ollama.response.total_duration: 1000000000
             ollama.response.load_duration: 100000000
       # The tool-call scenario is singled out by its seed: the run uses the
       # SPAN_AND_EVENT capture mode, so the content capture configuration
@@ -350,7 +349,6 @@ scenarios:
             ollama.request.num_batch: 512
             ollama.request.num_gpu: 1
             ollama.request.main_gpu: 0
-            ollama.response.total_duration: 1000000000
             ollama.response.load_duration: 100000000
       # The failure-path text completion span points at a server that
       # accepts no connections: the sanitized base URL, an error type, and
@@ -399,7 +397,6 @@ scenarios:
             ollama.request.num_batch: 512
             ollama.request.num_gpu: 1
             ollama.request.main_gpu: 0
-            ollama.response.total_duration: 1000000000
             ollama.response.load_duration: 100000000
       # The failure-path embeddings span points at a server that accepts no
       # connections: the sanitized base URL and an error type.

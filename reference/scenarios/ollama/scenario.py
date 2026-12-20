@@ -268,7 +268,6 @@ class _GenerateMockHandler(BaseHTTPRequestHandler):
                 "response": "Hello!",
                 "done": True,
                 "done_reason": "stop",
-                "total_duration": 1000000000,
                 "load_duration": 100000000,
                 "prompt_eval_count": 42,
                 "eval_count": 17,
@@ -330,7 +329,6 @@ class _StreamingToolsMockHandler(BaseHTTPRequestHandler):
                 "message": {"role": "assistant", "content": ""},
                 "done": True,
                 "done_reason": "stop",
-                "total_duration": 1000000000,
                 "load_duration": 100000000,
                 "prompt_eval_count": 11,
                 "eval_count": 5,
@@ -475,7 +473,6 @@ class _CachedPromptChatMockHandler(BaseHTTPRequestHandler):
                 "message": {"role": "assistant", "content": "Hello!"},
                 "done": True,
                 "done_reason": "stop",
-                "total_duration": 1000000000,
                 "load_duration": 100000000,
                 "prompt_eval_count": 100,
                 "prompt_eval_cached_count": 23,
@@ -674,8 +671,6 @@ def run_chat(client, base_url, *, expect_error=False, capture_mode=None, seed=42
             if resp.eval_count is not None:
                 output_tokens = int(resp.eval_count)
                 span.set_attribute("gen_ai.usage.output_tokens", output_tokens)
-            if resp.total_duration is not None:
-                span.set_attribute("ollama.response.total_duration", int(resp.total_duration))
             if resp.load_duration is not None:
                 span.set_attribute("ollama.response.load_duration", int(resp.load_duration))
 
@@ -897,8 +892,6 @@ def run_chat_with_tools(client, base_url, *, capture_mode=None, seed=43):
             if resp.eval_count is not None:
                 output_tokens = int(resp.eval_count)
                 span.set_attribute("gen_ai.usage.output_tokens", output_tokens)
-            if resp.total_duration is not None:
-                span.set_attribute("ollama.response.total_duration", int(resp.total_duration))
             if resp.load_duration is not None:
                 span.set_attribute("ollama.response.load_duration", int(resp.load_duration))
 
@@ -1115,8 +1108,6 @@ def run_chat_formatted(client, base_url):
             if resp.eval_count is not None:
                 output_tokens = int(resp.eval_count)
                 span.set_attribute("gen_ai.usage.output_tokens", output_tokens)
-            if resp.total_duration is not None:
-                span.set_attribute("ollama.response.total_duration", int(resp.total_duration))
             if resp.load_duration is not None:
                 span.set_attribute("ollama.response.load_duration", int(resp.load_duration))
 
@@ -1498,8 +1489,6 @@ def run_chat_streaming(
                 if final_chunk.eval_count is not None:
                     output_tokens = int(final_chunk.eval_count)
                     span.set_attribute("gen_ai.usage.output_tokens", output_tokens)
-                if final_chunk.total_duration is not None:
-                    span.set_attribute("ollama.response.total_duration", int(final_chunk.total_duration))
                 if final_chunk.load_duration is not None:
                     span.set_attribute("ollama.response.load_duration", int(final_chunk.load_duration))
             if response_model is None and stream_model:
@@ -1734,8 +1723,6 @@ def run_embed(client, base_url, *, expect_error=False):
             if resp.prompt_eval_count is not None:
                 input_token_count = int(resp.prompt_eval_count)
                 span.set_attribute("gen_ai.usage.input_tokens", input_token_count)
-            if resp.total_duration is not None:
-                span.set_attribute("ollama.response.total_duration", int(resp.total_duration))
             if resp.load_duration is not None:
                 span.set_attribute("ollama.response.load_duration", int(resp.load_duration))
             _embeddings_duration.record(elapsed, metric_attributes)
@@ -1872,8 +1859,6 @@ def run_text_completion(client=None, base_url=None, *, expect_error=False):
                 if resp.eval_count is not None:
                     output_tokens = int(resp.eval_count)
                     span.set_attribute("gen_ai.usage.output_tokens", output_tokens)
-                if resp.total_duration is not None:
-                    span.set_attribute("ollama.response.total_duration", int(resp.total_duration))
                 if resp.load_duration is not None:
                     span.set_attribute("ollama.response.load_duration", int(resp.load_duration))
 
@@ -2025,8 +2010,6 @@ def run_chat_cached_prompt(seed=50):
             # value, per the requirement level of the generic attribute.
             if transport.cached_prompt_tokens:
                 span.set_attribute("gen_ai.usage.cache_read.input_tokens", transport.cached_prompt_tokens)
-            if resp.total_duration is not None:
-                span.set_attribute("ollama.response.total_duration", int(resp.total_duration))
             if resp.load_duration is not None:
                 span.set_attribute("ollama.response.load_duration", int(resp.load_duration))
 
