@@ -16,7 +16,7 @@ When systems report both used tokens and billable tokens, instrumentation MUST r
 See `gen_ai.token.modality` attribute for how to split tokens by modality.
 Instrumentation SHOULD record contributions from successful and failed inference operations when each operation ends, not as stream updates arrive. Each measurement MUST be a known, strictly positive modality contribution.
 When a contribution's modality cannot reliably be determined, instrumentation MUST set `gen_ai.token.modality` to `unknown`.
-For a background generation, the layer that knows where the full inference call begins and ends SHOULD report these metrics.
+For background generations, instrumentations SHOULD NOT report these metrics for the call that only starts the generation, and SHOULD, when possible, report them for the full start-and-poll loop. See [Background inference](/docs/gen-ai/client-inference.md#background-inference) for details.
 
 **Requirement level:** [Recommended](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/general/signal-requirement-level.md).
 
