@@ -166,7 +166,16 @@ def _inference_metric_attributes(
     return attributes
 
 
-def _record_inference_metrics(duration: float, usage: dict[str, int], metric_attributes: dict) -> None:
+def _record_inference_metrics(
+    duration: float, usage: dict[str, int], metric_attributes: dict, *, cache_write_by_ttl: dict[str, int] | None = None
+) -> None:
+    """Record inference duration and token usage.
+
+    `cache_write_by_ttl` maps a TTL such as `30m` to the cache-written tokens the
+    response reports for it. When it is given, cache writes are recorded once per TTL
+    with `gen_ai.token.cache_ttl`, and any part of the total left without a TTL is
+    recorded without one, so the measurements still add up to the total.
+    """
     _inference_duration.record(duration, metric_attributes)
     input_tokens = usage.get("gen_ai.usage.input_tokens")
     if input_tokens is not None:
@@ -178,13 +187,19 @@ def _record_inference_metrics(duration: float, usage: dict[str, int], metric_att
         _operation_output_tokens.record(output_tokens, metric_attributes)
         if output_tokens > 0:
             _output_tokens.add(output_tokens, {**metric_attributes, "gen_ai.token.modality": "unknown"})
-    for attr, counter in (
-        ("gen_ai.usage.cache_read.input_tokens", _cache_read_input_tokens),
-        ("gen_ai.usage.cache_write.input_tokens", _cache_write_input_tokens),
-    ):
-        value = usage.get(attr)
-        if value is not None and value > 0:
-            counter.add(value, {**metric_attributes, "gen_ai.token.modality": "unknown"})
+    cache_attributes = {**metric_attributes, "gen_ai.token.modality": "unknown"}
+    cache_read = usage.get("gen_ai.usage.cache_read.input_tokens")
+    if cache_read is not None and cache_read > 0:
+        _cache_read_input_tokens.add(cache_read, cache_attributes)
+    cache_write = usage.get("gen_ai.usage.cache_write.input_tokens")
+    if cache_write is not None and cache_write > 0:
+        remainder = cache_write
+        for ttl, tokens in (cache_write_by_ttl or {}).items():
+            if tokens > 0:
+                _cache_write_input_tokens.add(tokens, {**cache_attributes, "gen_ai.token.cache_ttl": ttl})
+                remainder -= tokens
+        if remainder > 0:
+            _cache_write_input_tokens.add(remainder, cache_attributes)
     reasoning_tokens = usage.get("gen_ai.usage.reasoning.output_tokens")
     if reasoning_tokens is not None and reasoning_tokens > 0:
         _reasoning_output_tokens.add(reasoning_tokens, metric_attributes)
@@ -226,6 +241,23 @@ def _extract_responses_usage(usage) -> dict[str, int]:
     if output_details is not None and output_details.reasoning_tokens:
         result["gen_ai.usage.reasoning.output_tokens"] = output_details.reasoning_tokens
     return result
+
+
+def _extract_responses_cache_write_by_ttl(usage) -> dict[str, int] | None:
+    """Map `input_tokens_details.cache_write_tokens_details` to cache writes per TTL.
+
+    The Responses API names each count `ttl_<duration>_tokens`, so `ttl_30m_tokens`
+    and `ttl_12h_tokens` become `30m` and `12h`. Returns None when there is no breakdown.
+    """
+    input_details = usage.input_tokens_details if usage is not None else None
+    details = input_details.cache_write_tokens_details if input_details is not None else None
+    if details is None:
+        return None
+    by_ttl = {}
+    for key, tokens in details.model_dump().items():
+        if key.startswith("ttl_") and key.endswith("_tokens") and isinstance(tokens, int) and tokens > 0:
+            by_ttl[key[len("ttl_") : -len("_tokens")]] = tokens
+    return by_ttl or None
 
 
 class _ObservedAsyncChatStream:
@@ -367,7 +399,10 @@ def _instrument_openai_client(client: openai.AsyncOpenAI) -> list[str | None]:
         )
         recorded_agents.append(metric_attributes.get("gen_ai.agent.name"))
         _record_inference_metrics(
-            perf_counter() - started_at, _extract_responses_usage(response.usage), metric_attributes
+            perf_counter() - started_at,
+            _extract_responses_usage(response.usage),
+            metric_attributes,
+            cache_write_by_ttl=_extract_responses_cache_write_by_ttl(response.usage),
         )
         return response
 
@@ -1043,7 +1078,14 @@ async def run_agent_responses_and_streaming():
         model=OpenAIResponsesModel(model=request_model, openai_client=client),
     )
     print("  [responses] agent Responses API usage (reference implementation)")
-    await _emit_agent_span(client, responses_agent, "Summarize the conversation so far.")
+    # The mock reports 8 cache-write tokens: 5 with a 30m TTL and 3 with a 12h TTL.
+    with patch(f"{__name__}._cache_write_input_tokens", wraps=_cache_write_input_tokens) as cache_write_counter:
+        await _emit_agent_span(client, responses_agent, "Summarize the conversation so far.")
+    recorded_cache_writes = sorted(
+        (recorded_call.args[1].get("gen_ai.token.cache_ttl"), recorded_call.args[0])
+        for recorded_call in cache_write_counter.add.call_args_list
+    )
+    assert recorded_cache_writes == [("12h", 3), ("30m", 5)], recorded_cache_writes
 
     streaming_agent = Agent(
         name="streaming-agent",
