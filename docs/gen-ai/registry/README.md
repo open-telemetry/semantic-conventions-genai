@@ -77,6 +77,8 @@
 | [`gen_ai.retrieval`](/docs/gen-ai/registry/spans/gen_ai.retrieval.md) | ![Development](https://img.shields.io/badge/-development-blue) | Describes a retrieval operation - an execution of a framework retrieval pipeline that returns documents relevant to a query. |
 | [`gen_ai.user_speech.internal`](/docs/gen-ai/registry/spans/gen_ai.user_speech.internal.md) | ![Development](https://img.shields.io/badge/-development-blue) | This span represents the capture of a user speech utterance. |
 
+### Refinements
+
 | Base span | Refinement | Stability | Description |
 | --- | --- | --- | --- |
 | [`gen_ai.execute_tool`](/docs/gen-ai/registry/spans/gen_ai.execute_tool.md) | [`gen_ai.execute_tool.command`](/docs/gen-ai/registry/spans/refinement.gen_ai.execute_tool.command.md) | ![Development](https://img.shields.io/badge/-development-blue) | Describes a tool call that executes one or more commands. |

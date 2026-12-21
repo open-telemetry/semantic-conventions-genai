@@ -9,6 +9,8 @@
 
 ## Metrics
 
+### Refinements
+
 | Base metric | Refinement | Stability | Description |
 | --- | --- | --- | --- |
 | [`gen_ai.client.inference.duration`](/docs/gen-ai/registry/metrics/gen_ai.client.inference.duration.md) | [`openai.gen_ai.client.inference.duration`](/docs/openai/registry/metrics/refinement.openai.gen_ai.client.inference.duration.md) | ![Development](https://img.shields.io/badge/-development-blue) | OpenAI-specific extension to `gen_ai.client.inference.duration`. Adds `openai.response.system_fingerprint` when the provider is `openai`. |
@@ -21,6 +23,8 @@
 | [`gen_ai.client.inference.usage.reasoning.output_tokens`](/docs/gen-ai/registry/metrics/gen_ai.client.inference.usage.reasoning.output_tokens.md) | [`openai.gen_ai.client.inference.usage.reasoning.output_tokens`](/docs/openai/registry/metrics/refinement.openai.gen_ai.client.inference.usage.reasoning.output_tokens.md) | ![Development](https://img.shields.io/badge/-development-blue) | OpenAI-specific extension to `gen_ai.client.inference.usage.reasoning.output_tokens`. Adds `openai.response.system_fingerprint` when the provider is `openai`. |
 
 ## Spans
+
+### Refinements
 
 | Base span | Refinement | Stability | Description |
 | --- | --- | --- | --- |

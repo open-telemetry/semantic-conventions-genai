@@ -1,8 +1,9 @@
 {%- import 'operations.j2' as ops -%}
 {%- import 'stability.j2' as stability -%}
 {#- Index of signals, linking to their generated pages. Refinements get a
-   separate table showing the base they extend. -#}
-{% macro render(items, signal) -%}
+   separate table showing the base they extend, preceded by a Refinements
+   heading at `refinements_level` when set. -#}
+{% macro render(items, signal, refinements_level=none) -%}
 {%- set title = ops.signal_title(signal) | trim -%}
 {%- set base = items | rejectattr("refines") | sort(attribute="id") | list -%}
 {%- set refinements = items | selectattr("refines") | sort(attribute="id") | sort(attribute="refines") | list -%}
@@ -15,6 +16,9 @@
 {%- if base and refinements %}
 {% endif -%}
 {%- if refinements -%}
+{%- if refinements_level %}{{ "#" * refinements_level }} Refinements
+
+{% endif -%}
 | Base {{ title | lower }} | Refinement | Stability | Description |
 | --- | --- | --- | --- |
 {% for s in refinements %}| {{ ops.base_link(signal, s) | trim }} | [`{{ s.id }}`]({{ ops.signal_url(signal, s.id, true) | trim }}) | {{ stability.badge(s.stability, s.deprecated) | trim }} | {{ s.brief | trim | replace("\n", " ") }} |

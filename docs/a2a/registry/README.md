@@ -13,6 +13,8 @@
 | [`a2a.client`](/docs/a2a/registry/spans/a2a.client.md) | ![Development](https://img.shields.io/badge/-development-blue) | This span describes an A2A call from the client side. |
 | [`a2a.server`](/docs/a2a/registry/spans/a2a.server.md) | ![Development](https://img.shields.io/badge/-development-blue) | This span describes processing of an A2A request by the server. |
 
+### Refinements
+
 | Base span | Refinement | Stability | Description |
 | --- | --- | --- | --- |
 | `http.server.request` | [`a2a.http.server`](/docs/a2a/registry/spans/refinement.a2a.http.server.md) | ![Development](https://img.shields.io/badge/-development-blue) | This span describes processing of an A2A request received over an HTTP binding (HTTP+JSON or JSON-RPC over HTTP). |
