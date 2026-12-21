@@ -169,9 +169,13 @@
       "server.address",
       "server.port"
     ],
-    "ollama.client.inference.load_duration": [
+    "ollama.client.model.load.duration": [
       "gen_ai.operation.name",
-      "gen_ai.provider.name"
+      "gen_ai.provider.name",
+      "gen_ai.request.model",
+      "gen_ai.response.model",
+      "server.address",
+      "server.port"
     ]
   },
   "entities": {},
