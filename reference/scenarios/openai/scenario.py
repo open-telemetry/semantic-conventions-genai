@@ -1965,8 +1965,8 @@ def _create_and_poll_response(client, request_model, user_input):
 
     The helper sees where the inference starts and ends, so one inference span
     covers the start call and the polls. Each poll is a fetch span inside it.
-    The span takes its response attributes and usage from the final poll, and
-    token metrics are recorded once.
+    The final response supplies the response attributes and usage. If a poll
+    raises, keep the last known model and service tier. Record usage only once.
     """
     host, port = mock_server_host_port(str(client.base_url))
     span_attributes = {
@@ -1985,16 +1985,23 @@ def _create_and_poll_response(client, request_model, user_input):
         f"chat {request_model}", kind=SpanKind.CLIENT, attributes=span_attributes, record_exception=False
     ) as span:
         span.set_attribute("gen_ai.input.messages", input_messages)
+        pending_attributes = {}
         try:
             response = client.responses.create(model=request_model, input=user_input, background=True, store=True)
             span.set_attribute("gen_ai.response.id", response.id)
             while response.status in ("queued", "in_progress"):
+                if response.model:
+                    pending_attributes["gen_ai.response.model"] = response.model
+                if response.service_tier is not None:
+                    pending_attributes["gen_ai.response.service_tier"] = response.service_tier
                 response = _emit_fetch_response_span(client, response.id)
         except Exception as e:
             error_type = f"{type(e).__module__}.{type(e).__qualname__}"
             span.set_status(StatusCode.ERROR, str(e))
             span.set_attribute("error.type", error_type)
+            span.set_attributes(pending_attributes)
             metric_attributes = usage_metric_attributes(request_model, None, host, port)
+            metric_attributes.update(pending_attributes)
             record_inference_usage({}, metric_attributes, record_missing=True, error_type=error_type)
             reference_event_logger().emit(
                 event_name="gen_ai.client.inference.exception",
@@ -2279,7 +2286,8 @@ def run_background_inference_checks():
             "id": "resp-background-check",
             "object": "response",
             "created_at": 0,
-            "model": "gpt-4o-mini",
+            "model": "gpt-4o-mini-2024-07-18" if status == "queued" else "gpt-4o-mini",
+            "service_tier": "default" if status == "queued" else None,
             "status": status,
             "error": {"code": "server_error", "message": "Generation failed"} if status == "failed" else None,
             "output": [],
@@ -2299,11 +2307,12 @@ def run_background_inference_checks():
             ) as client,
         ):
             rate_limit = f"{openai.RateLimitError.__module__}.{openai.RateLimitError.__qualname__}"
-            for statuses, error_type in (
-                (("queued", "failed"), "server_error"),
-                (("queued", "cancelled"), "cancelled"),
-                ((429,), rate_limit),
-                (("queued", 429), rate_limit),
+            for statuses, error_type, expected_model, expected_tier in (
+                (("queued", "failed"), "server_error", "gpt-4o-mini", None),
+                (("queued", "cancelled"), "cancelled", "gpt-4o-mini", None),
+                ((429,), rate_limit, None, None),
+                (("queued", 429), rate_limit, "gpt-4o-mini-2024-07-18", "default"),
+                (("queued", "in_progress", 429), rate_limit, "gpt-4o-mini", "default"),
             ):
                 response_statuses = iter(statuses)
                 try:
@@ -2317,17 +2326,19 @@ def run_background_inference_checks():
                 assert chat.status.status_code == StatusCode.ERROR
                 assert chat.attributes["error.type"] == error_type
                 assert len(polls) == len(statuses) - 1
-                if polls:
-                    # A failed generation can still be fetched successfully.
-                    (poll,) = polls
+                for poll, status in zip(polls, statuses[1:], strict=True):
                     assert poll.parent.span_id == chat.context.span_id
                     assert chat.attributes["gen_ai.response.id"] == poll.attributes["gen_ai.response.id"]
-                    assert poll.status.status_code == (StatusCode.ERROR if statuses[-1] == 429 else StatusCode.UNSET)
-                else:
+                    # A failed generation can still be fetched successfully.
+                    assert poll.status.status_code == (StatusCode.ERROR if status == 429 else StatusCode.UNSET)
+                if not polls:
                     assert "gen_ai.response.id" not in chat.attributes
                 record_usage.assert_called_once()
                 assert record_usage.call_args.args[0] == {}
                 assert record_usage.call_args.kwargs == {"record_missing": True, "error_type": error_type}
+                for attrs in (chat.attributes, record_usage.call_args.args[1]):
+                    assert attrs.get("gen_ai.response.model") == expected_model
+                    assert attrs.get("gen_ai.response.service_tier") == expected_tier
                 exporter.clear()
                 record_usage.reset_mock()
 
