@@ -375,13 +375,12 @@ def _instrument_openai_client(client: openai.AsyncOpenAI) -> list[str | None]:
     return recorded_agents
 
 
+_TOOL_METRIC_KEYS = ("gen_ai.tool.name", "gen_ai.tool.type", "gen_ai.agent.name")
+
+
 @contextmanager
 def _tool_span(name: str, attributes: dict):
-    metric_attributes = {
-        key: attributes[key]
-        for key in ("gen_ai.tool.name", "gen_ai.tool.type", "gen_ai.agent.name")
-        if key in attributes
-    }
+    metric_attributes = {key: attributes[key] for key in _TOOL_METRIC_KEYS if key in attributes}
     start_time = time_ns()
     start = perf_counter_ns()
     with _reference_tracer.start_as_current_span(
@@ -1079,7 +1078,7 @@ def main():
         for span in span_exporter.get_finished_spans()
         if span.attributes.get("gen_ai.operation.name") == "execute_tool"
     ]
-    metric_keys = ("gen_ai.tool.name", "gen_ai.tool.type", "gen_ai.agent.name", "error.type")
+    metric_keys = (*_TOOL_METRIC_KEYS, "error.type")
     for span, measurement in zip(tool_spans, durations.call_args_list, strict=True):
         duration, attributes = measurement.args
         assert duration == (span.end_time - span.start_time) / 1_000_000_000
