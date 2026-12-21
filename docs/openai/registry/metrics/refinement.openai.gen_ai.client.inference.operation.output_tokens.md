@@ -11,7 +11,7 @@ Part of [Client Inference](/docs/gen-ai/client-inference.md) operation.
 
 | Name | Instrument Type | Unit (UCUM) | Description | Stability | Entity Associations |
 | -------- | --------------- | ----------- | -------------- | --------- | ------ |
-| `gen_ai.client.inference.operation.output_tokens` | Histogram | `{token}` | OpenAI-specific extension to `gen_ai.client.inference.operation.output_tokens`. Adds `openai.response.system_fingerprint` when the provider is `openai`. [1] | ![Development](https://img.shields.io/badge/-development-blue) | |
+| `gen_ai.client.inference.operation.output_tokens` | Histogram | `{token}` | OpenAI-specific extension to `gen_ai.client.inference.operation.output_tokens`. [1] | ![Development](https://img.shields.io/badge/-development-blue) | |
 
 **[1]:** This metric SHOULD be reported when an operation involves the usage of tokens and the count is readily available.
 For example, if GenAI system returns usage information in the streaming response, it SHOULD be used. Or if GenAI system returns each token independently, instrumentation SHOULD count number of output tokens and record the result.

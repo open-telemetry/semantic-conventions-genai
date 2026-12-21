@@ -31,11 +31,22 @@ templates:
     application_mode: each
     file_name: "{% import 'operations.j2' as ops %}{{ ops.signal_path(ctx.signal, ctx.id, ctx.item.refines) | trim }}"
 
+# Refinement names, keyed by refinement id. Refinements not listed here get
+# a name generated from their id (see `refinement_name` in operations.j2).
+text_maps:
+  refinement_names:
+    gen_ai.execute_tool.command: Command tool
+    gen_ai.execute_tool.load_skill: Load skill tool
+    gen_ai.execute_tool.read_skill_resource: Read skill resource tool
+    gen_ai.execute_tool.transfer: Transfer tool
+
 acronyms:
   - A2A
   - AI
   - AWS
   - Bedrock
   - GenAI
+  - gRPC
+  - HTTP
   - MCP
   - OpenAI

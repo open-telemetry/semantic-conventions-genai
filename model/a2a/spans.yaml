@@ -100,7 +100,6 @@ span_refinements:
     annotations:
       markdown:
         operation: a2a.server
-        display_name: A2A over HTTP
     name:
       templates:
         - "{a2a.method.name}"
@@ -133,7 +132,6 @@ span_refinements:
     annotations:
       markdown:
         operation: a2a.server
-        display_name: A2A over gRPC
     name:
       note: |
         The span name SHOULD follow the gRPC semantic conventions: it already

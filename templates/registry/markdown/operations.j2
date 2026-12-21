@@ -23,26 +23,12 @@
 `{{ s.refines }}`
 {%- endif -%}
 {%- endmacro %}
-{#- Human-readable name of a refinement: `annotations.markdown.display_name`,
-   or its humanized id. Refinements that extend the base id keep only the
-   extra segments; others drop `gen_ai`. E.g.
-   `gen_ai.execute_tool.load_skill` -> `Load skill`,
+{#- Human-readable name of a refinement: the `refinement_names` text map entry,
+   or its id without `gen_ai` segments, e.g.
    `openai.gen_ai.client.inference` -> `OpenAI client inference`. -#}
 {% macro refinement_name(s) -%}
-{%- set md = (s.annotations or {}).markdown or {} -%}
-{%- if md.display_name -%}
-{{ md.display_name }}
-{%- else -%}
-{%- set base = s.refines | split_id | list -%}
-{%- set parts = s.id | split_id | list -%}
-{%- if parts[:base | length] == base -%}
-{%- set words = parts[base | length:] -%}
-{%- else -%}
-{%- set words = parts | reject("equalto", "gen_ai") | list -%}
-{%- endif -%}
-{%- set text = words | join(" ") | replace("_", " ") -%}
-{{ (text[:1] | upper ~ text[1:]) | acronym }}
-{%- endif -%}
+{%- set text = s.id | split_id | reject("equalto", "gen_ai") | join(" ") | replace("_", " ") -%}
+{{ s.id | map_text("refinement_names", (text[:1] | upper ~ text[1:]) | acronym) }}
 {%- endmacro %}
 {% macro signal_title(signal) -%}
 {{ {"spans": "Span", "metrics": "Metric", "events": "Event", "entities": "Entity"}[signal] }}
