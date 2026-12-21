@@ -2047,6 +2047,7 @@ def _create_and_poll_response(client, request_model, user_input):
             event_attrs["server.port"] = port
         reference_event_logger().emit(
             event_name="gen_ai.client.inference.operation.details",
+            severity_number=SeverityNumber.DEBUG,
             body="Inference operation details",
             attributes=event_attrs,
         )
