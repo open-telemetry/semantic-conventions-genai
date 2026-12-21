@@ -32,19 +32,15 @@ Use this skill to add or update reference implementations under `reference/scena
 
 ## Scenario README (`reference/scenarios/<library>/README.md`)
 
-Scenarios are for libraries and SDKs only, not application examples. Edit the
-README only when adding a scenario or operation, or changing an operation's
-status. The README describes the instrumented library, not the reference
-instrumentation: which operations apply to it, whether they can be instrumented
-there, and whether the scenario implements them. Don't document how the
-scenario instruments them, its span boundaries, or the paths it exercises -
-`scenario.py` shows that. It has two parts. Add anything else (e.g. a
-deprecation notice) only with a good reason:
+Scenarios cover libraries and SDKs, not applications. The README describes the
+library, not how `scenario.py` instruments it. Edit it only when adding a
+scenario or operation, or when a status changes. It has two parts; add anything
+else (e.g. a deprecation notice) only with a good reason:
 
 - **Short description**: a few sentences on what the library is (e.g. model-call
   boundary, agent framework) and what it owns vs delegates.
 - **Operations table**: relevant operations, whether they should be
-  instrumented in this library, and their status:
+  instrumented here, and their status:
 
 ```markdown
 | Operation | Should be instrumented here | Status |
