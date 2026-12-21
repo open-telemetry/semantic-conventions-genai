@@ -11,25 +11,25 @@
 
 ### Refinements
 
-| Refinement | Base metric | Stability | Description |
-| --- | --- | --- | --- |
-| [OpenAI client inference duration](/docs/openai/registry/metrics/refinement.openai.gen_ai.client.inference.duration.md) | [`gen_ai.client.inference.duration`](/docs/gen-ai/registry/metrics/gen_ai.client.inference.duration.md) | ![Development](https://img.shields.io/badge/-development-blue) | OpenAI-specific extension to `gen_ai.client.inference.duration`. |
-| [OpenAI client inference operation input tokens](/docs/openai/registry/metrics/refinement.openai.gen_ai.client.inference.operation.input_tokens.md) | [`gen_ai.client.inference.operation.input_tokens`](/docs/gen-ai/registry/metrics/gen_ai.client.inference.operation.input_tokens.md) | ![Development](https://img.shields.io/badge/-development-blue) | OpenAI-specific extension to `gen_ai.client.inference.operation.input_tokens`. |
-| [OpenAI client inference operation output tokens](/docs/openai/registry/metrics/refinement.openai.gen_ai.client.inference.operation.output_tokens.md) | [`gen_ai.client.inference.operation.output_tokens`](/docs/gen-ai/registry/metrics/gen_ai.client.inference.operation.output_tokens.md) | ![Development](https://img.shields.io/badge/-development-blue) | OpenAI-specific extension to `gen_ai.client.inference.operation.output_tokens`. |
-| [OpenAI client inference usage cache read input tokens](/docs/openai/registry/metrics/refinement.openai.gen_ai.client.inference.usage.cache_read.input_tokens.md) | [`gen_ai.client.inference.usage.cache_read.input_tokens`](/docs/gen-ai/registry/metrics/gen_ai.client.inference.usage.cache_read.input_tokens.md) | ![Development](https://img.shields.io/badge/-development-blue) | OpenAI-specific extension to `gen_ai.client.inference.usage.cache_read.input_tokens`. |
-| [OpenAI client inference usage cache write input tokens](/docs/openai/registry/metrics/refinement.openai.gen_ai.client.inference.usage.cache_write.input_tokens.md) | [`gen_ai.client.inference.usage.cache_write.input_tokens`](/docs/gen-ai/registry/metrics/gen_ai.client.inference.usage.cache_write.input_tokens.md) | ![Development](https://img.shields.io/badge/-development-blue) | OpenAI-specific extension to `gen_ai.client.inference.usage.cache_write.input_tokens`. |
-| [OpenAI client inference usage input tokens](/docs/openai/registry/metrics/refinement.openai.gen_ai.client.inference.usage.input_tokens.md) | [`gen_ai.client.inference.usage.input_tokens`](/docs/gen-ai/registry/metrics/gen_ai.client.inference.usage.input_tokens.md) | ![Development](https://img.shields.io/badge/-development-blue) | OpenAI-specific extension to `gen_ai.client.inference.usage.input_tokens`. |
-| [OpenAI client inference usage output tokens](/docs/openai/registry/metrics/refinement.openai.gen_ai.client.inference.usage.output_tokens.md) | [`gen_ai.client.inference.usage.output_tokens`](/docs/gen-ai/registry/metrics/gen_ai.client.inference.usage.output_tokens.md) | ![Development](https://img.shields.io/badge/-development-blue) | OpenAI-specific extension to `gen_ai.client.inference.usage.output_tokens`. |
-| [OpenAI client inference usage reasoning output tokens](/docs/openai/registry/metrics/refinement.openai.gen_ai.client.inference.usage.reasoning.output_tokens.md) | [`gen_ai.client.inference.usage.reasoning.output_tokens`](/docs/gen-ai/registry/metrics/gen_ai.client.inference.usage.reasoning.output_tokens.md) | ![Development](https://img.shields.io/badge/-development-blue) | OpenAI-specific extension to `gen_ai.client.inference.usage.reasoning.output_tokens`. |
+| Refinement | Base metric | Stability |
+| --- | --- | --- |
+| [OpenAI client inference duration](/docs/openai/registry/metrics/refinement.openai.gen_ai.client.inference.duration.md) | [`gen_ai.client.inference.duration`](/docs/gen-ai/registry/metrics/gen_ai.client.inference.duration.md) | ![Development](https://img.shields.io/badge/-development-blue) |
+| [OpenAI client inference operation input tokens](/docs/openai/registry/metrics/refinement.openai.gen_ai.client.inference.operation.input_tokens.md) | [`gen_ai.client.inference.operation.input_tokens`](/docs/gen-ai/registry/metrics/gen_ai.client.inference.operation.input_tokens.md) | ![Development](https://img.shields.io/badge/-development-blue) |
+| [OpenAI client inference operation output tokens](/docs/openai/registry/metrics/refinement.openai.gen_ai.client.inference.operation.output_tokens.md) | [`gen_ai.client.inference.operation.output_tokens`](/docs/gen-ai/registry/metrics/gen_ai.client.inference.operation.output_tokens.md) | ![Development](https://img.shields.io/badge/-development-blue) |
+| [OpenAI client inference usage cache read input tokens](/docs/openai/registry/metrics/refinement.openai.gen_ai.client.inference.usage.cache_read.input_tokens.md) | [`gen_ai.client.inference.usage.cache_read.input_tokens`](/docs/gen-ai/registry/metrics/gen_ai.client.inference.usage.cache_read.input_tokens.md) | ![Development](https://img.shields.io/badge/-development-blue) |
+| [OpenAI client inference usage cache write input tokens](/docs/openai/registry/metrics/refinement.openai.gen_ai.client.inference.usage.cache_write.input_tokens.md) | [`gen_ai.client.inference.usage.cache_write.input_tokens`](/docs/gen-ai/registry/metrics/gen_ai.client.inference.usage.cache_write.input_tokens.md) | ![Development](https://img.shields.io/badge/-development-blue) |
+| [OpenAI client inference usage input tokens](/docs/openai/registry/metrics/refinement.openai.gen_ai.client.inference.usage.input_tokens.md) | [`gen_ai.client.inference.usage.input_tokens`](/docs/gen-ai/registry/metrics/gen_ai.client.inference.usage.input_tokens.md) | ![Development](https://img.shields.io/badge/-development-blue) |
+| [OpenAI client inference usage output tokens](/docs/openai/registry/metrics/refinement.openai.gen_ai.client.inference.usage.output_tokens.md) | [`gen_ai.client.inference.usage.output_tokens`](/docs/gen-ai/registry/metrics/gen_ai.client.inference.usage.output_tokens.md) | ![Development](https://img.shields.io/badge/-development-blue) |
+| [OpenAI client inference usage reasoning output tokens](/docs/openai/registry/metrics/refinement.openai.gen_ai.client.inference.usage.reasoning.output_tokens.md) | [`gen_ai.client.inference.usage.reasoning.output_tokens`](/docs/gen-ai/registry/metrics/gen_ai.client.inference.usage.reasoning.output_tokens.md) | ![Development](https://img.shields.io/badge/-development-blue) |
 
 ## Spans
 
 ### Refinements
 
-| Refinement | Base span | Stability | Description |
-| --- | --- | --- | --- |
-| [OpenAI client inference](/docs/openai/registry/spans/refinement.openai.gen_ai.client.inference.md) | [`gen_ai.client.inference`](/docs/gen-ai/registry/spans/gen_ai.client.inference.md) | ![Development](https://img.shields.io/badge/-development-blue) | Describes an inference call to [OpenAI](https://openai.com/). |
-| [OpenAI fetch response client](/docs/openai/registry/spans/refinement.openai.fetch_response.client.md) | [`gen_ai.fetch_response.client`](/docs/gen-ai/registry/spans/gen_ai.fetch_response.client.md) | ![Development](https://img.shields.io/badge/-development-blue) | Describes an [OpenAI Get a model response](https://platform.openai.com/docs/api-reference/responses/get) call, which fetches a stored response from the Responses API by its identifier. |
+| Refinement | Base span | Stability |
+| --- | --- | --- |
+| [OpenAI client inference](/docs/openai/registry/spans/refinement.openai.gen_ai.client.inference.md) | [`gen_ai.client.inference`](/docs/gen-ai/registry/spans/gen_ai.client.inference.md) | ![Development](https://img.shields.io/badge/-development-blue) |
+| [OpenAI fetch response client](/docs/openai/registry/spans/refinement.openai.fetch_response.client.md) | [`gen_ai.fetch_response.client`](/docs/gen-ai/registry/spans/gen_ai.fetch_response.client.md) | ![Development](https://img.shields.io/badge/-development-blue) |
 
 ## Attributes
 

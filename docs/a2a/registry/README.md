@@ -15,10 +15,10 @@
 
 ### Refinements
 
-| Refinement | Base span | Stability | Description |
-| --- | --- | --- | --- |
-| [A2A HTTP server](/docs/a2a/registry/spans/refinement.a2a.http.server.md) | `http.server.request` | ![Development](https://img.shields.io/badge/-development-blue) | This span describes processing of an A2A request received over an HTTP binding (HTTP+JSON or JSON-RPC over HTTP). |
-| [A2A gRPC server](/docs/a2a/registry/spans/refinement.a2a.grpc.server.md) | `rpc.server.call` | ![Development](https://img.shields.io/badge/-development-blue) | This span describes processing of an A2A request received over the gRPC binding. |
+| Refinement | Base span | Stability |
+| --- | --- | --- |
+| [A2A HTTP server](/docs/a2a/registry/spans/refinement.a2a.http.server.md) | `http.server.request` | ![Development](https://img.shields.io/badge/-development-blue) |
+| [A2A gRPC server](/docs/a2a/registry/spans/refinement.a2a.grpc.server.md) | `rpc.server.call` | ![Development](https://img.shields.io/badge/-development-blue) |
 
 ## Attributes
 

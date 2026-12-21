@@ -19,9 +19,9 @@
 {%- if refinements_level %}{{ "#" * refinements_level }} Refinements
 
 {% endif -%}
-| Refinement | Base {{ title | lower }} | Stability | Description |
-| --- | --- | --- | --- |
-{% for s in refinements %}| [{{ ops.refinement_name(s) | trim }}]({{ ops.signal_url(signal, s.id, true) | trim }}) | {{ ops.base_link(signal, s) | trim }} | {{ stability.badge(s.stability, s.deprecated) | trim }} | {{ s.brief | trim | replace("\n", " ") }} |
+| Refinement | Base {{ title | lower }} | Stability |
+| --- | --- | --- |
+{% for s in refinements %}| [{{ ops.refinement_name(s) | trim }}]({{ ops.signal_url(signal, s.id, true) | trim }}) | {{ ops.base_link(signal, s) | trim }} | {{ stability.badge(s.stability, s.deprecated) | trim }} |
 {% endfor %}
 {%- endif %}
 {%- endmacro %}
