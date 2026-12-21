@@ -25,6 +25,8 @@ from agents.tool import FunctionTool, ToolContext
 from opentelemetry import context as otel_context
 from opentelemetry import trace
 from opentelemetry._logs import SeverityNumber
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import StatusCode
 from reference_shared import (
     deserialize_tool_result,
@@ -623,7 +625,7 @@ async def run_agent_error_reference():
         raise AssertionError("Expected the SDK to enforce the agent turn limit")
 
 
-async def run_agent_as_tool_delegation():
+async def run_agent_as_tool_delegation(span_exporter: InMemorySpanExporter):
     """Delegation: a caller agent invokes another agent exposed via `Agent.as_tool`.
 
     `Agent.as_tool()` runs the target agent as a function tool and returns its
@@ -633,7 +635,7 @@ async def run_agent_as_tool_delegation():
     client = openai.AsyncOpenAI(base_url=MOCK_BASE_URL, api_key="mock-key")
     recorded_agents = _instrument_openai_client(client)
     request_model = "gpt-4o-mini"
-    model = OpenAIChatCompletionsModel(model=request_model, openai_client=client)
+    model = OpenAIResponsesModel(model=request_model, openai_client=client)
 
     # The target agent has no tools, so its mock model call returns plain text.
     specialist = Agent(
@@ -685,7 +687,8 @@ async def run_agent_as_tool_delegation():
         return result
 
     model_responses = ContextVar("delegation_model_responses", default=None)
-    original_create = client.chat.completions.create
+    responses_by_agent: dict[str, list] = {}
+    original_create = client.responses.create
     original_agent_run = AgentRunner.run
 
     async def _capture_create(*args, **kwargs):
@@ -725,6 +728,7 @@ async def run_agent_as_tool_delegation():
                         result = await original_agent_run(runner, starting_agent, input, **kwargs)
                 finally:
                     model_responses.reset(token)
+                responses_by_agent[starting_agent.name] = responses
                 # Agent.as_tool shares context usage with its caller. Each run's raw
                 # responses identify its own model usage without counting the other agent.
                 if result.raw_responses:
@@ -743,9 +747,8 @@ async def run_agent_as_tool_delegation():
                         agent_span.set_attribute("gen_ai.usage.reasoning.output_tokens", reasoning_tokens)
                 finish_reasons = []
                 if responses:
-                    finish_reasons = [
-                        choice.finish_reason for choice in responses[-1].choices if choice.finish_reason is not None
-                    ]
+                    finish_reason = _responses_finish_reason(responses[-1])
+                    finish_reasons = [finish_reason] if finish_reason else []
                     if finish_reasons:
                         agent_span.set_attribute("gen_ai.response.finish_reasons", finish_reasons)
                 output_message = {
@@ -775,13 +778,39 @@ async def run_agent_as_tool_delegation():
     input_text = "What's the weather in Seattle?"
 
     print("  [delegation] agent-as-tool via Agent.as_tool (reference implementation)")
+    span_exporter.clear()
     with (
         patch.object(weather_tool, "on_invoke_tool", _traced_on_invoke_tool),
         patch.object(AgentRunner, "run", _traced_agent_run),
-        patch.object(client.chat.completions, "create", _capture_create),
+        patch.object(client.responses, "create", _capture_create),
     ):
         result = await Runner.run(caller, input_text)
     assert recorded_agents == ["assistant", "weather-specialist", "assistant"], recorded_agents
+
+    # Each invoke_agent span reports usage over its own model calls only. Compare the emitted
+    # spans with the chat completions each invocation received, so counting only the last
+    # response, or the delegated agent's calls, fails.
+    agent_spans = {
+        span.attributes["gen_ai.agent.name"]: span
+        for span in span_exporter.get_finished_spans()
+        if span.attributes.get("gen_ai.operation.name") == "invoke_agent"
+    }
+    assert set(agent_spans) == {"assistant", "weather-specialist"}, set(agent_spans)
+    assert len(responses_by_agent["assistant"]) > 1, "the caller must make several model calls"
+
+    def reasoning_tokens(response) -> int:
+        details = response.usage.output_tokens_details
+        return (details.reasoning_tokens if details else 0) or 0
+
+    for agent_name, own_responses in responses_by_agent.items():
+        reasoning_per_response = [reasoning_tokens(r) for r in own_responses]
+        output_per_response = [r.usage.output_tokens for r in own_responses]
+        attributes = agent_spans[agent_name].attributes
+        assert sum(reasoning_per_response) > 0, (agent_name, reasoning_per_response)
+        assert attributes["gen_ai.usage.reasoning.output_tokens"] == sum(reasoning_per_response), agent_name
+        assert attributes["gen_ai.usage.output_tokens"] == sum(output_per_response), agent_name
+    caller_reasoning = [reasoning_tokens(r) for r in responses_by_agent["assistant"]]
+    assert sum(caller_reasoning) > caller_reasoning[-1], "the caller total must exceed its last response alone"
     print(f"    -> {str(result.final_output)[:60]}")
 
 
@@ -1082,11 +1111,13 @@ def main():
     print("=== Reference Implementation: OpenAI Agents Reference Implementation ===")
 
     tp, lp, mp = setup_otel()
+    span_exporter = InMemorySpanExporter()
+    tp.add_span_processor(SimpleSpanProcessor(span_exporter))
 
     asyncio.run(run_agent())
     asyncio.run(run_tool_error_reference())
     asyncio.run(run_agent_error_reference())
-    asyncio.run(run_agent_as_tool_delegation())
+    asyncio.run(run_agent_as_tool_delegation(span_exporter))
     asyncio.run(run_command_execution())
     asyncio.run(run_runner())
     asyncio.run(run_agent_responses_and_streaming())
