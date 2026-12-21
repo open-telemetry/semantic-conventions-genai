@@ -889,7 +889,7 @@ spans:
       `gen_ai.usage.input_tokens` and `gen_ai.usage.output_tokens` SHOULD include only the
       inference calls the invocation itself issued. Nested invocations (for example, sub-agents,
       transferred-to agents, or agents used as tools) report their own usage on their own spans,
-      so that each token is counted exactly once across the call tree.
+      so that each token is counted exactly once across `invoke_agent` spans.
     stability: development
     annotations:
       markdown:
