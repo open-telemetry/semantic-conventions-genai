@@ -20,19 +20,36 @@ def _index($signal; $what; $items):
   if $items == [] then error("no \($signal) found for \($what)")
   else {signal_index: {signal: $signal, items: $items}} end;
 
-# Snippet: index table of an operation's signals, excluding deprecated ones and
-# refinements from other namespaces (they are listed in their own namespace).
-def operation_index_table($operation; $signal):
-  ($operation | split(".") | first) as $op_ns
-  | _index($signal; "operation \($operation)";
-    [_signals[] | select(.signal == $signal and .deprecated == null
-                         and .annotations.markdown.operation == $operation
-                         and (.refines == null or _ns == $op_ns))]);
+def _operation_items($operation; $signal):
+  [_signals[] | select(.signal == $signal and .deprecated == null
+                       and .annotations.markdown.operation == $operation)];
 
-# Snippet: index table of a namespace's signals, excluding deprecated ones.
+def _namespace_items($namespace; $signal):
+  [_signals[] | select(.signal == $signal and .deprecated == null and _ns == $namespace)];
+
+# Snippet: index table of an operation's signals, excluding deprecated ones and
+# refinements (see operation_refinement_table).
+def operation_index_table($operation; $signal):
+  _index($signal; "operation \($operation)";
+    [_operation_items($operation; $signal)[] | select(.refines == null)]);
+
+# Snippet: index table of an operation's refinements, excluding deprecated ones
+# and refinements from other namespaces (they are listed in their own namespace).
+def operation_refinement_table($operation; $signal):
+  ($operation | split(".") | first) as $op_ns
+  | _index($signal; "operation \($operation) refinements";
+    [_operation_items($operation; $signal)[] | select(.refines != null and _ns == $op_ns)]);
+
+# Snippet: index table of a namespace's signals, excluding deprecated ones and
+# refinements (see namespace_refinement_table).
 def namespace_index_table($namespace; $signal):
   _index($signal; "namespace \($namespace)";
-    [_signals[] | select(.signal == $signal and .deprecated == null and _ns == $namespace)]);
+    [_namespace_items($namespace; $signal)[] | select(.refines == null)]);
+
+# Snippet: index table of a namespace's refinements, excluding deprecated ones.
+def namespace_refinement_table($namespace; $signal):
+  _index($signal; "namespace \($namespace) refinements";
+    [_namespace_items($namespace; $signal)[] | select(.refines != null)]);
 
 # One item per signal page.
 def signal_pages:
