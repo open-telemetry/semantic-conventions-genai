@@ -21,6 +21,10 @@ from the token usage the provider reported before then, including usage reported
 after the last output chunk. If the stream ends early, these counts can be lower
 than the tokens actually used.
 
+For background generations, instrumentations SHOULD NOT record this span for the call
+that only starts the generation, and SHOULD, when possible, record it for the full
+start-and-poll loop. See [Background inference](/docs/gen-ai/client-inference.md#background-inference) for details.
+
 One client call may involve multiple inference operations. The model provider,
 when instrumented, may record them as nested client inference spans or other
 spans describing its internal processing.

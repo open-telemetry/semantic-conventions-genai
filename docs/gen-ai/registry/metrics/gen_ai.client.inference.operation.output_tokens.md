@@ -16,6 +16,7 @@ For example, if GenAI system returns usage information in the streaming response
 If instrumentation cannot efficiently obtain number of input and/or output tokens, it MAY allow users to enable offline token counting. Otherwise it MUST NOT report usage metrics.
 When systems report both used tokens and billable tokens, instrumentation MUST report billable tokens.
 Instrumentations SHOULD record this metric once for each inference operation, including failed ones and cached responses, when the operation ends. The recorded value SHOULD match the token count returned by the provider, including a partial count from a stream that ended early, or `0` if the entire response was served from a response cache (`gen_ai.response.cached` is `true`), was not received, or did not contain token usage.
+For background generations, instrumentations SHOULD NOT record this metric for the call that only starts the generation, and SHOULD, when possible, record it for the full start-and-poll loop. See [Background inference](/docs/gen-ai/client-inference.md#background-inference) for details.
 
 This metric SHOULD be specified with [ExplicitBucketBoundaries](https://github.com/open-telemetry/opentelemetry-specification/blob/v1.55.0/specification/metrics/api.md#instrument-advisory-parameters) of `[1, 4, 16, 64, 256, 1024, 4096, 16384, 65536, 262144, 1048576, 4194304, 16777216, 67108864]`.
 

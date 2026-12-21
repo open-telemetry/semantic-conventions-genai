@@ -16,6 +16,7 @@ Describes the details of a GenAI completion request including chat history and p
 This event could be used to store input and output details independently from traces.
 Message content is captured on this event only when [content capture configuration](/docs/README.md#content-capture-configuration) includes events (`EVENT_ONLY` or `SPAN_AND_EVENT`).
 Instrumentations SHOULD set the severity to DEBUG (severity number 5) when recording this event.
+For background generations, instrumentations SHOULD NOT record this event for the call that only starts the generation, and SHOULD, when possible, record it for the full start-and-poll loop. See [Background inference](/docs/gen-ai/client-inference.md#background-inference) for details.
 
 **Attributes:**
 
