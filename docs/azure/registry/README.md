@@ -9,6 +9,6 @@
 
 ### Refinements
 
-| Refinement | Base span | Stability |
-| --- | --- | --- |
-| [Inference call to Azure AI Inference](/docs/azure/registry/spans/refinement.azure.ai.gen_ai.client.inference.md) | [`gen_ai.client.inference`](/docs/gen-ai/registry/spans/gen_ai.client.inference.md) | ![Development](https://img.shields.io/badge/-development-blue) |
+| Refinement | Base span | Stability | Description |
+| --- | --- | --- | --- |
+| [Azure AI client inference](/docs/azure/registry/spans/refinement.azure.ai.gen_ai.client.inference.md) | [`gen_ai.client.inference`](/docs/gen-ai/registry/spans/gen_ai.client.inference.md) | ![Development](https://img.shields.io/badge/-development-blue) | Describes an inference call to [Azure AI Inference](https://learn.microsoft.com/rest/api/microsoft-foundry/modelinference/). |

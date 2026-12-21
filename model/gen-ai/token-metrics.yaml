@@ -213,43 +213,57 @@ metrics:
 metric_refinements:
   - id: openai.gen_ai.client.inference.usage.input_tokens
     ref: gen_ai.client.inference.usage.input_tokens
-    brief: Adds `openai.response.system_fingerprint` to OpenAI calls.
+    brief: >
+      OpenAI-specific extension to `gen_ai.client.inference.usage.input_tokens`. Adds
+      `openai.response.system_fingerprint` when the provider is `openai`.
     stability: development
     attributes:
       - ref_group: metric_attributes.openai
   - id: openai.gen_ai.client.inference.usage.output_tokens
     ref: gen_ai.client.inference.usage.output_tokens
-    brief: Adds `openai.response.system_fingerprint` to OpenAI calls.
+    brief: >
+      OpenAI-specific extension to `gen_ai.client.inference.usage.output_tokens`. Adds
+      `openai.response.system_fingerprint` when the provider is `openai`.
     stability: development
     attributes:
       - ref_group: metric_attributes.openai
   - id: openai.gen_ai.client.inference.usage.cache_read.input_tokens
     ref: gen_ai.client.inference.usage.cache_read.input_tokens
-    brief: Adds `openai.response.system_fingerprint` to OpenAI calls.
+    brief: >
+      OpenAI-specific extension to `gen_ai.client.inference.usage.cache_read.input_tokens`. Adds
+      `openai.response.system_fingerprint` when the provider is `openai`.
     stability: development
     attributes:
       - ref_group: metric_attributes.openai
   - id: openai.gen_ai.client.inference.usage.cache_write.input_tokens
     ref: gen_ai.client.inference.usage.cache_write.input_tokens
-    brief: Adds `openai.response.system_fingerprint` to OpenAI calls.
+    brief: >
+      OpenAI-specific extension to `gen_ai.client.inference.usage.cache_write.input_tokens`. Adds
+      `openai.response.system_fingerprint` when the provider is `openai`.
     stability: development
     attributes:
       - ref_group: metric_attributes.openai
   - id: openai.gen_ai.client.inference.usage.reasoning.output_tokens
     ref: gen_ai.client.inference.usage.reasoning.output_tokens
-    brief: Adds `openai.response.system_fingerprint` to OpenAI calls.
+    brief: >
+      OpenAI-specific extension to `gen_ai.client.inference.usage.reasoning.output_tokens`. Adds
+      `openai.response.system_fingerprint` when the provider is `openai`.
     stability: development
     attributes:
       - ref_group: metric_attributes.openai
   - id: openai.gen_ai.client.inference.operation.input_tokens
     ref: gen_ai.client.inference.operation.input_tokens
-    brief: Adds `openai.response.system_fingerprint` to OpenAI calls.
+    brief: >
+      OpenAI-specific extension to `gen_ai.client.inference.operation.input_tokens`. Adds
+      `openai.response.system_fingerprint` when the provider is `openai`.
     stability: development
     attributes:
       - ref_group: metric_attributes.openai
   - id: openai.gen_ai.client.inference.operation.output_tokens
     ref: gen_ai.client.inference.operation.output_tokens
-    brief: Adds `openai.response.system_fingerprint` to OpenAI calls.
+    brief: >
+      OpenAI-specific extension to `gen_ai.client.inference.operation.output_tokens`. Adds
+      `openai.response.system_fingerprint` when the provider is `openai`.
     stability: development
     attributes:
       - ref_group: metric_attributes.openai
