@@ -788,7 +788,7 @@ async def run_agent_as_tool_delegation(span_exporter: InMemorySpanExporter):
     assert recorded_agents == ["assistant", "weather-specialist", "assistant"], recorded_agents
 
     # Each invoke_agent span reports usage over its own model calls only. Compare the emitted
-    # spans with the chat completions each invocation received, so counting only the last
+    # spans with the Responses calls each invocation made, so counting only the last
     # response, or the delegated agent's calls, fails.
     agent_spans = {
         span.attributes["gen_ai.agent.name"]: span
