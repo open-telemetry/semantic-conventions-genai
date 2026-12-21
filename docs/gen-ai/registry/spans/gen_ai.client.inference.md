@@ -21,10 +21,9 @@ from the token usage the provider reported before then, including usage reported
 after the last output chunk. If the stream ends early, these counts can be lower
 than the tokens actually used.
 
-The request that starts a background generation does not get its own inference
-span. The layer that starts the generation and polls until completion, or
-can otherwise reliably identify where the inference begins and ends, SHOULD
-record one inference span with the final response attributes and token usage.
+For background generations, instrumentations SHOULD NOT record this span for the call
+that only starts the generation, and SHOULD, when possible, record it for the full
+start-and-poll loop. See [Background inference](/docs/gen-ai/client-inference.md#background-inference) for details.
 
 One client call may involve multiple inference operations. The model provider,
 when instrumented, may record them as nested client inference spans or other
