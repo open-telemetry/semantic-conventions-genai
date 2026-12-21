@@ -931,7 +931,6 @@ spans:
     attributes:
       - ref_group: attributes.gen_ai.invoke_agent.common
       - ref_group: attributes.gen_ai.invoked_agent
-      - ref_group: attributes.gen_ai.request.params
       - ref_group: attributes.gen_ai.usage
       - ref_group: attributes.gen_ai.content
       - ref_group: attributes.gen_ai.error
@@ -965,33 +964,6 @@ spans:
         requirement_level:
           conditionally_required: If and only if the invocation is not nested.
         sampling_relevant: true
-      - ref: gen_ai.request.max_tokens
-        requirement_level:
-          recommended: When `gen_ai.operation.name` is `invoke_agent`.
-      - ref: gen_ai.request.choice.count
-        requirement_level:
-          conditionally_required: When `gen_ai.operation.name` is `invoke_agent`, if available, in the request, and !=1.
-      - ref: gen_ai.request.temperature
-        requirement_level:
-          recommended: When `gen_ai.operation.name` is `invoke_agent`.
-      - ref: gen_ai.request.top_p
-        requirement_level:
-          recommended: When `gen_ai.operation.name` is `invoke_agent`.
-      - ref: gen_ai.request.stop_sequences
-        requirement_level:
-          recommended: When `gen_ai.operation.name` is `invoke_agent`.
-      - ref: gen_ai.request.frequency_penalty
-        requirement_level:
-          recommended: When `gen_ai.operation.name` is `invoke_agent`.
-      - ref: gen_ai.request.presence_penalty
-        requirement_level:
-          recommended: When `gen_ai.operation.name` is `invoke_agent`.
-      - ref: gen_ai.request.seed
-        requirement_level:
-          conditionally_required: When `gen_ai.operation.name` is `invoke_agent`, if applicable and if the request includes a seed.
-      - ref: gen_ai.output.type
-        requirement_level:
-          conditionally_required: When `gen_ai.operation.name` is `invoke_agent`, when applicable and if the request includes an output format.
       - ref: gen_ai.response.finish_reasons
         requirement_level:
           recommended: When `gen_ai.operation.name` is `invoke_agent`.
