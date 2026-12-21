@@ -30,7 +30,7 @@ scenarios:
             gen_ai.operation.name: execute_tool
           type: gen_ai.execute_tool
         expect:
-          count: 5
+          count: 6
       - match:
           attributes:
             gen_ai.operation.name: invoke_workflow
