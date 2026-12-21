@@ -5,7 +5,7 @@
 {% macro render(items, signal) -%}
 {%- set title = ops.signal_title(signal) | trim -%}
 {%- set base = items | rejectattr("refines") | sort(attribute="id") | list -%}
-{%- set refinements = items | selectattr("refines") | sort(attribute="id") | list -%}
+{%- set refinements = items | selectattr("refines") | sort(attribute="id") | sort(attribute="refines") | list -%}
 {%- if base -%}
 | {{ title }} | Stability | Description |
 | --- | --- | --- |
@@ -15,9 +15,9 @@
 {%- if base and refinements %}
 {% endif -%}
 {%- if refinements -%}
-| {{ title }} refinement | Extends | Stability | Description |
+| Base {{ title | lower }} | Refinement | Stability | Description |
 | --- | --- | --- | --- |
-{% for s in refinements %}| [`{{ s.id }}`]({{ ops.signal_url(signal, s.id, true) | trim }}) | {{ ops.base_link(signal, s) | trim }} | {{ stability.badge(s.stability, s.deprecated) | trim }} | {{ s.brief | trim | replace("\n", " ") }} |
+{% for s in refinements %}| {{ ops.base_link(signal, s) | trim }} | [`{{ s.id }}`]({{ ops.signal_url(signal, s.id, true) | trim }}) | {{ stability.badge(s.stability, s.deprecated) | trim }} | {{ s.brief | trim | replace("\n", " ") }} |
 {% endfor %}
 {%- endif %}
 {%- endmacro %}
