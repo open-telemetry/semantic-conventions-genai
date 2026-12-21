@@ -10,9 +10,9 @@
 
 ### Refinements
 
-| Base span | Refinement | Stability | Description |
+| Refinement | Base span | Stability | Description |
 | --- | --- | --- | --- |
-| [`gen_ai.client.inference`](/docs/gen-ai/registry/spans/gen_ai.client.inference.md) | [AWS Bedrock](/docs/aws/registry/spans/refinement.aws.bedrock.gen_ai.client.inference.md) | ![Development](https://img.shields.io/badge/-development-blue) | Describes an inference call to [AWS Bedrock](https://aws.amazon.com/bedrock/). |
+| [AWS Bedrock](/docs/aws/registry/spans/refinement.aws.bedrock.gen_ai.client.inference.md) | [`gen_ai.client.inference`](/docs/gen-ai/registry/spans/gen_ai.client.inference.md) | ![Development](https://img.shields.io/badge/-development-blue) | Describes an inference call to [AWS Bedrock](https://aws.amazon.com/bedrock/). |
 
 ## Attributes
 
