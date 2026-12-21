@@ -84,7 +84,7 @@ def _download_file(url: str, destination: Path) -> None:
     parsed = urllib.parse.urlparse(url)
     if parsed.scheme != "https" or parsed.hostname != "github.com":
         raise RuntimeError(f"Refusing to download non-github.com URL: {url}")
-    with urllib.request.urlopen(url) as response, destination.open("wb") as out:
+    with urllib.request.urlopen(url, timeout=120) as response, destination.open("wb") as out:
         shutil.copyfileobj(response, out)
 
 

@@ -16,7 +16,7 @@ Assistants API is covered by the `openai-assistants` scenario).
 
 The Chat Completions scenario checks that both streaming timing measurements count text and non-text output, including audio without a transcript. It also checks that metadata-only events don't reset the interval and that streams with fewer than two output chunks record no interval.
 
-The scenario also checks metadata filtering, authentication, retry backoff, and streams with no output using the real SDK, mock HTTP responses, and a controlled clock. Service tiers reported before or in the first output chunk label every timing measurement; tiers reported later label none but remain available on the span. These assertions run through `run-scenario openai --strict`.
+The scenario also checks metadata filtering, authentication, retry backoff, and streams with no output using the real SDK, mock HTTP responses, and a controlled clock. Service tiers reported before or in the first output chunk label every timing measurement; tiers reported later label none but remain available on the span. These assertions run through `run-scenario openai`.
 
 The scenario assumes content capture is enabled. Tool definitions include
 descriptions and parameter schemas from the SDK's `tools` argument.

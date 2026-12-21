@@ -188,6 +188,9 @@ attribute_groups:
       - ref: gen_ai.response.time_to_first_chunk
         requirement_level:
           recommended: If the request was a streaming request.
+      - ref: gen_ai.response.cached
+        requirement_level:
+          recommended: When the response was served from a response cache.
       - ref: gen_ai.usage.reasoning.output_tokens
         brief: >
           The number of output tokens used for reasoning (e.g. chain-of-thought, extended thinking),
@@ -203,6 +206,8 @@ attribute_groups:
         requirement_level:
           conditionally_required: When `gen_ai.prompt.name` is set and a version is available.
       - ref: gen_ai.prompt.variables
+        requirement_level: opt_in
+      - ref: gen_ai.prompt.variables_ref
         requirement_level: opt_in
       - ref: gen_ai.conversation.id
         requirement_level:
@@ -241,6 +246,13 @@ spans:
       One client call may involve multiple inference operations. The model provider,
       when instrumented, may record them as nested client inference spans or other
       spans describing its internal processing.
+
+      When a client-side, framework, or remote gateway cache serves the entire
+      response without invoking the model, instrumentations that emit this span
+      SHOULD set `gen_ai.response.cached` to `true` and omit `gen_ai.usage.*` token
+      attributes. For client-side or framework caches, instrumentations MAY skip
+      emitting the span instead when they can reliably avoid starting it on cache
+      hits.
 
       Telemetry consumers should group inference spans by [`service.name`](https://opentelemetry.io/docs/specs/semconv/registry/entities/service/)
       when counting operations or tokens.
@@ -315,8 +327,7 @@ spans:
       - ref_group: attributes.gen_ai.usage.breakdown
       - ref_group: attributes.gen_ai.error
       - ref_group: attributes.gen_ai.realtime_session
-      - ref: gen_ai.system_instructions
-        requirement_level: opt_in
+      - ref_group: attributes.gen_ai.content
       - ref: gen_ai.input.messages
         requirement_level: opt_in
         note: >
@@ -448,6 +459,13 @@ spans:
       The span SHOULD cover the logical operation as observed by the caller, including
       automatic retries, until the response is fully received or the operation fails
       or is cancelled.
+
+      When a client-side, framework, or remote gateway cache serves the entire
+      response without invoking the model, instrumentations that emit this span
+      SHOULD set `gen_ai.response.cached` to `true` and omit `gen_ai.usage.*` token
+      attributes. For client-side or framework caches, instrumentations MAY skip
+      emitting the span instead when they can reliably avoid starting it on cache
+      hits.
     stability: development
     annotations:
       markdown:
@@ -468,6 +486,9 @@ spans:
         sampling_relevant: true
       - ref: gen_ai.request.encoding_formats
         requirement_level: recommended
+      - ref: gen_ai.response.cached
+        requirement_level:
+          recommended: When the response was served from a response cache.
       - ref: gen_ai.usage.input_tokens
         requirement_level: recommended
         note: |
@@ -548,9 +569,13 @@ spans:
         sampling_relevant: true
       - ref: gen_ai.retrieval.query.text
         requirement_level: opt_in
+      - ref: gen_ai.retrieval.query.text_ref
+        requirement_level: opt_in
       - ref: gen_ai.retrieval.top_k
         requirement_level: recommended
       - ref: gen_ai.retrieval.documents
+        requirement_level: opt_in
+      - ref: gen_ai.retrieval.documents_ref
         requirement_level: opt_in
 
   - type: gen_ai.fetch_response.client
@@ -619,6 +644,12 @@ spans:
       - ref: gen_ai.tool.definitions
         requirement_level: opt_in
         brief: The list of tool definitions supplied to the model request that generated the fetched response.
+      - ref: gen_ai.system_instructions_ref
+        requirement_level: opt_in
+      - ref: gen_ai.output.messages_ref
+        requirement_level: opt_in
+      - ref: gen_ai.tool.definitions_ref
+        requirement_level: opt_in
       - ref: gen_ai.response.model
         requirement_level: recommended
       - ref: gen_ai.response.status
@@ -700,7 +731,11 @@ spans:
           recommended: If the operation involves memory records and the count is available.
       - ref: gen_ai.memory.query.text
         requirement_level: opt_in
+      - ref: gen_ai.memory.query.text_ref
+        requirement_level: opt_in
       - ref: gen_ai.memory.records
+        requirement_level: opt_in
+      - ref: gen_ai.memory.records_ref
         requirement_level: opt_in
 
   - type: gen_ai.create_agent.client
@@ -761,6 +796,8 @@ spans:
       - ref: gen_ai.system_instructions
         requirement_level: opt_in
         note: ""  # note is not needed here
+      - ref: gen_ai.system_instructions_ref
+        requirement_level: opt_in
 
 
   - type: gen_ai.client.invoke_agent
@@ -898,7 +935,6 @@ spans:
     attributes:
       - ref_group: attributes.gen_ai.invoke_agent.common
       - ref_group: attributes.gen_ai.invoked_agent
-      - ref_group: attributes.gen_ai.request.params
       - ref_group: attributes.gen_ai.usage
       - ref_group: attributes.gen_ai.content
       - ref_group: attributes.gen_ai.error
@@ -932,33 +968,6 @@ spans:
         requirement_level:
           conditionally_required: If and only if the invocation is not nested.
         sampling_relevant: true
-      - ref: gen_ai.request.max_tokens
-        requirement_level:
-          recommended: When `gen_ai.operation.name` is `invoke_agent`.
-      - ref: gen_ai.request.choice.count
-        requirement_level:
-          conditionally_required: When `gen_ai.operation.name` is `invoke_agent`, if available, in the request, and !=1.
-      - ref: gen_ai.request.temperature
-        requirement_level:
-          recommended: When `gen_ai.operation.name` is `invoke_agent`.
-      - ref: gen_ai.request.top_p
-        requirement_level:
-          recommended: When `gen_ai.operation.name` is `invoke_agent`.
-      - ref: gen_ai.request.stop_sequences
-        requirement_level:
-          recommended: When `gen_ai.operation.name` is `invoke_agent`.
-      - ref: gen_ai.request.frequency_penalty
-        requirement_level:
-          recommended: When `gen_ai.operation.name` is `invoke_agent`.
-      - ref: gen_ai.request.presence_penalty
-        requirement_level:
-          recommended: When `gen_ai.operation.name` is `invoke_agent`.
-      - ref: gen_ai.request.seed
-        requirement_level:
-          conditionally_required: When `gen_ai.operation.name` is `invoke_agent`, if applicable and if the request includes a seed.
-      - ref: gen_ai.output.type
-        requirement_level:
-          conditionally_required: When `gen_ai.operation.name` is `invoke_agent`, when applicable and if the request includes an output format.
       - ref: gen_ai.response.finish_reasons
         requirement_level:
           recommended: When `gen_ai.operation.name` is `invoke_agent`.
@@ -1033,7 +1042,11 @@ spans:
           conditionally_required: If available.
       - ref: gen_ai.tool.call.arguments
         requirement_level: opt_in
+      - ref: gen_ai.tool.call.arguments_ref
+        requirement_level: opt_in
       - ref: gen_ai.tool.call.result
+        requirement_level: opt_in
+      - ref: gen_ai.tool.call.result_ref
         requirement_level: opt_in
 
   - type: gen_ai.plan.internal
