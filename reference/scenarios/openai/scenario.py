@@ -1987,6 +1987,7 @@ def _create_and_poll_response(client, request_model, user_input):
         span.set_attribute("gen_ai.input.messages", input_messages)
         try:
             response = client.responses.create(model=request_model, input=user_input, background=True, store=True)
+            span.set_attribute("gen_ai.response.id", response.id)
             while response.status in ("queued", "in_progress"):
                 response = _emit_fetch_response_span(client, response.id)
         except Exception as e:
@@ -2008,7 +2009,6 @@ def _create_and_poll_response(client, request_model, user_input):
             span.set_status(StatusCode.ERROR)
             span.set_attribute("error.type", error_type)
         span.set_attribute("gen_ai.response.model", response.model)
-        span.set_attribute("gen_ai.response.id", response.id)
         finish_reason = responses_finish_reason(response)
         if finish_reason is not None:
             span.set_attribute("gen_ai.response.finish_reasons", [finish_reason])
@@ -2320,7 +2320,10 @@ def run_background_inference_checks():
                     # A failed generation can still be fetched successfully.
                     (poll,) = polls
                     assert poll.parent.span_id == chat.context.span_id
+                    assert chat.attributes["gen_ai.response.id"] == poll.attributes["gen_ai.response.id"]
                     assert poll.status.status_code == (StatusCode.ERROR if statuses[-1] == 429 else StatusCode.UNSET)
+                else:
+                    assert "gen_ai.response.id" not in chat.attributes
                 record_usage.assert_called_once()
                 assert record_usage.call_args.args[0] == {}
                 assert record_usage.call_args.kwargs == {"record_missing": True, "error_type": error_type}
