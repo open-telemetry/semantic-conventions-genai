@@ -23,19 +23,9 @@
 `{{ s.refines }}`
 {%- endif -%}
 {%- endmacro %}
-{#- Human-readable name of a refinement: `annotations.markdown.display_name`,
-   or the id segments that are not part of the base id, e.g.
-   `gen_ai.execute_tool.load_skill` -> `Load Skill`, `openai.gen_ai.client.inference` -> `OpenAI`. -#}
+{#- Refinements are named by their brief, without the trailing period. -#}
 {% macro refinement_name(s) -%}
-{%- set md = (s.annotations or {}).markdown or {} -%}
-{%- if md.display_name -%}
-{{ md.display_name }}
-{%- else -%}
-{%- set base = s.refines | split_id | list -%}
-{%- set acc = namespace(parts=[]) -%}
-{%- for p in s.id | split_id -%}{%- if p not in base %}{% set acc.parts = acc.parts + [p] %}{% endif -%}{%- endfor -%}
-{{ acc.parts | join(" ") | replace("_", " ") | title_case | acronym }}
-{%- endif -%}
+{{ s.brief | trim | replace("\n", " ") | trim(".") }}
 {%- endmacro %}
 {% macro signal_title(signal) -%}
 {{ {"spans": "Span", "metrics": "Metric", "events": "Event", "entities": "Entity"}[signal] }}

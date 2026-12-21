@@ -79,12 +79,12 @@
 
 ### Refinements
 
-| Refinement | Base span | Stability | Description |
-| --- | --- | --- | --- |
-| [Command](/docs/gen-ai/registry/spans/refinement.gen_ai.execute_tool.command.md) | [`gen_ai.execute_tool`](/docs/gen-ai/registry/spans/gen_ai.execute_tool.md) | ![Development](https://img.shields.io/badge/-development-blue) | Describes a tool call that executes one or more commands. |
-| [Load Skill](/docs/gen-ai/registry/spans/refinement.gen_ai.execute_tool.load_skill.md) | [`gen_ai.execute_tool`](/docs/gen-ai/registry/spans/gen_ai.execute_tool.md) | ![Development](https://img.shields.io/badge/-development-blue) | Describes a tool call that loads a skill into an agent's context. |
-| [Read Skill Resource](/docs/gen-ai/registry/spans/refinement.gen_ai.execute_tool.read_skill_resource.md) | [`gen_ai.execute_tool`](/docs/gen-ai/registry/spans/gen_ai.execute_tool.md) | ![Development](https://img.shields.io/badge/-development-blue) | Describes a tool call that reads a resource belonging to a skill. |
-| [Transfer](/docs/gen-ai/registry/spans/refinement.gen_ai.execute_tool.transfer.md) | [`gen_ai.execute_tool`](/docs/gen-ai/registry/spans/gen_ai.execute_tool.md) | ![Development](https://img.shields.io/badge/-development-blue) | Describes a tool call that transfers work or control to another agent. |
+| Refinement | Base span | Stability |
+| --- | --- | --- |
+| [Tool call that executes one or more commands](/docs/gen-ai/registry/spans/refinement.gen_ai.execute_tool.command.md) | [`gen_ai.execute_tool`](/docs/gen-ai/registry/spans/gen_ai.execute_tool.md) | ![Development](https://img.shields.io/badge/-development-blue) |
+| [Tool call that loads a skill into an agent's context](/docs/gen-ai/registry/spans/refinement.gen_ai.execute_tool.load_skill.md) | [`gen_ai.execute_tool`](/docs/gen-ai/registry/spans/gen_ai.execute_tool.md) | ![Development](https://img.shields.io/badge/-development-blue) |
+| [Tool call that reads a skill resource](/docs/gen-ai/registry/spans/refinement.gen_ai.execute_tool.read_skill_resource.md) | [`gen_ai.execute_tool`](/docs/gen-ai/registry/spans/gen_ai.execute_tool.md) | ![Development](https://img.shields.io/badge/-development-blue) |
+| [Tool call that transfers work or control to another agent](/docs/gen-ai/registry/spans/refinement.gen_ai.execute_tool.transfer.md) | [`gen_ai.execute_tool`](/docs/gen-ai/registry/spans/gen_ai.execute_tool.md) | ![Development](https://img.shields.io/badge/-development-blue) |
 
 ## Attributes
 

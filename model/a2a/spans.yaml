@@ -68,9 +68,7 @@ spans:
 span_refinements:
   - id: a2a.http.server
     ref: http.server.request
-    brief: >
-      This span describes processing of an A2A request received over an HTTP
-      binding (HTTP+JSON or JSON-RPC over HTTP).
+    brief: A2A request received over HTTP+JSON or JSON-RPC over HTTP.
     note: |
       When instrumentation can detect that the A2A request is handled within an
       instrumented HTTP server call, it SHOULD enrich the HTTP server span with
@@ -100,7 +98,6 @@ span_refinements:
     annotations:
       markdown:
         operation: a2a.server
-        display_name: A2A over HTTP
     name:
       templates:
         - "{a2a.method.name}"
@@ -110,9 +107,7 @@ span_refinements:
 
   - id: a2a.grpc.server
     ref: rpc.server.call
-    brief: >
-      This span describes processing of an A2A request received over the gRPC
-      binding.
+    brief: A2A request received over gRPC.
     note: |
       When instrumentation can detect that the A2A request is handled within an
       instrumented gRPC server call, it SHOULD enrich the
@@ -133,7 +128,6 @@ span_refinements:
     annotations:
       markdown:
         operation: a2a.server
-        display_name: A2A over gRPC
     name:
       note: |
         The span name SHOULD follow the gRPC semantic conventions: it already

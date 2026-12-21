@@ -1101,7 +1101,7 @@ spans:
 span_refinements:
   - id: openai.gen_ai.client.inference
     ref: gen_ai.client.inference
-    brief: Describes an inference call to [OpenAI](https://openai.com/).
+    brief: Inference call to OpenAI.
     stability: development
     attributes:
       - ref: gen_ai.provider.name
@@ -1135,9 +1135,11 @@ span_refinements:
 
   - id: openai.fetch_response.client
     ref: gen_ai.fetch_response.client
-    brief: >
-      Describes an [OpenAI Get a model response](https://platform.openai.com/docs/api-reference/responses/get)
-      call, which fetches a stored response from the Responses API by its identifier.
+    brief: Call that fetches a stored OpenAI response by its identifier.
+    note: |
+      Describes the
+      [OpenAI Get a model response](https://platform.openai.com/docs/api-reference/responses/get)
+      Responses API call.
     stability: development
     attributes:
       - ref: gen_ai.provider.name
@@ -1185,9 +1187,10 @@ span_refinements:
 
   - id: azure.ai.gen_ai.client.inference
     ref: gen_ai.client.inference
-    brief: >
-      Describes an inference call to
-      [Azure AI Inference](https://learn.microsoft.com/rest/api/microsoft-foundry/modelinference/).
+    brief: Inference call to Azure AI Inference.
+    note: |
+      See the
+      [Azure AI Inference API](https://learn.microsoft.com/rest/api/microsoft-foundry/modelinference/).
     stability: development
     attributes:
       - ref: gen_ai.provider.name
@@ -1214,7 +1217,7 @@ span_refinements:
 
   - id: anthropic.gen_ai.client.inference
     ref: gen_ai.client.inference
-    brief: Describes an inference call to [Anthropic](https://www.anthropic.com/).
+    brief: Inference call to Anthropic.
     stability: development
     attributes:
       - ref: gen_ai.provider.name
@@ -1251,7 +1254,7 @@ span_refinements:
 
   - id: aws.bedrock.gen_ai.client.inference
     ref: gen_ai.client.inference
-    brief: Describes an inference call to [AWS Bedrock](https://aws.amazon.com/bedrock/).
+    brief: Inference call to AWS Bedrock.
     stability: development
     attributes:
       - ref: gen_ai.provider.name
@@ -1269,8 +1272,7 @@ span_refinements:
 
   - id: gen_ai.execute_tool.transfer
     ref: gen_ai.execute_tool
-    brief: >
-      Describes a tool call that transfers work or control to another agent.
+    brief: Tool call that transfers work or control to another agent.
     note: |
       Instrumentation SHOULD use this refinement for tool calls that the
       instrumented framework or protocol identifies as agent transfers and
@@ -1296,7 +1298,7 @@ span_refinements:
         sampling_relevant: true
   - id: gen_ai.execute_tool.load_skill
     ref: gen_ai.execute_tool
-    brief: Describes a tool call that loads a skill into an agent's context.
+    brief: Tool call that loads a skill into an agent's context.
     name:
       templates:
         - "{gen_ai.operation.name} {gen_ai.tool.name} {gen_ai.skill.name}"
@@ -1327,7 +1329,7 @@ span_refinements:
 
   - id: gen_ai.execute_tool.read_skill_resource
     ref: gen_ai.execute_tool
-    brief: Describes a tool call that reads a resource belonging to a skill.
+    brief: Tool call that reads a skill resource.
     name:
       templates:
         - "{gen_ai.operation.name} {gen_ai.tool.name} {gen_ai.skill.name} {gen_ai.skill.resource.name}"
@@ -1365,7 +1367,7 @@ span_refinements:
 
   - id: gen_ai.execute_tool.command
     ref: gen_ai.execute_tool
-    brief: Describes a tool call that executes one or more commands.
+    brief: Tool call that executes one or more commands.
     name:
       templates:
         - "{gen_ai.operation.name} {gen_ai.tool.name} {gen_ai.skill.name} {gen_ai.skill.resource.name}"
