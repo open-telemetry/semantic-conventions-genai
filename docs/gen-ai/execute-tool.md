@@ -120,8 +120,17 @@ types vary by language and SDK):
 - LangChain: `ToolMessage.status` is `error`
   ([docs](https://reference.langchain.com/python/langchain-core/messages/tool/ToolMessage))
 
-`error.type` SHOULD be set to the error code provided in the result when
-one is available, and to `_OTHER` otherwise.
+For an error result, `error.type` SHOULD be set to the error code
+provided in the result when one is available.
+
+If no code is available, instrumentation MAY use `timeout` when a
+library-defined structured field explicitly indicates a timeout.
+For example, LangChain's `ShellToolMiddleware` sets
+`ToolMessage.artifact["timed_out"]` to `true`. A message mentioning
+a timeout or a missing exit code alone is insufficient.
+
+For error results without a code that are not classified as
+`timeout` above, `error.type` SHOULD be set to `_OTHER`.
 
 Instrumentations SHOULD document the list of errors they report.
 
@@ -336,8 +345,17 @@ types vary by language and SDK):
 - LangChain: `ToolMessage.status` is `error`
   ([docs](https://reference.langchain.com/python/langchain-core/messages/tool/ToolMessage))
 
-`error.type` SHOULD be set to the error code provided in the result when
-one is available, and to `_OTHER` otherwise.
+For an error result, `error.type` SHOULD be set to the error code
+provided in the result when one is available.
+
+If no code is available, instrumentation MAY use `timeout` when a
+library-defined structured field explicitly indicates a timeout.
+For example, LangChain's `ShellToolMiddleware` sets
+`ToolMessage.artifact["timed_out"]` to `true`. A message mentioning
+a timeout or a missing exit code alone is insufficient.
+
+For error results without a code that are not classified as
+`timeout` above, `error.type` SHOULD be set to `_OTHER`.
 
 Instrumentations SHOULD document the list of errors they report.
 
@@ -555,8 +573,17 @@ types vary by language and SDK):
 - LangChain: `ToolMessage.status` is `error`
   ([docs](https://reference.langchain.com/python/langchain-core/messages/tool/ToolMessage))
 
-`error.type` SHOULD be set to the error code provided in the result when
-one is available, and to `_OTHER` otherwise.
+For an error result, `error.type` SHOULD be set to the error code
+provided in the result when one is available.
+
+If no code is available, instrumentation MAY use `timeout` when a
+library-defined structured field explicitly indicates a timeout.
+For example, LangChain's `ShellToolMiddleware` sets
+`ToolMessage.artifact["timed_out"]` to `true`. A message mentioning
+a timeout or a missing exit code alone is insufficient.
+
+For error results without a code that are not classified as
+`timeout` above, `error.type` SHOULD be set to `_OTHER`.
 
 Instrumentations SHOULD document the list of errors they report.
 
@@ -792,8 +819,17 @@ types vary by language and SDK):
 - LangChain: `ToolMessage.status` is `error`
   ([docs](https://reference.langchain.com/python/langchain-core/messages/tool/ToolMessage))
 
-`error.type` SHOULD be set to the error code provided in the result when
-one is available, and to `_OTHER` otherwise.
+For an error result, `error.type` SHOULD be set to the error code
+provided in the result when one is available.
+
+If no code is available, instrumentation MAY use `timeout` when a
+library-defined structured field explicitly indicates a timeout.
+For example, LangChain's `ShellToolMiddleware` sets
+`ToolMessage.artifact["timed_out"]` to `true`. A message mentioning
+a timeout or a missing exit code alone is insufficient.
+
+For error results without a code that are not classified as
+`timeout` above, `error.type` SHOULD be set to `_OTHER`.
 
 Instrumentations SHOULD document the list of errors they report.
 
