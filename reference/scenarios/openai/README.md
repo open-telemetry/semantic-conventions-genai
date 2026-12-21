@@ -47,6 +47,11 @@ that span. The fetch scenario covers reads with no owning layer. In both, the
 first poll returns no usage, and later reads report the original usage without
 recording token metrics.
 
+A successful poll can return a failed or cancelled generation. The inference
+span records the error, while the fetch span remains successful. If the start
+call or a poll raises, the helper emits an inference exception and re-raises.
+Missing input and output counts contribute zero to the operation histograms.
+
 Fetch spans record the built-in `web_search` tool with type `_OTHER` and
 `type_original` `web_search`. They record `gen_ai.tool.definitions` as `[]`
 when the stored response includes an empty tool list and omit the attribute

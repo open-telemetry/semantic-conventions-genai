@@ -1982,13 +1982,31 @@ def _create_and_poll_response(client, request_model, user_input):
     input_messages = [{"role": "user", "parts": [{"type": "text", "content": user_input}]}]
 
     with _reference_tracer.start_as_current_span(
-        f"chat {request_model}", kind=SpanKind.CLIENT, attributes=span_attributes
+        f"chat {request_model}", kind=SpanKind.CLIENT, attributes=span_attributes, record_exception=False
     ) as span:
         span.set_attribute("gen_ai.input.messages", input_messages)
-        response = client.responses.create(model=request_model, input=user_input, background=True, store=True)
-        while response.status in ("queued", "in_progress"):
-            response = _emit_fetch_response_span(client, response.id)
+        try:
+            response = client.responses.create(model=request_model, input=user_input, background=True, store=True)
+            while response.status in ("queued", "in_progress"):
+                response = _emit_fetch_response_span(client, response.id)
+        except Exception as e:
+            error_type = f"{type(e).__module__}.{type(e).__qualname__}"
+            span.set_status(StatusCode.ERROR, str(e))
+            span.set_attribute("error.type", error_type)
+            metric_attributes = usage_metric_attributes(request_model, None, host, port)
+            record_inference_usage({}, metric_attributes, record_missing=True, error_type=error_type)
+            reference_event_logger().emit(
+                event_name="gen_ai.client.inference.exception",
+                severity_number=SeverityNumber.WARN,
+                exception=e,
+            )
+            raise
 
+        error_type = None
+        if response.status in ("failed", "cancelled"):
+            error_type = getattr(response.error, "code", None) or response.status
+            span.set_status(StatusCode.ERROR)
+            span.set_attribute("error.type", error_type)
         span.set_attribute("gen_ai.response.model", response.model)
         span.set_attribute("gen_ai.response.id", response.id)
         finish_reason = responses_finish_reason(response)
@@ -2004,7 +2022,7 @@ def _create_and_poll_response(client, request_model, user_input):
         if response.service_tier is not None:
             span.set_attribute("gen_ai.response.service_tier", response.service_tier)
             metric_attributes["gen_ai.response.service_tier"] = response.service_tier
-        record_inference_usage(usage, metric_attributes)
+        record_inference_usage(usage, metric_attributes, record_missing=True, error_type=error_type)
 
         event_attrs = {
             "gen_ai.operation.name": "chat",
@@ -2014,6 +2032,8 @@ def _create_and_poll_response(client, request_model, user_input):
             "gen_ai.response.model": response.model,
             "gen_ai.input.messages": input_messages,
         }
+        if error_type is not None:
+            event_attrs["error.type"] = error_type
         if finish_reason is not None:
             event_attrs["gen_ai.response.finish_reasons"] = [finish_reason]
         if output_messages:
@@ -2248,10 +2268,11 @@ def run_background_inference_checks():
     exporter = InMemorySpanExporter()
     tracer_provider = TracerProvider()
     tracer_provider.add_span_processor(SimpleSpanProcessor(exporter))
-    response_statuses = iter(("queued", "in_progress", "completed", "completed"))
 
     def respond(request):
         status = next(response_statuses)
+        if status == 429:
+            return httpx2.Response(429, json={"error": {"message": "Rate limit exceeded"}})
         usage = {"input_tokens": 25, "output_tokens": 12, "total_tokens": 37} if status == "completed" else None
         response = {
             "id": "resp-background-check",
@@ -2259,6 +2280,7 @@ def run_background_inference_checks():
             "created_at": 0,
             "model": "gpt-4o-mini",
             "status": status,
+            "error": {"code": "server_error", "message": "Generation failed"} if status == "failed" else None,
             "output": [],
             "usage": usage,
         }
@@ -2275,12 +2297,44 @@ def run_background_inference_checks():
                 http_client=httpx2.Client(transport=httpx2.MockTransport(respond)),
             ) as client,
         ):
+            rate_limit = f"{openai.RateLimitError.__module__}.{openai.RateLimitError.__qualname__}"
+            for statuses, error_type in (
+                (("queued", "failed"), "server_error"),
+                (("queued", "cancelled"), "cancelled"),
+                ((429,), rate_limit),
+                (("queued", 429), rate_limit),
+            ):
+                response_statuses = iter(statuses)
+                try:
+                    _create_and_poll_response(client, "gpt-4o-mini", "Say hello.")
+                except openai.RateLimitError:
+                    assert statuses[-1] == 429
+                else:
+                    assert statuses[-1] != 429, "expected the SDK error to propagate"
+                *polls, chat = exporter.get_finished_spans()
+                assert chat.name == "chat gpt-4o-mini"
+                assert chat.status.status_code == StatusCode.ERROR
+                assert chat.attributes["error.type"] == error_type
+                assert len(polls) == len(statuses) - 1
+                if polls:
+                    # A failed generation can still be fetched successfully.
+                    (poll,) = polls
+                    assert poll.parent.span_id == chat.context.span_id
+                    assert poll.status.status_code == (StatusCode.ERROR if statuses[-1] == 429 else StatusCode.UNSET)
+                record_usage.assert_called_once()
+                assert record_usage.call_args.args[0] == {}
+                assert record_usage.call_args.kwargs == {"record_missing": True, "error_type": error_type}
+                exporter.clear()
+                record_usage.reset_mock()
+
+            response_statuses = iter(("queued", "in_progress", "completed", "completed"))
             run_background_inference_reference(client)
     finally:
         tracer_provider.shutdown()
 
     first_poll, completed_poll, chat, later_read = exporter.get_finished_spans()
     assert chat.name == "chat gpt-4o-mini"
+    assert chat.status.status_code == StatusCode.UNSET
     assert first_poll.parent.span_id == completed_poll.parent.span_id == chat.context.span_id
     assert later_read.parent is None
     fetch_statuses = [span.attributes["gen_ai.response.status"] for span in (first_poll, completed_poll, later_read)]
