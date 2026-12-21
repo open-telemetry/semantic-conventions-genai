@@ -21,7 +21,7 @@
 {% endif -%}
 | Base {{ title | lower }} | Refinement | Stability | Description |
 | --- | --- | --- | --- |
-{% for s in refinements %}| {{ ops.base_link(signal, s) | trim }} | [`{{ s.id }}`]({{ ops.signal_url(signal, s.id, true) | trim }}) | {{ stability.badge(s.stability, s.deprecated) | trim }} | {{ s.brief | trim | replace("\n", " ") }} |
+{% for s in refinements %}| {{ ops.base_link(signal, s) | trim }} | [{{ ops.refinement_name(s) | trim }}]({{ ops.signal_url(signal, s.id, true) | trim }}) | {{ stability.badge(s.stability, s.deprecated) | trim }} | {{ s.brief | trim | replace("\n", " ") }} |
 {% endfor %}
 {%- endif %}
 {%- endmacro %}

@@ -11,4 +11,4 @@
 
 | Base span | Refinement | Stability | Description |
 | --- | --- | --- | --- |
-| [`gen_ai.client.inference`](/docs/gen-ai/registry/spans/gen_ai.client.inference.md) | [`azure.ai.gen_ai.client.inference`](/docs/azure/registry/spans/refinement.azure.ai.gen_ai.client.inference.md) | ![Development](https://img.shields.io/badge/-development-blue) | Describes an inference call to [Azure AI Inference](https://learn.microsoft.com/rest/api/microsoft-foundry/modelinference/). |
+| [`gen_ai.client.inference`](/docs/gen-ai/registry/spans/gen_ai.client.inference.md) | [Azure AI](/docs/azure/registry/spans/refinement.azure.ai.gen_ai.client.inference.md) | ![Development](https://img.shields.io/badge/-development-blue) | Describes an inference call to [Azure AI Inference](https://learn.microsoft.com/rest/api/microsoft-foundry/modelinference/). |
