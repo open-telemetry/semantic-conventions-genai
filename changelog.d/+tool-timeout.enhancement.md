@@ -1,0 +1,1 @@
+Allow `error.type=timeout` on `gen_ai.execute_tool` spans and `gen_ai.execute_tool.duration` metrics when a failed tool result has no error code and the library explicitly identifies a timeout in a structured field.
