@@ -103,6 +103,7 @@ def run_chat_reference(client):
             "gen_ai.operation.name": "chat",
             "gen_ai.provider.name": "groq",
             "gen_ai.request.model": request_model,
+            "gen_ai.request.service_tier": request_service_tier,
             "server.address": _SERVER_ADDRESS,
             "server.port": _SERVER_PORT,
         }
