@@ -767,6 +767,7 @@ def run_responses_reasoning_reference(*, response_id, request_model, request_rea
 
     print(f"  [responses_reasoning] {request_model} reasoning item (reference implementation)")
     conversation = [{"type": "message", "role": "user", "content": "What is 17 * 24?"}]
+    input_messages = [{"role": "user", "parts": [{"type": "text", "content": conversation[0]["content"]}]}]
 
     def respond(request):
         assert request.url.path == "/v1/responses"
@@ -825,6 +826,7 @@ def run_responses_reasoning_reference(*, response_id, request_model, request_rea
             f"chat {request_model}", kind=SpanKind.CLIENT, attributes=span_attributes
         ) as span,
     ):
+        span.set_attribute("gen_ai.input.messages", input_messages)
         response = client.responses.create(
             model=request_model,
             input=conversation,
@@ -851,9 +853,7 @@ def run_responses_reasoning_reference(*, response_id, request_model, request_rea
             "gen_ai.request.reasoning.level": request_reasoning["effort"],
             "gen_ai.response.id": response.id,
             "gen_ai.response.model": response.model,
-            "gen_ai.input.messages": [
-                {"role": "user", "parts": [{"type": "text", "content": conversation[0]["content"]}]}
-            ],
+            "gen_ai.input.messages": input_messages,
         }
         if "summary" in request_reasoning:
             event_attrs["openai.request.reasoning.summary"] = request_reasoning["summary"]
@@ -933,10 +933,17 @@ def run_responses_reasoning_checks():
 
     spans = {s.attributes["gen_ai.response.id"]: s.attributes for s in span_exporter.get_finished_spans()}
     events = {r.log_record.attributes["gen_ai.response.id"]: r.log_record for r in log_exporter.get_finished_logs()}
+    expected_input = [{"role": "user", "parts": [{"type": "text", "content": "What is 17 * 24?"}]}]
     for response_id, _, _, _, expected in cases:
         event = events[response_id]
         assert event.event_name == "gen_ai.client.inference.operation.details"
         for source, attributes in (("span", spans[response_id]), ("event", event.attributes)):
+            input_messages = attributes["gen_ai.input.messages"]
+            # exported span values are tuples; normalize both forms to plain JSON
+            input_messages = json.loads(
+                input_messages if isinstance(input_messages, str) else json.dumps(input_messages)
+            )
+            assert input_messages == expected_input, f"{source} {response_id}: input messages {input_messages}"
             messages = attributes["gen_ai.output.messages"]
             if isinstance(messages, str):
                 messages = json.loads(messages)
