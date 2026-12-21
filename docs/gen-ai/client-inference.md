@@ -30,7 +30,9 @@ including their streaming and non-streaming variants.
 
 ## Background inference
 
-Some providers let callers start a generation and fetch the result later.
+Some providers let callers start a generation and fetch the result later, for example
+[OpenAI background mode](https://platform.openai.com/docs/guides/background) or
+[Google Gemini Interactions](https://ai.google.dev/gemini-api/docs/interactions).
 
 Instrumentations SHOULD NOT record inference spans, metrics, or events for calls that
 only start a background generation. Each later read is a
