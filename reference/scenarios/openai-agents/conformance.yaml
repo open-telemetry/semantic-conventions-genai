@@ -13,18 +13,6 @@ scenarios:
   reference:
     run: uv run --frozen --python 3.12 --project . python scenario.py
     expected_violations:
-      - id: missing_attribute
-        context:
-          attribute_key: process.executable.name
-        reason: Registry validation does not recognize this process attribute referenced by the command-tool refinement.
-      - id: missing_attribute
-        context:
-          attribute_key: process.executable.path
-        reason: Registry validation does not recognize this process attribute referenced by the command-tool refinement.
-      - id: missing_attribute
-        context:
-          attribute_key: process.exit.code
-        reason: Registry validation does not recognize this process attribute referenced by the command-tool refinement.
       - id: genai_span_name_format
         context:
           expected_form: execute_tool exec_command
@@ -60,6 +48,7 @@ scenarios:
       - gen_ai.client.inference.usage.input_tokens
       - gen_ai.client.inference.usage.output_tokens
       - gen_ai.client.inference.usage.reasoning.output_tokens
+      - gen_ai.execute_tool.duration
     spans:
       - match:
           attributes:

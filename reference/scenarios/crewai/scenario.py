@@ -5,6 +5,7 @@ against a mock OpenAI server, with manual OTel spans.
 """
 
 import os
+from contextlib import contextmanager
 
 from opentelemetry._logs import SeverityNumber
 from opentelemetry.trace import StatusCode
@@ -13,6 +14,44 @@ from reference_shared import flush_and_shutdown, reference_event_logger, referen
 MOCK_BASE_URL = os.environ["MOCK_LLM_URL"] + "/v1"
 
 _reference_tracer = reference_tracer()
+
+
+@contextmanager
+def _trace_tool_calls():
+    from crewai.tools.base_tool import Tool
+
+    original_run = Tool.run
+
+    def _run_tool_with_span(self, *args, **kwargs):
+        tool_span_attributes = {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": self.name,
+            "gen_ai.tool.description": self.description,
+            "gen_ai.tool.type": "function",
+        }
+        with _reference_tracer.start_as_current_span(
+            f"execute_tool {self.name}", attributes=tool_span_attributes, record_exception=False
+        ) as tool_span:
+            try:
+                tool_span.set_attribute("gen_ai.tool.call.arguments", kwargs)
+                result = original_run(self, *args, **kwargs)
+                tool_span.set_attribute("gen_ai.tool.call.result", {"value": result})
+                return result
+            except Exception as e:
+                tool_span.set_status(StatusCode.ERROR, str(e))
+                tool_span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
+                reference_event_logger().emit(
+                    event_name="gen_ai.execute_tool.exception",
+                    severity_number=SeverityNumber.WARN,
+                    exception=e,
+                )
+                raise
+
+    Tool.run = _run_tool_with_span
+    try:
+        yield
+    finally:
+        Tool.run = original_run
 
 
 def run_crew():
@@ -55,30 +94,7 @@ def run_crew():
     @tool
     def get_weather(location: str) -> str:
         """Get the current weather for a location."""
-        tool_span_attributes = {
-            "gen_ai.operation.name": "execute_tool",
-        }
-        with _reference_tracer.start_as_current_span(
-            "execute_tool get_weather", attributes=tool_span_attributes, record_exception=False
-        ) as tool_span:
-            try:
-                tool_span.set_attribute("gen_ai.tool.name", "get_weather")
-                tool_span.set_attribute("gen_ai.tool.description", get_weather.func.__doc__ or "")
-                tool_span.set_attribute("gen_ai.tool.type", "function")
-                tool_span.set_attribute("gen_ai.tool.call.arguments", {"location": location})
-                result = "Sunny, 72°F"
-                # TODO: Determine how to represent this string result in the object-only schema.
-                tool_span.set_attribute("gen_ai.tool.call.result", result)
-                return result
-            except Exception as e:
-                tool_span.set_status(StatusCode.ERROR, str(e))
-                tool_span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
-                reference_event_logger().emit(
-                    event_name="gen_ai.execute_tool.exception",
-                    severity_number=SeverityNumber.WARN,
-                    exception=e,
-                )
-                raise
+        return "Sunny, 72°F"
 
     tools = [get_weather]
 
@@ -107,9 +123,12 @@ def run_crew():
         "gen_ai.operation.name": "invoke_workflow",
         "gen_ai.agent.name": crew.name,
     }
-    with _reference_tracer.start_as_current_span(
-        f"invoke_workflow {crew.name}", attributes=workflow_span_attributes
-    ) as workflow_span:
+    with (
+        _trace_tool_calls(),
+        _reference_tracer.start_as_current_span(
+            f"invoke_workflow {crew.name}", attributes=workflow_span_attributes
+        ) as workflow_span,
+    ):
         workflow_span.set_attribute(
             "gen_ai.input.messages",
             [{"role": "user", "parts": [{"type": "text", "content": task.description}]}],
@@ -171,30 +190,7 @@ def run_agent():
     @tool
     def get_weather(location: str) -> str:
         """Get the current weather for a location."""
-        tool_span_attributes = {
-            "gen_ai.operation.name": "execute_tool",
-        }
-        with _reference_tracer.start_as_current_span(
-            "execute_tool get_weather", attributes=tool_span_attributes, record_exception=False
-        ) as tool_span:
-            try:
-                tool_span.set_attribute("gen_ai.tool.name", "get_weather")
-                tool_span.set_attribute("gen_ai.tool.description", get_weather.func.__doc__ or "")
-                tool_span.set_attribute("gen_ai.tool.type", "function")
-                tool_span.set_attribute("gen_ai.tool.call.arguments", {"location": location})
-                result = "Sunny, 72°F"
-                # TODO: Determine how to represent this string result in the object-only schema.
-                tool_span.set_attribute("gen_ai.tool.call.result", result)
-                return result
-            except Exception as e:
-                tool_span.set_status(StatusCode.ERROR, str(e))
-                tool_span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
-                reference_event_logger().emit(
-                    event_name="gen_ai.execute_tool.exception",
-                    severity_number=SeverityNumber.WARN,
-                    exception=e,
-                )
-                raise
+        return "Sunny, 72°F"
 
     tools = [get_weather]
 
@@ -217,9 +213,12 @@ def run_agent():
         "gen_ai.agent.name": researcher_role,
     }
 
-    with _reference_tracer.start_as_current_span(
-        f"invoke_agent {researcher_role}", attributes=agent_span_attributes, record_exception=False
-    ) as agent_span:
+    with (
+        _trace_tool_calls(),
+        _reference_tracer.start_as_current_span(
+            f"invoke_agent {researcher_role}", attributes=agent_span_attributes, record_exception=False
+        ) as agent_span,
+    ):
         try:
             agent_span.set_attribute("gen_ai.request.choice.count", request_choice_count)
             agent_span.set_attribute("gen_ai.request.max_tokens", request_max_tokens)

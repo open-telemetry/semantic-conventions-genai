@@ -5,6 +5,7 @@ against a mock OpenAI server, with manual OTel spans (no logfire/Agent.instrumen
 """
 
 import os
+from contextlib import contextmanager
 
 from opentelemetry._logs import SeverityNumber
 from opentelemetry.trace import StatusCode
@@ -18,6 +19,49 @@ from reference_shared import (
 MOCK_BASE_URL = os.environ["MOCK_LLM_URL"] + "/v1"
 
 _reference_tracer = reference_tracer()
+
+
+@contextmanager
+def _trace_tool_calls():
+    from pydantic_ai.toolsets.function import FunctionToolset
+
+    original_call_tool = FunctionToolset.call_tool
+
+    async def _call_tool_with_span(self, name, tool_args, ctx, tool):
+        tool_span_attributes = {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": name,
+            "gen_ai.tool.type": "function",
+        }
+        if ctx.agent is not None and ctx.agent.name:
+            tool_span_attributes["gen_ai.agent.name"] = ctx.agent.name
+        with _reference_tracer.start_as_current_span(
+            f"execute_tool {name}", attributes=tool_span_attributes, record_exception=False
+        ) as tool_span:
+            try:
+                if tool.tool_def.description:
+                    tool_span.set_attribute("gen_ai.tool.description", tool.tool_def.description)
+                if ctx.tool_call_id:
+                    tool_span.set_attribute("gen_ai.tool.call.id", ctx.tool_call_id)
+                tool_span.set_attribute("gen_ai.tool.call.arguments", tool_args)
+                result = await original_call_tool(self, name, tool_args, ctx, tool)
+                tool_span.set_attribute("gen_ai.tool.call.result", {"value": result})
+                return result
+            except Exception as e:
+                tool_span.set_status(StatusCode.ERROR, str(e))
+                tool_span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
+                reference_event_logger().emit(
+                    event_name="gen_ai.execute_tool.exception",
+                    severity_number=SeverityNumber.WARN,
+                    exception=e,
+                )
+                raise
+
+    FunctionToolset.call_tool = _call_tool_with_span
+    try:
+        yield
+    finally:
+        FunctionToolset.call_tool = original_call_tool
 
 
 def run_tool_call():
@@ -43,34 +87,7 @@ def run_tool_call():
 
     def get_weather(ctx: RunContext[None], location: str) -> str:
         """Get the current weather for a location."""
-        tool_span_attributes = {
-            "gen_ai.operation.name": "execute_tool",
-            "gen_ai.tool.name": "get_weather",
-            "gen_ai.tool.type": "function",
-        }
-        if ctx.agent is not None and ctx.agent.name:
-            tool_span_attributes["gen_ai.agent.name"] = ctx.agent.name
-        with _reference_tracer.start_as_current_span(
-            "execute_tool get_weather", attributes=tool_span_attributes, record_exception=False
-        ) as tool_span:
-            try:
-                tool_span.set_attribute("gen_ai.tool.description", get_weather.__doc__ or "")
-                if ctx.tool_call_id:
-                    tool_span.set_attribute("gen_ai.tool.call.id", ctx.tool_call_id)
-                tool_span.set_attribute("gen_ai.tool.call.arguments", {"location": location})
-                result = "Sunny, 72°F"
-                # TODO: Determine how to represent this string result in the object-only schema.
-                tool_span.set_attribute("gen_ai.tool.call.result", result)
-                return result
-            except Exception as e:
-                tool_span.set_status(StatusCode.ERROR, str(e))
-                tool_span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
-                reference_event_logger().emit(
-                    event_name="gen_ai.execute_tool.exception",
-                    severity_number=SeverityNumber.WARN,
-                    exception=e,
-                )
-                raise
+        return "Sunny, 72°F"
 
     tools = [Tool(get_weather)]
     agent = Agent(model, system_prompt=system_prompt, tools=tools, name="weather_agent")
@@ -91,9 +108,12 @@ def run_tool_call():
         "gen_ai.request.model": request_model,
         "gen_ai.agent.name": agent_name,
     }
-    with _reference_tracer.start_as_current_span(
-        "invoke_agent weather_agent", attributes=agent_span_attributes, record_exception=False
-    ) as agent_span:
+    with (
+        _trace_tool_calls(),
+        _reference_tracer.start_as_current_span(
+            "invoke_agent weather_agent", attributes=agent_span_attributes, record_exception=False
+        ) as agent_span,
+    ):
         try:
             agent_span.set_attribute("gen_ai.request.temperature", request_temperature)
             agent_span.set_attribute("gen_ai.request.top_p", request_top_p)
