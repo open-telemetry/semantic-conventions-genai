@@ -5,7 +5,7 @@ attributes:
     brief: Controls whether thinking blocks in the response carry reasoning text.
     note: >
       The value SHOULD be the exact string value sent in the
-      [`thinking.display`](https://platform.claude.com/docs/en/build-with-claude/thinking#controlling-thinking-display)
+      [`thinking.display`](https://platform.claude.com/docs/en/build-with-claude/thinking#show-a-summary-of-the-thinking)
       request parameter.
     examples: ["summarized", "omitted"]
     stability: development
