@@ -418,7 +418,9 @@ metrics:
 metric_refinements:
   - id: openai.gen_ai.client.inference.duration
     ref: gen_ai.client.inference.duration
-    brief: OpenAI-specific extension to `gen_ai.client.inference.duration`.
+    brief: >
+      OpenAI-specific extension to `gen_ai.client.inference.duration`. Adds
+      `openai.response.system_fingerprint` when the provider is `openai`.
     stability: development
     attributes:
       - ref_group: metric_attributes.openai
