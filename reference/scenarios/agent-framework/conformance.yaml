@@ -12,6 +12,11 @@ scenarios:
   reference:
     run: uv run --frozen --python 3.12 --project . python scenario.py
     expected_violations:
+      - id: genai_expected_attribute_missing
+        context:
+          missing_attribute: gen_ai.authorization.decision.id
+          operation: execute_tool
+        reason: The reference scenario performs no authorization step for tool calls, so no authorization decision id is recorded.
       - id: genai_span_name_format
         context:
           expected_form: execute_tool load_skill

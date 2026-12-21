@@ -11,8 +11,21 @@ env:
 scenarios:
   reference:
     run: uv run --frozen --python 3.12 --project . python scenario.py
+    expected_violations:
+      - id: genai_expected_attribute_missing
+        context:
+          missing_attribute: gen_ai.authorization.decision.id
+          operation: execute_tool
+        reason: The base scenario's unauthorized tool call has no authorization step and therefore no decision id. This waiver would also match an approved deferred-approval span missing its decision id, so scenario.py asserts the exact decision id on every approved span and fails the run if one is absent.
+      - id: genai_expected_attribute_missing
+        context:
+          missing_attribute: gen_ai.response.finish_reasons
+          operation: invoke_agent
+        reason: The scripted FunctionModel used for the deferred-approval cases produces no finish reasons.
     spans:
       - match:
           attributes:
             gen_ai.operation.name: execute_tool
           type: gen_ai.execute_tool
+    events:
+      - gen_ai.authorization.decision

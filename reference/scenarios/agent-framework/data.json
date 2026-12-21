@@ -41,6 +41,26 @@
   "entities": {},
   "findings": [
     {
+      "id": "genai_expected_attribute_missing",
+      "message": "Span 'execute_tool get_weather' (operation 'execute_tool') is missing expected attribute 'gen_ai.authorization.decision.id'",
+      "signal_type": "span",
+      "signal_name": "execute_tool get_weather",
+      "context": {
+        "missing_attribute": "gen_ai.authorization.decision.id",
+        "operation": "execute_tool"
+      }
+    },
+    {
+      "id": "genai_expected_attribute_missing",
+      "message": "Span 'execute_tool load_skill code-review' (operation 'execute_tool') is missing expected attribute 'gen_ai.authorization.decision.id'",
+      "signal_type": "span",
+      "signal_name": "execute_tool load_skill code-review",
+      "context": {
+        "missing_attribute": "gen_ai.authorization.decision.id",
+        "operation": "execute_tool"
+      }
+    },
+    {
       "id": "genai_span_name_format",
       "message": "execute_tool span name should be 'execute_tool load_skill', got 'execute_tool load_skill code-review'",
       "signal_type": "span",
@@ -52,6 +72,16 @@
       }
     },
     {
+      "id": "genai_expected_attribute_missing",
+      "message": "Span 'execute_tool read_skill_resource code-review references/review_policy.md' (operation 'execute_tool') is missing expected attribute 'gen_ai.authorization.decision.id'",
+      "signal_type": "span",
+      "signal_name": "execute_tool read_skill_resource code-review references/review_policy.md",
+      "context": {
+        "missing_attribute": "gen_ai.authorization.decision.id",
+        "operation": "execute_tool"
+      }
+    },
+    {
       "id": "genai_span_name_format",
       "message": "execute_tool span name should be 'execute_tool read_skill_resource', got 'execute_tool read_skill_resource code-review references/review_policy.md'",
       "signal_type": "span",
@@ -59,6 +89,16 @@
       "context": {
         "expected_form": "execute_tool read_skill_resource",
         "keyed_attr": "gen_ai.tool.name",
+        "operation": "execute_tool"
+      }
+    },
+    {
+      "id": "genai_expected_attribute_missing",
+      "message": "Span 'execute_tool run_skill_script code-review scripts/run_checks.py' (operation 'execute_tool') is missing expected attribute 'gen_ai.authorization.decision.id'",
+      "signal_type": "span",
+      "signal_name": "execute_tool run_skill_script code-review scripts/run_checks.py",
+      "context": {
+        "missing_attribute": "gen_ai.authorization.decision.id",
         "operation": "execute_tool"
       }
     },

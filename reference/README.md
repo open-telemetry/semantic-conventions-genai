@@ -57,6 +57,7 @@ Run `uv run update-reports` to regenerate.
 | [Evaluation Result](reports/gen-ai-evaluation-result-event.md) | azure-ai-evaluation, deepeval, dspy |
 | [Execute Tool Exception](reports/gen-ai-execute-tool-exception-event.md) | langchain, openai-agents |
 | [Invoke Agent Exception](reports/gen-ai-invoke-agent-exception-event.md) | openai-agents |
+| [Authorization Decision](reports/gen-ai-authorization-decision-event.md) | pydantic-ai |
 
 ### Entities
 

@@ -21,6 +21,7 @@
 
 | Attribute | Supporting Libraries |
 | --- | --- |
+| gen_ai.authorization.decision.id | [pydantic-ai] |
 | gen_ai.tool.description | [agent-framework], [anthropic], [autogen], [crewai], [google-adk], [google-genai], [langchain], [llamaindex], [openai-agents], [pydantic-ai], [vertexai] |
 | gen_ai.tool.type | [agent-framework], [anthropic], [autogen], [crewai], [google-adk], [google-genai], [langchain], [llamaindex], [openai-agents], [pydantic-ai], [vertexai] |
 
