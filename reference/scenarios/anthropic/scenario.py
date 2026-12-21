@@ -93,6 +93,20 @@ class ReasoningWithKind(Reasoning):
     content_kind: str | None = None
 
 
+def thinking_to_reasoning(thinking, request_model):
+    """Convert a `thinking` block into a util-genai reasoning part.
+
+    Claude returns a summary of its reasoning, so non-empty text from a Claude
+    model is `summary`. Compatible servers can return raw reasoning, so the kind
+    is unknown there. The base `Reasoning` part serves the unknown case because
+    util-genai drops unset fields only from its own types, so a subclass would
+    serialize `content_kind: null`.
+    """
+    if thinking and request_model.startswith("claude-"):
+        return ReasoningWithKind(content=thinking, content_kind="summary")
+    return Reasoning(content=thinking)
+
+
 def usage_metric_attributes(inv, request_model, server_address, server_port):
     """Build the attributes shared by every inference usage instrument.
 
@@ -443,18 +457,7 @@ def run_chat_with_thinking_block(
             output_parts = []
             for block in resp.content:
                 if block.type == "thinking":
-                    output_parts.append(
-                        ReasoningWithKind(
-                            content=block.thinking,
-                            # summary only for a Claude model with summarized display;
-                            # compatible servers can return raw reasoning here
-                            content_kind=(
-                                "summary"
-                                if block.thinking and display == "summarized" and request_model.startswith("claude-")
-                                else None
-                            ),
-                        )
-                    )
+                    output_parts.append(thinking_to_reasoning(block.thinking, request_model))
                 elif block.type == "text":
                     output_parts.append(Text(content=block.text))
             inv.output_messages = [  # -> gen_ai.output.messages
@@ -545,20 +548,7 @@ def run_chat_with_thinking_continuation(
                 parts = []
                 for block in message["content"]:
                     if block.type == "thinking":
-                        parts.append(
-                            ReasoningWithKind(
-                                content=block.thinking,
-                                # summary only for a Claude model with summarized display;
-                                # compatible servers can return raw reasoning here
-                                content_kind=(
-                                    "summary"
-                                    if block.thinking
-                                    and display == "summarized"
-                                    and request_model.startswith("claude-")
-                                    else None
-                                ),
-                            )
-                        )
+                        parts.append(thinking_to_reasoning(block.thinking, request_model))
                     elif block.type == "text":
                         parts.append(Text(content=block.text))
                 input_messages.append(InputMessage(role=message["role"], parts=parts))
@@ -1207,14 +1197,15 @@ def run_chat_with_search_result_input(handler):
     print(f"    -> {resp.content[0].type}")
 
 
-def run_chat_with_unknown_summarization_checks():
-    """Check `content_kind` stays unset on span and event when summarization is unknown.
+def run_chat_with_content_kind_checks():
+    """Check `content_kind` on span and operation details event, output and continuation.
 
-    An Anthropic-compatible server (non-Claude model, no `thinking.display`)
-    can return the raw reasoning in a `thinking` block, so the reasoning parts
-    on the span and the operation details event keep the text and omit
-    `content_kind`. Runs on in-memory exporters because conformance can only
-    match events by name.
+    A Claude model records `content_kind: summary`. An Anthropic-compatible
+    server (non-Claude model, no `thinking.display`) can return the raw
+    reasoning in a `thinking` block, so its reasoning parts keep the text and
+    omit `content_kind`, including in the serialized part that util-genai
+    uploads. Runs on in-memory exporters because conformance can only match
+    events by name.
     """
     from opentelemetry.sdk._logs import LoggerProvider
     from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter, SimpleLogRecordProcessor
@@ -1238,32 +1229,56 @@ def run_chat_with_unknown_summarization_checks():
     handler = TelemetryHandler(
         tracer_provider=tracer_provider, meter_provider=MeterProvider(), logger_provider=logger_provider
     )
-    request_model = "Qwen/Qwen3-8B"
     thinking_text = "The user wants 17 * 24. 17 * 20 = 340 and 17 * 4 = 68, so 408."
-    run_chat_with_thinking_block(
-        handler,
-        response_id="msg-compatible-thinking",
-        display=None,
-        thinking_text=thinking_text,
-        request_model=request_model,
+    cases = (
+        # response id prefix, request model, display, expected content_kind
+        ("msg-compatible", "Qwen/Qwen3-8B", None, None),
+        ("msg-claude-checks", "claude-sonnet-4-20250514", "summarized", "summary"),
     )
-    run_chat_with_thinking_continuation(
-        handler, response_id="msg-compatible-continuation", request_model=request_model, display=None
-    )
+    for prefix, request_model, display, _ in cases:
+        run_chat_with_thinking_block(
+            handler,
+            response_id=f"{prefix}-thinking",
+            display=display,
+            thinking_text=thinking_text,
+            request_model=request_model,
+        )
+        run_chat_with_thinking_continuation(
+            handler, response_id=f"{prefix}-continuation", request_model=request_model, display=display
+        )
 
     spans = {s.attributes["gen_ai.response.id"]: s for s in span_exporter.get_finished_spans()}
     records = {
         r.log_record.attributes["gen_ai.response.id"]: r.log_record.attributes for r in log_exporter.get_finished_logs()
     }
-    for response_id, key in (
-        ("msg-compatible-thinking", "gen_ai.output.messages"),
-        ("msg-compatible-continuation", "gen_ai.input.messages"),
+    for prefix, _, _, expected_kind in cases:
+        for response_id, key in (
+            (f"{prefix}-thinking", "gen_ai.output.messages"),
+            (f"{prefix}-continuation", "gen_ai.input.messages"),
+        ):
+            for source, attributes in (("span", spans[response_id].attributes), ("event", records[response_id])):
+                (part,) = reasoning_parts(attributes[key])
+                assert part["content"], f"{source} {key}: reasoning text was dropped"
+                assert part.get("content_kind") == expected_kind, (
+                    f"{source} {response_id} {key}: expected content_kind {expected_kind!r}, got {part}"
+                )
+                assert ("content_kind" in part) == (expected_kind is not None), f"{source} {response_id}: {part}"
+
+    # The uploaded content goes through util-genai's serializer, which keeps `None`
+    # fields of dataclasses it does not define: an unknown kind must not become null.
+    from opentelemetry.util.genai.utils import object_to_any_value
+
+    for thinking, model, expected_kind in (
+        (thinking_text, "Qwen/Qwen3-8B", None),
+        (thinking_text, "claude-sonnet-4-20250514", "summary"),
     ):
-        for source, attributes in (("span", spans[response_id].attributes), ("event", records[response_id])):
-            (part,) = reasoning_parts(attributes[key])
-            assert part["content"], f"{source} {key}: reasoning text was dropped"
-            assert "content_kind" not in part, f"{source} {key}: content_kind must stay unset, got {part}"
-    print("  [chat] compatible server: content_kind absent on span and event")
+        serialized = object_to_any_value(
+            [OutputMessage(role="assistant", parts=[thinking_to_reasoning(thinking, model)], finish_reason="stop")]
+        )
+        (part,) = reasoning_parts(serialized)
+        assert ("content_kind" in part) == (expected_kind is not None), f"serialized {model}: {part}"
+        assert part.get("content_kind") == expected_kind, f"serialized {model}: {part}"
+    print("  [chat] content_kind: summary for Claude, absent for a compatible server, on span, event and upload")
 
 
 def run_create_agent(completion_hook):
@@ -1438,7 +1453,7 @@ def main(*, caller_close=False):
 
     # Keep controlled-clock checks separate from the OTLP-exported reference run.
     run_chat_streaming_checks()
-    run_chat_with_unknown_summarization_checks()
+    run_chat_with_content_kind_checks()
 
     os.environ["OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"] = "SPAN_AND_EVENT"
     os.environ["OTEL_INSTRUMENTATION_GENAI_EMIT_EVENT"] = "true"
