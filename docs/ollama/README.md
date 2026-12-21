@@ -673,11 +673,13 @@ of the standard [GenAI client inference](/docs/gen-ai/client-inference.md) and
 [GenAI client embeddings](/docs/gen-ai/client-embeddings.md) span conventions when
 `gen_ai.provider.name` is `"ollama"`.
 
-  user information (credentials) or sensitive query values. Beyond `server.address` and
-  `server.port`, the base URL carries the scheme (plain HTTP versus TLS) and any path
-  prefix, for example the route of a reverse proxy in front of the instance, which the
-  server attributes do not record.
 - `ollama.request.num_ctx`: the size of the context window for the model.
+
+## Metrics
+
+The following metric is defined for Ollama:
+
+- `ollama.client.model.load.duration`: histogram (unit: s) recording the time the model took to load, as reported by the response's `load_duration` field (converted from nanoseconds). Includes `gen_ai.request.model`, `gen_ai.response.model`, `server.address`, and `server.port` attributes.
 
 [DocumentStatus]: https://opentelemetry.io/docs/specs/otel/document-status
 

@@ -120,12 +120,6 @@ _LOAD_DURATION_BOUNDARIES = [
     120,
     300,
     600,
-    1800,
-    3600,
-    7200,
-    21600,
-    43200,
-    86400,
 ]
 
 _reference_tracer = reference_tracer()
@@ -182,19 +176,30 @@ _embeddings_input_tokens = _reference_meter.create_histogram(
     description="The number of input tokens used per embeddings operation.",
 )
 _load_duration = _reference_meter.create_histogram(
-    "ollama.client.inference.load_duration",
+    "ollama.client.model.load.duration",
     unit="s",
     description="The time in seconds the model took to load, as reported by the Ollama response.",
 )
 
 
 def _load_duration_attributes(metric_attributes):
-    """Return attributes for the load_duration metric (no error.type).
+    """Return attributes for the model load duration metric.
 
-    The load_duration metric only records when a successful response
-    includes a load duration, so error.type is never applicable.
+    The load duration metric only records when a successful response
+    includes a load duration, so error.type is never applicable. Per
+    maintainer feedback, includes gen_ai.request.model, gen_ai.response.model,
+    server.address, and server.port so users can tell which model and server
+    took long to load.
     """
-    return {k: v for k, v in metric_attributes.items() if k != "error.type"}
+    required = {
+        "gen_ai.operation.name",
+        "gen_ai.provider.name",
+        "gen_ai.request.model",
+        "gen_ai.response.model",
+        "server.address",
+        "server.port",
+    }
+    return {k: v for k, v in metric_attributes.items() if k in required}
 
 
 def _bucket_view(instrument_name, boundaries):
@@ -212,7 +217,7 @@ def _metric_views():
         _bucket_view("gen_ai.client.inference.time_per_output_chunk", _DURATION_BOUNDARIES),
         _bucket_view("gen_ai.client.embeddings.duration", _DURATION_BOUNDARIES),
         _bucket_view("gen_ai.client.embeddings.operation.input_tokens", _TOKEN_BOUNDARIES),
-        _bucket_view("ollama.client.inference.load_duration", _LOAD_DURATION_BOUNDARIES),
+        _bucket_view("ollama.client.model.load.duration", _LOAD_DURATION_BOUNDARIES),
     )
 
 
@@ -2287,7 +2292,7 @@ def main():
         for resource in metrics_data.resource_metrics:
             for scope in resource.scope_metrics:
                 for metric in scope.metrics:
-                    if metric.name == "ollama.client.inference.load_duration":
+                    if metric.name == "ollama.client.model.load.duration":
                         load_duration_points.extend(metric.data.data_points)
     assert load_duration_points, "load_duration metric was not recorded"
 
