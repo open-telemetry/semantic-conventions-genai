@@ -21,7 +21,7 @@
 | gen_ai.request.model | [anthropic], [aws-bedrock], [azure-ai-inference], [azure-openai], [cohere], [dspy], [google-genai], [groq], [litellm], [mistralai], [openai], [vertexai] |
 | gen_ai.request.seed | [openai] |
 | gen_ai.request.service_tier | [anthropic], [groq], [openai] |
-| gen_ai.request.stream | [anthropic], [litellm], [openai] |
+| gen_ai.request.stream | [anthropic], [azure-ai-inference], [litellm], [openai] |
 | gen_ai.request.top_k | (none) |
 | gen_ai.response.service_tier | [azure-openai], [groq], [openai] |
 | server.port | [anthropic], [aws-bedrock], [azure-ai-inference], [azure-openai], [cohere], [dspy], [google-genai], [litellm], [mistralai], [openai] |
@@ -69,6 +69,7 @@
 | gen_ai.output.messages | [anthropic], [aws-bedrock], [claude-agent-sdk], [dspy], [litellm], [mistralai], [openai] |
 | gen_ai.output.messages_ref | [anthropic] |
 | gen_ai.prompt.variables | [aws-bedrock], [openai] |
+| gen_ai.prompt.variables_ref | [openai] |
 | gen_ai.system_instructions | [anthropic], [aws-bedrock], [google-genai] |
 | gen_ai.system_instructions_ref | [anthropic] |
 | gen_ai.tool.definitions | [anthropic], [aws-bedrock], [azure-ai-inference], [cohere], [google-genai], [groq], [litellm], [mistralai], [openai], [vertexai] |
