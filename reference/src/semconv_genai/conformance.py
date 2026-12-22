@@ -16,13 +16,17 @@ where the content schemas are read from, and the pin is never fetched.
 
 from __future__ import annotations
 
+import http.client
 import json
 import logging
 import os
 import shutil
+import socket
+import ssl
 import subprocess
 import tarfile
 import tempfile
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -34,6 +38,7 @@ from semconv_genai.weaver import ensure_weaver, path_from_env
 logger = logging.getLogger(__name__)
 
 FETCH_TIMEOUT_SECONDS = 120
+FETCH_ATTEMPTS = 3
 
 
 def cache_root() -> Path:
@@ -42,6 +47,36 @@ def cache_root() -> Path:
 
 def _repo_slug(url: str) -> str:
     return url.removeprefix("https://github.com/").removesuffix(".git")
+
+
+def _is_retryable_fetch_error(exc: OSError | http.client.HTTPException) -> bool:
+    if isinstance(exc, urllib.error.HTTPError):
+        return 500 <= exc.code < 600
+    cause = exc.reason if isinstance(exc, urllib.error.URLError) else exc
+    if isinstance(cause, socket.gaierror):
+        return cause.errno == socket.EAI_AGAIN
+    return isinstance(cause, (TimeoutError, ConnectionError, ssl.SSLEOFError, http.client.HTTPException))
+
+
+def _download_runner(url: str, archive: Path) -> None:
+    """Restart the transfer on transient network failures and HTTP 5xx responses."""
+    for attempt in range(1, FETCH_ATTEMPTS + 1):
+        try:
+            with urllib.request.urlopen(url, timeout=FETCH_TIMEOUT_SECONDS) as response, archive.open("wb") as out:
+                shutil.copyfileobj(response, out)
+                # HTTPResponse.read(size) can hit EOF with bytes still outstanding from Content-Length.
+                if isinstance(response, http.client.HTTPResponse) and response.length:
+                    raise http.client.HTTPException(f"Incomplete response ({response.length} bytes missing)")
+            return
+        except (OSError, http.client.HTTPException) as exc:
+            if isinstance(exc, urllib.error.HTTPError):
+                exc.close()
+            if attempt == FETCH_ATTEMPTS or not _is_retryable_fetch_error(exc):
+                raise RuntimeError(f"Failed to fetch the conformance runner from {url}: {exc}") from exc
+            logger.warning(
+                "Conformance runner download failed (attempt %d/%d), retrying: %s", attempt, FETCH_ATTEMPTS, exc
+            )
+            time.sleep(attempt)
 
 
 def checkout() -> Path:
@@ -59,14 +94,7 @@ def checkout() -> Path:
         archive = Path(tmp) / "src.tar.gz"
         extracted = Path(tmp) / "extract"
         extracted.mkdir()
-        try:
-            with (
-                urllib.request.urlopen(url, timeout=FETCH_TIMEOUT_SECONDS) as response,
-                archive.open("wb") as out,
-            ):
-                shutil.copyfileobj(response, out)
-        except (TimeoutError, urllib.error.URLError) as e:
-            raise RuntimeError(f"Failed to fetch the conformance runner from {url}: {e}") from e
+        _download_runner(url, archive)
         with tarfile.open(archive, "r:gz") as tar:
             tar.extractall(extracted, filter="data")
         roots = [entry for entry in extracted.iterdir() if entry.is_dir()]

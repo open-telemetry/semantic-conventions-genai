@@ -115,13 +115,6 @@ def run_tool_call():
         ) as agent_span,
     ):
         try:
-            agent_span.set_attribute("gen_ai.request.temperature", request_temperature)
-            agent_span.set_attribute("gen_ai.request.top_p", request_top_p)
-            agent_span.set_attribute("gen_ai.request.max_tokens", request_max_tokens)
-            agent_span.set_attribute("gen_ai.request.seed", request_seed)
-            agent_span.set_attribute("gen_ai.request.stop_sequences", request_stop_sequences)
-            agent_span.set_attribute("gen_ai.request.frequency_penalty", request_frequency_penalty)
-            agent_span.set_attribute("gen_ai.request.presence_penalty", request_presence_penalty)
             agent_span.set_attribute("gen_ai.system_instructions", system_instructions)
             agent_span.set_attribute(
                 "gen_ai.input.messages",

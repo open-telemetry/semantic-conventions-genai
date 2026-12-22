@@ -13,12 +13,6 @@ scenarios:
   reference:
     run: uv run --frozen --python 3.12 --project . python scenario.py
     expected_violations:
-      - id: genai_span_name_format
-        context:
-          expected_form: execute_tool exec_command
-          keyed_attr: gen_ai.tool.name
-          operation: execute_tool
-        reason: The runner does not recognize the span-name refinements for skill and command tools.
       - id: genai_expected_attribute_missing
         context:
           missing_attribute: gen_ai.response.finish_reasons
@@ -48,6 +42,7 @@ scenarios:
       - gen_ai.client.inference.usage.input_tokens
       - gen_ai.client.inference.usage.output_tokens
       - gen_ai.client.inference.usage.reasoning.output_tokens
+      - gen_ai.execute_tool.duration
     spans:
       - match:
           attributes:

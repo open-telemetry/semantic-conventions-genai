@@ -120,6 +120,7 @@ scenarios:
       - match:
           attributes:
             gen_ai.operation.name: fetch_response
+            gen_ai.response.id: resp-mock-6a65787bea8b814c
             gen_ai.response.status: in_progress
           kind: client
           type: gen_ai.client.response.fetch
@@ -133,7 +134,7 @@ scenarios:
       - match:
           attributes:
             gen_ai.operation.name: fetch_response
-            gen_ai.response.id: resp-mock-782423c55233622f
+            gen_ai.response.id: resp-mock-6a65787bea8b814c
             gen_ai.response.status: completed
           kind: client
           type: gen_ai.client.response.fetch
