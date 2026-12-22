@@ -10,7 +10,7 @@
 
 | Metric | Stability | Description |
 | --- | --- | --- |
-| [`ollama.client.inference.load_duration`](/docs/ollama/registry/metrics/ollama.client.inference.load_duration.md) | ![Development](https://img.shields.io/badge/-development-blue) | The time in seconds the model took to load, as reported by the Ollama response's `load_duration` field (converted from nanoseconds). Only recorded when the response includes a load duration; error.type is not applicable because the metric requires a successful response. |
+| [`ollama.client.model.load.duration`](/docs/ollama/registry/metrics/ollama.client.model.load.duration.md) | ![Development](https://img.shields.io/badge/-development-blue) | The time in seconds the model took to load, as reported by the Ollama response's `load_duration` field (converted from nanoseconds). Only recorded when the response includes a load duration; error.type is not applicable because the metric requires a successful response. |
 
 ## Attributes
 
