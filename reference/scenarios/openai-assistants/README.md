@@ -6,6 +6,11 @@ executes function-tool calls locally and submits the outputs through the SDK.
 The model call runs server-side inside the assistant run; the `file_search`
 tool also runs server-side.
 
+The non-streaming invocation span wraps `runs.create_and_poll`, including the
+SDK's wait for a response, which may request tool outputs. Application tool
+execution, resumption of the same run, and message retrieval happen outside
+that span. The streaming span records output messages from the SDK stream.
+
 | Operation | Should be instrumented here | Status |
 | --- | --- | --- |
 | create_agent | Yes — creates the assistant | ✅ Implemented |
