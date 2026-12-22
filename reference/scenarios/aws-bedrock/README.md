@@ -13,7 +13,3 @@ code. (Knowledge Bases / Agents live in separate Bedrock services and scenarios.
 
 The embeddings error handler records a correlated
 `gen_ai.client.embeddings.exception` WARN log. This scenario does not exercise that path.
-
-The `reference` case omits `aws.bedrock.guardrail.id` on Converse requests without
-a guardrail. The `guardrail` case records it from the `guardrailIdentifier` in
-the request's `guardrailConfig`, passed to `client.converse()`.
