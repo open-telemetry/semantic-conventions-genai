@@ -42,10 +42,10 @@ The `/api/generate` endpoint maps to `gen_ai.client.inference` with
 Tool calling is supported by the `/api/chat` endpoint, with the tool itself running in
 application code: `execute_tool` operations are not instrumented at the client boundary.
 Offered tools are recorded as `gen_ai.tool.definitions`, and a tool call the model returns
-is recorded as `tool_call` parts of the output message. Ollama's API defines an optional
-tool-call identifier (`ToolCall.ID` in `api/types.go`), which instrumentations SHOULD
-preserve as the part identifier when the server provides one, while the part schema also
-permits omitting it. `gen_ai.tool.definitions` can
+is recorded as `tool_call` parts of the output message. The GenAI semantic conventions
+define an optional tool-call identifier for `tool_call` parts, which instrumentations
+SHOULD preserve as the part identifier when the model or provider supplies one, while
+the part schema also permits omitting it. `gen_ai.tool.definitions` can
 contain large or sensitive tool schemas, so whether an instrumentation records it
 is Opt-In: follow the registry note for the attribute and the content-recording
 guidance when deciding whether to populate it.
