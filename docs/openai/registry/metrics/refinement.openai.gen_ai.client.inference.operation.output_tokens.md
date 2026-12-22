@@ -17,7 +17,8 @@ Part of [Client Inference](/docs/gen-ai/client-inference.md) operation.
 For example, if GenAI system returns usage information in the streaming response, it SHOULD be used. Or if GenAI system returns each token independently, instrumentation SHOULD count number of output tokens and record the result.
 If instrumentation cannot efficiently obtain number of input and/or output tokens, it MAY allow users to enable offline token counting. Otherwise it MUST NOT report usage metrics.
 When systems report both used tokens and billable tokens, instrumentation MUST report billable tokens.
-Instrumentations SHOULD record this metric once for each inference operation, including failed ones, when the operation ends. The recorded value SHOULD match the token count returned by the provider, including a partial count from a stream that ended early, or `0` if the response was not received or did not contain token usage.
+Instrumentations SHOULD record this metric once for each inference operation, including failed ones and cached responses, when the operation ends. The recorded value SHOULD match the token count returned by the provider, including a partial count from a stream that ended early, or `0` if the entire response was served from a response cache (`gen_ai.response.cached` is `true`), was not received, or did not contain token usage.
+For background generations, instrumentations SHOULD NOT record this metric for the call that only starts the generation, and SHOULD, when possible, record it for the full start-and-poll loop. See [Background inference](/docs/gen-ai/client-inference.md#background-inference) for details.
 
 This metric SHOULD be specified with [ExplicitBucketBoundaries](https://github.com/open-telemetry/opentelemetry-specification/blob/v1.55.0/specification/metrics/api.md#instrument-advisory-parameters) of `[1, 4, 16, 64, 256, 1024, 4096, 16384, 65536, 262144, 1048576, 4194304, 16777216, 67108864]`.
 
@@ -33,10 +34,11 @@ This metric SHOULD be specified with [ExplicitBucketBoundaries](https://github.c
 | [`gen_ai.agent.name`](/docs/gen-ai/registry/README.md#gen-ai-agent-name) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` If available. | string | The human-readable name of the agent that makes the inference request. When agents are nested, this is the name of the innermost agent active for that request. If that agent is unnamed, leave the attribute unset. [4] | `Math Tutor`; `Fiction Writer` |
 | [`gen_ai.request.model`](/docs/gen-ai/registry/README.md#gen-ai-request-model) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` If available. | string | The name of the GenAI model a request is being made to. [5] | `gpt-4` |
 | [`server.port`](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/registry/attributes/server.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Conditionally Required` If `server.address` is set. | int | GenAI server port. [6] | `80`; `8080`; `443` |
+| [`gen_ai.response.cached`](/docs/gen-ai/registry/README.md#gen-ai-response-cached) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` [7] | boolean | Indicates whether the entire response was served from a response cache without invoking the model. [8] | `true` |
 | [`gen_ai.response.model`](/docs/gen-ai/registry/README.md#gen-ai-response-model) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string | The name of the model that generated the response. | `gpt-4-0613` |
-| [`gen_ai.response.service_tier`](/docs/gen-ai/registry/README.md#gen-ai-response-service-tier) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string | The service tier that processed the inference operation. [7] | `default`; `priority`; `ON_DEMAND` |
+| [`gen_ai.response.service_tier`](/docs/gen-ai/registry/README.md#gen-ai-response-service-tier) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string | The service tier that processed the inference operation. [9] | `default`; `priority`; `ON_DEMAND` |
 | [`openai.response.system_fingerprint`](/docs/openai/registry/README.md#openai-response-system-fingerprint) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string | A fingerprint to track any eventual change in the Generative AI environment. | `fp_44709d6fcb` |
-| [`server.address`](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/registry/attributes/server.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Recommended` | string | GenAI server address. [8] | `example.com`; `10.1.2.80`; `/tmp/my.sock` |
+| [`server.address`](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/registry/attributes/server.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Recommended` | string | GenAI server address. [10] | `example.com`; `10.1.2.80`; `/tmp/my.sock` |
 
 **[1] `gen_ai.operation.name`:** If one of the predefined values applies, but specific system uses a different name it's RECOMMENDED to document it in the semantic conventions for specific GenAI system and use system-specific name in the instrumentation. If a different name is not documented, instrumentation libraries SHOULD use applicable predefined value.
 
@@ -57,13 +59,31 @@ how `gen_ai.agent.name` is recorded in the context of that framework.
 
 **[6] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
 
-**[7] `gen_ai.response.service_tier`:** The value SHOULD be the one returned by the provider. It can differ from
+**[7] `gen_ai.response.cached`:** When the response was served from a response cache.
+
+**[8] `gen_ai.response.cached`:** This attribute is a positive indicator of a full-response cache hit, exact or
+semantic, served by a client-side cache, framework cache, or remote caching
+gateway or proxy. Instrumentations SHOULD set it to `true` only when they can
+reliably determine that the response came from a cache. Instrumentations SHOULD
+NOT set it to `false`; leave it unset otherwise.
+
+This attribute does not apply to partial cache hits where the model is still
+invoked, including batch operations such as embeddings where only some inputs
+hit a cache, or provider-managed prompt or prefix caching. For prompt or prefix
+caching, record cached token counts with `gen_ai.usage.cache_read.input_tokens`
+and `gen_ai.usage.cache_write.input_tokens` instead.
+
+When `gen_ai.response.cached` is `true`, instrumentations SHOULD NOT record
+`gen_ai.usage.*` token attributes on the span or event so cached responses do
+not double-count tokens from the original model call.
+
+**[9] `gen_ai.response.service_tier`:** The value SHOULD be the one returned by the provider. It can differ from
 `gen_ai.request.service_tier` when `auto` is requested.
 For example, `service_tier` in [OpenAI](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create),
 `usage.service_tier` in [Anthropic](https://platform.claude.com/docs/en/api/service-tiers),
 or [`usageMetadata.trafficType`](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/rest/v1/GenerateContentResponse#GenerateContentResponse.UsageMetadata.FIELDS.traffic_type) in Vertex AI.
 
-**[8] `server.address`:** When observed from the client side, and when communicating through an intermediary, `server.address` SHOULD represent the server address behind any intermediaries, for example proxies, if it's available.
+**[10] `server.address`:** When observed from the client side, and when communicating through an intermediary, `server.address` SHOULD represent the server address behind any intermediaries, for example proxies, if it's available.
 
 ---
 
@@ -94,14 +114,14 @@ or [`usageMetadata.trafficType`](https://docs.cloud.google.com/gemini-enterprise
 | `invoke_workflow` | Invoke GenAI workflow | ![Development](https://img.shields.io/badge/-development-blue) |
 | `plan` | Agent planning or task decomposition phase | ![Development](https://img.shields.io/badge/-development-blue) |
 | `realtime_inference` | Server-side model generation within a realtime, bidirectional streaming session such as [OpenAI Realtime](https://platform.openai.com/docs/guides/realtime) or [Gemini Live](https://ai.google.dev/gemini-api/docs/live). | ![Development](https://img.shields.io/badge/-development-blue) |
-| `retrieval` | Execution of a retrieval pipeline that returns documents relevant to a query [9] | ![Development](https://img.shields.io/badge/-development-blue) |
+| `retrieval` | Execution of a retrieval pipeline that returns documents relevant to a query [11] | ![Development](https://img.shields.io/badge/-development-blue) |
 | `search_memory` | Search/query memories from a memory store | ![Development](https://img.shields.io/badge/-development-blue) |
 | `text_completion` | Text completions operation such as [OpenAI Completions API (Legacy)](https://platform.openai.com/docs/api-reference/completions) | ![Development](https://img.shields.io/badge/-development-blue) |
 | `update_memory` | Update existing memory records | ![Development](https://img.shields.io/badge/-development-blue) |
 | `upsert_memory` | Create or update memory records without the caller choosing which | ![Development](https://img.shields.io/badge/-development-blue) |
 | `user_speech` | Describes the process of recording user speech input. | ![Development](https://img.shields.io/badge/-development-blue) |
 
-**[9]:** Examples include LangChain, LlamaIndex, and Haystack retrievers.
+**[11]:** Examples include LangChain, LlamaIndex, and Haystack retrievers.
 A retrieval pipeline usually combines other operations such as embeddings,
 database queries, web search, or reranking. These operations SHOULD be
 reported following their own conventions.

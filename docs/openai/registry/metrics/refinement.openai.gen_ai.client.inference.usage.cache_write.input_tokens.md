@@ -16,6 +16,7 @@ Part of [Client Inference](/docs/gen-ai/client-inference.md) operation.
 **[1]:** This value is a subset of `gen_ai.client.inference.usage.input_tokens`.
 Instrumentation SHOULD record contributions from successful and failed inference operations when each operation ends, not as stream updates arrive. Each measurement MUST be a known, strictly positive modality contribution.
 When a contribution's modality cannot reliably be determined, instrumentation MUST set `gen_ai.token.modality` to `unknown`.
+Instrumentations SHOULD NOT record this metric when the entire response is served from a response cache (`gen_ai.response.cached` is `true`), even if the cached response includes token counts from the original call.
 
 **Requirement level:** [Recommended](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/general/signal-requirement-level.md).
 
