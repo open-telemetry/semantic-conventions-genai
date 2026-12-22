@@ -67,7 +67,7 @@ Semantic conventions for individual frameworks MAY specify different span name f
 
 **[1] `gen_ai.operation.name`:** If one of the predefined values applies, but specific system uses a different name it's RECOMMENDED to document it in the semantic conventions for specific GenAI system and use system-specific name in the instrumentation. If a different name is not documented, instrumentation libraries SHOULD use applicable predefined value.
 
-**[2] `error.type`:** If the tool call failed or its result object indicates an error.
+**[2] `error.type`:** If and only if the tool call failed or its result object indicates an error.
 
 **[3] `error.type`:** If the tool call resulted in an exception, `error.type` SHOULD match
 the error code obtained from the exception, the canonical name of the
