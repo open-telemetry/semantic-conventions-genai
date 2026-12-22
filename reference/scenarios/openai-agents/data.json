@@ -149,6 +149,12 @@
       "gen_ai.response.service_tier",
       "server.address",
       "server.port"
+    ],
+    "gen_ai.execute_tool.duration": [
+      "error.type",
+      "gen_ai.agent.name",
+      "gen_ai.tool.name",
+      "gen_ai.tool.type"
     ]
   },
   "entities": {},

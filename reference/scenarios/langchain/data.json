@@ -2,10 +2,13 @@
   "spans": {
     "gen_ai.execute_tool": [
       "error.type",
+      "gen_ai.agent.name",
       "gen_ai.operation.name",
       "gen_ai.tool.call.arguments",
+      "gen_ai.tool.call.arguments_ref",
       "gen_ai.tool.call.id",
       "gen_ai.tool.call.result",
+      "gen_ai.tool.call.result_ref",
       "gen_ai.tool.description",
       "gen_ai.tool.name",
       "gen_ai.tool.type",
@@ -30,12 +33,26 @@
     "gen_ai.retrieval": [
       "gen_ai.operation.name",
       "gen_ai.retrieval.documents",
+      "gen_ai.retrieval.documents_ref",
       "gen_ai.retrieval.query.text",
+      "gen_ai.retrieval.query.text_ref",
       "gen_ai.retrieval.top_k"
     ]
   },
-  "events": {},
+  "events": {
+    "gen_ai.execute_tool.exception": [
+      "exception.message",
+      "exception.stacktrace",
+      "exception.type"
+    ]
+  },
   "metrics": {
+    "gen_ai.execute_tool.duration": [
+      "error.type",
+      "gen_ai.agent.name",
+      "gen_ai.tool.name",
+      "gen_ai.tool.type"
+    ],
     "gen_ai.retrieval.duration": [
       "gen_ai.operation.name"
     ]
