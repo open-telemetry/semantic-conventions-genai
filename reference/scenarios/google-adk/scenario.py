@@ -173,21 +173,6 @@ def _instrument_agent_invocations():
             if parts:
                 span_attributes["gen_ai.input.messages"] = [{"role": user_content.role, "parts": parts}]
 
-        config = agent.generate_content_config
-        if config is not None:
-            span_attributes.update(
-                {
-                    "gen_ai.request.choice.count": config.candidate_count,
-                    "gen_ai.request.max_tokens": config.max_output_tokens,
-                    "gen_ai.request.temperature": config.temperature,
-                    "gen_ai.request.top_p": config.top_p,
-                    "gen_ai.request.frequency_penalty": config.frequency_penalty,
-                    "gen_ai.request.presence_penalty": config.presence_penalty,
-                    "gen_ai.request.stop_sequences": config.stop_sequences,
-                }
-            )
-            if config.top_k is not None and config.top_k.is_integer():
-                span_attributes["gen_ai.request.top_k"] = int(config.top_k)
         tool_definitions = []
         for tool in agent.tools:
             if isinstance(tool, FunctionTool):

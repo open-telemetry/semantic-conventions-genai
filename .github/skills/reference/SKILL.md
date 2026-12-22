@@ -86,13 +86,13 @@ with tracer.start_as_current_span("invoke_agent") as span:
 
 ### 3. Span boundaries
 
-**Good**: Span wraps the specific library call representing the operation:
+**Good**: Span wraps one library operation, including reads from its response stream:
 ```python
 with tracer.start_as_current_span("chat") as span:
     response = client.chat.completions.create(model=model, messages=messages)
 ```
 
-**Bad**: Span wraps scenario setup, multiple calls, or application loops:
+**Bad**: Span wraps scenario setup, separate library operations, or application orchestration:
 ```python
 # Bad: wraps multiple separate calls and setup code
 with tracer.start_as_current_span("chat"):

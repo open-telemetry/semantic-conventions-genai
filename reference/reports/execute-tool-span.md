@@ -13,7 +13,7 @@
 
 | Attribute | Supporting Libraries |
 | --- | --- |
-| gen_ai.agent.name | [agent-framework], [google-adk], [openai-agents], [pydantic-ai] |
+| gen_ai.agent.name | [agent-framework], [google-adk], [langchain], [openai-agents], [pydantic-ai] |
 | gen_ai.conversation.id | [google-adk] |
 | gen_ai.tool.call.id | [agent-framework], [anthropic], [autogen], [google-adk], [google-genai], [langchain], [llamaindex], [openai-agents], [pydantic-ai], [vertexai] |
 
@@ -29,7 +29,9 @@
 | Attribute | Supporting Libraries |
 | --- | --- |
 | gen_ai.tool.call.arguments | [agent-framework], [anthropic], [autogen], [crewai], [google-adk], [google-genai], [langchain], [llamaindex], [openai-agents], [pydantic-ai], [vertexai] |
+| gen_ai.tool.call.arguments_ref | [langchain] |
 | gen_ai.tool.call.result | [agent-framework], [anthropic], [autogen], [crewai], [google-adk], [google-genai], [langchain], [llamaindex], [openai-agents], [pydantic-ai], [vertexai] |
+| gen_ai.tool.call.result_ref | [langchain] |
 
 [agent-framework]: ../scenarios/agent-framework/scenario.py
 [anthropic]: ../scenarios/anthropic/scenario.py

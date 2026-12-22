@@ -56,6 +56,9 @@ This regenerates the registry pages under `docs/<namespace>/registry/`,
 refreshes the generated tables embedded in the hand-written docs under
 `docs/gen-ai/` and regenerates the status reports.
 
+When a change alters emitted telemetry, also update affected hand-written
+examples in `docs/gen-ai/non-normative/examples-*.md`.
+
 ### 3. Validate
 
 Run the shared policy checks:
