@@ -1968,7 +1968,6 @@ def run_fetch_response_reference(client):
         background=True,
         store=True,
     )
-    print(f"DEBUG fetch_response created.id={created.id}")
     for _ in range(3):
         _emit_fetch_response_span(client, created.id)
 
