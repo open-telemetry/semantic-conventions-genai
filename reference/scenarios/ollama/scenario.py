@@ -2323,7 +2323,7 @@ def main():
 
     # Ensure streaming operations contribute: if all streaming load_duration
     # recordings were removed, the total count would drop below this minimum.
-    assert total_count >= 12, f"Expected at least 12 load_duration recordings (including streaming), got {total_count}"
+    assert total_count >= 13, f"Expected at least 13 load_duration recordings (including streaming), got {total_count}"
     print(
         f"load_duration metric verified: {len(load_duration_points)} data point(s) across operations {sorted(operations_seen)}"
     )
