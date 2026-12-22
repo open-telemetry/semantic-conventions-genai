@@ -578,7 +578,7 @@ spans:
       - ref: gen_ai.retrieval.documents_ref
         requirement_level: opt_in
 
-  - type: gen_ai.fetch_response.client
+  - type: gen_ai.client.response.fetch
     kind: client
     name:
       templates:
@@ -602,7 +602,7 @@ spans:
     stability: development
     annotations:
       markdown:
-        operation: gen_ai.client.fetch_response
+        operation: gen_ai.client.response.fetch
     attributes:
       - ref_group: attributes.gen_ai.address_and_port
       - ref_group: attributes.gen_ai.error
@@ -1137,8 +1137,8 @@ span_refinements:
       - ref: openai.api.type
         requirement_level: recommended
 
-  - id: openai.fetch_response.client
-    ref: gen_ai.fetch_response.client
+  - id: openai.client.response.fetch
+    ref: gen_ai.client.response.fetch
     brief: >
       Semantic Conventions for the [OpenAI](https://openai.com/) [Get a model response](https://platform.openai.com/docs/api-reference/responses/get)
       operation extend and override the semantic conventions for [Client Fetch Response](/docs/gen-ai/client-fetch-response.md).

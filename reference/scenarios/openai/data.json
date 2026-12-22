@@ -54,7 +54,7 @@
       "server.address",
       "server.port"
     ],
-    "gen_ai.fetch_response.client": [
+    "gen_ai.client.response.fetch": [
       "error.type",
       "gen_ai.operation.name",
       "gen_ai.output.messages",
@@ -83,11 +83,6 @@
   },
   "events": {
     "gen_ai.client.embeddings.exception": [
-      "exception.message",
-      "exception.stacktrace",
-      "exception.type"
-    ],
-    "gen_ai.client.fetch_response.exception": [
       "exception.message",
       "exception.stacktrace",
       "exception.type"
@@ -123,6 +118,11 @@
       "gen_ai.usage.reasoning.output_tokens",
       "server.address",
       "server.port"
+    ],
+    "gen_ai.client.response.fetch.exception": [
+      "exception.message",
+      "exception.stacktrace",
+      "exception.type"
     ]
   },
   "metrics": {
@@ -236,17 +236,48 @@
       "server.address",
       "server.port"
     ],
-    "gen_ai.client.operation.duration": [
+    "gen_ai.client.response.fetch.duration": [
       "error.type",
       "gen_ai.operation.name",
       "gen_ai.provider.name",
       "gen_ai.response.model",
+      "gen_ai.response.status",
       "server.address",
       "server.port"
     ]
   },
   "entities": {},
   "findings": [
+    {
+      "id": "genai_span_kind_unexpected",
+      "message": "Span 'chat gpt-4o-audio-preview' (operation 'chat') has kind 'internal'; semconv expects one of [\"client\"]",
+      "signal_type": "span",
+      "signal_name": "chat gpt-4o-audio-preview",
+      "context": {
+        "kind": "internal",
+        "operation": "chat"
+      }
+    },
+    {
+      "id": "genai_expected_attribute_missing",
+      "message": "Span 'chat gpt-4o-audio-preview' (operation 'chat') is missing expected attribute 'openai.api.type'",
+      "signal_type": "span",
+      "signal_name": "chat gpt-4o-audio-preview",
+      "context": {
+        "missing_attribute": "openai.api.type",
+        "operation": "chat"
+      }
+    },
+    {
+      "id": "genai_span_kind_unexpected",
+      "message": "Span 'chat gpt-4o-mini' (operation 'chat') has kind 'internal'; semconv expects one of [\"client\"]",
+      "signal_type": "span",
+      "signal_name": "chat gpt-4o-mini",
+      "context": {
+        "kind": "internal",
+        "operation": "chat"
+      }
+    },
     {
       "id": "genai_expected_attribute_missing",
       "message": "Span 'chat gpt-4o-mini' (operation 'chat') is missing expected attribute 'gen_ai.response.finish_reasons'",
@@ -294,6 +325,26 @@
       "signal_name": "chat gpt-4o-mini",
       "context": {
         "missing_attribute": "gen_ai.usage.output_tokens",
+        "operation": "chat"
+      }
+    },
+    {
+      "id": "genai_expected_attribute_missing",
+      "message": "Span 'chat gpt-4o-mini' (operation 'chat') is missing expected attribute 'openai.api.type'",
+      "signal_type": "span",
+      "signal_name": "chat gpt-4o-mini",
+      "context": {
+        "missing_attribute": "openai.api.type",
+        "operation": "chat"
+      }
+    },
+    {
+      "id": "genai_expected_attribute_missing",
+      "message": "Span 'chat gpt-5.6-sol' (operation 'chat') is missing expected attribute 'openai.api.type'",
+      "signal_type": "span",
+      "signal_name": "chat gpt-5.6-sol",
+      "context": {
+        "missing_attribute": "openai.api.type",
         "operation": "chat"
       }
     },

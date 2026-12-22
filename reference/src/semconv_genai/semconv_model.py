@@ -38,7 +38,7 @@ _SPANS = {
     "inference": ("gen_ai.client.inference", "Inference"),
     "embeddings": ("gen_ai.client.embeddings", "Embeddings"),
     "retrieval": ("gen_ai.retrieval", "Retrieval"),
-    "fetch_response": ("gen_ai.fetch_response.client", "Fetch Response"),
+    "fetch_response": ("gen_ai.client.response.fetch", "Fetch Response"),
     "memory": ("gen_ai.memory.client", "Memory"),
     "execute_tool": ("gen_ai.execute_tool", "Execute Tool"),
     "create_agent": ("gen_ai.create_agent.client", "Create Agent"),
@@ -51,7 +51,7 @@ _SPANS = {
 
 _EVENTS = {
     "gen_ai.client.embeddings.exception": "Client Embeddings Exception",
-    "gen_ai.client.fetch_response.exception": "Client Fetch Response Exception",
+    "gen_ai.client.response.fetch.exception": "Client Response Fetch Exception",
     "gen_ai.client.inference.exception": "Client Inference Exception",
     "gen_ai.client.inference.operation.details": "Inference Operation Details",
     "gen_ai.client.invoke_agent.exception": "Client Invoke Agent Exception",
@@ -79,6 +79,7 @@ _METRICS = {
     "gen_ai.client.inference.time_to_first_chunk": "Client Inference Time To First Chunk",
     "gen_ai.client.inference.time_per_output_chunk": "Client Inference Time Per Output Chunk",
     "gen_ai.client.embeddings.duration": "Client Embeddings Duration",
+    "gen_ai.client.response.fetch.duration": "Client Response Fetch Duration",
     "gen_ai.client.embeddings.operation.input_tokens": "Client Embeddings Operation Input Tokens",
     "gen_ai.server.request.duration": "Server Request Duration",
     "gen_ai.server.time_to_first_token": "Server Time To First Token",

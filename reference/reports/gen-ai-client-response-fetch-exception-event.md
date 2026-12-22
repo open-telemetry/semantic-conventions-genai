@@ -1,6 +1,6 @@
-# Client Fetch Response Exception Event
+# Client Response Fetch Exception Event
 
-> **[Semantic Convention](../../docs/gen-ai/registry/events/gen_ai.client.fetch_response.exception.md)**
+> **[Semantic Convention](../../docs/gen-ai/registry/events/gen_ai.client.response.fetch.exception.md)**
 
 ## Conditionally Required
 

@@ -228,7 +228,7 @@ and polls until it completes. The helper sees where the inference begins and
 ends, so it records one [inference span](/docs/gen-ai/registry/spans/gen_ai.client.inference.md)
 from the start call to the completed poll. The initial request returns a
 response ID before the output is ready. Each poll is a separate
-[fetch](/docs/gen-ai/registry/spans/gen_ai.fetch_response.client.md).
+[fetch](/docs/gen-ai/registry/spans/gen_ai.client.response.fetch.md).
 
 ```mermaid
 sequenceDiagram
