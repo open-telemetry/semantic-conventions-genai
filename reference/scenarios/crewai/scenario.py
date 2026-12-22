@@ -127,18 +127,8 @@ def run_crew():
                 "gen_ai.operation.name": "invoke_agent",
                 "gen_ai.agent.name": self.role,
                 "gen_ai.request.model": self.llm.model,
-                "gen_ai.request.max_tokens": self.llm.max_completion_tokens,
-                "gen_ai.request.temperature": self.llm.temperature,
-                "gen_ai.request.top_p": self.llm.top_p,
-                "gen_ai.request.stop_sequences": self.llm.stop_sequences,
-                "gen_ai.request.frequency_penalty": self.llm.frequency_penalty,
-                "gen_ai.request.presence_penalty": self.llm.presence_penalty,
                 "gen_ai.task.id": str(task.id),
             }
-            if self.llm.n is not None and self.llm.n != 1:
-                attributes["gen_ai.request.choice.count"] = self.llm.n
-            if self.llm.seed is not None:
-                attributes["gen_ai.request.seed"] = self.llm.seed
             # CrewAI also passes rendered context for implicit sequential inputs.
             # Only Task.context identifies tasks explicitly selected by the caller.
             if isinstance(task.context, list) and task.context:
@@ -298,14 +288,6 @@ def run_agent():
         ) as agent_span,
     ):
         try:
-            agent_span.set_attribute("gen_ai.request.choice.count", request_choice_count)
-            agent_span.set_attribute("gen_ai.request.max_tokens", request_max_tokens)
-            agent_span.set_attribute("gen_ai.request.temperature", request_temperature)
-            agent_span.set_attribute("gen_ai.request.seed", request_seed)
-            agent_span.set_attribute("gen_ai.request.stop_sequences", request_stop_sequences)
-            agent_span.set_attribute("gen_ai.request.frequency_penalty", request_frequency_penalty)
-            agent_span.set_attribute("gen_ai.request.presence_penalty", request_presence_penalty)
-            agent_span.set_attribute("gen_ai.request.top_p", request_top_p)
             agent_span.set_attribute("gen_ai.system_instructions", [{"type": "text", "content": system_prompt}])
             agent_span.set_attribute(
                 "gen_ai.input.messages",

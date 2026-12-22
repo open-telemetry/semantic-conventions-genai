@@ -31,14 +31,6 @@ scenarios:
         expect: &no_references
           count: 1
           attributes: &crew_task
-            gen_ai.request.choice.count: 2
-            gen_ai.request.max_tokens: 64
-            gen_ai.request.temperature: 0.2
-            gen_ai.request.top_p: 0.9
-            gen_ai.request.stop_sequences: ["<END>"]
-            gen_ai.request.frequency_penalty: 0.1
-            gen_ai.request.presence_penalty: 0.2
-            gen_ai.request.seed: 7
             gen_ai.response.finish_reasons: [stop]
             gen_ai.task.id: {present: true}
             gen_ai.request.reference_task_ids: {present: false}
