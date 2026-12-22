@@ -787,7 +787,7 @@ attributes:
       > bucket or container names, tenant or object identifiers.
     examples: ["s3://example-bucket/gen-ai/674f35f4-e3f6-41f5-b104-864b3964f6d3_tool.call.result.json"]
     stability: development
-  - key: gen_ai.tool.call.result.truncated
+  - key: gen_ai.tool.call.result_truncated
     type: boolean
     brief: Indicates whether the recorded tool call result was truncated before being recorded.
     note: |
