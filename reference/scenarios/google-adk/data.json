@@ -122,8 +122,10 @@
       "signal_name": "invoke_agent review_agent",
       "context": {
         "attribute_key": "gen_ai.response.finish_reasons",
-        "deprecation_note": "Use `gen_ai.response.status_code` for the normalized response outcome and `gen_ai.response.status_reason` for the raw provider finish reason or status.\n",
-        "deprecation_reason": "obsoleted"
+        "deprecated": {
+          "note": "Use `gen_ai.response.status_code` for the normalized response outcome and `gen_ai.response.status_reason` for the raw provider finish reason or status.\n",
+          "reason": "obsoleted"
+        }
       }
     },
     {
@@ -133,8 +135,10 @@
       "signal_name": "invoke_agent root_agent",
       "context": {
         "attribute_key": "gen_ai.response.finish_reasons",
-        "deprecation_note": "Use `gen_ai.response.status_code` for the normalized response outcome and `gen_ai.response.status_reason` for the raw provider finish reason or status.\n",
-        "deprecation_reason": "obsoleted"
+        "deprecated": {
+          "note": "Use `gen_ai.response.status_code` for the normalized response outcome and `gen_ai.response.status_reason` for the raw provider finish reason or status.\n",
+          "reason": "obsoleted"
+        }
       }
     },
     {
@@ -144,8 +148,10 @@
       "signal_name": "invoke_agent test_agent",
       "context": {
         "attribute_key": "gen_ai.response.finish_reasons",
-        "deprecation_note": "Use `gen_ai.response.status_code` for the normalized response outcome and `gen_ai.response.status_reason` for the raw provider finish reason or status.\n",
-        "deprecation_reason": "obsoleted"
+        "deprecated": {
+          "note": "Use `gen_ai.response.status_code` for the normalized response outcome and `gen_ai.response.status_reason` for the raw provider finish reason or status.\n",
+          "reason": "obsoleted"
+        }
       }
     },
     {
@@ -155,8 +161,10 @@
       "signal_name": "invoke_agent weather_map_agent",
       "context": {
         "attribute_key": "gen_ai.response.finish_reasons",
-        "deprecation_note": "Use `gen_ai.response.status_code` for the normalized response outcome and `gen_ai.response.status_reason` for the raw provider finish reason or status.\n",
-        "deprecation_reason": "obsoleted"
+        "deprecated": {
+          "note": "Use `gen_ai.response.status_code` for the normalized response outcome and `gen_ai.response.status_reason` for the raw provider finish reason or status.\n",
+          "reason": "obsoleted"
+        }
       }
     },
     {
@@ -166,8 +174,10 @@
       "signal_name": "invoke_agent weather_specialist",
       "context": {
         "attribute_key": "gen_ai.response.finish_reasons",
-        "deprecation_note": "Use `gen_ai.response.status_code` for the normalized response outcome and `gen_ai.response.status_reason` for the raw provider finish reason or status.\n",
-        "deprecation_reason": "obsoleted"
+        "deprecated": {
+          "note": "Use `gen_ai.response.status_code` for the normalized response outcome and `gen_ai.response.status_reason` for the raw provider finish reason or status.\n",
+          "reason": "obsoleted"
+        }
       }
     }
   ]

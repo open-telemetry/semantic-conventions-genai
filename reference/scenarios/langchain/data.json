@@ -66,8 +66,10 @@
       "signal_name": "invoke_agent weather-agent",
       "context": {
         "attribute_key": "gen_ai.response.finish_reasons",
-        "deprecation_note": "Use `gen_ai.response.status_code` for the normalized response outcome and `gen_ai.response.status_reason` for the raw provider finish reason or status.\n",
-        "deprecation_reason": "obsoleted"
+        "deprecated": {
+          "note": "Use `gen_ai.response.status_code` for the normalized response outcome and `gen_ai.response.status_reason` for the raw provider finish reason or status.\n",
+          "reason": "obsoleted"
+        }
       }
     }
   ]
