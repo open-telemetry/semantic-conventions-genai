@@ -59,8 +59,9 @@ rule.
   conformance mock server does not implement the endpoint
 - `gen_ai.client.embeddings` span for an embedding generation
   (`gen_ai.operation.name = "embeddings"`) with the embedding dimension count, the
-  input token usage, the native Ollama response timings, and the `num_ctx`,
-  `options` object
+  input token usage, and the `num_ctx` in the `options` object. The native Ollama
+  load duration is recorded separately as the `ollama.client.model.load.duration`
+  histogram metric.
 - `gen_ai.client.inference.operation.details` event (DEBUG severity) with the input
   and output messages — the event carries them when the `EVENT_ONLY` or
   `SPAN_AND_EVENT` capture mode is enabled via `OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT`,
