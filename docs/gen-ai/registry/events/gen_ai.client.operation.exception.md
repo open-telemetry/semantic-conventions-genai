@@ -15,7 +15,7 @@ This event SHOULD be recorded when an exception occurs during Generative AI clie
 For inference operations, instrumentations SHOULD record `gen_ai.client.inference.exception` instead of this event.
 For embeddings operations, instrumentations SHOULD record `gen_ai.client.embeddings.exception` instead of this event.
 For client agent invocation operations, instrumentations SHOULD record `gen_ai.client.invoke_agent.exception` instead of this event.
-For fetch response operations, instrumentations SHOULD record `gen_ai.client.fetch_response.exception` instead of this event.
+For fetch response operations, instrumentations SHOULD record `gen_ai.client.response.fetch.exception` instead of this event.
 Instrumentations SHOULD set the severity to WARN (severity number 13) when recording this event.
 Instrumentations MAY provide a configuration option to populate exception events with the attributes captured on the corresponding Generative AI client span.
 

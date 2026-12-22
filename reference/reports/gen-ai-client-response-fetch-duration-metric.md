@@ -1,6 +1,6 @@
-# Client Fetch Response Duration Metric
+# Client Response Fetch Duration Metric
 
-> **[Semantic Convention](../../docs/gen-ai/registry/metrics/gen_ai.client.fetch_response.duration.md)**
+> **[Semantic Convention](../../docs/gen-ai/registry/metrics/gen_ai.client.response.fetch.duration.md)**
 
 ## Required
 

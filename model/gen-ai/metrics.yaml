@@ -76,7 +76,7 @@ metrics:
       example, `realtime_inference` or `user_speech`), and SHOULD use dedicated
       metrics for inference (`gen_ai.client.inference.duration`), embeddings
       (`gen_ai.client.embeddings.duration`), fetch response
-      (`gen_ai.client.fetch_response.duration`), execute tool
+      (`gen_ai.client.response.fetch.duration`), execute tool
       (`gen_ai.execute_tool.duration`), retrieval (`gen_ai.retrieval.duration`),
       and client invoke agent (`gen_ai.client.invoke_agent.duration`).
     stability: development
@@ -144,7 +144,7 @@ metrics:
       - ref_group: attributes.gen_ai.embeddings
       - ref_group: attributes.gen_ai.address_and_port
       - ref_group: attributes.gen_ai.error
-  - name: gen_ai.client.fetch_response.duration
+  - name: gen_ai.client.response.fetch.duration
     instrument: histogram
     unit: "s"
     brief: 'GenAI client fetch response operation duration.'
@@ -154,12 +154,12 @@ metrics:
       request to when the response is fully received or the operation ends with
       an error or cancellation.
 
-      When this metric is reported alongside a `gen_ai.fetch_response.client`
+      When this metric is reported alongside a `gen_ai.client.response.fetch`
       span, the metric value SHOULD be the same as the span duration.
     stability: development
     annotations:
       markdown:
-        operation: gen_ai.client.fetch_response
+        operation: gen_ai.client.response.fetch
       code_generation:
         explicit_bucket_boundaries: [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]
         metric_value_type: double

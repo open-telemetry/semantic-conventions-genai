@@ -46,5 +46,5 @@ when the response doesn't provide a list.
 
 Fetch response exercises the SDK's `NotFoundError` from
 `client.responses.retrieve` using a mock HTTP 404 response. The error handler
-records a correlated `gen_ai.client.fetch_response.exception` WARN log and
+records a correlated `gen_ai.client.response.fetch.exception` WARN log and
 re-raises the exception.

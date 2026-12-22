@@ -10,7 +10,7 @@
 | `gen_ai.client.operation.duration` | Histogram | `s` | GenAI operation duration. [1] | ![Development](https://img.shields.io/badge/-development-blue) | |
 
 **[1]:** Applies only to client operations that do not have a dedicated duration metric: `create_agent`, `create_memory_store`, `search_memory`, `create_memory`, `update_memory`, `upsert_memory`, `delete_memory`, and `delete_memory_store`.
-Instrumentations SHOULD NOT report this metric for other operations (for example, `realtime_inference` or `user_speech`), and SHOULD use dedicated metrics for inference (`gen_ai.client.inference.duration`), embeddings (`gen_ai.client.embeddings.duration`), fetch response (`gen_ai.client.fetch_response.duration`), execute tool (`gen_ai.execute_tool.duration`), retrieval (`gen_ai.retrieval.duration`), and client invoke agent (`gen_ai.client.invoke_agent.duration`).
+Instrumentations SHOULD NOT report this metric for other operations (for example, `realtime_inference` or `user_speech`), and SHOULD use dedicated metrics for inference (`gen_ai.client.inference.duration`), embeddings (`gen_ai.client.embeddings.duration`), fetch response (`gen_ai.client.response.fetch.duration`), execute tool (`gen_ai.execute_tool.duration`), retrieval (`gen_ai.retrieval.duration`), and client invoke agent (`gen_ai.client.invoke_agent.duration`).
 
 This metric SHOULD be specified with [ExplicitBucketBoundaries](https://github.com/open-telemetry/opentelemetry-specification/blob/v1.55.0/specification/metrics/api.md#instrument-advisory-parameters) of `[0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]`.
 

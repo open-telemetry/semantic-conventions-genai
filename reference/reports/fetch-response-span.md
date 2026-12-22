@@ -1,6 +1,6 @@
 # Fetch Response Span
 
-> **[Semantic Convention](../../docs/gen-ai/registry/spans/gen_ai.fetch_response.client.md)**
+> **[Semantic Convention](../../docs/gen-ai/registry/spans/gen_ai.client.response.fetch.md)**
 
 ## Required
 

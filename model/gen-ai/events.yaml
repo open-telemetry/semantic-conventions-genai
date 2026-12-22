@@ -148,7 +148,7 @@ events:
       For client agent invocation operations, instrumentations SHOULD record `gen_ai.client.invoke_agent.exception`
       instead of this event.
 
-      For fetch response operations, instrumentations SHOULD record `gen_ai.client.fetch_response.exception`
+      For fetch response operations, instrumentations SHOULD record `gen_ai.client.response.fetch.exception`
       instead of this event.
 
       Instrumentations SHOULD set the severity to WARN (severity number 13) when recording this event.
@@ -216,7 +216,7 @@ events:
     attributes:
       - ref_group: attributes.gen_ai.exception
 
-  - name: gen_ai.client.fetch_response.exception
+  - name: gen_ai.client.response.fetch.exception
     brief: >
       This event represents an exception that caused a Generative AI client fetch response operation to fail.
     note: >
@@ -231,7 +231,7 @@ events:
     stability: development
     annotations:
       markdown:
-        operation: gen_ai.client.fetch_response
+        operation: gen_ai.client.response.fetch
     attributes:
       - ref_group: attributes.gen_ai.exception
 

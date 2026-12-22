@@ -37,7 +37,7 @@ _reference_meter = reference_meter()
 _CLIENT_DURATION_BUCKETS = [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]
 
 _fetch_response_duration = _reference_meter.create_histogram(
-    "gen_ai.client.fetch_response.duration",
+    "gen_ai.client.response.fetch.duration",
     unit="s",
     description="GenAI client fetch response operation duration.",
     explicit_bucket_boundaries_advisory=_CLIENT_DURATION_BUCKETS,
@@ -1917,7 +1917,7 @@ def _emit_fetch_response_span(client, response_id, starting_after=None, stream=F
             span.set_status(StatusCode.ERROR, str(e))
             span.set_attribute("error.type", error_type)
             reference_event_logger().emit(
-                event_name="gen_ai.client.fetch_response.exception",
+                event_name="gen_ai.client.response.fetch.exception",
                 severity_number=SeverityNumber.WARN,
                 exception=e,
             )
@@ -1930,7 +1930,7 @@ def _emit_fetch_response_span(client, response_id, starting_after=None, stream=F
 def run_fetch_response_reference(client):
     """Scenario: fetch a previously generated Responses API result by its id.
 
-    Emits the `gen_ai.fetch_response.client` span (OpenAI `openai.fetch_response.client`
+    Emits the `gen_ai.client.response.fetch` span (OpenAI `openai.client.response.fetch`
     refinement) around `client.responses.retrieve(...)`. This operation performs
     no inference: a background response is first created with `store=True`, then
     fetched by id three times: while it is still running, once it has completed,

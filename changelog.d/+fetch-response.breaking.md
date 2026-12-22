@@ -1,1 +1,1 @@
-Add `gen_ai.client.fetch_response.duration` metric. Fetch response operations are no longer reported on `gen_ai.client.operation.duration` - use `gen_ai.client.fetch_response.duration` instead.
+Add `gen_ai.client.response.fetch.duration` metric and stop reporting fetch response operations on `gen_ai.client.operation.duration`. Rename `gen_ai.fetch_response.client` span to `gen_ai.client.response.fetch`, `gen_ai.client.fetch_response.exception` event to `gen_ai.client.response.fetch.exception`, and `openai.fetch_response.client` refinement to `openai.client.response.fetch`.
