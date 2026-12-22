@@ -100,6 +100,7 @@
       "server.port"
     ],
     "gen_ai.client.inference.operation.input_tokens": [
+      "error.type",
       "gen_ai.operation.name",
       "gen_ai.provider.name",
       "gen_ai.request.model",
@@ -108,6 +109,7 @@
       "server.port"
     ],
     "gen_ai.client.inference.operation.output_tokens": [
+      "error.type",
       "gen_ai.operation.name",
       "gen_ai.provider.name",
       "gen_ai.request.model",
@@ -142,6 +144,7 @@
       "server.port"
     ],
     "gen_ai.client.inference.usage.input_tokens": [
+      "error.type",
       "gen_ai.operation.name",
       "gen_ai.provider.name",
       "gen_ai.request.model",
@@ -151,6 +154,7 @@
       "server.port"
     ],
     "gen_ai.client.inference.usage.output_tokens": [
+      "error.type",
       "gen_ai.operation.name",
       "gen_ai.provider.name",
       "gen_ai.request.model",
