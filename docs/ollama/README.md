@@ -101,9 +101,10 @@ value, following the requirement level of the generic attribute. Like the other 
 counts, the field appears on the final chunk of a streaming response.
 
 For streaming chat requests, `gen_ai.request.stream` and `gen_ai.response.time_to_first_chunk`
-follow the generic GenAI client conventions; the usage counts and the `load_duration`
-timing (recorded as the `ollama.client.model.load.duration` metric) are read from
-the final chunk of the stream.
+follow the generic GenAI client conventions. The usage counts are span attributes read from
+the final chunk of the stream. The model load timing is recorded separately as the
+`ollama.client.model.load.duration` histogram metric whenever a response includes a
+`load_duration` field, for both streaming and non-streaming operations.
 
 When a streaming response ends without its final chunk, the generation has ended
 unexpectedly: per the generic finish-reason guidance the finish reason falls back
@@ -712,9 +713,16 @@ of the standard [GenAI client inference](/docs/gen-ai/client-inference.md) and
 
 ## Metrics
 
-The following metric is defined for Ollama:
+Ollama operations use the standard [GenAI client metrics](/docs/gen-ai/client-inference.md#metrics)
+for inference and embeddings, including `gen_ai.client.inference.duration`,
+`gen_ai.client.inference.time_to_first_chunk`, `gen_ai.client.inference.time_per_output_chunk`,
+`gen_ai.client.inference.usage.input_tokens`, `gen_ai.client.inference.usage.output_tokens`,
+`gen_ai.client.inference.usage.cache_read.input_tokens`, `gen_ai.client.embeddings.duration`,
+and `gen_ai.client.embeddings.operation.input_tokens`.
 
-- `ollama.client.model.load.duration`: histogram (unit: s) recording the time the model took to load, as reported by the response's `load_duration` field (converted from nanoseconds). Includes `gen_ai.request.model`, `gen_ai.response.model`, `server.address`, and `server.port` attributes.
+Additionally, Ollama defines the following provider-specific metric:
+
+- `ollama.client.model.load.duration`: histogram (unit: s) recording the time the model took to load, as reported by the response's `load_duration` field (converted from nanoseconds). Recorded whenever a response includes a `load_duration` field, for both streaming and non-streaming operations. Includes `gen_ai.operation.name`, `gen_ai.provider.name`, `gen_ai.request.model`, `gen_ai.response.model`, `server.address`, and `server.port` attributes.
 
 [DocumentStatus]: https://opentelemetry.io/docs/specs/otel/document-status
 
