@@ -938,13 +938,13 @@ spans:
       - ref_group: attributes.gen_ai.usage
       - ref: gen_ai.usage.reasoning.output_tokens
         brief: >
-          The number of output tokens used for reasoning (e.g. chain-of-thought, extended thinking),
-          as reported by the provider across the model calls of this agent invocation.
+          The sum of `gen_ai.usage.reasoning.output_tokens` (e.g. chain-of-thought, extended thinking)
+          across the inference calls the invocation itself issued, excluding sub-agents.
         requirement_level:
           recommended: When available and non-zero.
         note: >
           The value SHOULD be included in `gen_ai.usage.output_tokens`
-          and SHOULD cover the same model calls as that attribute.
+          and SHOULD cover the same inference calls as that attribute.
       - ref_group: attributes.gen_ai.content
       - ref_group: attributes.gen_ai.error
       - ref: gen_ai.tool.definitions
@@ -981,9 +981,15 @@ spans:
         requirement_level:
           recommended: When `gen_ai.operation.name` is `invoke_agent`.
       - ref: gen_ai.usage.input_tokens
+        brief: >
+          The sum of `gen_ai.usage.input_tokens` across the inference calls the
+          invocation itself issued, excluding sub-agents.
         requirement_level:
           recommended: When `gen_ai.operation.name` is `invoke_agent`.
       - ref: gen_ai.usage.output_tokens
+        brief: >
+          The sum of `gen_ai.usage.output_tokens` across the inference calls the
+          invocation itself issued, excluding sub-agents.
         requirement_level:
           recommended: When `gen_ai.operation.name` is `invoke_agent`.
 
@@ -1278,7 +1284,8 @@ span_refinements:
       - ref: gen_ai.request.top_k
         requirement_level: recommended
       - ref: aws.bedrock.guardrail.id
-        requirement_level: required
+        requirement_level:
+          conditionally_required: If and only if provided in the request.
       - ref: aws.bedrock.knowledge_base.id
         requirement_level: recommended
 

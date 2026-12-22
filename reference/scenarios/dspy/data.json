@@ -12,6 +12,7 @@
       "gen_ai.response.model",
       "gen_ai.usage.input_tokens",
       "gen_ai.usage.output_tokens",
+      "openai.api.type",
       "server.address",
       "server.port"
     ]
