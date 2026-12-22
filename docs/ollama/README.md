@@ -105,7 +105,7 @@ counts, the field appears on the final chunk of a streaming response.
 
 For streaming chat requests, `gen_ai.request.stream` and `gen_ai.response.time_to_first_chunk`
 follow the generic GenAI client conventions; the usage counts and the `load_duration`
-timing (recorded as the `ollama.client.inference.load_duration` metric) are read from
+timing (recorded as the `ollama.client.model.load.duration` metric) are read from
 the final chunk of the stream.
 
 When a streaming response ends without its final chunk, the generation has ended
