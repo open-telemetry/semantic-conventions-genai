@@ -567,6 +567,10 @@ def run_chat_cached():
                 span.set_attribute("gen_ai.response.id", resp.id)
                 span.set_attribute("gen_ai.response.status_code", status_code)
                 span.set_attribute("gen_ai.response.status_reason", status_reason)
+                if status_code in ("failed", "cancelled"):
+                    span.set_status(StatusCode.ERROR, status_reason)
+                    span.set_attribute("error.type", status_reason)
+                    metric_attributes["error.type"] = status_reason
                 output_messages = [
                     {
                         "role": item.role,
@@ -592,6 +596,8 @@ def run_chat_cached():
                     "gen_ai.input.messages": input_messages,
                     "gen_ai.output.messages": output_messages,
                 }
+                if "error.type" in metric_attributes:
+                    event_attrs["error.type"] = metric_attributes["error.type"]
                 if resp.model:
                     metric_attributes["gen_ai.response.model"] = resp.model
                 duration_attributes = {**metric_attributes, "gen_ai.response.status_code": status_code}
@@ -743,6 +749,11 @@ def run_chat_streaming_cached():
                     span.set_attribute("gen_ai.response.status_code", status_code)
                 if status_reason:
                     span.set_attribute("gen_ai.response.status_reason", status_reason)
+                if status_code in ("failed", "refusal"):
+                    error_type = status_reason or status_code
+                    span.set_status(StatusCode.ERROR, error_type)
+                    span.set_attribute("error.type", error_type)
+                    metric_attributes["error.type"] = error_type
                 if response_id:
                     span.set_attribute("gen_ai.response.id", response_id)
                 if response_model:

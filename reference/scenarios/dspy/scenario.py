@@ -233,6 +233,12 @@ def run_chat_cached():
                     span.set_attribute("gen_ai.response.status_code", status_code)
                 if status_reason:
                     span.set_attribute("gen_ai.response.status_reason", status_reason)
+                error_type = None
+                if status_code in ("failed", "refusal"):
+                    error_type = status_reason or status_code
+                    span.set_status(StatusCode.ERROR, error_type)
+                    span.set_attribute("error.type", error_type)
+                    metric_attributes["error.type"] = error_type
                 output_messages = [
                     {"role": "assistant", "parts": [{"type": "text", "content": str(text)}]}
                     for text in outputs
@@ -255,6 +261,8 @@ def run_chat_cached():
                     event_attrs["gen_ai.response.status_code"] = status_code
                 if status_reason:
                     event_attrs["gen_ai.response.status_reason"] = status_reason
+                if error_type:
+                    event_attrs["error.type"] = error_type
                 if output_messages:
                     event_attrs["gen_ai.output.messages"] = output_messages
 

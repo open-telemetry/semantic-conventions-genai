@@ -194,13 +194,14 @@ def _record_inference_metrics(
     status_reason: str | None = None,
     error_type: str | None = None,
 ) -> None:
+    metric_attributes = dict(metric_attributes)
+    if error_type:
+        metric_attributes["error.type"] = error_type
     duration_attributes = dict(metric_attributes)
     if status_code:
         duration_attributes["gen_ai.response.status_code"] = status_code
     if status_reason:
         duration_attributes["gen_ai.response.status_reason"] = status_reason
-    if error_type:
-        duration_attributes["error.type"] = error_type
     _inference_duration.record(duration, duration_attributes)
     input_tokens = usage.get("gen_ai.usage.input_tokens")
     if input_tokens is not None:

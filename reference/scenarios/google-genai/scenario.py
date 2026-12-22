@@ -259,8 +259,10 @@ def _add_by_modality(counter, total, suffix, usage, metric_attributes):
         counter.add(remainder, {**metric_attributes, "gen_ai.token.modality": "unknown"})
 
 
-def _record_inference_usage(usage, metric_attributes):
+def _record_inference_usage(usage, metric_attributes, *, error_type=None):
     """Record the usage instruments from the same `gen_ai.usage.*` values the span carries."""
+    if error_type:
+        metric_attributes = {**metric_attributes, "error.type": error_type}
     input_tokens = usage.get("gen_ai.usage.input_tokens")
     if input_tokens is not None:
         _operation_input_tokens.record(input_tokens, metric_attributes)
@@ -332,6 +334,26 @@ def _map_finish_reason(reason_value, has_function_call=False):
     if reason_value in _GEMINI_FAILED_REASONS:
         return "failed"
     return "_OTHER"
+
+
+def _response_error_type(status_code, status_reason):
+    """Return the error.type a failed, cancelled, or refused response implies."""
+    if status_code in ("failed", "cancelled", "refusal"):
+        return status_reason or status_code
+    return None
+
+
+def _set_response_status(span, status_code, status_reason):
+    """Set the response status on the span and return the error.type it implies."""
+    if status_code:
+        span.set_attribute("gen_ai.response.status_code", status_code)
+    if status_reason:
+        span.set_attribute("gen_ai.response.status_reason", status_reason)
+    error_type = _response_error_type(status_code, status_reason)
+    if error_type:
+        span.set_status(StatusCode.ERROR, error_type)
+        span.set_attribute("error.type", error_type)
+    return error_type
 
 
 def _generate_content_status(response):
@@ -431,6 +453,9 @@ def _emit_inference_event(request_model, input_messages, output_messages, respon
         event_attrs["gen_ai.response.status_code"] = status_code
     if status_reason:
         event_attrs["gen_ai.response.status_reason"] = status_reason
+    error_type = _response_error_type(status_code, status_reason)
+    if error_type:
+        event_attrs["error.type"] = error_type
     event_attrs.update(usage)
     reference_event_logger().emit(
         event_name="gen_ai.client.inference.operation.details",
@@ -472,16 +497,13 @@ def run_chat():
         if response.model_version:
             span.set_attribute("gen_ai.response.model", response.model_version)
         status_code, status_reason = _generate_content_status(response)
-        if status_code:
-            span.set_attribute("gen_ai.response.status_code", status_code)
-        if status_reason:
-            span.set_attribute("gen_ai.response.status_reason", status_reason)
+        error_type = _set_response_status(span, status_code, status_reason)
         usage = {}
         if hasattr(response, "usage_metadata") and response.usage_metadata:
             usage = _usage_attributes(response.usage_metadata)
             for attr, value in usage.items():
                 span.set_attribute(attr, value)
-            _record_inference_usage(usage, _usage_metric_attributes(request_model, response))
+            _record_inference_usage(usage, _usage_metric_attributes(request_model, response), error_type=error_type)
 
         input_messages = [{"role": "user", "parts": [{"type": "text", "content": prompt_text}]}]
         output_messages = [
@@ -551,15 +573,12 @@ def run_chat_system_instruction_parts():
         if response.model_version:
             span.set_attribute("gen_ai.response.model", response.model_version)
         status_code, status_reason = _generate_content_status(response)
-        if status_code:
-            span.set_attribute("gen_ai.response.status_code", status_code)
-        if status_reason:
-            span.set_attribute("gen_ai.response.status_reason", status_reason)
+        error_type = _set_response_status(span, status_code, status_reason)
         if response.usage_metadata:
             usage = _usage_attributes(response.usage_metadata)
             for attr, value in usage.items():
                 span.set_attribute(attr, value)
-            _record_inference_usage(usage, _usage_metric_attributes(request_model, response))
+            _record_inference_usage(usage, _usage_metric_attributes(request_model, response), error_type=error_type)
 
         print(f"    -> {response.text[:60]}")
 
@@ -617,10 +636,7 @@ def run_interactions_continuation():
             span.set_attribute("gen_ai.response.model", str(interaction.model))
             metric_attributes["gen_ai.response.model"] = str(interaction.model)
         status_code, status_reason = _interaction_status(interaction)
-        if status_code:
-            span.set_attribute("gen_ai.response.status_code", status_code)
-        if status_reason:
-            span.set_attribute("gen_ai.response.status_reason", status_reason)
+        error_type = _set_response_status(span, status_code, status_reason)
         usage = {}
         if interaction.usage:
             if interaction.usage.total_input_tokens:
@@ -629,7 +645,7 @@ def run_interactions_continuation():
                 usage["gen_ai.usage.output_tokens"] = interaction.usage.total_output_tokens
         for attr, value in usage.items():
             span.set_attribute(attr, value)
-        _record_inference_usage(usage, metric_attributes)
+        _record_inference_usage(usage, metric_attributes, error_type=error_type)
 
         event_attrs = {
             "gen_ai.operation.name": "chat",
@@ -652,6 +668,8 @@ def run_interactions_continuation():
             event_attrs["gen_ai.response.status_code"] = status_code
         if status_reason:
             event_attrs["gen_ai.response.status_reason"] = status_reason
+        if error_type:
+            event_attrs["error.type"] = error_type
         event_attrs.update(usage)
         reference_event_logger().emit(
             event_name="gen_ai.client.inference.operation.details",
@@ -811,16 +829,13 @@ def run_chat_tool_call(fail=False):
         if response.model_version:
             span.set_attribute("gen_ai.response.model", response.model_version)
         status_code, status_reason = _generate_content_status(response)
-        if status_code:
-            span.set_attribute("gen_ai.response.status_code", status_code)
-        if status_reason:
-            span.set_attribute("gen_ai.response.status_reason", status_reason)
+        error_type = _set_response_status(span, status_code, status_reason)
         usage = {}
         if hasattr(response, "usage_metadata") and response.usage_metadata:
             usage = _usage_attributes(response.usage_metadata)
             for attr, value in usage.items():
                 span.set_attribute(attr, value)
-            _record_inference_usage(usage, _usage_metric_attributes(request_model, response))
+            _record_inference_usage(usage, _usage_metric_attributes(request_model, response), error_type=error_type)
 
         tool_call = None
         if response.candidates and response.candidates[0].content.parts:
@@ -877,16 +892,13 @@ def run_chat_multimodal():
         if response.model_version:
             span.set_attribute("gen_ai.response.model", response.model_version)
         status_code, status_reason = _generate_content_status(response)
-        if status_code:
-            span.set_attribute("gen_ai.response.status_code", status_code)
-        if status_reason:
-            span.set_attribute("gen_ai.response.status_reason", status_reason)
+        error_type = _set_response_status(span, status_code, status_reason)
         usage = {}
         if hasattr(response, "usage_metadata") and response.usage_metadata:
             usage = _usage_attributes(response.usage_metadata)
             for attr, value in usage.items():
                 span.set_attribute(attr, value)
-            _record_inference_usage(usage, _usage_metric_attributes(request_model, response))
+            _record_inference_usage(usage, _usage_metric_attributes(request_model, response), error_type=error_type)
 
         input_messages = [
             {
@@ -940,16 +952,13 @@ def run_generate_media():
             if response.model_version:
                 span.set_attribute("gen_ai.response.model", response.model_version)
             status_code, status_reason = _generate_content_status(response)
-            if status_code:
-                span.set_attribute("gen_ai.response.status_code", status_code)
-            if status_reason:
-                span.set_attribute("gen_ai.response.status_reason", status_reason)
+            error_type = _set_response_status(span, status_code, status_reason)
             usage = {}
             if hasattr(response, "usage_metadata") and response.usage_metadata:
                 usage = _usage_attributes(response.usage_metadata)
                 for attr, value in usage.items():
                     span.set_attribute(attr, value)
-                _record_inference_usage(usage, _usage_metric_attributes(request_model, response))
+                _record_inference_usage(usage, _usage_metric_attributes(request_model, response), error_type=error_type)
 
             input_messages = [{"role": "user", "parts": [{"type": "text", "content": f"Generate {label} output."}]}]
             output_parts = []
@@ -1028,10 +1037,7 @@ def run_chat_streaming():
             )
         else:
             status_code, status_reason = _generate_content_status(last_chunk)
-        if status_code:
-            span.set_attribute("gen_ai.response.status_code", status_code)
-        if status_reason:
-            span.set_attribute("gen_ai.response.status_reason", status_reason)
+        _set_response_status(span, status_code, status_reason)
         if last_chunk and hasattr(last_chunk, "usage_metadata") and last_chunk.usage_metadata:
             span.set_attributes(_usage_attributes(last_chunk.usage_metadata))
         print(f"    -> {text[:60]}")

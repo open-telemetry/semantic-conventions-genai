@@ -394,6 +394,9 @@ async def _run_generation(
         span.set_attribute("gen_ai.response.status_code", status_code)
         if status_reason is not None:
             span.set_attribute("gen_ai.response.status_reason", status_reason)
+        if status_code in ("failed", "refusal"):
+            span.set_attribute("error.type", status_reason or status_code)
+            span.set_status(Status(StatusCode.ERROR, status_reason or status_code))
         span.set_attribute("gen_ai.output.messages", output_messages)
         if usage:
             if usage.prompt_token_count:

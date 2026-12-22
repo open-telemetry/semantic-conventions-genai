@@ -210,6 +210,25 @@ def _map_finish_reason(reason_name, has_function_call=False):
     return "_OTHER"
 
 
+def _response_error_type(status_code, status_reason):
+    """Return the error.type a failed or refused response implies."""
+    if status_code in ("failed", "refusal"):
+        return status_reason or status_code
+    return None
+
+
+def _set_response_status(span, status_code, status_reason):
+    """Set the response status on the span, marking failed or refused responses as errors."""
+    if status_code:
+        span.set_attribute("gen_ai.response.status_code", status_code)
+    if status_reason:
+        span.set_attribute("gen_ai.response.status_reason", status_reason)
+    error_type = _response_error_type(status_code, status_reason)
+    if error_type:
+        span.set_status(StatusCode.ERROR, error_type)
+        span.set_attribute("error.type", error_type)
+
+
 def _response_status(response):
     """Map a Vertex AI GenerateContentResponse to (status_code, status_reason)."""
     if response is None:
@@ -297,6 +316,9 @@ def _emit_inference_event(
         event_attrs["gen_ai.response.status_code"] = status_code
     if status_reason:
         event_attrs["gen_ai.response.status_reason"] = status_reason
+    error_type = _response_error_type(status_code, status_reason)
+    if error_type:
+        event_attrs["error.type"] = error_type
     event_attrs.update(usage)
     reference_event_logger().emit(
         event_name="gen_ai.client.inference.operation.details",
@@ -355,10 +377,7 @@ def run_chat():
         if response_model:
             span.set_attribute("gen_ai.response.model", response_model)
         status_code, status_reason = _response_status(response)
-        if status_code:
-            span.set_attribute("gen_ai.response.status_code", status_code)
-        if status_reason:
-            span.set_attribute("gen_ai.response.status_reason", status_reason)
+        _set_response_status(span, status_code, status_reason)
         usage = {}
         if hasattr(response, "usage_metadata") and response.usage_metadata:
             usage = _usage_attributes(response.usage_metadata)
@@ -455,10 +474,7 @@ def run_chat_tool_call():
         if response_model:
             span.set_attribute("gen_ai.response.model", response_model)
         status_code, status_reason = _response_status(response)
-        if status_code:
-            span.set_attribute("gen_ai.response.status_code", status_code)
-        if status_reason:
-            span.set_attribute("gen_ai.response.status_reason", status_reason)
+        _set_response_status(span, status_code, status_reason)
         usage = {}
         if hasattr(response, "usage_metadata") and response.usage_metadata:
             usage = _usage_attributes(response.usage_metadata)
@@ -531,10 +547,7 @@ def run_chat_multimodal():
         if response_model:
             span.set_attribute("gen_ai.response.model", response_model)
         status_code, status_reason = _response_status(response)
-        if status_code:
-            span.set_attribute("gen_ai.response.status_code", status_code)
-        if status_reason:
-            span.set_attribute("gen_ai.response.status_reason", status_reason)
+        _set_response_status(span, status_code, status_reason)
         usage = {}
         if hasattr(response, "usage_metadata") and response.usage_metadata:
             usage = _usage_attributes(response.usage_metadata)
@@ -611,10 +624,7 @@ def run_chat_streaming():
             )
         else:
             status_code, status_reason = _response_status(last_chunk)
-        if status_code:
-            span.set_attribute("gen_ai.response.status_code", status_code)
-        if status_reason:
-            span.set_attribute("gen_ai.response.status_reason", status_reason)
+        _set_response_status(span, status_code, status_reason)
         if last_chunk and hasattr(last_chunk, "usage_metadata") and last_chunk.usage_metadata:
             if last_chunk.usage_metadata.prompt_token_count:
                 span.set_attribute("gen_ai.usage.input_tokens", last_chunk.usage_metadata.prompt_token_count)

@@ -252,6 +252,20 @@ def stream_chat_response_status(
     return status_code, status_reason
 
 
+def set_response_status(span, status_code, status_reason):
+    """Set the response status on the span and return the error.type it implies."""
+    if status_code is not None:
+        span.set_attribute("gen_ai.response.status_code", status_code)
+    if status_reason is not None:
+        span.set_attribute("gen_ai.response.status_reason", status_reason)
+    if status_code not in ("failed", "cancelled", "refusal"):
+        return None
+    error_type = status_reason or status_code
+    span.set_status(StatusCode.ERROR, error_type)
+    span.set_attribute("error.type", error_type)
+    return error_type
+
+
 def responses_response_status(response):
     """Map an OpenAI Responses API response to (status_code, status_reason)."""
     status = getattr(response, "status", None)
@@ -694,10 +708,7 @@ def run_responses_compaction_reference(client):
         span.set_attribute("gen_ai.response.model", response.model)
         span.set_attribute("gen_ai.response.id", response.id)
         status_code, status_reason = responses_response_status(response)
-        if status_code is not None:
-            span.set_attribute("gen_ai.response.status_code", status_code)
-        if status_reason is not None:
-            span.set_attribute("gen_ai.response.status_reason", status_reason)
+        error_type = set_response_status(span, status_code, status_reason)
         output_messages = responses_output_messages(response)
         if output_messages:
             span.set_attribute("gen_ai.output.messages", output_messages)
@@ -709,7 +720,7 @@ def run_responses_compaction_reference(client):
         if response.service_tier is not None:
             span.set_attribute("gen_ai.response.service_tier", response.service_tier)
             metric_attributes["gen_ai.response.service_tier"] = response.service_tier
-        record_inference_usage(usage, metric_attributes)
+        record_inference_usage(usage, metric_attributes, error_type=error_type)
 
         event_attrs = {
             "gen_ai.operation.name": "chat",
@@ -726,6 +737,8 @@ def run_responses_compaction_reference(client):
             event_attrs["gen_ai.response.status_code"] = status_code
         if status_reason is not None:
             event_attrs["gen_ai.response.status_reason"] = status_reason
+        if error_type is not None:
+            event_attrs["error.type"] = error_type
         if output_messages:
             event_attrs["gen_ai.output.messages"] = output_messages
         if response.service_tier is not None:
@@ -796,10 +809,7 @@ def run_responses_continuation_reference(client):
         span.set_attribute("gen_ai.response.model", response.model)
         span.set_attribute("gen_ai.response.id", response.id)
         status_code, status_reason = responses_response_status(response)
-        if status_code is not None:
-            span.set_attribute("gen_ai.response.status_code", status_code)
-        if status_reason is not None:
-            span.set_attribute("gen_ai.response.status_reason", status_reason)
+        error_type = set_response_status(span, status_code, status_reason)
         output_messages = responses_output_messages(response)
         if output_messages:
             span.set_attribute("gen_ai.output.messages", output_messages)
@@ -813,7 +823,7 @@ def run_responses_continuation_reference(client):
         if response.service_tier is not None:
             span.set_attribute("gen_ai.response.service_tier", response.service_tier)
             metric_attributes["gen_ai.response.service_tier"] = response.service_tier
-        record_inference_usage(usage, metric_attributes)
+        record_inference_usage(usage, metric_attributes, error_type=error_type)
 
         event_attrs = {
             "gen_ai.operation.name": "chat",
@@ -830,6 +840,8 @@ def run_responses_continuation_reference(client):
             event_attrs["gen_ai.response.status_code"] = status_code
         if status_reason is not None:
             event_attrs["gen_ai.response.status_reason"] = status_reason
+        if error_type is not None:
+            event_attrs["error.type"] = error_type
         if output_messages:
             event_attrs["gen_ai.output.messages"] = output_messages
         if response.service_tier is not None:
@@ -904,10 +916,7 @@ def run_responses_roleless_tool_items_reference(client):
         span.set_attribute("gen_ai.response.model", response.model)
         span.set_attribute("gen_ai.response.id", response.id)
         status_code, status_reason = responses_response_status(response)
-        if status_code is not None:
-            span.set_attribute("gen_ai.response.status_code", status_code)
-        if status_reason is not None:
-            span.set_attribute("gen_ai.response.status_reason", status_reason)
+        error_type = set_response_status(span, status_code, status_reason)
         output_messages = responses_output_messages(response)
         if output_messages:
             span.set_attribute("gen_ai.output.messages", output_messages)
@@ -921,7 +930,7 @@ def run_responses_roleless_tool_items_reference(client):
         if response.service_tier is not None:
             span.set_attribute("gen_ai.response.service_tier", response.service_tier)
             metric_attributes["gen_ai.response.service_tier"] = response.service_tier
-        record_inference_usage(usage, metric_attributes)
+        record_inference_usage(usage, metric_attributes, error_type=error_type)
         print(f"    -> {response.output_text[:60]}")
 
 
@@ -1433,10 +1442,7 @@ def run_chat_tool_call_reference(client):
         span.set_attribute("gen_ai.response.model", resp.model)
         span.set_attribute("gen_ai.response.id", resp.id)
         status_code, status_reason = chat_response_status(resp.choices)
-        if status_code is not None:
-            span.set_attribute("gen_ai.response.status_code", status_code)
-        if status_reason is not None:
-            span.set_attribute("gen_ai.response.status_reason", status_reason)
+        error_type = set_response_status(span, status_code, status_reason)
         usage = {}
         if resp.usage:
             usage["gen_ai.usage.input_tokens"] = resp.usage.prompt_tokens
@@ -1447,7 +1453,7 @@ def run_chat_tool_call_reference(client):
         if resp.service_tier is not None:
             span.set_attribute("gen_ai.response.service_tier", resp.service_tier)
             metric_attributes["gen_ai.response.service_tier"] = resp.service_tier
-        record_inference_usage(usage, metric_attributes)
+        record_inference_usage(usage, metric_attributes, error_type=error_type)
         choice = resp.choices[0]
         if choice.message.tool_calls:
             # The base client returns the tool call; running it is app code the
@@ -1528,10 +1534,7 @@ def run_chat_with_document_input_reference(client):
         span.set_attribute("gen_ai.response.model", resp.model)
         span.set_attribute("gen_ai.response.id", resp.id)
         status_code, status_reason = chat_response_status(resp.choices)
-        if status_code is not None:
-            span.set_attribute("gen_ai.response.status_code", status_code)
-        if status_reason is not None:
-            span.set_attribute("gen_ai.response.status_reason", status_reason)
+        error_type = set_response_status(span, status_code, status_reason)
         output_messages = [
             {
                 "role": c.message.role,
@@ -1550,7 +1553,7 @@ def run_chat_with_document_input_reference(client):
         if resp.service_tier is not None:
             span.set_attribute("gen_ai.response.service_tier", resp.service_tier)
             metric_attributes["gen_ai.response.service_tier"] = resp.service_tier
-        record_inference_usage(usage, metric_attributes)
+        record_inference_usage(usage, metric_attributes, error_type=error_type)
         print(f"    -> {resp.choices[0].message.content[:60]}")
 
 
@@ -1606,10 +1609,7 @@ def run_chat_image_reference(client):
         span.set_attribute("gen_ai.response.model", resp.model)
         span.set_attribute("gen_ai.response.id", resp.id)
         status_code, status_reason = chat_response_status(resp.choices)
-        if status_code is not None:
-            span.set_attribute("gen_ai.response.status_code", status_code)
-        if status_reason is not None:
-            span.set_attribute("gen_ai.response.status_reason", status_reason)
+        error_type = set_response_status(span, status_code, status_reason)
         output_messages = [
             {
                 "role": c.message.role,
@@ -1630,7 +1630,7 @@ def run_chat_image_reference(client):
         if resp.service_tier is not None:
             span.set_attribute("gen_ai.response.service_tier", resp.service_tier)
             metric_attributes["gen_ai.response.service_tier"] = resp.service_tier
-        record_inference_usage(usage, metric_attributes)
+        record_inference_usage(usage, metric_attributes, error_type=error_type)
         print(f"    -> {resp.choices[0].message.content[:60]}")
 
 
@@ -1699,17 +1699,14 @@ def run_chat_audio_reference(client):
         span.set_attribute("gen_ai.response.model", resp.model)
         span.set_attribute("gen_ai.response.id", resp.id)
         status_code, status_reason = chat_response_status(resp.choices)
-        if status_code is not None:
-            span.set_attribute("gen_ai.response.status_code", status_code)
-        if status_reason is not None:
-            span.set_attribute("gen_ai.response.status_reason", status_reason)
+        error_type = set_response_status(span, status_code, status_reason)
         for attr, value in usage.items():
             span.set_attribute(attr, value)
         metric_attributes = usage_metric_attributes(request_model, resp.model, host, port)
         if resp.service_tier is not None:
             span.set_attribute("gen_ai.response.service_tier", resp.service_tier)
             metric_attributes["gen_ai.response.service_tier"] = resp.service_tier
-        record_inference_usage(usage, metric_attributes)
+        record_inference_usage(usage, metric_attributes, error_type=error_type)
 
         output_messages = [
             {
@@ -1732,6 +1729,8 @@ def run_chat_audio_reference(client):
             event_attrs["gen_ai.response.status_code"] = status_code
         if status_reason is not None:
             event_attrs["gen_ai.response.status_reason"] = status_reason
+        if error_type is not None:
+            event_attrs["error.type"] = error_type
         if resp.service_tier is not None:
             event_attrs["gen_ai.response.service_tier"] = resp.service_tier
         event_attrs.update(usage)
@@ -1896,12 +1895,9 @@ def run_responses_with_prompt_template_reference(client):
         if resp.service_tier is not None:
             span.set_attribute("gen_ai.response.service_tier", resp.service_tier)
             metric_attributes["gen_ai.response.service_tier"] = resp.service_tier
-        record_inference_usage(usage, metric_attributes)
         status_code, status_reason = responses_response_status(resp)
-        if status_code is not None:
-            span.set_attribute("gen_ai.response.status_code", status_code)
-        if status_reason is not None:
-            span.set_attribute("gen_ai.response.status_reason", status_reason)
+        error_type = set_response_status(span, status_code, status_reason)
+        record_inference_usage(usage, metric_attributes, error_type=error_type)
 
         event_attrs = {
             "gen_ai.operation.name": "chat",
@@ -1918,6 +1914,8 @@ def run_responses_with_prompt_template_reference(client):
             event_attrs["gen_ai.response.status_code"] = status_code
         if status_reason is not None:
             event_attrs["gen_ai.response.status_reason"] = status_reason
+        if error_type is not None:
+            event_attrs["error.type"] = error_type
         if output_text:
             event_attrs["gen_ai.output.messages"] = [
                 {"role": "assistant", "parts": [{"type": "text", "content": output_text}]}

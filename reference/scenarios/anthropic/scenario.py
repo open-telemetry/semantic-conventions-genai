@@ -131,6 +131,8 @@ def record_inference_usage(inv, request_model, server_address, server_port, *, e
     metric_attributes = usage_metric_attributes(inv, request_model, server_address, server_port)
     if error is not None:
         metric_attributes["error.type"] = f"{type(error).__module__}.{type(error).__qualname__}"
+    elif inv.attributes.get("gen_ai.response.status_code") == "refusal":
+        metric_attributes["error.type"] = inv.attributes["gen_ai.response.status_reason"]
     modality_attributes = {**metric_attributes, "gen_ai.token.modality": "unknown"}
     if inv.input_tokens is not None:
         _operation_input_tokens.record(inv.input_tokens, metric_attributes)
@@ -423,7 +425,9 @@ def run_chat_with_refusal(handler):
 
 
 def run_chat_refusal_check():
-    """Check that a refusal is recorded as an error on the span and duration metric."""
+    """Check that a refusal is recorded as an error on the span, duration, and token metrics."""
+    from unittest.mock import patch
+
     from opentelemetry.sdk._logs import LoggerProvider
     from opentelemetry.sdk.metrics import MeterProvider
     from opentelemetry.sdk.metrics.export import InMemoryMetricReader
@@ -440,7 +444,16 @@ def run_chat_refusal_check():
         handler = TelemetryHandler(
             tracer_provider=tracer_provider, meter_provider=meter_provider, logger_provider=logger_provider
         )
-        run_chat_with_refusal(handler)
+        with (
+            patch(f"{__name__}._operation_input_tokens") as input_histogram,
+            patch(f"{__name__}._operation_output_tokens") as output_histogram,
+            patch(f"{__name__}._input_tokens") as input_counter,
+            patch(f"{__name__}._output_tokens") as output_counter,
+        ):
+            run_chat_with_refusal(handler)
+        for instrument in (input_histogram.record, output_histogram.record, input_counter.add, output_counter.add):
+            instrument.assert_called_once()
+            assert instrument.call_args.args[1]["error.type"] == "refusal"
         (span,) = exporter.get_finished_spans()
         assert span.attributes["gen_ai.response.status_code"] == "refusal"
         assert span.attributes["gen_ai.response.status_reason"] == "refusal"
