@@ -117,6 +117,8 @@ References:
 | `gen_ai.provider.name` | [#289](https://github.com/open-telemetry/semantic-conventions-genai/pull/289) | Removed. |
 | `gen_ai.usage.cache_read.input_tokens` | [#469](https://github.com/open-telemetry/semantic-conventions-genai/pull/469) | Removed. |
 | `gen_ai.usage.cache_creation.input_tokens` | [#469](https://github.com/open-telemetry/semantic-conventions-genai/pull/469) | Removed. |
+| `gen_ai.request.*` model parameters and `gen_ai.output.type` | [#893](https://github.com/open-telemetry/semantic-conventions-genai/pull/893) | Removed. `gen_ai.request.model` remains. |
+| `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens` | [#890](https://github.com/open-telemetry/semantic-conventions-genai/pull/890) | Sum of the inference calls the invocation issued itself, excluding sub-agents. |
 
 References:
 
@@ -331,6 +333,7 @@ Additions with no v1.41.0 equivalent. No migration needed.
 | Token usage attributes on the `fetch_response` span | [#516](https://github.com/open-telemetry/semantic-conventions-genai/pull/516) |
 | More external content references: `gen_ai.tool.call.arguments_ref`, `gen_ai.tool.call.result_ref`, `gen_ai.retrieval.query.text_ref`, `gen_ai.retrieval.documents_ref`, `gen_ai.memory.query.text_ref`, `gen_ai.memory.records_ref`, `gen_ai.prompt.variables_ref` | [#704](https://github.com/open-telemetry/semantic-conventions-genai/pull/704) |
 | Model generation request attributes (`gen_ai.request.temperature`, `gen_ai.request.top_p`, and others) on the `realtime_inference` span | [#790](https://github.com/open-telemetry/semantic-conventions-genai/pull/790) |
+| `gen_ai.response.cached` for full-response cache hits on inference and embeddings spans, events, and metrics | [#789](https://github.com/open-telemetry/semantic-conventions-genai/pull/789) |
 
 References:
 
