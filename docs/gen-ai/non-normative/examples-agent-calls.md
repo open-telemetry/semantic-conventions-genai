@@ -6,6 +6,7 @@ These examples illustrate [agent invocation spans](/docs/gen-ai/invoke-agent.md)
 
 - [Agent tool transfer that returns to the source](#agent-tool-transfer-that-returns-to-the-source)
 - [Agent tool transfer that passes control](#agent-tool-transfer-that-passes-control)
+- [Aggregating token usage for dashboards](#aggregating-token-usage-for-dashboards)
 
 <!-- tocstop -->
 
@@ -122,3 +123,32 @@ Content capturing is disabled.
 | `gen_ai.operation.name` | `"invoke_agent"` |
 | `gen_ai.agent.name` | `"agent-b"` |
 | `gen_ai.request.model` | `"gpt-4o-mini"` |
+
+## Aggregating token usage for dashboards
+
+A trace can contain both client inference spans and agent invocation spans
+with `gen_ai.usage.input_tokens` and `gen_ai.usage.output_tokens` attributes.
+Agent usage can summarize the same inference calls, so adding the two sets
+of values overcounts token usage.
+
+Consider a trace in which `root_agent` makes two inference calls and invokes
+`weather_specialist`, which makes one inference call. Assume all three client
+inference spans report token usage and each agent reports only its own calls.
+
+| Span | Input tokens | Output tokens |
+| --- | ---: | ---: |
+| `chat` (root agent, first call) | 70 | 15 |
+| `chat` (weather specialist) | 50 | 15 |
+| `chat` (root agent, second call) | 80 | 20 |
+| `invoke_agent root_agent` | 150 | 35 |
+| `invoke_agent weather_specialist` | 50 | 15 |
+
+For a trace-level dashboard, sum the client inference spans once per
+operation: 200 input tokens and 50 output tokens. For the per-agent view,
+show the agent invocation usage separately: 150/35 for `root_agent` and
+50/15 for `weather_specialist`. Summing both views would incorrectly report
+400 input tokens and 100 output tokens.
+
+If inference spans or usage attributes are missing, label the trace-level
+sum as observed usage rather than a complete total. Do not assume that
+missing usage is zero or add agent rollups to fill the gap.
