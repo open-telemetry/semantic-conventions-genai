@@ -2296,6 +2296,8 @@ def main():
                         load_duration_points.extend(metric.data.data_points)
     assert load_duration_points, "load_duration metric was not recorded"
 
+    total_count = sum(point.count for point in load_duration_points)
+
     # Group data points by operation name and verify all three operations
     # are represented.
     operations_seen = set()
@@ -2318,6 +2320,10 @@ def main():
     assert expected_operations.issubset(operations_seen), (
         f"Expected operations {expected_operations}, got {operations_seen}"
     )
+
+    # Ensure streaming operations contribute: if all streaming load_duration
+    # recordings were removed, the total count would drop below this minimum.
+    assert total_count >= 12, f"Expected at least 12 load_duration recordings (including streaming), got {total_count}"
     print(
         f"load_duration metric verified: {len(load_duration_points)} data point(s) across operations {sorted(operations_seen)}"
     )
