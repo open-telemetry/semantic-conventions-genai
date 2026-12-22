@@ -22,13 +22,7 @@ jobs:
         with:
           ref: vibe-info
           fetch-depth: 0
-          persist-credentials: false
-
-      - name: Configure git with token
-        run: |
-          git config --global user.name "github-actions[bot]"
-          git config --global user.email "github-actions[bot]@users.noreply.github.com"
-          git config --global http.https://github.com/.extraheader "AUTHORIZATION: basic $(echo -n "x-access-token:${{ secrets.GITHUB_TOKEN }}" | base64)"
+          persist-credentials: true
 
       - name: Append work summary to knowledge.md
         env:
@@ -55,6 +49,8 @@ jobs:
 
       - name: Commit updates
         run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
           git add knowledge.md repo-report.md
           if git diff --cached --quiet; then
             echo "No changes"
