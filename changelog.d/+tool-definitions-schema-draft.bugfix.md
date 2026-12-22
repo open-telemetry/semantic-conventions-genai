@@ -1,0 +1,1 @@
+Declare draft-07 as the dialect of the `gen_ai.tool.definitions` JSON schema, so validators that resolve only the meta-schema of the schema's own draft, such as weaver's `json.match_schema`, can validate tool `parameters` offline.

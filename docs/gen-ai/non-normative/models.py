@@ -628,7 +628,11 @@ class ToolDefinitions(RootModel[List[ToolDefinition]]):
     Represents the list of tool definitions available to the GenAI agent or model.
     """
 
-    pass
+    # Must match the draft of the meta-schema referenced by JsonSchemaDraft7: validators such as
+    # the Rust `jsonschema` crate (used by weaver) only resolve the meta-schema of the schema's own draft offline.
+    model_config = ConfigDict(
+        json_schema_extra={"$schema": "http://json-schema.org/draft-07/schema#"}
+    )
 
 
 # --------------------------------------------------------------------------
@@ -816,12 +820,11 @@ def main() -> None:
 
     for filename, model in SCHEMAS.items():
         target = output_dir / filename
+        schema = model.model_json_schema(schema_generator=NonNullableOptionalJsonSchema)
+        if "$schema" in schema:
+            schema = {"$schema": schema.pop("$schema"), **schema}
         with target.open("w", encoding="utf-8", newline="\n") as f:
-            json.dump(
-                model.model_json_schema(schema_generator=NonNullableOptionalJsonSchema),
-                f,
-                indent=4,
-            )
+            json.dump(schema, f, indent=4)
             f.write("\n")
         try:
             print(f"wrote {target.relative_to(repo_root)}")

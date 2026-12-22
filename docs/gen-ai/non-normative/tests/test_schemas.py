@@ -16,7 +16,8 @@ from pathlib import Path
 from typing import Any, TypedDict
 
 import pytest
-from jsonschema import Draft202012Validator
+from jsonschema import Draft202012Validator, validators
+from jsonschema.protocols import Validator
 from jsonschema.exceptions import ValidationError
 from ruamel.yaml import YAML
 
@@ -45,10 +46,11 @@ class Error(TypedDict):
     message: str
 
 
-def load_validator(schema_file: Path) -> Draft202012Validator:
+def load_validator(schema_file: Path) -> Validator:
     schema = json.loads(schema_file.read_text(encoding="utf-8"))
-    Draft202012Validator.check_schema(schema)
-    return Draft202012Validator(schema)
+    cls = validators.validator_for(schema, default=Draft202012Validator)
+    cls.check_schema(schema)
+    return cls(schema)
 
 
 VALIDATORS = {f.name: load_validator(f) for f in SCHEMA_FILES}
