@@ -1048,6 +1048,9 @@ spans:
         requirement_level: opt_in
       - ref: gen_ai.tool.call.result_ref
         requirement_level: opt_in
+      - ref: gen_ai.tool.call.result.truncated
+        requirement_level:
+          recommended: When the recorded tool call result was truncated.
 
   - type: gen_ai.plan.internal
     kind: internal

@@ -1,0 +1,1 @@
+Add `gen_ai.tool.call.result.truncated` to `gen_ai.execute_tool` spans and the `gen_ai.execute_tool.transfer`, `gen_ai.execute_tool.load_skill`, `gen_ai.execute_tool.read_skill_resource`, and `gen_ai.execute_tool.command` refinements to indicate that the recorded `gen_ai.tool.call.result` was truncated by instrumentation.
