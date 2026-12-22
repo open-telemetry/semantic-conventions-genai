@@ -41,7 +41,7 @@ metrics:
         examples: ["chat", "generate_content"]
       - ref: gen_ai.token.modality
         requirement_level: required
-      - ref_group: attributes.gen_ai.error
+      - ref_group: attributes.gen_ai.inference.error
   - name: gen_ai.client.inference.usage.output_tokens
     instrument: counter
     unit: "{token}"
@@ -60,7 +60,7 @@ metrics:
         examples: ["chat", "generate_content"]
       - ref: gen_ai.token.modality
         requirement_level: required
-      - ref_group: attributes.gen_ai.error
+      - ref_group: attributes.gen_ai.inference.error
   - name: gen_ai.client.inference.usage.cache_read.input_tokens
     instrument: counter
     unit: "{token}"
@@ -92,7 +92,7 @@ metrics:
         examples: ["chat", "generate_content"]
       - ref: gen_ai.token.modality
         requirement_level: required
-      - ref_group: attributes.gen_ai.error
+      - ref_group: attributes.gen_ai.inference.error
   - name: gen_ai.client.inference.usage.cache_write.input_tokens
     instrument: counter
     unit: "{token}"
@@ -124,7 +124,7 @@ metrics:
         examples: ["chat", "generate_content"]
       - ref: gen_ai.token.modality
         requirement_level: required
-      - ref_group: attributes.gen_ai.error
+      - ref_group: attributes.gen_ai.inference.error
   - name: gen_ai.client.inference.usage.reasoning.output_tokens
     instrument: counter
     unit: "{token}"
@@ -151,7 +151,7 @@ metrics:
       - ref_group: metric_attributes.gen_ai.inference
       - ref: gen_ai.operation.name
         examples: ["chat", "generate_content"]
-      - ref_group: attributes.gen_ai.error
+      - ref_group: attributes.gen_ai.inference.error
 
   - name: gen_ai.client.inference.operation.input_tokens
     instrument: histogram
@@ -193,7 +193,7 @@ metrics:
       - ref_group: metric_attributes.gen_ai.inference
       - ref: gen_ai.operation.name
         examples: ["chat", "generate_content"]
-      - ref_group: attributes.gen_ai.error
+      - ref_group: attributes.gen_ai.inference.error
       - ref: gen_ai.response.cached
         requirement_level:
           recommended: When the response was served from a response cache.
@@ -214,7 +214,7 @@ metrics:
       - ref_group: metric_attributes.gen_ai.inference
       - ref: gen_ai.operation.name
         examples: ["chat", "generate_content"]
-      - ref_group: attributes.gen_ai.error
+      - ref_group: attributes.gen_ai.inference.error
       - ref: gen_ai.response.cached
         requirement_level:
           recommended: When the response was served from a response cache.

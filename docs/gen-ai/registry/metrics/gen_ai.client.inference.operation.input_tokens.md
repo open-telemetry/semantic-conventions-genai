@@ -57,8 +57,18 @@ should have the `gen_ai.provider.name` set to `aws.bedrock` and include
 applicable `aws.bedrock.*` attributes and are not expected to include
 `openai.*` attributes.
 
-**[3] `error.type`:** The `error.type` SHOULD match the error code returned by the Generative AI provider or the client library,
-the canonical name of exception that occurred, or another low-cardinality error identifier.
+**[3] `error.type`:** The following `gen_ai.response.status_code` values SHOULD be treated as errors:
+
+- `failed` and `refusal`.
+- `cancelled` when reported by the provider or caused by an exception (not when a streaming response is not read to the end by the caller without an error).
+
+`error.type` SHOULD be set to the first applicable value from the following list:
+
+- The error code returned by the Generative AI provider or client library (including `gen_ai.response.status_reason` when the response status indicates an error).
+- The canonical name of the exception that occurred.
+- `gen_ai.response.status_code` when the response status indicates an error.
+- Another low-cardinality error identifier.
+
 Instrumentations SHOULD document the list of errors they report.
 
 **[4] `gen_ai.agent.name`:** This attribute MUST have low cardinality. It is NOT RECOMMENDED to use
