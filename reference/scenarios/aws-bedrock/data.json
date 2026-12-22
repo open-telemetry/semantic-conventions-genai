@@ -64,6 +64,16 @@
   "findings": [
     {
       "id": "genai_expected_attribute_missing",
+      "message": "Span 'chat' (operation 'chat') is missing expected attribute 'aws.bedrock.guardrail.id'",
+      "signal_type": "span",
+      "signal_name": "chat",
+      "context": {
+        "missing_attribute": "aws.bedrock.guardrail.id",
+        "operation": "chat"
+      }
+    },
+    {
+      "id": "genai_expected_attribute_missing",
       "message": "Span 'chat' (operation 'chat') is missing expected attribute 'gen_ai.response.id'",
       "signal_type": "span",
       "signal_name": "chat",
@@ -79,6 +89,16 @@
       "signal_name": "chat",
       "context": {
         "missing_attribute": "gen_ai.response.model",
+        "operation": "chat"
+      }
+    },
+    {
+      "id": "genai_expected_attribute_missing",
+      "message": "Span 'chat anthropic.claude-3-haiku-20240307-v1:0' (operation 'chat') is missing expected attribute 'aws.bedrock.guardrail.id'",
+      "signal_type": "span",
+      "signal_name": "chat anthropic.claude-3-haiku-20240307-v1:0",
+      "context": {
+        "missing_attribute": "aws.bedrock.guardrail.id",
         "operation": "chat"
       }
     },
