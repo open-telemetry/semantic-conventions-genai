@@ -171,6 +171,7 @@ def run_chat(handler, client=None):
         inv.max_tokens = request_max_tokens  # -> gen_ai.request.max_tokens
         inv.attributes["gen_ai.request.reasoning.level"] = request_reasoning_level  # -> gen_ai.request.reasoning.level
         inv.attributes["gen_ai.request.service_tier"] = request_service_tier  # -> gen_ai.request.service_tier
+        inv.metric_attributes["gen_ai.request.service_tier"] = request_service_tier
         inv.system_instruction = [Text(content=system_instruction)]  # -> gen_ai.system_instructions
         inv.tool_definitions = [  # -> gen_ai.tool.definitions
             FunctionToolDefinition(
@@ -914,6 +915,7 @@ def run_chat_with_search_result_input(handler):
     ) as inv:
         inv.max_tokens = request_max_tokens  # -> gen_ai.request.max_tokens
         inv.attributes["gen_ai.request.service_tier"] = request_service_tier  # -> gen_ai.request.service_tier
+        inv.metric_attributes["gen_ai.request.service_tier"] = request_service_tier
         # util-genai has no type for `_OTHER` parts, so pass plain dicts.
         inv.input_messages = [  # -> gen_ai.input.messages
             InputMessage(

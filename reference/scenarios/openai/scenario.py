@@ -393,6 +393,7 @@ def run_chat_reference(client):
             span.set_status(StatusCode.ERROR, str(e))
             span.set_attribute("error.type", error_type)
             metric_attributes = usage_metric_attributes(request_model, None, host, port)
+            metric_attributes["gen_ai.request.service_tier"] = request_service_tier
             metric_attributes["error.type"] = error_type
             _operation_input_tokens.record(0, metric_attributes)
             _operation_output_tokens.record(0, metric_attributes)
