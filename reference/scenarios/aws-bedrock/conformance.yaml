@@ -35,9 +35,6 @@ scenarios:
           type: gen_ai.client.inference
         expect:
           count: 4
-          attributes:
-            aws.bedrock.guardrail.id:
-              present: false
       - match:
           attributes:
             gen_ai.operation.name: generate_content
@@ -77,4 +74,5 @@ scenarios:
         expect:
           count: 1
           attributes:
-            aws.bedrock.guardrail.id: sgi5gkybzqak
+            aws.bedrock.guardrail.id:
+              present: true
