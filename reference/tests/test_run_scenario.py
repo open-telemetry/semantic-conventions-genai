@@ -2,7 +2,7 @@ from unittest.mock import patch
 
 import pytest
 
-from semconv_genai import conformance, run_scenario
+from semconv_genai import REFERENCE_ROOT, conformance, run_scenario
 
 
 @pytest.mark.parametrize("library", ["openai", "--all"])
@@ -20,4 +20,8 @@ def test_run_scenario_passes_through_runner_policy(library, flags, tmp_path):
 
     runner.assert_called_once()
     command = runner.call_args.args[0]
-    assert command[command.index("--registry") + 2 :] == flags
+    assert command[command.index("--registry") + 2 :] == [
+        "--weaver-config",
+        str(REFERENCE_ROOT / "weaver.toml"),
+        *flags,
+    ]
