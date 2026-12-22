@@ -46,7 +46,7 @@ rule.
   - `gen_ai.output.type = "json"` when the request passes `format = "json"`
   - `gen_ai.request.stream` and `gen_ai.response.time_to_first_chunk` for streaming requests
     `options` object handed to the SDK call
-  - `ollama.client.inference.load_duration` histogram metric from the native Ollama load duration
+  - `ollama.client.model.load.duration` histogram metric from the native Ollama load duration
   - `gen_ai.usage.cache_read.input_tokens` for the cached prompt-token chat: the
     scenario-local mock reports a non-zero `prompt_eval_cached_count` that
     `ollama-python` drops when parsing, so a capture transport injected into the
