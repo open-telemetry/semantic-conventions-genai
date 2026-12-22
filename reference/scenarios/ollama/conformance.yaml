@@ -370,9 +370,8 @@ scenarios:
             gen_ai.response.finish_reasons: [error]
             error.type:
               present: true
-      # The successful embeddings span carries the num_ctx, num_batch,
-      # num_gpu, and main_gpu request options and the native Ollama
-      # response timings.
+      # The successful embeddings span carries the num_ctx request option
+      # and the native Ollama response timings.
       - match:
           attributes:
             gen_ai.operation.name: embeddings

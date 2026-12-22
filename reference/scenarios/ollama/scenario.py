@@ -1651,8 +1651,7 @@ def run_embed(client, base_url, *, expect_error=False):
     host, port = mock_server_host_port(base_url)
     # One options object handed to the SDK call; the ollama.request.* span
     # attributes read their values from it. The embeddings refinement records
-    # num_batch, num_gpu, and main_gpu with the same conditions as the
-    # inference refinement, because client.embed accepts the same options.
+    # num_ctx with the same condition as the inference refinement.
     request_options = {
         "num_ctx": 2048,
     }
