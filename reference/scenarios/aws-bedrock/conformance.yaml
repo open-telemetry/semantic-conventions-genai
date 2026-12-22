@@ -14,6 +14,11 @@ scenarios:
     expected_violations:
       - id: genai_expected_attribute_missing
         context:
+          missing_attribute: aws.bedrock.guardrail.id
+          operation: chat
+        reason: The scenario doesn't configure a guardrail; the Bedrock refinement marks aws.bedrock.guardrail.id as required regardless.
+      - id: genai_expected_attribute_missing
+        context:
           missing_attribute: gen_ai.response.model
           operation: embeddings
         reason: The Titan embeddings response body does not include a model.
