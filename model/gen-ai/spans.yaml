@@ -1265,7 +1265,8 @@ span_refinements:
       - ref: gen_ai.request.top_k
         requirement_level: recommended
       - ref: aws.bedrock.guardrail.id
-        requirement_level: required
+        requirement_level:
+          conditionally_required: If and only if provided in the request.
       - ref: aws.bedrock.knowledge_base.id
         requirement_level: recommended
 
