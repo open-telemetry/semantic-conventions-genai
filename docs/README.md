@@ -364,8 +364,12 @@ sum(gen_ai.usage.input_tokens)
 > A `fetch_response` span can report the same usage as another fetch of that
 > response or as the original inference span.
 
-See [Aggregating token usage for dashboards](/docs/gen-ai/non-normative/examples-agent-calls.md#aggregating-token-usage-for-dashboards)
-for an example of separating trace totals from per-agent usage.
+For example, in one trace a coordinator makes two `chat` calls (70/15 and
+80/20 input/output tokens) and a specialist makes one (50/15). Sum all three
+calls for a total of 200 input and 50 output tokens. Use the
+[`gen_ai.invoke_agent.internal` spans](/docs/gen-ai/registry/spans/gen_ai.invoke_agent.internal.md)
+for the per-agent breakdown (150/35 for the coordinator and 50/15 for the
+specialist). Adding those counts to the trace total would double it to 400/100.
 
 ## Inference token metrics
 
