@@ -787,6 +787,24 @@ attributes:
       > bucket or container names, tenant or object identifiers.
     examples: ["s3://example-bucket/gen-ai/674f35f4-e3f6-41f5-b104-864b3964f6d3_tool.call.result.json"]
     stability: development
+  - key: gen_ai.tool.call.result_truncated
+    type: boolean
+    brief: Indicates whether the recorded tool call result was truncated before being recorded.
+    note: |
+      Instrumentations that apply a size limit when recording
+      `gen_ai.tool.call.result` SHOULD set this attribute to `true` when the
+      recorded value is a truncated form of the result returned by the tool.
+      Instrumentations SHOULD NOT set it to `false`; leave it unset when the
+      result is recorded in full or when the result is not recorded.
+
+      This attribute describes the recorded content, not the tool execution.
+      It does not indicate whether the tool call succeeded or failed, and it is
+      not evidence about external effects produced by the tool call. A consumer
+      MUST NOT infer the completion, absence, or reversal of an external effect
+      from this attribute; where such evidence is available, it is represented
+      separately.
+    examples: [true]
+    stability: development
   - key: gen_ai.tool.definitions
     type: any
     brief: The list of tool definitions available to the GenAI agent or model.
