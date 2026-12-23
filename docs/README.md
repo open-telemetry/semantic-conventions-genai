@@ -364,6 +364,9 @@ sum(gen_ai.usage.input_tokens)
 > A `fetch_response` span can report the same usage as another fetch of that
 > response or as the original inference span.
 
+See [Aggregating token usage for dashboards](/docs/gen-ai/non-normative/examples-agent-calls.md#aggregating-token-usage-for-dashboards)
+for an example of separating trace totals from per-agent usage.
+
 ## Inference token metrics
 
 The [inference token metrics](/docs/gen-ai/client-inference.md#metrics) are specific to Generative AI client

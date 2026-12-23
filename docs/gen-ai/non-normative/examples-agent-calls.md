@@ -126,29 +126,44 @@ Content capturing is disabled.
 
 ## Aggregating token usage for dashboards
 
-A trace can contain both client inference spans and agent invocation spans
-with `gen_ai.usage.input_tokens` and `gen_ai.usage.output_tokens` attributes.
-Agent usage can summarize the same inference calls, so adding the two sets
-of values overcounts token usage.
+For aggregate usage across requests, prefer
+[inference token metrics](/docs/README.md#inference-token-metrics) because
+trace sampling does not affect them. This example applies
+[How to aggregate token usage](/docs/README.md#how-to-aggregate-token-usage)
+to an individual trace.
 
-Consider a trace in which `root_agent` makes two inference calls and invokes
-`weather_specialist`, which makes one inference call. Assume all three client
-inference spans report token usage and each agent reports only its own calls.
+In this synthetic trace, `root_agent` makes two inference calls and invokes
+`weather_specialist`, which makes one. Each call produces a client inference
+span named `"chat gpt-4"`, as in the [LLM call examples](examples-llm-calls.md).
 
-| Span | Input tokens | Output tokens |
+On a [`gen_ai.invoke_agent.internal`](/docs/gen-ai/registry/spans/gen_ai.invoke_agent.internal.md)
+span, `gen_ai.usage.input_tokens` and `gen_ai.usage.output_tokens` sum only
+the inference calls that invocation issued, excluding calls by sub-agents.
+
+| Span name | Input tokens | Output tokens |
 | --- | ---: | ---: |
-| `chat` (root agent, first call) | 70 | 15 |
-| `chat` (weather specialist) | 50 | 15 |
-| `chat` (root agent, second call) | 80 | 20 |
-| `invoke_agent root_agent` | 150 | 35 |
-| `invoke_agent weather_specialist` | 50 | 15 |
+| `"chat gpt-4"` (root agent, first call) | 70 | 15 |
+| `"chat gpt-4"` (weather specialist) | 50 | 15 |
+| `"chat gpt-4"` (root agent, second call) | 80 | 20 |
+| `"invoke_agent root_agent"` | 150 | 35 |
+| `"invoke_agent weather_specialist"` | 50 | 15 |
 
-For a trace-level dashboard, sum the client inference spans once per
-operation: 200 input tokens and 50 output tokens. For the per-agent view,
-show the agent invocation usage separately: 150/35 for `root_agent` and
-50/15 for `weather_specialist`. Summing both views would incorrectly report
+For the trace total, count all three distinct inference calls once each,
+even though they share the same `gen_ai.operation.name` (`chat`).
+They yield 70 + 50 + 80 = **200 input tokens** and
+15 + 15 + 20 = **50 output tokens**.
+
+If multiple services report inference spans, group by `service.name` and,
+when available, `service.namespace`. If multiple instrumentation layers
+report the same call, select one layer for that call.
+
+For a per-agent breakdown, use the two internal agent spans separately.
+Their calls are disjoint and cover the entire trace, so their totals also
+sum to 150 + 50 = 200 input tokens and 35 + 15 = 50 output tokens.
+Adding both views together would count every call twice, reporting
 400 input tokens and 100 output tokens.
 
-If inference spans or usage attributes are missing, label the trace-level
-sum as observed usage rather than a complete total. Do not assume that
-missing usage is zero or add agent rollups to fill the gap.
+If inference spans or usage attributes are missing, label the available
+counts as observed usage. Do not add agent rollups to a partial inference
+total. For example, if the second root call is missing, adding the root
+agent's rollup would count its first call twice.
