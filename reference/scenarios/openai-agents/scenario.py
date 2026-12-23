@@ -1152,6 +1152,7 @@ async def run_agent_with_reasoning():
             max_retries=0,
             http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(respond)),
         )
+        recorded_agents = _instrument_openai_client(client)
         summary = request_summaries[request_model]
         model_settings = ModelSettings(reasoning=Reasoning(summary=summary) if summary else None)
         agent = Agent(
@@ -1162,6 +1163,7 @@ async def run_agent_with_reasoning():
         )
         await _emit_agent_span(client, agent, "What is 17 * 24?")
         await client.close()
+        assert recorded_agents == [agent_name], recorded_agents
 
 
 def main():
