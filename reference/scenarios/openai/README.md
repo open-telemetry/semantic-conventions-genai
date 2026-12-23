@@ -18,10 +18,6 @@ The Chat Completions scenario checks that both streaming timing measurements cou
 
 The scenario also checks metadata filtering, authentication, retry backoff, and streams with no output using the real SDK, mock HTTP responses, and a controlled clock. Service tiers reported before or in the first output chunk label every timing measurement; tiers reported later label none but remain available on the span. These assertions run through `run-scenario openai`.
 
-One `chat` call uses `https://api.openai.com/v1`, and the HTTP transport sends it
-to the mock server. It records `server.address` without `server.port`, because
-the port is the default for `https`.
-
 The scenario assumes content capture is enabled. Tool definitions include
 descriptions and parameter schemas from the SDK's `tools` argument.
 
