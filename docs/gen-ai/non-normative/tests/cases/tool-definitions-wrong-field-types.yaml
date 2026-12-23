@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=../case.schema.json
 description: >
   A `function` tool definition with a non-string `description` and
-  `parameters` that are not a valid JSON Schema draft-07 document
+  `parameters` that are not a valid JSON Schema draft 2020-12 document
 schema: gen-ai-tool-definitions.json
 document: [
   { "type": "function", "name": "get_weather", "description": 123 },

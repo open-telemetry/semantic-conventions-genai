@@ -154,7 +154,8 @@ def test_schema(case_file: Path, request: pytest.FixtureRequest):
 
     raw_errors = VALIDATORS[case["schema"]].iter_errors(to_json(case["document"]))
     errors = sorted((leaf for e in raw_errors for leaf in unwrap(e)), key=sort_key)
-    actual = [snapshot(e) for e in errors]
+    # The draft 2020-12 meta-schema reaches the same subschema through several `$dynamicRef`s, so errors repeat.
+    actual = list({sort_key(e): snapshot(e) for e in errors}.values())
 
     if request.config.getoption("--update-snapshots"):
         if case.get(ERRORS_KEY) != actual:

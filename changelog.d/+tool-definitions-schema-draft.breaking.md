@@ -1,0 +1,1 @@
+Require tool `parameters` in `gen_ai.tool.definitions` to conform to JSON Schema draft 2020-12 instead of draft-07, and declare draft 2020-12 as the dialect of the `gen_ai.tool.definitions` JSON schema so validators such as weaver's `json.match_schema` can check `parameters` offline. Draft-07 array-form `items` is no longer valid, use `prefixItems`.

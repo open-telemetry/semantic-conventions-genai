@@ -1,0 +1,25 @@
+# yaml-language-server: $schema=../case.schema.json
+description: >
+  Function `parameters` using draft 2020-12 keywords (`prefixItems`, `$defs`),
+  draft-07 `definitions` that draft 2020-12 still allows, and keywords JSON
+  Schema doesn't define, such as OpenAPI's `nullable`, are accepted
+schema: gen-ai-tool-definitions.json
+document: [
+  {
+    "type": "function",
+    "name": "plan_route",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "start": { "$ref": "#/$defs/point" },
+        "end": { "$ref": "#/definitions/point" },
+        "waypoint": { "type": "array", "prefixItems": [{ "type": "number" }, { "type": "number" }] },
+        "note": { "type": "string", "nullable": true }
+      },
+      "$defs": { "point": { "type": "array", "items": { "type": "number" } } },
+      "definitions": { "point": { "type": "array", "items": { "type": "number" } } }
+    }
+  }
+]
+# Regenerate with `uv run pytest --update-snapshots`, do not edit by hand.
+errors: []

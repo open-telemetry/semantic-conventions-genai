@@ -529,8 +529,11 @@ class SystemInstructions(RootModel[List[SystemInstructionPart]]):
 # --------------------------------------------------------------------------
 
 
-class JsonSchemaDraft7:
-    """Metadata for Pydantic: exported JSON Schema references draft-07; core validation stays permissive."""
+JSON_SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema"
+
+
+class JsonSchemaDocument:
+    """Metadata for Pydantic: exported JSON Schema references the draft 2020-12 meta-schema; core validation stays permissive."""
 
     @classmethod
     def __get_pydantic_core_schema__(
@@ -543,11 +546,11 @@ class JsonSchemaDraft7:
         cls, core_schema_obj, handler: GetJsonSchemaHandler
     ):
         # Single-branch anyOf avoids a top-level $ref so Pydantic does not resolve the external meta-schema URL as #/defs.
-        return {"anyOf": [{"$ref": "http://json-schema.org/draft-07/schema#"}]}
+        return {"anyOf": [{"$ref": JSON_SCHEMA_DIALECT}]}
 
 
-# Runtime values are plain dicts (JSON object); type checkers see dict[str, Any]. JsonSchemaDraft7 only customizes JSON Schema export.
-JsonSchemaDraft7Dict = Annotated[dict[str, Any], JsonSchemaDraft7]
+# Runtime values are plain dicts (JSON object); type checkers see dict[str, Any]. JsonSchemaDocument only customizes JSON Schema export.
+JsonSchemaDocumentDict = Annotated[dict[str, Any], JsonSchemaDocument]
 
 
 class FunctionToolDefinition(BaseModel):
@@ -561,11 +564,11 @@ class FunctionToolDefinition(BaseModel):
         default=None,
         description="The description of the tool.",
     )
-    parameters: Optional[JsonSchemaDraft7Dict] = Field(
+    parameters: Optional[JsonSchemaDocumentDict] = Field(
         default=None,
         description=(
             "JSON Schema document describing the parameters accepted by the tool. "
-            "The value MUST conform to JSON Schema draft-07."
+            "The value MUST conform to JSON Schema draft 2020-12."
         ),
     )
 
@@ -628,11 +631,9 @@ class ToolDefinitions(RootModel[List[ToolDefinition]]):
     Represents the list of tool definitions available to the GenAI agent or model.
     """
 
-    # Must match the draft of the meta-schema referenced by JsonSchemaDraft7: validators such as
+    # Must match the draft of the meta-schema referenced by JsonSchemaDocument: validators such as
     # the Rust `jsonschema` crate (used by weaver) only resolve the meta-schema of the schema's own draft offline.
-    model_config = ConfigDict(
-        json_schema_extra={"$schema": "http://json-schema.org/draft-07/schema#"}
-    )
+    model_config = ConfigDict(json_schema_extra={"$schema": JSON_SCHEMA_DIALECT})
 
 
 # --------------------------------------------------------------------------
