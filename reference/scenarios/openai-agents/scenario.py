@@ -18,11 +18,11 @@ from unittest.mock import patch
 import openai
 from agents import Agent, ModelSettings, RunConfig, Runner, function_tool
 from agents.exceptions import MaxTurnsExceeded, ModelBehaviorError
-from agents.items import ReasoningItem
 from agents.models.openai_chatcompletions import OpenAIChatCompletionsModel
 from agents.models.openai_responses import OpenAIResponsesModel
 from agents.run import AgentRunner
 from agents.tool import FunctionTool, ToolContext
+from openai.types.shared import Reasoning
 from opentelemetry import context as otel_context
 from opentelemetry import trace
 from opentelemetry._logs import SeverityNumber
@@ -487,17 +487,21 @@ class _FinishReasonAsyncStream:
 
 
 def _reasoning_parts(result):
-    """Convert the reasoning items of a run result into reasoning message parts.
+    """Convert the reasoning items of the final model response into reasoning message parts.
 
-    `RunResult.new_items` holds the SDK's `ReasoningItem`s, each wrapping the
-    Responses API reasoning item: text in `summary` entries (`summary_text`) is a
-    `summary` and text in `content` entries (`reasoning_text`) is `raw`.
+    `RunResult.raw_responses` holds one `ModelResponse` per model call. After a
+    tool round-trip the earlier responses carry their own reasoning items, but
+    one output message covers a single generation, so only the last response's
+    `output` is used. Text in `summary` entries (`summary_text`) is a `summary`
+    and text in `content` entries (`reasoning_text`) is `raw`.
     """
+    if not result.raw_responses:
+        return []
     parts = []
-    for item in result.new_items:
-        if not isinstance(item, ReasoningItem):
+    for item in result.raw_responses[-1].output:
+        if getattr(item, "type", None) != "reasoning":
             continue
-        for entries, kind in ((item.raw_item.summary, "summary"), (item.raw_item.content, "raw")):
+        for entries, kind in ((item.summary, "summary"), (item.content, "raw")):
             for entry in entries or []:
                 if entry.text:
                     parts.append({"type": "reasoning", "content": entry.text, "content_kind": kind})
@@ -1102,9 +1106,13 @@ async def run_agent_with_reasoning():
         },
     }
 
+    request_summaries = {"gpt-5-mini": "auto", "gpt-oss-20b": None}
+
     def respond(request):
         assert request.url.path == "/v1/responses"
         body = json.loads(request.content)
+        # only the GPT-5 case asks for a reasoning summary
+        assert body.get("reasoning", {}).get("summary") == request_summaries[body["model"]], body.get("reasoning")
         return httpx2.Response(
             200,
             json={
@@ -1144,10 +1152,13 @@ async def run_agent_with_reasoning():
             max_retries=0,
             http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(respond)),
         )
+        summary = request_summaries[request_model]
+        model_settings = ModelSettings(reasoning=Reasoning(summary=summary) if summary else None)
         agent = Agent(
             name=agent_name,
             instructions="You are a concise assistant.",
             model=OpenAIResponsesModel(model=request_model, openai_client=client),
+            model_settings=model_settings,
         )
         await _emit_agent_span(client, agent, "What is 17 * 24?")
         await client.close()
