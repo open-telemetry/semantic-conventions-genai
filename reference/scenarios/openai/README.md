@@ -16,7 +16,7 @@ Assistants API is covered by the `openai-assistants` scenario).
 
 The Chat Completions scenario checks that both streaming timing measurements count text and non-text output, including audio without a transcript. It also checks that metadata-only events don't reset the interval and that streams with fewer than two output chunks record no interval.
 
-The scenario also checks metadata filtering, authentication, retry backoff, and streams with no output using the real SDK, mock HTTP responses, and a controlled clock. Service tiers reported before or in the first output chunk label every timing measurement; tiers reported later label none but remain available on the span. These assertions run through `run-scenario openai --strict`.
+The scenario also checks metadata filtering, authentication, retry backoff, and streams with no output using the real SDK, mock HTTP responses, and a controlled clock. Service tiers reported before or in the first output chunk label every timing measurement; tiers reported later label none but remain available on the span. These assertions run through `run-scenario openai`.
 
 The scenario assumes content capture is enabled. Tool definitions include
 descriptions and parameter schemas from the SDK's `tools` argument.
@@ -38,6 +38,19 @@ Closing a stream without an error does not emit this log.
 `gen_ai.client.operation.duration` measures `client.responses.retrieve` with
 `gen_ai.operation.name=fetch_response`. It includes stream consumption for
 streaming fetches, but not the original inference that created the response.
+
+The [background inference example](/docs/gen-ai/non-normative/examples-llm-calls.md#background-inference)
+shows a create-and-poll helper that owns the inference span. The background
+scenario wraps the start call and its polls in one `chat` span, which carries
+the final usage and records token metrics once. A later read falls outside
+that span. The fetch scenario covers reads with no owning layer. In both, the
+first poll returns no usage, and later reads report the original usage without
+recording token metrics.
+
+A successful poll can return a failed or cancelled generation. The inference
+span records the error, while the fetch span remains successful. If the start
+call or a poll raises, the helper emits an inference exception and re-raises.
+Missing input and output counts contribute zero to the operation histograms.
 
 Fetch spans record the built-in `web_search` tool with type `_OTHER` and
 `type_original` `web_search`. They record `gen_ai.tool.definitions` as `[]`

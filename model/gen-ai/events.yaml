@@ -5,10 +5,10 @@ attribute_groups:
     attributes:
       - ref: exception.type
         requirement_level:
-          conditionally_required: Required if `exception.message` is not set, recommended otherwise.
+          conditionally_required: If `exception.message` is not set, recommended otherwise.
       - ref: exception.message
         requirement_level:
-          conditionally_required: Required if `exception.type` is not set, recommended otherwise.
+          conditionally_required: If `exception.type` is not set, recommended otherwise.
       - ref: exception.stacktrace
 
 events:
@@ -69,6 +69,10 @@ events:
       includes events (`EVENT_ONLY` or `SPAN_AND_EVENT`).
 
       Instrumentations SHOULD set the severity to DEBUG (severity number 5) when recording this event.
+
+      For background generations, instrumentations SHOULD NOT record this event for the call
+      that only starts the generation, and SHOULD, when possible, record it for the full
+      start-and-poll loop. See [Background inference](/docs/gen-ai/client-inference.md#background-inference) for details.
     stability: development
     annotations:
       markdown:
@@ -117,7 +121,7 @@ events:
       to fail, including `chat`, `generate_content`, and `text_completion`.
     note: >
       Exception recording SHOULD follow the general
-      [recording errors](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/recording-errors.md)
+      [recording errors](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/general/recording-errors.md)
       guidance. This log event SHOULD be correlated with the inference span using its trace and span identifiers.
 
       Instrumentations SHOULD set the severity to WARN (severity number 13) when recording this event.
@@ -164,7 +168,7 @@ events:
       This event represents an exception that caused a Generative AI client embeddings operation to fail.
     note: >
       Exception recording SHOULD follow the general
-      [recording errors](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/recording-errors.md)
+      [recording errors](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/general/recording-errors.md)
       guidance. This log event SHOULD be correlated with the embeddings span using its trace and span identifiers.
 
       Instrumentations SHOULD set the severity to WARN (severity number 13) when recording this event.
@@ -183,7 +187,7 @@ events:
       This event represents an exception that caused a Generative AI client agent invocation operation to fail.
     note: >
       Exception recording SHOULD follow the general
-      [recording errors](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/recording-errors.md)
+      [recording errors](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/general/recording-errors.md)
       guidance. This log event SHOULD be correlated with the invoke agent client span using its trace and span identifiers.
 
       Instrumentations SHOULD set the severity to WARN (severity number 13) when recording this event.
@@ -202,7 +206,7 @@ events:
       This event represents an exception that caused a Generative AI tool execution operation to fail.
     note: >
       Exception recording SHOULD follow the general
-      [recording errors](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/recording-errors.md)
+      [recording errors](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/general/recording-errors.md)
       guidance. This log event SHOULD be correlated with the execute tool span using its trace and span identifiers.
 
       Instrumentations SHOULD set the severity to WARN (severity number 13) when recording this event.
@@ -221,7 +225,7 @@ events:
       This event represents an exception that caused a Generative AI client fetch response operation to fail.
     note: >
       Exception recording SHOULD follow the general
-      [recording errors](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/recording-errors.md)
+      [recording errors](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/general/recording-errors.md)
       guidance. This log event SHOULD be correlated with the fetch response span using its trace and span identifiers.
 
       Instrumentations SHOULD set the severity to WARN (severity number 13) when recording this event.
@@ -240,7 +244,7 @@ events:
       This event represents an exception that caused a Generative AI internal agent invocation operation to fail.
     note: >
       Exception recording SHOULD follow the general
-      [recording errors](https://github.com/open-telemetry/semantic-conventions/blob/v1.45.0/docs/general/recording-errors.md)
+      [recording errors](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/general/recording-errors.md)
       guidance. This log event SHOULD be correlated with the invoke agent internal span using its trace and span identifiers.
 
       Instrumentations SHOULD set the severity to WARN (severity number 13) when recording this event.
