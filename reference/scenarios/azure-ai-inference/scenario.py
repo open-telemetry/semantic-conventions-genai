@@ -84,6 +84,52 @@ def _inference_token_metrics(span, span_attributes):
         _operation_output_tokens.record(usage.completion_tokens if usage else 0, metric["attributes"])
 
 
+_STATUS_CODE_PRECEDENCE = (
+    "failed",
+    "cancelled",
+    "refusal",
+    "limit_reached",
+    "in_progress",
+    "tool_call",
+    "_OTHER",
+    "completed",
+)
+
+_CHAT_FINISH_REASON_MAP = {
+    "stop": "completed",
+    "tool_calls": "tool_call",
+    "function_call": "tool_call",
+    "length": "limit_reached",
+    "content_filter": "refusal",
+}
+
+
+def _set_response_status(span, metric, status_code, status_reason, *, has_error=False):
+    """Set the response status on the span and the error.type it implies on the span and token metrics."""
+    if status_code is not None:
+        span.set_attribute("gen_ai.response.status_code", status_code)
+    if status_reason is not None:
+        span.set_attribute("gen_ai.response.status_reason", status_reason)
+    if has_error or status_code not in ("failed", "refusal"):
+        return None
+    error_type = status_reason or status_code
+    span.set_status(StatusCode.ERROR, error_type)
+    span.set_attribute("error.type", error_type)
+    metric["attributes"]["error.type"] = error_type
+    return error_type
+
+
+def chat_response_status(reasons):
+    """Map raw finish reasons (in choice order) to (status_code, status_reason)."""
+    raw = [getattr(r, "value", r) for r in reasons if r is not None]
+    if not raw:
+        return None, None
+    status_codes = [_CHAT_FINISH_REASON_MAP.get(r, "_OTHER") for r in raw]
+    status_code = next((code for code in _STATUS_CODE_PRECEDENCE if code in status_codes), None)
+    status_reason = raw[0] if len(set(raw)) == 1 else ",".join(raw)
+    return status_code, status_reason
+
+
 def run_chat_reference(client):
     """Scenario: basic chat completion with reference implementation."""
     from azure.ai.inference.models import UserMessage
@@ -118,8 +164,10 @@ def run_chat_reference(client):
         metric["attributes"]["gen_ai.response.model"] = resp.model
         span.set_attribute("gen_ai.response.model", resp.model)
         span.set_attribute("gen_ai.response.id", resp.id)
-        finish_reasons = [c.finish_reason or "error" for c in resp.choices]
-        span.set_attribute("gen_ai.response.finish_reasons", finish_reasons)
+        status_code, status_reason = chat_response_status(
+            [c.finish_reason for c in sorted(resp.choices, key=lambda c: c.index)]
+        )
+        error_type = _set_response_status(span, metric, status_code, status_reason)
         if resp.usage:
             span.set_attribute("gen_ai.usage.input_tokens", resp.usage.prompt_tokens)
             span.set_attribute("gen_ai.usage.output_tokens", resp.usage.completion_tokens)
@@ -140,7 +188,12 @@ def run_chat_reference(client):
                 for c in resp.choices
             ],
         }
-        event_attrs["gen_ai.response.finish_reasons"] = finish_reasons
+        if status_code is not None:
+            event_attrs["gen_ai.response.status_code"] = status_code
+        if status_reason is not None:
+            event_attrs["gen_ai.response.status_reason"] = status_reason
+        if error_type is not None:
+            event_attrs["error.type"] = error_type
         if resp.usage:
             event_attrs["gen_ai.usage.input_tokens"] = resp.usage.prompt_tokens
             event_attrs["gen_ai.usage.output_tokens"] = resp.usage.completion_tokens
@@ -220,8 +273,10 @@ def run_chat_tool_call_reference(client):
         metric["attributes"]["gen_ai.response.model"] = resp.model
         span.set_attribute("gen_ai.response.model", resp.model)
         span.set_attribute("gen_ai.response.id", resp.id)
-        finish_reasons = [c.finish_reason or "error" for c in resp.choices]
-        span.set_attribute("gen_ai.response.finish_reasons", finish_reasons)
+        status_code, status_reason = chat_response_status(
+            [c.finish_reason for c in sorted(resp.choices, key=lambda c: c.index)]
+        )
+        _set_response_status(span, metric, status_code, status_reason)
         if resp.usage:
             span.set_attribute("gen_ai.usage.input_tokens", resp.usage.prompt_tokens)
             span.set_attribute("gen_ai.usage.output_tokens", resp.usage.completion_tokens)
@@ -271,6 +326,8 @@ def run_chat_streaming_reference(client):
         model = None
         response_id = None
         finish_reasons_by_index = {}
+        seen_choice_indexes = set()
+        has_error = False
         try:
             for chunk in stream:
                 model = model or chunk.model
@@ -278,11 +335,16 @@ def run_chat_streaming_reference(client):
                 if chunk.usage is not None:
                     metric["usage"] = chunk.usage
                 for choice in chunk.choices:
+                    seen_choice_indexes.add(choice.index)
                     if choice.index == 0 and choice.delta and choice.delta.content:
                         text += choice.delta.content
-                    finish_reasons_by_index.setdefault(choice.index, "error")
                     if choice.finish_reason is not None:
-                        finish_reasons_by_index[choice.index] = choice.finish_reason
+                        finish_reasons_by_index[choice.index] = getattr(
+                            choice.finish_reason, "value", choice.finish_reason
+                        )
+        except Exception:
+            has_error = True
+            raise
         finally:
             if model:
                 span.set_attribute("gen_ai.response.model", model)
@@ -293,11 +355,14 @@ def run_chat_streaming_reference(client):
             if usage is not None:
                 span.set_attribute("gen_ai.usage.input_tokens", usage.prompt_tokens)
                 span.set_attribute("gen_ai.usage.output_tokens", usage.completion_tokens)
-            if finish_reasons_by_index:
-                finish_reasons = [
-                    finish_reasons_by_index.get(index, "error") for index in range(max(finish_reasons_by_index) + 1)
-                ]
-                span.set_attribute("gen_ai.response.finish_reasons", finish_reasons)
+            if seen_choice_indexes:
+                reasons = [finish_reasons_by_index.get(index, "") for index in sorted(seen_choice_indexes)]
+                status_code, status_reason = chat_response_status([r for r in reasons if r])
+                if not all(reasons):
+                    status_code = "failed" if has_error else (status_code or "completed")
+                    if any(reasons):
+                        status_reason = ",".join(reasons)
+                _set_response_status(span, metric, status_code, status_reason, has_error=has_error)
         print(f"    -> {text[:60]}")
 
 

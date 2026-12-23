@@ -16,15 +16,15 @@
 | --- | --- |
 | gen_ai.request.stream | [openai] |
 | gen_ai.request.stream_cursor | [openai] |
+| gen_ai.response.status_code | [openai] |
 | server.port | [openai] |
 
 ## Recommended
 
 | Attribute | Supporting Libraries |
 | --- | --- |
-| gen_ai.response.finish_reasons | [openai] |
 | gen_ai.response.model | [openai] |
-| gen_ai.response.status | [openai] |
+| gen_ai.response.status_reason | [openai] |
 | gen_ai.usage.cache_read.input_tokens | [openai] |
 | gen_ai.usage.cache_write.input_tokens | [openai] |
 | gen_ai.usage.input_tokens | [openai] |

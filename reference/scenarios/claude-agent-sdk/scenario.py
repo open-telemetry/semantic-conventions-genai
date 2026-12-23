@@ -2,8 +2,18 @@
 
 import os
 
-from opentelemetry.trace import SpanKind
+from opentelemetry.trace import SpanKind, StatusCode
 from reference_shared import flush_and_shutdown, reference_tracer, setup_otel
+
+_STOP_REASON_TO_STATUS_CODE = {
+    "end_turn": "completed",
+    "stop_sequence": "completed",
+    "tool_use": "tool_call",
+    "max_tokens": "limit_reached",
+    "model_context_window_exceeded": "limit_reached",
+    "pause_turn": "limit_reached",
+    "refusal": "refusal",
+}
 
 _SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 MOCK_CLI_PATH = os.path.join(
@@ -75,8 +85,14 @@ async def run_agent_query_reference():
             span.set_attribute("gen_ai.response.model", response_model)
         if response_id:
             span.set_attribute("gen_ai.response.id", response_id)
-        if finish_reason:
-            span.set_attribute("gen_ai.response.finish_reasons", [str(finish_reason)])
+        if finish_reason is not None:
+            status_reason = str(finish_reason)
+            status_code = _STOP_REASON_TO_STATUS_CODE.get(status_reason, "_OTHER")
+            span.set_attribute("gen_ai.response.status_code", status_code)
+            span.set_attribute("gen_ai.response.status_reason", status_reason)
+            if status_code in ("failed", "refusal"):
+                span.set_status(StatusCode.ERROR, status_reason)
+                span.set_attribute("error.type", status_reason)
         if input_tokens is not None:
             span.set_attribute("gen_ai.usage.input_tokens", input_tokens)
         if output_tokens is not None:

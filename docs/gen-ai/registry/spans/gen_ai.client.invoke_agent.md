@@ -71,7 +71,7 @@ Semantic conventions for individual GenAI systems and frameworks MAY specify dif
 | [`gen_ai.request.stop_sequences`](/docs/gen-ai/registry/README.md#gen-ai-request-stop-sequences) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string[] | List of sequences that the model will use to stop generating further tokens. | `["forest", "lived"]` |
 | [`gen_ai.request.temperature`](/docs/gen-ai/registry/README.md#gen-ai-request-temperature) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | double | The temperature setting for the GenAI request. | `0.0` |
 | [`gen_ai.request.top_p`](/docs/gen-ai/registry/README.md#gen-ai-request-top-p) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | double | The top_p sampling setting for the GenAI request. | `1.0` |
-| [`gen_ai.response.finish_reasons`](/docs/gen-ai/registry/README.md#gen-ai-response-finish-reasons) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string[] | Array of reasons the model stopped generating tokens, corresponding to each generation received. [17] | `["stop"]`; `["stop", "length"]`; `["stop", "length", "error"]`; `["interrupted"]` |
+| [`gen_ai.response.finish_reasons`](/docs/gen-ai/registry/README.md#gen-ai-response-finish-reasons) | ![Deprecated](https://img.shields.io/badge/-deprecated-red)<br>Use `gen_ai.response.status_code` for the normalized response outcome and `gen_ai.response.status_reason` for the raw provider finish reason or status. | `Recommended` | string[] | Array of reasons the model stopped generating tokens, corresponding to each generation received. [17] | `["stop"]`; `["stop", "length"]`; `["stop", "length", "error"]`; `["interrupted"]` |
 | [`gen_ai.usage.audio.cache_read.input_tokens`](/docs/gen-ai/registry/README.md#gen-ai-usage-audio-cache-read-input-tokens) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` When reported by the provider and non-zero. | int | The number of audio input tokens served from a provider-managed cache. [18] | `60` |
 | [`gen_ai.usage.audio.input_tokens`](/docs/gen-ai/registry/README.md#gen-ai-usage-audio-input-tokens) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` When reported by the provider and non-zero. | int | The number of audio input tokens. [19] | `120` |
 | [`gen_ai.usage.audio.output_tokens`](/docs/gen-ai/registry/README.md#gen-ai-usage-audio-output-tokens) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` When reported by the provider and non-zero. | int | The number of audio output tokens. [20] | `240` |
@@ -278,8 +278,9 @@ Instrumentations SHOULD populate fields when values are available,
 unless the field description says otherwise.
 
 Instrumentations MAY provide a way for users to filter or truncate
-output messages. `gen_ai.response.finish_reasons` remains aligned with the
-generations returned by the provider, not with a filtered or truncated
+output messages. `gen_ai.response.status_code` and
+`gen_ai.response.status_reason` remain aligned with the generations
+returned by the provider, not with a filtered or truncated
 `gen_ai.output.messages` value.
 
 When an operation ends in an error, this attribute SHOULD only be set

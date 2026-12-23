@@ -18,6 +18,7 @@ from opentelemetry.util.genai.completion_hook import load_completion_hook
 from opentelemetry.util.genai.handler import get_telemetry_handler
 from opentelemetry.util.genai.types import (
     Blob,
+    Error,
     FunctionToolDefinition,
     InputMessage,
     OutputMessage,
@@ -38,6 +39,17 @@ from reference_shared import (
 )
 
 MOCK_BASE_URL = os.environ["MOCK_LLM_URL"]
+
+_ANTHROPIC_STOP_REASON_MAP = {
+    "end_turn": "completed",
+    "stop_sequence": "completed",
+    "tool_use": "tool_call",
+    "max_tokens": "limit_reached",
+    "model_context_window_exceeded": "limit_reached",
+    "pause_turn": "limit_reached",
+    "refusal": "refusal",
+    "compaction": "_OTHER",
+}
 
 _reference_meter = reference_meter()
 
@@ -119,6 +131,8 @@ def record_inference_usage(inv, request_model, server_address, server_port, *, e
     metric_attributes = usage_metric_attributes(inv, request_model, server_address, server_port)
     if error is not None:
         metric_attributes["error.type"] = f"{type(error).__module__}.{type(error).__qualname__}"
+    elif inv.attributes.get("gen_ai.response.status_code") == "refusal":
+        metric_attributes["error.type"] = inv.attributes["gen_ai.response.status_reason"]
     modality_attributes = {**metric_attributes, "gen_ai.token.modality": "unknown"}
     if inv.input_tokens is not None:
         _operation_input_tokens.record(inv.input_tokens, metric_attributes)
@@ -193,7 +207,12 @@ def run_chat(handler, client=None):
 
         inv.response_model_name = resp.model  # -> gen_ai.response.model
         inv.response_id = resp.id  # -> gen_ai.response.id
-        inv.finish_reasons = [resp.stop_reason]  # -> gen_ai.response.finish_reasons
+        status_code = _ANTHROPIC_STOP_REASON_MAP.get(resp.stop_reason, "_OTHER") if resp.stop_reason else None
+        if status_code:
+            inv.attributes["gen_ai.response.status_code"] = status_code  # -> gen_ai.response.status_code
+            inv.attributes["gen_ai.response.status_reason"] = resp.stop_reason  # -> gen_ai.response.status_reason
+            inv.metric_attributes["gen_ai.response.status_code"] = status_code
+            inv.metric_attributes["gen_ai.response.status_reason"] = resp.stop_reason
 
         if resp.usage:
             service_tier = resp.usage.service_tier
@@ -232,6 +251,8 @@ def run_chat(handler, client=None):
                 OutputMessage(role="assistant", parts=output_parts)
             ]
         record_inference_usage(inv, request_model, host, port)
+        if status_code == "refusal":
+            inv.fail(Error(message=None, type=resp.stop_reason))
 
     first_block = resp.content[0]
     if hasattr(first_block, "text"):
@@ -297,7 +318,12 @@ def run_chat_with_tool_result(handler):
 
         inv.response_model_name = resp.model  # -> gen_ai.response.model
         inv.response_id = resp.id  # -> gen_ai.response.id
-        inv.finish_reasons = [resp.stop_reason]  # -> gen_ai.response.finish_reasons
+        status_code = _ANTHROPIC_STOP_REASON_MAP.get(resp.stop_reason, "_OTHER") if resp.stop_reason else None
+        if status_code:
+            inv.attributes["gen_ai.response.status_code"] = status_code  # -> gen_ai.response.status_code
+            inv.attributes["gen_ai.response.status_reason"] = resp.stop_reason  # -> gen_ai.response.status_reason
+            inv.metric_attributes["gen_ai.response.status_code"] = status_code
+            inv.metric_attributes["gen_ai.response.status_reason"] = resp.stop_reason
 
         if resp.usage:
             cache_creation = getattr(resp.usage, "cache_creation_input_tokens", None) or 0
@@ -317,6 +343,8 @@ def run_chat_with_tool_result(handler):
                 OutputMessage(role=resp.role, parts=output_parts)
             ]
         record_inference_usage(inv, request_model, host, port)
+        if status_code == "refusal":
+            inv.fail(Error(message=None, type=resp.stop_reason))
 
     print(f"    -> {resp.content[0].type}")
 
@@ -353,6 +381,95 @@ def run_chat_with_thinking_tokens(handler):
         run_chat(handler, client)
 
 
+def _duration_points(reader):
+    data = reader.get_metrics_data()
+    return [
+        point
+        for resource in data.resource_metrics
+        for scope in resource.scope_metrics
+        for metric in scope.metrics
+        if metric.name == "gen_ai.client.inference.duration"
+        for point in metric.data.data_points
+    ]
+
+
+def run_chat_with_refusal(handler):
+    """Scenario: the model refuses to answer.
+
+    The shared mock server never returns `refusal`, so a local transport does.
+    """
+    import httpx2
+
+    def respond(request):
+        assert request.url.path == "/v1/messages"
+        return httpx2.Response(
+            200,
+            json={
+                "id": "msg-refusal",
+                "type": "message",
+                "role": "assistant",
+                "model": "claude-sonnet-4-20250514",
+                "content": [{"type": "text", "text": "I can't help with that."}],
+                "stop_reason": "refusal",
+                "usage": {"input_tokens": 10, "output_tokens": 6},
+            },
+        )
+
+    with anthropic.Anthropic(
+        api_key="mock-key",
+        base_url=MOCK_BASE_URL,
+        max_retries=0,
+        http_client=httpx2.Client(transport=httpx2.MockTransport(respond)),
+    ) as client:
+        run_chat(handler, client)
+
+
+def run_chat_refusal_check():
+    """Check that a refusal is recorded as an error on the span, duration, and token metrics."""
+    from unittest.mock import patch
+
+    from opentelemetry.sdk._logs import LoggerProvider
+    from opentelemetry.sdk.metrics import MeterProvider
+    from opentelemetry.sdk.metrics.export import InMemoryMetricReader
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.util.genai.handler import TelemetryHandler
+
+    exporter = InMemorySpanExporter()
+    tracer_provider = TracerProvider()
+    tracer_provider.add_span_processor(SimpleSpanProcessor(exporter))
+    reader = InMemoryMetricReader()
+    meter_provider = MeterProvider(metric_readers=[reader], views=[inference_duration_view()])
+    logger_provider = LoggerProvider()
+    try:
+        handler = TelemetryHandler(
+            tracer_provider=tracer_provider, meter_provider=meter_provider, logger_provider=logger_provider
+        )
+        with (
+            patch(f"{__name__}._operation_input_tokens") as input_histogram,
+            patch(f"{__name__}._operation_output_tokens") as output_histogram,
+            patch(f"{__name__}._input_tokens") as input_counter,
+            patch(f"{__name__}._output_tokens") as output_counter,
+        ):
+            run_chat_with_refusal(handler)
+        for instrument in (input_histogram.record, output_histogram.record, input_counter.add, output_counter.add):
+            instrument.assert_called_once()
+            assert instrument.call_args.args[1]["error.type"] == "refusal"
+        (span,) = exporter.get_finished_spans()
+        assert span.attributes["gen_ai.response.status_code"] == "refusal"
+        assert span.attributes["gen_ai.response.status_reason"] == "refusal"
+        assert span.attributes["error.type"] == "refusal"
+        assert span.status.status_code == StatusCode.ERROR
+        (duration,) = _duration_points(reader)
+        assert duration.attributes["gen_ai.response.status_code"] == "refusal"
+        assert duration.attributes["gen_ai.response.status_reason"] == "refusal"
+        assert duration.attributes["error.type"] == "refusal"
+    finally:
+        tracer_provider.shutdown()
+        meter_provider.shutdown()
+        logger_provider.shutdown()
+    print("    -> chat refusal check passed")
+
+
 def run_chat_streaming_close(handler, client, *, close_early=True):
     """Scenario: leave the Messages stream context after its first text delta."""
     print("  [chat_streaming_close] caller closes before the final message")
@@ -370,6 +487,8 @@ def run_chat_streaming_close(handler, client, *, close_early=True):
         inv.max_tokens = request_max_tokens
         inv.input_messages = [InputMessage(role="user", parts=[Text(content=messages[0]["content"])])]
         text = ""
+        stop_reason = None
+        received_response = False
         started_at = perf_counter()
         stream = ObservedStream(
             client.messages.stream(model=request_model, max_tokens=request_max_tokens, messages=messages)
@@ -377,6 +496,7 @@ def run_chat_streaming_close(handler, client, *, close_early=True):
         try:
             with stream:
                 for event in stream:
+                    received_response = True
                     received_at = perf_counter()
                     if event.type == "message_start":
                         message = event.message
@@ -391,7 +511,7 @@ def run_chat_streaming_close(handler, client, *, close_early=True):
                         inv.output_tokens = message.usage.output_tokens
                     elif event.type == "message_delta":
                         if event.delta.stop_reason:
-                            inv.finish_reasons = [event.delta.stop_reason]
+                            stop_reason = event.delta.stop_reason
                         inv.output_tokens = event.usage.output_tokens
                         details = event.usage.output_tokens_details
                         if details is not None and details.thinking_tokens:
@@ -405,12 +525,30 @@ def run_chat_streaming_close(handler, client, *, close_early=True):
                         if close_early:
                             break
         finally:
-            if not inv.finish_reasons:
-                inv.finish_reasons = [stream.finish_reason]
+            status_code = None
+            if stop_reason:
+                status_code = _ANTHROPIC_STOP_REASON_MAP.get(stop_reason, "_OTHER")
+                inv.attributes["gen_ai.response.status_code"] = status_code
+                inv.attributes["gen_ai.response.status_reason"] = stop_reason
+                inv.metric_attributes["gen_ai.response.status_code"] = status_code
+                inv.metric_attributes["gen_ai.response.status_reason"] = stop_reason
+            else:
+                if stream.error is not None:
+                    if received_response:
+                        status_code = "failed"
+                elif stream.closed_early:
+                    status_code = "cancelled"
+                elif received_response:
+                    status_code = "completed"
+                if status_code is not None:
+                    inv.attributes["gen_ai.response.status_code"] = status_code
+                    inv.metric_attributes["gen_ai.response.status_code"] = status_code
             if text:
                 inv.output_messages = [OutputMessage(role="assistant", parts=[Text(content=text)])]
             record_inference_usage(inv, request_model, host, port, error=stream.error)
-            print(f"    -> {inv.finish_reasons[0]}, input tokens: {inv.input_tokens}")
+            if status_code == "refusal" and stream.error is None:
+                inv.fail(Error(message=None, type=stop_reason))
+            print(f"    -> {status_code}, input tokens: {inv.input_tokens}")
 
 
 def run_chat_streaming_checks():
@@ -420,12 +558,15 @@ def run_chat_streaming_checks():
     import httpx2
     from opentelemetry.sdk._logs import LoggerProvider
     from opentelemetry.sdk.metrics import MeterProvider
+    from opentelemetry.sdk.metrics.export import InMemoryMetricReader
     from opentelemetry.sdk.trace import TracerProvider
     from opentelemetry.sdk.trace.export import SimpleSpanProcessor
     from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
     from opentelemetry.util.genai.handler import TelemetryHandler
 
-    def check_stream(*, close_early=False, stop_reason=None, stream_error=False, include_text=True):
+    def check_stream(
+        *, close_early=False, stop_reason=None, stream_error=False, include_text=True, pre_response_timeout=False
+    ):
         observed = []
         responses = []
         now = 0.0
@@ -484,6 +625,8 @@ def run_chat_streaming_checks():
             assert request_body["stream"] is True
             assert request_body["max_tokens"] == 100
             now += 0.5
+            if pre_response_timeout:
+                raise httpx2.ConnectTimeout("connect timed out", request=request)
             response = httpx2.Response(200, headers={"content-type": "text/event-stream"}, content=events())
             responses.append(response)
             return response
@@ -491,7 +634,8 @@ def run_chat_streaming_checks():
         exporter = InMemorySpanExporter()
         tracer_provider = TracerProvider()
         tracer_provider.add_span_processor(SimpleSpanProcessor(exporter))
-        meter_provider = MeterProvider()
+        reader = InMemoryMetricReader()
+        meter_provider = MeterProvider(metric_readers=[reader], views=[inference_duration_view()])
         logger_provider = LoggerProvider()
         try:
             handler = TelemetryHandler(
@@ -516,19 +660,47 @@ def run_chat_streaming_checks():
                 try:
                     run_chat_streaming_close(handler, client, close_early=close_early)
                 except anthropic.APIError:
-                    if not stream_error:
+                    if not (stream_error or pre_response_timeout):
                         raise
                 else:
-                    assert not stream_error, "expected the Anthropic SDK to raise"
+                    assert not (stream_error or pre_response_timeout), "expected the Anthropic SDK to raise"
 
             (span,) = exporter.get_finished_spans()
             (stream,) = observed
+            assert "gen_ai.response.finish_reasons" not in span.attributes
+            if pre_response_timeout:
+                assert responses == []
+                assert "gen_ai.response.status_code" not in span.attributes
+                assert "gen_ai.response.status_reason" not in span.attributes
+                assert span.status.status_code == StatusCode.ERROR
+                assert span.attributes["error.type"] == "anthropic.APITimeoutError"
+                (duration,) = _duration_points(reader)
+                assert "gen_ai.response.status_code" not in duration.attributes
+                assert duration.attributes["error.type"] == "anthropic.APITimeoutError"
+                return
             (http_response,) = responses
             assert stream.closed_early == (close_early or stream_error)
             assert stream.exhausted == (not (close_early or stream_error))
             assert http_response.is_closed
-            expected_reason = "interrupted" if close_early else stop_reason or "error"
-            assert span.attributes["gen_ai.response.finish_reasons"] == (expected_reason,)
+            if close_early:
+                assert span.attributes["gen_ai.response.status_code"] == "cancelled"
+                assert "gen_ai.response.status_reason" not in span.attributes
+            elif stop_reason:
+                assert span.attributes["gen_ai.response.status_code"] == _ANTHROPIC_STOP_REASON_MAP.get(
+                    stop_reason, "_OTHER"
+                )
+                assert span.attributes["gen_ai.response.status_reason"] == stop_reason
+            else:
+                assert span.attributes["gen_ai.response.status_code"] == ("failed" if stream_error else "completed")
+                assert "gen_ai.response.status_reason" not in span.attributes
+            (duration,) = _duration_points(reader)
+            assert (
+                duration.attributes.get("gen_ai.response.status_code") == span.attributes["gen_ai.response.status_code"]
+            )
+            assert duration.attributes.get("gen_ai.response.status_reason") == span.attributes.get(
+                "gen_ai.response.status_reason"
+            )
+            assert duration.attributes.get("error.type") == span.attributes.get("error.type")
             assert span.attributes["gen_ai.request.max_tokens"] == 100
             if include_text:
                 assert span.attributes["gen_ai.response.time_to_first_chunk"] == 1.0
@@ -584,6 +756,7 @@ def run_chat_streaming_checks():
     check_stream(stream_error=True)
     check_stream(stop_reason="end_turn", stream_error=True)
     check_stream(stop_reason="end_turn", include_text=False)
+    check_stream(pre_response_timeout=True)
     print("    -> chat streaming checks passed")
 
 
@@ -681,7 +854,12 @@ def run_compaction(handler):
 
         inv.response_model_name = resp.model  # -> gen_ai.response.model
         inv.response_id = resp.id  # -> gen_ai.response.id
-        inv.finish_reasons = [resp.stop_reason]  # -> gen_ai.response.finish_reasons
+        status_code = _ANTHROPIC_STOP_REASON_MAP.get(resp.stop_reason, "_OTHER") if resp.stop_reason else None
+        if status_code:
+            inv.attributes["gen_ai.response.status_code"] = status_code  # -> gen_ai.response.status_code
+            inv.attributes["gen_ai.response.status_reason"] = resp.stop_reason  # -> gen_ai.response.status_reason
+            inv.metric_attributes["gen_ai.response.status_code"] = status_code
+            inv.metric_attributes["gen_ai.response.status_reason"] = resp.stop_reason
 
         if resp.usage:
             cache_creation = getattr(resp.usage, "cache_creation_input_tokens", None) or 0
@@ -710,6 +888,8 @@ def run_compaction(handler):
                 OutputMessage(role="assistant", parts=output_parts),
             ]
         record_inference_usage(inv, request_model, host, port)
+        if status_code == "refusal":
+            inv.fail(Error(message=None, type=resp.stop_reason))
 
     print(f"    -> compacted: {conversation_compacted}")
 
@@ -767,7 +947,12 @@ def run_chat_with_document_input(handler):
 
         inv.response_model_name = resp.model  # -> gen_ai.response.model
         inv.response_id = resp.id  # -> gen_ai.response.id
-        inv.finish_reasons = [resp.stop_reason]  # -> gen_ai.response.finish_reasons
+        status_code = _ANTHROPIC_STOP_REASON_MAP.get(resp.stop_reason, "_OTHER") if resp.stop_reason else None
+        if status_code:
+            inv.attributes["gen_ai.response.status_code"] = status_code  # -> gen_ai.response.status_code
+            inv.attributes["gen_ai.response.status_reason"] = resp.stop_reason  # -> gen_ai.response.status_reason
+            inv.metric_attributes["gen_ai.response.status_code"] = status_code
+            inv.metric_attributes["gen_ai.response.status_reason"] = resp.stop_reason
 
         if resp.usage:
             cache_creation = getattr(resp.usage, "cache_creation_input_tokens", None) or 0
@@ -790,6 +975,8 @@ def run_chat_with_document_input(handler):
             if hasattr(block, "text")
         ]
         record_inference_usage(inv, request_model, host, port)
+        if status_code == "refusal":
+            inv.fail(Error(message=None, type=resp.stop_reason))
 
     print(f"    -> {resp.content[0].text[:60]}")
 
@@ -847,7 +1034,12 @@ def run_chat_with_image_input(handler):
 
         inv.response_model_name = resp.model  # -> gen_ai.response.model
         inv.response_id = resp.id  # -> gen_ai.response.id
-        inv.finish_reasons = [resp.stop_reason]  # -> gen_ai.response.finish_reasons
+        status_code = _ANTHROPIC_STOP_REASON_MAP.get(resp.stop_reason, "_OTHER") if resp.stop_reason else None
+        if status_code:
+            inv.attributes["gen_ai.response.status_code"] = status_code  # -> gen_ai.response.status_code
+            inv.attributes["gen_ai.response.status_reason"] = resp.stop_reason  # -> gen_ai.response.status_reason
+            inv.metric_attributes["gen_ai.response.status_code"] = status_code
+            inv.metric_attributes["gen_ai.response.status_reason"] = resp.stop_reason
 
         if resp.usage:
             cache_creation = getattr(resp.usage, "cache_creation_input_tokens", None) or 0
@@ -870,6 +1062,8 @@ def run_chat_with_image_input(handler):
             if hasattr(block, "text")
         ]
         record_inference_usage(inv, request_model, host, port)
+        if status_code == "refusal":
+            inv.fail(Error(message=None, type=resp.stop_reason))
 
     print(f"    -> {resp.content[0].text[:60]}")
 
@@ -932,7 +1126,12 @@ def run_chat_with_search_result_input(handler):
 
         inv.response_model_name = resp.model  # -> gen_ai.response.model
         inv.response_id = resp.id  # -> gen_ai.response.id
-        inv.finish_reasons = [resp.stop_reason]  # -> gen_ai.response.finish_reasons
+        status_code = _ANTHROPIC_STOP_REASON_MAP.get(resp.stop_reason, "_OTHER") if resp.stop_reason else None
+        if status_code:
+            inv.attributes["gen_ai.response.status_code"] = status_code  # -> gen_ai.response.status_code
+            inv.attributes["gen_ai.response.status_reason"] = resp.stop_reason  # -> gen_ai.response.status_reason
+            inv.metric_attributes["gen_ai.response.status_code"] = status_code
+            inv.metric_attributes["gen_ai.response.status_reason"] = resp.stop_reason
 
         if resp.usage:
             cache_creation = getattr(resp.usage, "cache_creation_input_tokens", None) or 0
@@ -972,6 +1171,8 @@ def run_chat_with_search_result_input(handler):
                 OutputMessage(role="assistant", parts=output_parts)
             ]
         record_inference_usage(inv, request_model, host, port)
+        if status_code == "refusal":
+            inv.fail(Error(message=None, type=resp.stop_reason))
 
     print(f"    -> {resp.content[0].type}")
 
@@ -1148,6 +1349,7 @@ def main(*, caller_close=False):
 
     # Keep controlled-clock checks separate from the OTLP-exported reference run.
     run_chat_streaming_checks()
+    run_chat_refusal_check()
 
     os.environ["OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"] = "SPAN_AND_EVENT"
     os.environ["OTEL_INSTRUMENTATION_GENAI_EMIT_EVENT"] = "true"
@@ -1171,6 +1373,7 @@ def main(*, caller_close=False):
 
     run_chat(handler)
     run_chat_with_thinking_tokens(handler)
+    run_chat_with_refusal(handler)
     run_chat_with_tool_result(handler)
     run_compaction(handler)
     run_chat_with_document_input(handler)

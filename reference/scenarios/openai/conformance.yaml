@@ -33,11 +33,6 @@ scenarios:
     expected_violations:
       - id: genai_expected_attribute_missing
         context:
-          missing_attribute: gen_ai.response.finish_reasons
-          operation: chat
-        reason: Error span has no response; the conformance policy does not skip response attributes on error spans.
-      - id: genai_expected_attribute_missing
-        context:
           missing_attribute: gen_ai.response.id
           operation: chat
         reason: Error span has no response; the conformance policy does not skip response attributes on error spans.
@@ -73,17 +68,7 @@ scenarios:
         reason: Error span has no response; the conformance policy does not skip response attributes on error spans.
       - id: genai_expected_attribute_missing
         context:
-          missing_attribute: gen_ai.response.finish_reasons
-          operation: fetch_response
-        reason: A fetch of a response still in progress has no finish reason, and the fetch error span has no response.
-      - id: genai_expected_attribute_missing
-        context:
           missing_attribute: gen_ai.response.model
-          operation: fetch_response
-        reason: Error span has no response; the conformance policy does not skip response attributes on error spans.
-      - id: genai_expected_attribute_missing
-        context:
-          missing_attribute: gen_ai.response.status
           operation: fetch_response
         reason: Error span has no response; the conformance policy does not skip response attributes on error spans.
       - id: genai_expected_attribute_missing
@@ -122,7 +107,7 @@ scenarios:
           attributes:
             gen_ai.operation.name: fetch_response
             gen_ai.response.id: resp-mock-6a65787bea8b814c
-            gen_ai.response.status: in_progress
+            gen_ai.response.status_code: in_progress
           kind: client
           type: gen_ai.fetch_response.client
         expect:
@@ -136,7 +121,7 @@ scenarios:
           attributes:
             gen_ai.operation.name: fetch_response
             gen_ai.response.id: resp-mock-6a65787bea8b814c
-            gen_ai.response.status: completed
+            gen_ai.response.status_code: completed
           kind: client
           type: gen_ai.fetch_response.client
         expect:
@@ -164,5 +149,5 @@ scenarios:
       - match:
           attributes:
             gen_ai.operation.name: chat
-            gen_ai.response.finish_reasons: [interrupted]
+            gen_ai.response.status_code: cancelled
           type: gen_ai.client.inference

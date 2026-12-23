@@ -15,6 +15,7 @@
 | --- | --- |
 | gen_ai.agent.name | [openai-agents] |
 | gen_ai.request.model | [anthropic], [dspy], [groq], [litellm], [openai], [openai-agents] |
+| gen_ai.response.status_code | [anthropic], [dspy], [groq], [litellm], [openai], [openai-agents] |
 | server.port | [anthropic], [dspy], [groq], [litellm], [openai], [openai-agents] |
 
 ## Recommended
@@ -24,6 +25,7 @@
 | gen_ai.response.cached | [dspy], [litellm] |
 | gen_ai.response.model | [anthropic], [dspy], [groq], [litellm], [openai], [openai-agents] |
 | gen_ai.response.service_tier | [groq], [openai], [openai-agents] |
+| gen_ai.response.status_reason | [anthropic], [groq], [openai], [openai-agents] |
 | server.address | [anthropic], [dspy], [groq], [litellm], [openai], [openai-agents] |
 
 [anthropic]: ../scenarios/anthropic/scenario.py

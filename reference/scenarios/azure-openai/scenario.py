@@ -61,6 +61,44 @@ _operation_output_tokens = _reference_meter.create_histogram(
 )
 
 
+_STATUS_CODE_PRECEDENCE = (
+    "failed",
+    "cancelled",
+    "refusal",
+    "limit_reached",
+    "in_progress",
+    "tool_call",
+    "_OTHER",
+    "completed",
+)
+
+_CHAT_FINISH_REASON_MAP = {
+    "stop": "completed",
+    "tool_calls": "tool_call",
+    "function_call": "tool_call",
+    "length": "limit_reached",
+    "content_filter": "refusal",
+}
+
+
+def chat_response_status(choices):
+    """Map Chat Completions choices to (status_code, status_reason)."""
+    ordered = sorted(choices, key=lambda c: c.index)
+    status_codes = []
+    reasons = []
+    for choice in ordered:
+        reason = choice.finish_reason
+        if reason is not None:
+            reasons.append(reason)
+        if getattr(choice.message, "refusal", None):
+            status_codes.append("refusal")
+        elif reason is not None:
+            status_codes.append(_CHAT_FINISH_REASON_MAP.get(reason, "_OTHER"))
+    status_code = next((code for code in _STATUS_CODE_PRECEDENCE if code in status_codes), None)
+    status_reason = (reasons[0] if len(set(reasons)) == 1 else ",".join(reasons)) if reasons else None
+    return status_code, status_reason
+
+
 def run_chat_reference(client):
     """Scenario: basic chat completion with reference implementation."""
     print("  [chat] basic chat completion (reference implementation)")
@@ -96,7 +134,16 @@ def run_chat_reference(client):
                 span.set_attribute("gen_ai.response.service_tier", resp.service_tier)
                 metric_attributes["gen_ai.response.service_tier"] = resp.service_tier
             span.set_attribute("gen_ai.response.id", resp.id)
-            span.set_attribute("gen_ai.response.finish_reasons", [c.finish_reason for c in resp.choices])
+            status_code, status_reason = chat_response_status(resp.choices)
+            if status_code is not None:
+                span.set_attribute("gen_ai.response.status_code", status_code)
+            if status_reason is not None:
+                span.set_attribute("gen_ai.response.status_reason", status_reason)
+            if status_code in ("failed", "cancelled", "refusal"):
+                error_type = status_reason or status_code
+                span.set_status(StatusCode.ERROR, error_type)
+                span.set_attribute("error.type", error_type)
+                metric_attributes["error.type"] = error_type
             if resp.usage:
                 span.set_attribute("gen_ai.usage.input_tokens", resp.usage.prompt_tokens)
                 span.set_attribute("gen_ai.usage.output_tokens", resp.usage.completion_tokens)

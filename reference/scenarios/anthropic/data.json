@@ -1,6 +1,7 @@
 {
   "spans": {
     "gen_ai.client.inference": [
+      "error.type",
       "gen_ai.conversation.compacted",
       "gen_ai.input.messages",
       "gen_ai.input.messages_ref",
@@ -13,9 +14,10 @@
       "gen_ai.request.reasoning.level",
       "gen_ai.request.service_tier",
       "gen_ai.request.stream",
-      "gen_ai.response.finish_reasons",
       "gen_ai.response.id",
       "gen_ai.response.model",
+      "gen_ai.response.status_code",
+      "gen_ai.response.status_reason",
       "gen_ai.response.time_to_first_chunk",
       "gen_ai.system_instructions",
       "gen_ai.system_instructions_ref",
@@ -54,6 +56,7 @@
   },
   "events": {
     "gen_ai.client.inference.operation.details": [
+      "error.type",
       "gen_ai.conversation.compacted",
       "gen_ai.input.messages",
       "gen_ai.input.messages_ref",
@@ -66,9 +69,10 @@
       "gen_ai.request.reasoning.level",
       "gen_ai.request.service_tier",
       "gen_ai.request.stream",
-      "gen_ai.response.finish_reasons",
       "gen_ai.response.id",
       "gen_ai.response.model",
+      "gen_ai.response.status_code",
+      "gen_ai.response.status_reason",
       "gen_ai.response.time_to_first_chunk",
       "gen_ai.system_instructions",
       "gen_ai.system_instructions_ref",
@@ -85,14 +89,18 @@
   },
   "metrics": {
     "gen_ai.client.inference.duration": [
+      "error.type",
       "gen_ai.operation.name",
       "gen_ai.provider.name",
       "gen_ai.request.model",
       "gen_ai.response.model",
+      "gen_ai.response.status_code",
+      "gen_ai.response.status_reason",
       "server.address",
       "server.port"
     ],
     "gen_ai.client.inference.operation.input_tokens": [
+      "error.type",
       "gen_ai.operation.name",
       "gen_ai.provider.name",
       "gen_ai.request.model",
@@ -101,6 +109,7 @@
       "server.port"
     ],
     "gen_ai.client.inference.operation.output_tokens": [
+      "error.type",
       "gen_ai.operation.name",
       "gen_ai.provider.name",
       "gen_ai.request.model",
@@ -135,6 +144,7 @@
       "server.port"
     ],
     "gen_ai.client.inference.usage.input_tokens": [
+      "error.type",
       "gen_ai.operation.name",
       "gen_ai.provider.name",
       "gen_ai.request.model",
@@ -144,6 +154,7 @@
       "server.port"
     ],
     "gen_ai.client.inference.usage.output_tokens": [
+      "error.type",
       "gen_ai.operation.name",
       "gen_ai.provider.name",
       "gen_ai.request.model",

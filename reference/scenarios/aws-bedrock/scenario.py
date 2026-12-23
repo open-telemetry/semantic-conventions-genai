@@ -16,6 +16,18 @@ from reference_shared import (
 
 MOCK_BASE_URL = os.environ["MOCK_LLM_URL"]
 
+_BEDROCK_STOP_REASON_MAP = {
+    "end_turn": "completed",
+    "stop_sequence": "completed",
+    "tool_use": "tool_call",
+    "max_tokens": "limit_reached",
+    "model_context_window_exceeded": "limit_reached",
+    "guardrail_intervened": "refusal",
+    "content_filtered": "refusal",
+    "malformed_model_output": "failed",
+    "malformed_tool_use": "failed",
+}
+
 _reference_tracer = reference_tracer()
 _reference_meter = reference_meter()
 
@@ -125,14 +137,19 @@ def run_converse_reference(client, guardrail_config=None):
             **request_options,
         )
         stop_reason = response.get("stopReason")
-        if stop_reason:
-            span.set_attribute("gen_ai.response.finish_reasons", [stop_reason])
+        status_code = _BEDROCK_STOP_REASON_MAP.get(stop_reason, "_OTHER") if stop_reason else None
+        if status_code:
+            span.set_attribute("gen_ai.response.status_code", status_code)
+            span.set_attribute("gen_ai.response.status_reason", stop_reason)
         usage = response.get("usage", {})
         if usage.get("inputTokens") is not None:
             span.set_attribute("gen_ai.usage.input_tokens", usage["inputTokens"])
         if usage.get("outputTokens") is not None:
             span.set_attribute("gen_ai.usage.output_tokens", usage["outputTokens"])
         text = response["output"]["message"]["content"][0]["text"]
+        if status_code in ("failed", "refusal"):
+            span.set_status(StatusCode.ERROR)
+            span.set_attribute("error.type", stop_reason)
         span.set_attribute(
             "gen_ai.output.messages",
             [
@@ -159,8 +176,11 @@ def run_converse_reference(client, guardrail_config=None):
                 }
             ],
         }
-        if stop_reason:
-            event_attrs["gen_ai.response.finish_reasons"] = [stop_reason]
+        if status_code:
+            event_attrs["gen_ai.response.status_code"] = status_code
+            event_attrs["gen_ai.response.status_reason"] = stop_reason
+        if status_code in ("failed", "refusal"):
+            event_attrs["error.type"] = stop_reason
         if usage.get("inputTokens") is not None:
             event_attrs["gen_ai.usage.input_tokens"] = usage["inputTokens"]
         if usage.get("outputTokens") is not None:
@@ -231,14 +251,19 @@ def run_converse_tool_call_reference(client):
             toolConfig=tool_config,
         )
         stop_reason = response.get("stopReason")
-        if stop_reason:
-            span.set_attribute("gen_ai.response.finish_reasons", [stop_reason])
+        status_code = _BEDROCK_STOP_REASON_MAP.get(stop_reason, "_OTHER") if stop_reason else None
+        if status_code:
+            span.set_attribute("gen_ai.response.status_code", status_code)
+            span.set_attribute("gen_ai.response.status_reason", stop_reason)
         usage = response.get("usage", {})
         if usage.get("inputTokens") is not None:
             span.set_attribute("gen_ai.usage.input_tokens", usage["inputTokens"])
         if usage.get("outputTokens") is not None:
             span.set_attribute("gen_ai.usage.output_tokens", usage["outputTokens"])
         content = response["output"]["message"]["content"]
+        if status_code in ("failed", "refusal"):
+            span.set_status(StatusCode.ERROR)
+            span.set_attribute("error.type", stop_reason)
         if content and "toolUse" in content[0]:
             # Converse returns the tool-use request; running it is app code Bedrock
             # never sees, so there is no execute_tool span to emit here.
@@ -318,14 +343,19 @@ def run_converse_with_document_input_reference(client):
             messages=messages,
         )
         stop_reason = response.get("stopReason")
-        if stop_reason:
-            span.set_attribute("gen_ai.response.finish_reasons", [stop_reason])
+        status_code = _BEDROCK_STOP_REASON_MAP.get(stop_reason, "_OTHER") if stop_reason else None
+        if status_code:
+            span.set_attribute("gen_ai.response.status_code", status_code)
+            span.set_attribute("gen_ai.response.status_reason", stop_reason)
         usage = response.get("usage", {})
         if usage.get("inputTokens") is not None:
             span.set_attribute("gen_ai.usage.input_tokens", usage["inputTokens"])
         if usage.get("outputTokens") is not None:
             span.set_attribute("gen_ai.usage.output_tokens", usage["outputTokens"])
         text = response["output"]["message"]["content"][0]["text"]
+        if status_code in ("failed", "refusal"):
+            span.set_status(StatusCode.ERROR)
+            span.set_attribute("error.type", stop_reason)
         span.set_attribute(
             "gen_ai.output.messages",
             [
@@ -377,14 +407,19 @@ def run_converse_with_prompt_template_reference(client):
             promptVariables=bedrock_prompt_variables,
         )
         stop_reason = response.get("stopReason")
-        if stop_reason:
-            span.set_attribute("gen_ai.response.finish_reasons", [stop_reason])
+        status_code = _BEDROCK_STOP_REASON_MAP.get(stop_reason, "_OTHER") if stop_reason else None
+        if status_code:
+            span.set_attribute("gen_ai.response.status_code", status_code)
+            span.set_attribute("gen_ai.response.status_reason", stop_reason)
         usage = response.get("usage", {})
         if usage.get("inputTokens") is not None:
             span.set_attribute("gen_ai.usage.input_tokens", usage["inputTokens"])
         if usage.get("outputTokens") is not None:
             span.set_attribute("gen_ai.usage.output_tokens", usage["outputTokens"])
         text = response["output"]["message"]["content"][0]["text"]
+        if status_code in ("failed", "refusal"):
+            span.set_status(StatusCode.ERROR)
+            span.set_attribute("error.type", stop_reason)
         span.set_attribute(
             "gen_ai.output.messages",
             [
@@ -408,8 +443,11 @@ def run_converse_with_prompt_template_reference(client):
                 }
             ],
         }
-        if stop_reason:
-            event_attrs["gen_ai.response.finish_reasons"] = [stop_reason]
+        if status_code:
+            event_attrs["gen_ai.response.status_code"] = status_code
+            event_attrs["gen_ai.response.status_reason"] = stop_reason
+        if status_code in ("failed", "refusal"):
+            event_attrs["error.type"] = stop_reason
         if usage.get("inputTokens") is not None:
             event_attrs["gen_ai.usage.input_tokens"] = usage["inputTokens"]
         if usage.get("outputTokens") is not None:

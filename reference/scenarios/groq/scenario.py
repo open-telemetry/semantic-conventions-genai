@@ -17,6 +17,24 @@ from reference_shared import (
 
 MOCK_BASE_URL = os.environ["MOCK_LLM_URL"]
 
+_GROQ_FINISH_REASON_MAP = {
+    "stop": "completed",
+    "tool_calls": "tool_call",
+    "function_call": "tool_call",
+    "length": "limit_reached",
+    "content_filter": "refusal",
+}
+_STATUS_CODE_PRECEDENCE = (
+    "failed",
+    "cancelled",
+    "refusal",
+    "limit_reached",
+    "in_progress",
+    "tool_call",
+    "_OTHER",
+    "completed",
+)
+
 _reference_tracer = reference_tracer()
 _meter = reference_meter()
 # Bucket boundaries advised for each metric in docs/gen-ai/registry/metrics/.
@@ -107,6 +125,7 @@ def run_chat_reference(client):
             "server.port": _SERVER_PORT,
         }
         input_tokens = output_tokens = cache_read_tokens = reasoning_tokens = 0
+        status_code = status_reason = None
         start_time = time.perf_counter()
         try:
             resp = client.chat.completions.create(
@@ -117,7 +136,17 @@ def run_chat_reference(client):
             metric_attributes["gen_ai.response.model"] = resp.model
             span.set_attribute("gen_ai.response.model", resp.model)
             span.set_attribute("gen_ai.response.id", resp.id)
-            span.set_attribute("gen_ai.response.finish_reasons", [c.finish_reason for c in resp.choices])
+            reasons = [c.finish_reason for c in (resp.choices or []) if c.finish_reason]
+            if reasons:
+                codes = {_GROQ_FINISH_REASON_MAP.get(r, "_OTHER") for r in reasons}
+                status_code = next(c for c in _STATUS_CODE_PRECEDENCE if c in codes)
+                status_reason = reasons[0] if len(set(reasons)) == 1 else ",".join(reasons)
+                span.set_attribute("gen_ai.response.status_code", status_code)
+                span.set_attribute("gen_ai.response.status_reason", status_reason)
+                if status_code in ("failed", "refusal"):
+                    span.set_status(StatusCode.ERROR)
+                    span.set_attribute("error.type", status_reason)
+                    metric_attributes["error.type"] = status_reason
             response_service_tier = resp.service_tier
             if response_service_tier is not None:
                 span.set_attribute("gen_ai.response.service_tier", response_service_tier)
@@ -139,7 +168,12 @@ def run_chat_reference(client):
             span.set_status(StatusCode.ERROR)
             raise
         finally:
-            _inference_duration.record(time.perf_counter() - start_time, metric_attributes)
+            duration_attributes = dict(metric_attributes)
+            if status_code is not None:
+                duration_attributes["gen_ai.response.status_code"] = status_code
+            if status_reason is not None:
+                duration_attributes["gen_ai.response.status_reason"] = status_reason
+            _inference_duration.record(time.perf_counter() - start_time, duration_attributes)
             _input_tokens.record(input_tokens, metric_attributes)
             _output_tokens.record(output_tokens, metric_attributes)
             modality_attributes = {**metric_attributes, "gen_ai.token.modality": "unknown"}
@@ -157,7 +191,6 @@ def run_chat_reference(client):
             "gen_ai.request.service_tier": request_service_tier,
             "gen_ai.response.id": resp.id,
             "gen_ai.response.model": resp.model,
-            "gen_ai.response.finish_reasons": [c.finish_reason for c in resp.choices],
             "gen_ai.input.messages": [
                 {"role": m["role"], "parts": [{"type": "text", "content": m["content"]}]} for m in messages
             ],
@@ -169,6 +202,12 @@ def run_chat_reference(client):
                 for c in resp.choices
             ],
         }
+        if status_code is not None:
+            event_attrs["gen_ai.response.status_code"] = status_code
+        if status_reason is not None:
+            event_attrs["gen_ai.response.status_reason"] = status_reason
+        if "error.type" in metric_attributes:
+            event_attrs["error.type"] = metric_attributes["error.type"]
         if response_service_tier is not None:
             event_attrs["gen_ai.response.service_tier"] = response_service_tier
         if resp.usage:
@@ -211,9 +250,11 @@ def run_chat_streaming_reference(client):
         text = ""
         model = None
         response_id = None
-        finish_reasons = []
+        finish_reasons_by_index = {}
+        observed_indexes = set()
+        provider_stream_error = False
+        stream_exception = False
         usage = None
-        streaming = False
         start_time = time.perf_counter()
         try:
             stream = client.chat.completions.create(
@@ -221,7 +262,6 @@ def run_chat_streaming_reference(client):
                 messages=request_messages,
                 stream=True,
             )
-            streaming = True
             with stream:
                 for chunk in stream:
                     model = model or getattr(chunk, "model", None)
@@ -229,24 +269,23 @@ def run_chat_streaming_reference(client):
                     usage = chunk.usage or (chunk.x_groq and chunk.x_groq.usage) or usage
                     if chunk.choices and chunk.choices[0].delta.content:
                         text += chunk.choices[0].delta.content
-                    if chunk.choices and chunk.choices[0].finish_reason:
-                        finish_reasons.append(chunk.choices[0].finish_reason)
+                    for choice in chunk.choices or []:
+                        observed_indexes.add(choice.index)
+                        if choice.finish_reason:
+                            finish_reasons_by_index[choice.index] = choice.finish_reason
                     if chunk.x_groq and chunk.x_groq.error is not None:
                         # The SDK yields the provider error as data and may finish normally.
                         error_type = "groq.stream_error"
                         metric_attributes["error.type"] = error_type
                         span.set_attribute("error.type", error_type)
                         span.set_status(StatusCode.ERROR)
-                        if not finish_reasons:
-                            finish_reasons.append("error")
+                        provider_stream_error = True
                         break
         except Exception as exc:
+            stream_exception = True
             metric_attributes["error.type"] = type(exc).__name__
             span.set_attribute("error.type", type(exc).__name__)
             span.set_status(StatusCode.ERROR)
-            if streaming and not finish_reasons:
-                # The stream broke before the final chunk.
-                finish_reasons.append("error")
             raise
         finally:
             if model:
@@ -254,8 +293,34 @@ def run_chat_streaming_reference(client):
                 span.set_attribute("gen_ai.response.model", model)
             if response_id:
                 span.set_attribute("gen_ai.response.id", response_id)
-            if finish_reasons:
-                span.set_attribute("gen_ai.response.finish_reasons", finish_reasons)
+            status_code = None
+            status_reason = None
+            if observed_indexes:
+                reasons = [finish_reasons_by_index.get(i, "") for i in sorted(observed_indexes)]
+                missing_code = "failed" if provider_stream_error or stream_exception else "completed"
+                codes = {_GROQ_FINISH_REASON_MAP.get(r, "_OTHER") if r else missing_code for r in reasons}
+                status_code = next(c for c in _STATUS_CODE_PRECEDENCE if c in codes)
+                if any(reasons):
+                    status_reason = reasons[0] if len(set(reasons)) == 1 else ",".join(reasons)
+            if provider_stream_error:
+                status_code = "failed"
+            duration_attributes = dict(metric_attributes)
+            if status_code is not None:
+                span.set_attribute("gen_ai.response.status_code", status_code)
+                duration_attributes["gen_ai.response.status_code"] = status_code
+            if status_reason is not None:
+                span.set_attribute("gen_ai.response.status_reason", status_reason)
+                duration_attributes["gen_ai.response.status_reason"] = status_reason
+            if (
+                not provider_stream_error
+                and not stream_exception
+                and (status_code == "failed" or status_code == "refusal")
+            ):
+                error_type = status_reason or status_code
+                span.set_status(StatusCode.ERROR)
+                span.set_attribute("error.type", error_type)
+                metric_attributes["error.type"] = error_type
+                duration_attributes["error.type"] = error_type
             input_tokens = output_tokens = cache_read_tokens = reasoning_tokens = 0
             if usage:
                 input_tokens = usage.prompt_tokens or 0
@@ -268,7 +333,7 @@ def run_chat_streaming_reference(client):
                     span.set_attribute("gen_ai.usage.cache_read.input_tokens", cache_read_tokens)
                 if reasoning_tokens > 0:
                     span.set_attribute("gen_ai.usage.reasoning.output_tokens", reasoning_tokens)
-            _inference_duration.record(time.perf_counter() - start_time, metric_attributes)
+            _inference_duration.record(time.perf_counter() - start_time, duration_attributes)
             _input_tokens.record(input_tokens, metric_attributes)
             _output_tokens.record(output_tokens, metric_attributes)
             modality_attributes = {**metric_attributes, "gen_ai.token.modality": "unknown"}
@@ -317,6 +382,7 @@ def run_chat_tool_call_reference(client):
             "server.port": _SERVER_PORT,
         }
         input_tokens = output_tokens = cache_read_tokens = reasoning_tokens = 0
+        status_code = status_reason = None
         start_time = time.perf_counter()
         try:
             resp = client.chat.completions.create(
@@ -327,7 +393,17 @@ def run_chat_tool_call_reference(client):
             metric_attributes["gen_ai.response.model"] = resp.model
             span.set_attribute("gen_ai.response.model", resp.model)
             span.set_attribute("gen_ai.response.id", resp.id)
-            span.set_attribute("gen_ai.response.finish_reasons", [c.finish_reason for c in resp.choices])
+            reasons = [c.finish_reason for c in (resp.choices or []) if c.finish_reason]
+            if reasons:
+                codes = {_GROQ_FINISH_REASON_MAP.get(r, "_OTHER") for r in reasons}
+                status_code = next(c for c in _STATUS_CODE_PRECEDENCE if c in codes)
+                status_reason = reasons[0] if len(set(reasons)) == 1 else ",".join(reasons)
+                span.set_attribute("gen_ai.response.status_code", status_code)
+                span.set_attribute("gen_ai.response.status_reason", status_reason)
+                if status_code in ("failed", "refusal"):
+                    span.set_status(StatusCode.ERROR)
+                    span.set_attribute("error.type", status_reason)
+                    metric_attributes["error.type"] = status_reason
             if resp.usage:
                 span.set_attribute("gen_ai.usage.input_tokens", resp.usage.prompt_tokens)
                 span.set_attribute("gen_ai.usage.output_tokens", resp.usage.completion_tokens)
@@ -345,7 +421,12 @@ def run_chat_tool_call_reference(client):
             span.set_status(StatusCode.ERROR)
             raise
         finally:
-            _inference_duration.record(time.perf_counter() - start_time, metric_attributes)
+            duration_attributes = dict(metric_attributes)
+            if status_code is not None:
+                duration_attributes["gen_ai.response.status_code"] = status_code
+            if status_reason is not None:
+                duration_attributes["gen_ai.response.status_reason"] = status_reason
+            _inference_duration.record(time.perf_counter() - start_time, duration_attributes)
             _input_tokens.record(input_tokens, metric_attributes)
             _output_tokens.record(output_tokens, metric_attributes)
             modality_attributes = {**metric_attributes, "gen_ai.token.modality": "unknown"}

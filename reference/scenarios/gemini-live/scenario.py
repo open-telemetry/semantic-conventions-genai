@@ -172,12 +172,51 @@ def _execute_tool(function_call):
     return {"location": function_call["args"].get("location"), "temperature_f": 72, "conditions": "sunny"}
 
 
+_TURN_COMPLETE_REFUSAL_REASONS = frozenset(
+    {
+        "RESPONSE_REJECTED",
+        "PROHIBITED_INPUT_CONTENT",
+        "IMAGE_PROHIBITED_INPUT_CONTENT",
+        "INPUT_TEXT_CONTAIN_PROMINENT_PERSON_PROHIBITED",
+        "INPUT_IMAGE_CELEBRITY",
+        "INPUT_IMAGE_PHOTO_REALISTIC_CHILD_PROHIBITED",
+        "INPUT_TEXT_NCII_PROHIBITED",
+        "INPUT_IP_PROHIBITED",
+        "BLOCKLIST",
+        "UNSAFE_PROMPT_FOR_IMAGE_GENERATION",
+        "GENERATED_IMAGE_SAFETY",
+        "GENERATED_CONTENT_SAFETY",
+        "GENERATED_AUDIO_SAFETY",
+        "GENERATED_VIDEO_SAFETY",
+        "GENERATED_CONTENT_PROHIBITED",
+        "GENERATED_CONTENT_BLOCKLIST",
+        "GENERATED_IMAGE_PROHIBITED",
+        "GENERATED_IMAGE_CELEBRITY",
+        "GENERATED_IMAGE_PROMINENT_PEOPLE_DETECTED_BY_REWRITER",
+        "GENERATED_IMAGE_IDENTIFIABLE_PEOPLE",
+        "GENERATED_IMAGE_MINORS",
+        "OUTPUT_IMAGE_IP_PROHIBITED",
+    }
+)
+
+
 def _turn_complete_reason(server_content):
-    """Return a provider-reported turn completion reason, if present."""
+    """Return the raw provider-reported turn completion reason, if present."""
     reason = server_content.turn_complete_reason
     if reason is None or reason.value == "TURN_COMPLETE_REASON_UNSPECIFIED":
         return None
-    return reason.value.lower()
+    return reason.value
+
+
+def _map_turn_complete_reason(reason_value):
+    """Map a Gemini Live TurnCompleteReason value to gen_ai.response.status_code."""
+    if reason_value == "MALFORMED_FUNCTION_CALL":
+        return "failed"
+    if reason_value == "MAX_REGENERATION_REACHED":
+        return "limit_reached"
+    if reason_value in _TURN_COMPLETE_REFUSAL_REASONS:
+        return "refusal"
+    return "_OTHER"
 
 
 class _SpeechSpanState:
@@ -214,7 +253,8 @@ async def _run_generation(
     attributes = _live_attributes(request_model, host, port, "realtime_inference", output_type=output_type)
     span = None
     generation_end_time = None
-    finish_reason = None
+    status_code = None
+    status_reason = None
     input_transcript_deltas = []
     transcript_deltas = []
     audio_chunks = []
@@ -283,15 +323,16 @@ async def _run_generation(
                     start_generation_span()
                 provider_reason = _turn_complete_reason(server_content)
                 if provider_reason is not None:
-                    finish_reason = provider_reason
+                    status_reason = provider_reason
+                    status_code = _map_turn_complete_reason(provider_reason)
                 if server_content.interrupted:
-                    finish_reason = finish_reason or "interrupted"
+                    status_code = status_code or "interrupted"
                     generation_end_time = generation_end_time or time.time_ns()
                 elif server_content.generation_complete:
-                    finish_reason = finish_reason or "stop"
+                    status_code = status_code or "completed"
                     generation_end_time = generation_end_time or time.time_ns()
                 elif server_content.turn_complete and generation_end_time is None:
-                    finish_reason = finish_reason or "stop"
+                    status_code = status_code or "completed"
                     generation_end_time = time.time_ns()
                 if server_content.output_transcription and server_content.output_transcription.text:
                     transcript_deltas.append(server_content.output_transcription.text)
@@ -306,13 +347,13 @@ async def _run_generation(
                 start_generation_span()
                 call = message.tool_call.function_calls[0]
                 function_call = {"id": call.id, "name": call.name, "args": dict(call.args or {})}
-                finish_reason = "tool_call"
+                status_code = "tool_call"
                 generation_end_time = time.time_ns()
                 break
 
         if span is None:
             raise RuntimeError("Gemini Live stream ended before the generation started")
-        if generation_end_time is None or finish_reason is None:
+        if generation_end_time is None or status_code is None:
             raise RuntimeError("Gemini Live stream ended without a generation completion signal")
 
         if function_call is not None:
@@ -348,9 +389,14 @@ async def _run_generation(
                     ],
                 }
             ]
-            print(f"    -> {transcript[:60]} ({finish_reason})")
+            print(f"    -> {transcript[:60]} ({status_code})")
 
-        span.set_attribute("gen_ai.response.finish_reasons", [finish_reason])
+        span.set_attribute("gen_ai.response.status_code", status_code)
+        if status_reason is not None:
+            span.set_attribute("gen_ai.response.status_reason", status_reason)
+        if status_code in ("failed", "refusal"):
+            span.set_attribute("error.type", status_reason or status_code)
+            span.set_status(Status(StatusCode.ERROR, status_reason or status_code))
         span.set_attribute("gen_ai.output.messages", output_messages)
         if usage:
             if usage.prompt_token_count:
@@ -511,8 +557,8 @@ async def run_gemini_live_reference():
             )
 
             # Turn 2: the user barges in while the model is responding. Gemini
-            # reports interrupted without a reason, so the finish reason falls
-            # back to "interrupted".
+            # reports interrupted without a turn_complete_reason, so status_code
+            # is "cancelled" and status_reason stays unset.
             await _send_user_audio(session)
             await _run_generation(
                 session,

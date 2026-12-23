@@ -22,6 +22,24 @@ _SERVER_ADDRESS = urlparse(os.environ["MOCK_LLM_URL"]).hostname
 _SERVER_PORT = urlparse(os.environ["MOCK_LLM_URL"]).port
 MODEL_KEY = "openai/gpt-4o-mini"
 
+_FINISH_REASON_TO_STATUS_CODE = {
+    "stop": "completed",
+    "tool_calls": "tool_call",
+    "function_call": "tool_call",
+    "length": "limit_reached",
+    "content_filter": "refusal",
+}
+_STATUS_CODE_PRECEDENCE = (
+    "failed",
+    "cancelled",
+    "refusal",
+    "limit_reached",
+    "in_progress",
+    "tool_call",
+    "_OTHER",
+    "completed",
+)
+
 _reference_tracer = reference_tracer()
 _reference_meter = reference_meter()
 
@@ -208,9 +226,20 @@ def run_chat_cached():
                 if response.model:
                     span.set_attribute("gen_ai.response.model", response.model)
                     metric_attributes["gen_ai.response.model"] = response.model
-                finish_reasons = [r.finish_reason for r in last_call_result.responses if r.finish_reason]
-                if finish_reasons:
-                    span.set_attribute("gen_ai.response.finish_reasons", finish_reasons)
+                raw_reasons = [r.finish_reason for r in last_call_result.responses if r.finish_reason]
+                status_codes = [_FINISH_REASON_TO_STATUS_CODE.get(r, "_OTHER") for r in raw_reasons]
+                status_code = next((code for code in _STATUS_CODE_PRECEDENCE if code in status_codes), None)
+                status_reason = ",".join(raw_reasons) if len(set(raw_reasons)) > 1 else next(iter(raw_reasons), None)
+                if status_code:
+                    span.set_attribute("gen_ai.response.status_code", status_code)
+                if status_reason:
+                    span.set_attribute("gen_ai.response.status_reason", status_reason)
+                error_type = None
+                if status_code in ("failed", "refusal"):
+                    error_type = status_reason or status_code
+                    span.set_status(StatusCode.ERROR, error_type)
+                    span.set_attribute("error.type", error_type)
+                    metric_attributes["error.type"] = error_type
                 output_messages = [
                     {"role": "assistant", "parts": [{"type": "text", "content": str(text)}]}
                     for text in outputs
@@ -229,20 +258,28 @@ def run_chat_cached():
                     event_attrs["gen_ai.response.id"] = response.id
                 if response.model:
                     event_attrs["gen_ai.response.model"] = response.model
-                if finish_reasons:
-                    event_attrs["gen_ai.response.finish_reasons"] = finish_reasons
+                if status_code:
+                    event_attrs["gen_ai.response.status_code"] = status_code
+                if status_reason:
+                    event_attrs["gen_ai.response.status_reason"] = status_reason
+                if error_type:
+                    event_attrs["error.type"] = error_type
                 if output_messages:
                     event_attrs["gen_ai.output.messages"] = output_messages
 
+                duration_attributes = {**metric_attributes}
+                if status_code:
+                    duration_attributes["gen_ai.response.status_code"] = status_code
                 if is_cached:
                     span.set_attribute("gen_ai.response.cached", True)
                     event_attrs["gen_ai.response.cached"] = True
                     metric_attributes["gen_ai.response.cached"] = True
-                    _inference_duration.record(time.perf_counter() - start_time, metric_attributes)
+                    duration_attributes["gen_ai.response.cached"] = True
+                    _inference_duration.record(time.perf_counter() - start_time, duration_attributes)
                     _inference_operation_input_tokens.record(0, metric_attributes)
                     _inference_operation_output_tokens.record(0, metric_attributes)
                 else:
-                    _inference_duration.record(time.perf_counter() - start_time, metric_attributes)
+                    _inference_duration.record(time.perf_counter() - start_time, duration_attributes)
                     usage = last_call_result.usage
                     input_tokens = usage.get("prompt_tokens")
                     output_tokens = usage.get("completion_tokens")

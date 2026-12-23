@@ -20,6 +20,13 @@ scenarios:
     events:
       - gen_ai.client.invoke_agent.exception
     expected_violations:
+      - id: deprecated
+        context:
+          attribute_key: gen_ai.response.finish_reasons
+          deprecated:
+            reason: obsoleted
+            note: "Use `gen_ai.response.status_code` for the normalized response outcome and `gen_ai.response.status_reason` for the raw provider finish reason or status.\n"
+        reason: invoke_agent still references deprecated gen_ai.response.finish_reasons until agent status is defined (#729).
       - id: genai_expected_attribute_missing
         context:
           missing_attribute: gen_ai.response.finish_reasons
