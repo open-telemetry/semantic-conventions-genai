@@ -18,5 +18,8 @@ execution happen across a process boundary it cannot observe.
 | invoke_agent (client) | Yes — `beta.conversations.start` runs the remote agent | ❌ Not implemented |
 | invoke_workflow | Yes — hosted Workflows API | ❌ Not implemented |
 
+Chat, tool-call, and streaming requests each record one input token count and
+one output token count in the inference histograms when the operation ends.
+
 The embeddings error handler records a correlated
 `gen_ai.client.embeddings.exception` WARN log. This scenario does not exercise that path.

@@ -25,6 +25,8 @@ MOCK_AGENTS_BASE_URL = MOCK_BASE_URL + "/mistral"
 _reference_tracer = reference_tracer()
 _reference_meter = reference_meter()
 
+_TOKEN_BUCKET_BOUNDARIES = (1, 4, 16, 64, 256, 1024, 4096, 16384, 65536, 262144, 1048576, 4194304, 16777216, 67108864)
+
 _embeddings_duration = _reference_meter.create_histogram(
     "gen_ai.client.embeddings.duration",
     unit="s",
@@ -48,22 +50,19 @@ _embeddings_input_tokens = _reference_meter.create_histogram(
     "gen_ai.client.embeddings.operation.input_tokens",
     unit="{token}",
     description="The number of input tokens used per embeddings operation.",
-    explicit_bucket_boundaries_advisory=[
-        1,
-        4,
-        16,
-        64,
-        256,
-        1024,
-        4096,
-        16384,
-        65536,
-        262144,
-        1048576,
-        4194304,
-        16777216,
-        67108864,
-    ],
+    explicit_bucket_boundaries_advisory=_TOKEN_BUCKET_BOUNDARIES,
+)
+_operation_input_tokens = _reference_meter.create_histogram(
+    "gen_ai.client.inference.operation.input_tokens",
+    unit="{token}",
+    description="The number of input (prompt) tokens used per inference operation.",
+    explicit_bucket_boundaries_advisory=_TOKEN_BUCKET_BOUNDARIES,
+)
+_operation_output_tokens = _reference_meter.create_histogram(
+    "gen_ai.client.inference.operation.output_tokens",
+    unit="{token}",
+    description="The number of output (completion) tokens used per inference operation.",
+    explicit_bucket_boundaries_advisory=_TOKEN_BUCKET_BOUNDARIES,
 )
 
 
@@ -99,10 +98,29 @@ def run_chat(client):
             "gen_ai.input.messages",
             [{"role": m["role"], "parts": [{"type": "text", "content": m["content"]}]} for m in messages],
         )
-        resp = client.chat.complete(
-            model=request_model,
-            messages=messages,
-        )
+        response_model = None
+        input_tokens = None
+        output_tokens = None
+        metric_attributes = dict(span_attributes)
+        try:
+            resp = client.chat.complete(
+                model=request_model,
+                messages=messages,
+            )
+            response_model = resp.model
+            if resp.usage:
+                input_tokens = resp.usage.prompt_tokens
+                output_tokens = resp.usage.completion_tokens
+        except Exception as e:
+            error_type = f"{type(e).__module__}.{type(e).__qualname__}"
+            span.set_attribute("error.type", error_type)
+            metric_attributes["error.type"] = error_type
+            raise
+        finally:
+            if response_model:
+                metric_attributes["gen_ai.response.model"] = response_model
+            _operation_input_tokens.record(input_tokens or 0, metric_attributes)
+            _operation_output_tokens.record(output_tokens or 0, metric_attributes)
         if resp.model:
             span.set_attribute("gen_ai.response.model", resp.model)
         if resp.id:
@@ -185,11 +203,30 @@ def run_chat_tool_call(client):
             "gen_ai.input.messages",
             [{"role": m["role"], "parts": [{"type": "text", "content": m["content"]}]} for m in messages],
         )
-        resp = client.chat.complete(
-            model=request_model,
-            messages=messages,
-            tools=tools,
-        )
+        response_model = None
+        input_tokens = None
+        output_tokens = None
+        metric_attributes = dict(span_attributes_2)
+        try:
+            resp = client.chat.complete(
+                model=request_model,
+                messages=messages,
+                tools=tools,
+            )
+            response_model = resp.model
+            if resp.usage:
+                input_tokens = resp.usage.prompt_tokens
+                output_tokens = resp.usage.completion_tokens
+        except Exception as e:
+            error_type = f"{type(e).__module__}.{type(e).__qualname__}"
+            span.set_attribute("error.type", error_type)
+            metric_attributes["error.type"] = error_type
+            raise
+        finally:
+            if response_model:
+                metric_attributes["gen_ai.response.model"] = response_model
+            _operation_input_tokens.record(input_tokens or 0, metric_attributes)
+            _operation_output_tokens.record(output_tokens or 0, metric_attributes)
         if resp.model:
             span.set_attribute("gen_ai.response.model", resp.model)
         if resp.id:
@@ -237,28 +274,46 @@ def run_chat_streaming(client):
         finish_reasons_by_index = {}
         input_tokens = None
         output_tokens = None
-        stream = client.chat.stream(
-            model=request_model,
-            messages=messages,
-        )
-        for event in stream:
-            data = getattr(event, "data", None)
-            if data is None:
-                continue
-            response_model = response_model or getattr(data, "model", None)
-            response_id = response_id or getattr(data, "id", None)
-            usage = getattr(data, "usage", None)
-            if usage is not None:
-                input_tokens = getattr(usage, "prompt_tokens", input_tokens)
-                output_tokens = getattr(usage, "completion_tokens", output_tokens)
-            for choice in data.choices:
-                seen_choice_indexes.add(choice.index)
-                if choice.index == 0 and choice.delta.content:
-                    text += choice.delta.content
-                if choice.finish_reason is not None:
-                    finish_reasons_by_index[choice.index] = choice.finish_reason
-        if response_model:
-            span.set_attribute("gen_ai.response.model", response_model)
+        metric_attributes = dict(span_attributes_3)
+        try:
+            stream = client.chat.stream(
+                model=request_model,
+                messages=messages,
+            )
+            for event in stream:
+                data = getattr(event, "data", None)
+                if data is None:
+                    continue
+                response_model = response_model or getattr(data, "model", None)
+                response_id = response_id or getattr(data, "id", None)
+                usage = getattr(data, "usage", None)
+                if usage is not None:
+                    # Mistral defaults omitted counts to zero. Keep earlier counts unless explicitly updated.
+                    if "prompt_tokens" in usage.model_fields_set and usage.prompt_tokens is not None:
+                        input_tokens = usage.prompt_tokens
+                    if "completion_tokens" in usage.model_fields_set and usage.completion_tokens is not None:
+                        output_tokens = usage.completion_tokens
+                for choice in data.choices:
+                    seen_choice_indexes.add(choice.index)
+                    if choice.index == 0 and choice.delta.content:
+                        text += choice.delta.content
+                    if choice.finish_reason is not None:
+                        finish_reasons_by_index[choice.index] = choice.finish_reason
+        except Exception as e:
+            error_type = f"{type(e).__module__}.{type(e).__qualname__}"
+            span.set_attribute("error.type", error_type)
+            metric_attributes["error.type"] = error_type
+            raise
+        finally:
+            if response_model:
+                span.set_attribute("gen_ai.response.model", response_model)
+                metric_attributes["gen_ai.response.model"] = response_model
+            if input_tokens is not None:
+                span.set_attribute("gen_ai.usage.input_tokens", input_tokens)
+            if output_tokens is not None:
+                span.set_attribute("gen_ai.usage.output_tokens", output_tokens)
+            _operation_input_tokens.record(input_tokens or 0, metric_attributes)
+            _operation_output_tokens.record(output_tokens or 0, metric_attributes)
         if response_id:
             span.set_attribute("gen_ai.response.id", response_id)
         if seen_choice_indexes:
@@ -266,10 +321,6 @@ def run_chat_streaming(client):
                 finish_reasons_by_index.get(index, "error") for index in range(max(seen_choice_indexes) + 1)
             ]
             span.set_attribute("gen_ai.response.finish_reasons", finish_reasons)
-        if input_tokens is not None:
-            span.set_attribute("gen_ai.usage.input_tokens", input_tokens)
-        if output_tokens is not None:
-            span.set_attribute("gen_ai.usage.output_tokens", output_tokens)
         if text:
             span.set_attribute(
                 "gen_ai.output.messages",
