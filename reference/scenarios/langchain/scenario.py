@@ -337,7 +337,7 @@ def run_execute_tool_reference(lc_tool):
     print(f"    -> status={tool_message.status}: {tool_message.content[:60]}")
 
 
-def run_command_execution_reference(*, execution_policy=None):
+def run_command_execution_reference(*, execution_policy=None, fail=False):
     """Shell command execution via LangChain's `ShellToolMiddleware."""
     print("  [execute_tool] shell command execution via ShellToolMiddleware (reference implementation)")
     from typing import Annotated, Literal
@@ -349,10 +349,12 @@ def run_command_execution_reference(*, execution_policy=None):
     from pydantic import Field
     from pydantic.json_schema import SkipJsonSchema
 
+    command_type = Literal["false"] if fail else Literal["ls -1a"]
+
     class _AllowedShellInput(_ShellToolInput):
         """Narrowed declaration of the middleware's own shell tool input."""
 
-        command: Literal["ls -1a"] = Field(description="The shell command to execute.")
+        command: command_type = Field(description="The shell command to execute.")
         restart: Annotated[bool | None, SkipJsonSchema()] = None
 
     middleware = ShellToolMiddleware(execution_policy=execution_policy)
@@ -373,10 +375,12 @@ def run_command_execution_reference(*, execution_policy=None):
             result = deserialize_tool_result(tool_message.content)
             tool_span.set_attribute("gen_ai.tool.call.result", {"value": result})
             if tool_message.status == "error":
-                if tool_message.artifact.get("timed_out"):
+                if exit_code:
+                    error_type = str(exit_code)
+                elif tool_message.artifact.get("timed_out") is True:
                     error_type = "timeout"
                 else:
-                    error_type = str(exit_code) if exit_code else "_OTHER"
+                    error_type = "_OTHER"
                 metric_attributes["error.type"] = error_type
                 tool_span.set_attribute("error.type", error_type)
                 tool_span.set_status(StatusCode.ERROR)
@@ -464,6 +468,7 @@ def _run_and_check_tools(tp, lp):
         else:
             raise AssertionError("Expected get_forecast to raise ToolException")
         run_command_execution_reference()
+        run_command_execution_reference(fail=True)
         # Expire the command immediately without relying on a slow shell command.
         run_command_execution_reference(execution_policy=HostExecutionPolicy(command_timeout=0.0))
 
@@ -478,9 +483,12 @@ def _run_and_check_tools(tp, lp):
         assert duration == (span.end_time - span.start_time) / 1_000_000_000
         assert attributes == {key: span.attributes[key] for key in metric_keys if key in span.attributes}
 
-    weather, handled, raised, shell, timed_out = tool_spans
+    weather, handled, raised, shell, failed, timed_out = tool_spans
     assert "error.type" not in weather.attributes and "error.type" not in shell.attributes
     assert shell.attributes["gen_ai.agent.name"] == "shell-agent"
+    assert failed.status.status_code == StatusCode.ERROR
+    assert failed.attributes["process.exit.code"] == 1
+    assert failed.attributes["error.type"] == "1"
     assert timed_out.status.status_code == StatusCode.ERROR
     assert timed_out.attributes["error.type"] == "timeout"
     assert "process.exit.code" not in timed_out.attributes
