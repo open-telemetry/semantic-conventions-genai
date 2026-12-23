@@ -117,15 +117,24 @@ def to_plain(value):
     return value
 
 
-def mock_server_host_port(url: str) -> tuple[str | None, int | None]:
+_DEFAULT_PORTS = {"http": 80, "https": 443, "ws": 80, "wss": 443}
+
+
+def mock_server_host_port(url: str, *, omit_default_port: bool = True) -> tuple[str | None, int | None]:
     """Return ``(hostname, port)`` parsed from ``url``.
 
+    The port is ``None`` when it is the default for the URL scheme, because the
+    GenAI conventions omit ``server.port`` in that case. The MCP and A2A
+    conventions don't, so their scenarios pass ``omit_default_port=False``.
+
     Callers set ``server.address`` / ``server.port`` span attributes inline
-    using these values; this helper only does the URL parsing. Pass the same
+    using these values; this helper sets no attributes. Pass the same
     URL the SDK client connects to (typically the scenario's ``MOCK_BASE_URL``)
     so the connection is visible at the call site.
     """
     parsed = urlparse(url)
+    if omit_default_port and parsed.port == _DEFAULT_PORTS.get(parsed.scheme):
+        return parsed.hostname, None
     return parsed.hostname, parsed.port
 
 

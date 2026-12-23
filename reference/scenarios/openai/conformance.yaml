@@ -102,6 +102,16 @@ scenarios:
           type: gen_ai.client.inference
       - match:
           attributes:
+            gen_ai.operation.name: chat
+            server.address: api.openai.com
+          type: gen_ai.client.inference
+        expect:
+          count: 1
+          attributes:
+            server.port:
+              present: false
+      - match:
+          attributes:
             gen_ai.operation.name: generate_content
           type: gen_ai.client.inference
       - match:

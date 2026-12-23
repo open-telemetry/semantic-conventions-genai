@@ -306,7 +306,7 @@ async def run_message_send_reference(card: a2a_types.AgentCard) -> str:
         ),
     )
 
-    host, port = mock_server_host_port(interface.url)
+    host, port = mock_server_host_port(interface.url, omit_default_port=False)
     span_attrs = {
         "a2a.method.name": method,
         "a2a.protocol.version": interface.protocol_version,
@@ -347,7 +347,7 @@ async def run_message_stream_reference(card: a2a_types.AgentCard) -> None:
     task_ids: set[str] = set()
     context_ids: set[str] = set()
     task_states: set[str] = set()
-    host, port = mock_server_host_port(interface.url)
+    host, port = mock_server_host_port(interface.url, omit_default_port=False)
     span_attrs = {
         "a2a.method.name": method,
         "a2a.protocol.version": interface.protocol_version,
@@ -396,7 +396,7 @@ async def run_tasks_get_reference(card: a2a_types.AgentCard, task_id: str) -> No
     interface = _jsonrpc_interface(card)
     request = a2a_types.GetTaskRequest(tenant=interface.tenant, id=task_id)
 
-    host, port = mock_server_host_port(interface.url)
+    host, port = mock_server_host_port(interface.url, omit_default_port=False)
     span_attrs = {
         "a2a.method.name": method,
         "a2a.protocol.version": interface.protocol_version,

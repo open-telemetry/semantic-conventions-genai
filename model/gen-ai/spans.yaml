@@ -1216,9 +1216,6 @@ span_refinements:
       - ref: gen_ai.usage.output_tokens
         brief: >
           The number of completion tokens as reported in the usage completion_tokens property of the response.
-      - ref: server.port
-        requirement_level:
-          conditionally_required: If not default (443).
 
   - id: anthropic.gen_ai.client.inference
     ref: gen_ai.client.inference
