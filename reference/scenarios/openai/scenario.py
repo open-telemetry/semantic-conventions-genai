@@ -36,6 +36,13 @@ _reference_meter = reference_meter()
 
 _CLIENT_DURATION_BUCKETS = [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]
 
+_inference_duration = _reference_meter.create_histogram(
+    "gen_ai.client.inference.duration",
+    unit="s",
+    description="GenAI client inference operation duration.",
+    explicit_bucket_boundaries_advisory=_CLIENT_DURATION_BUCKETS,
+)
+
 _fetch_response_duration = _reference_meter.create_histogram(
     "gen_ai.client.operation.duration",
     unit="s",
@@ -232,14 +239,17 @@ def stream_chat_response_status(
     for index in indexes:
         reason = finish_reasons_by_index.get(index)
         reasons.append(reason if reason is not None else "")
-        if index in refusal_indexes:
-            status_codes.append("refusal")
-        elif reason is not None:
-            status_codes.append(_CHAT_FINISH_REASON_MAP.get(reason, "_OTHER"))
+        if reason is not None:
+            if index in refusal_indexes and reason == "stop":
+                status_codes.append("refusal")
+            else:
+                status_codes.append(_CHAT_FINISH_REASON_MAP.get(reason, "_OTHER"))
         elif has_error:
             status_codes.append("failed")
         elif closed_early:
             status_codes.append("cancelled")
+        elif index in refusal_indexes:
+            status_codes.append("refusal")
         else:
             status_codes.append("completed")
     status_code = next((code for code in _STATUS_CODE_PRECEDENCE if code in status_codes), None)
@@ -404,6 +414,7 @@ def run_chat_reference(client):
         "gen_ai.operation.name": "chat",
         "gen_ai.provider.name": "openai",
         "gen_ai.request.model": request_model,
+        "openai.api.type": "chat_completions",
     }
     if host:
         span_attributes["server.address"] = host
@@ -598,7 +609,10 @@ def run_chat_parse_error_reference():
         )
     )
     host, port = mock_server_host_port(MOCK_BASE_URL)
-    span_attributes = usage_metric_attributes(request_model, None, host, port)
+    span_attributes = {
+        **usage_metric_attributes(request_model, None, host, port),
+        "openai.api.type": "chat_completions",
+    }
     with (
         openai.OpenAI(
             base_url=MOCK_BASE_URL,
@@ -944,6 +958,7 @@ def run_chat_streaming_reference(client, *, close_early=False):
         "gen_ai.operation.name": "chat",
         "gen_ai.provider.name": "openai",
         "gen_ai.request.model": request_model,
+        "openai.api.type": "chat_completions",
         "gen_ai.request.stream": True,
     }
     if host:
@@ -1388,6 +1403,8 @@ def run_chat_streaming_timing_checks():
     check_stream(three_chunks, 0.5, [0.4, 0.4], service_tier_at="late")
     check_stream([{"content": "Hello"}, {"content": " world"}], 0.5, close_early=True)
     check_stream([{"content": "Hello"}], 0.5, close_early=True, finish_reason="stop")
+    check_stream([{"refusal": "I cannot help with that."}], 0.5, close_early=True)
+    check_stream([{"refusal": "I cannot help with that."}], 0.5, stream_error=True)
     check_stream([{"content": "Hello"}], 0.5, end_reason=None)
     check_stream([{"content": "Hello"}], 0.5, close_early=True, initial_output_tokens=1)
     check_stream([{"content": "Hello"}], 0.5, stream_error=True, initial_output_tokens=1)
@@ -1425,6 +1442,7 @@ def run_chat_tool_call_reference(client):
         "gen_ai.operation.name": "chat",
         "gen_ai.provider.name": "openai",
         "gen_ai.request.model": request_model,
+        "openai.api.type": "chat_completions",
     }
     if host:
         span_attributes_3["server.address"] = host
@@ -1518,6 +1536,7 @@ def run_chat_with_document_input_reference(client):
         "gen_ai.operation.name": "chat",
         "gen_ai.provider.name": "openai",
         "gen_ai.request.model": request_model,
+        "openai.api.type": "chat_completions",
     }
     if host:
         span_attributes_doc["server.address"] = host
@@ -1595,12 +1614,15 @@ def run_chat_image_reference(client):
         "gen_ai.operation.name": "chat",
         "gen_ai.provider.name": "openai",
         "gen_ai.request.model": request_model,
+        "openai.api.type": "chat_completions",
     }
     if host:
         span_attributes_img["server.address"] = host
     if port is not None:
         span_attributes_img["server.port"] = port
-    with _reference_tracer.start_as_current_span("chat gpt-4o-mini", attributes=span_attributes_img) as span:
+    with _reference_tracer.start_as_current_span(
+        "chat gpt-4o-mini", kind=SpanKind.CLIENT, attributes=span_attributes_img
+    ) as span:
         span.set_attribute("gen_ai.input.messages", input_messages)
         resp = client.chat.completions.create(
             model=request_model,
@@ -1660,6 +1682,7 @@ def run_chat_audio_reference(client):
         "gen_ai.operation.name": "chat",
         "gen_ai.provider.name": "openai",
         "gen_ai.request.model": request_model,
+        "openai.api.type": "chat_completions",
     }
     if host:
         span_attributes["server.address"] = host
@@ -1674,7 +1697,9 @@ def run_chat_audio_reference(client):
             ],
         }
     ]
-    with _reference_tracer.start_as_current_span("chat gpt-4o-audio-preview", attributes=span_attributes) as span:
+    with _reference_tracer.start_as_current_span(
+        "chat gpt-4o-audio-preview", kind=SpanKind.CLIENT, attributes=span_attributes
+    ) as span:
         resp = client.chat.completions.create(
             model=request_model,
             modalities=["text", "audio"],
@@ -1846,6 +1871,7 @@ def run_responses_with_prompt_template_reference(client):
         "gen_ai.request.model": request_model,
         "gen_ai.prompt.name": prompt_id,
         "gen_ai.prompt.version": prompt_version,
+        "openai.api.type": "responses",
     }
     if host:
         span_attributes["server.address"] = host
@@ -2188,6 +2214,7 @@ def _create_and_poll_response(client, request_model, user_input):
     ) as span:
         span.set_attribute("gen_ai.input.messages", input_messages)
         pending_attributes = {}
+        start_time = perf_counter()
         try:
             response = client.responses.create(model=request_model, input=user_input, background=True, store=True)
             span.set_attribute("gen_ai.response.id", response.id)
@@ -2198,12 +2225,15 @@ def _create_and_poll_response(client, request_model, user_input):
                     pending_attributes["gen_ai.response.service_tier"] = response.service_tier
                 response = _emit_fetch_response_span(client, response.id)
         except Exception as e:
+            duration = perf_counter() - start_time
             error_type = f"{type(e).__module__}.{type(e).__qualname__}"
             span.set_status(StatusCode.ERROR, str(e))
             span.set_attribute("error.type", error_type)
             span.set_attributes(pending_attributes)
             metric_attributes = usage_metric_attributes(request_model, None, host, port)
             metric_attributes.update(pending_attributes)
+            metric_attributes["error.type"] = error_type
+            _inference_duration.record(duration, metric_attributes)
             record_inference_usage({}, metric_attributes, record_missing=True, error_type=error_type)
             reference_event_logger().emit(
                 event_name="gen_ai.client.inference.exception",
@@ -2212,6 +2242,7 @@ def _create_and_poll_response(client, request_model, user_input):
             )
             raise
 
+        duration = perf_counter() - start_time
         status_code, status_reason = responses_response_status(response)
         if status_code is not None:
             span.set_attribute("gen_ai.response.status_code", status_code)
@@ -2233,6 +2264,14 @@ def _create_and_poll_response(client, request_model, user_input):
         if response.service_tier is not None:
             span.set_attribute("gen_ai.response.service_tier", response.service_tier)
             metric_attributes["gen_ai.response.service_tier"] = response.service_tier
+        duration_attributes = dict(metric_attributes)
+        if status_code is not None:
+            duration_attributes["gen_ai.response.status_code"] = status_code
+        if status_reason is not None:
+            duration_attributes["gen_ai.response.status_reason"] = status_reason
+        if error_type is not None:
+            duration_attributes["error.type"] = error_type
+        _inference_duration.record(duration, duration_attributes)
         record_inference_usage(usage, metric_attributes, record_missing=True, error_type=error_type)
 
         event_attrs = {
@@ -2559,12 +2598,15 @@ def run_chat_mixed_choice_checks():
     assert stream_chat_response_status({1: "stop"}, set(), {0, 1}) == ("completed", ",stop")
     assert stream_chat_response_status({0: "stop"}, set(), {0, 1}, closed_early=True) == ("cancelled", "stop,")
     assert stream_chat_response_status({0: "stop"}, set(), {0, 1}, has_error=True) == ("failed", "stop,")
+    assert stream_chat_response_status({}, {0}, {0}, closed_early=True) == ("cancelled", None)
+    assert stream_chat_response_status({}, {0}, {0}, has_error=True) == ("failed", None)
+    assert stream_chat_response_status({0: "stop"}, {0}, {0}) == ("refusal", "stop")
     assert stream_chat_response_status({0: "stop", 2: "length"}, set(), {0, 1, 2}) == ("limit_reached", "stop,,length")
     print("    -> mixed choice status checks passed")
 
 
 def run_background_inference_checks():
-    """Check that the create-and-poll helper owns its polls and records usage once."""
+    """Check that the create-and-poll helper records duration and usage once across its polls."""
     from unittest.mock import patch
 
     import httpx2
@@ -2577,7 +2619,11 @@ def run_background_inference_checks():
     tracer_provider = TracerProvider()
     tracer_provider.add_span_processor(SimpleSpanProcessor(exporter))
 
+    now = 10.0
+
     def respond(request):
+        nonlocal now
+        now += 1.0 if request.method == "POST" else 0.25
         status = next(response_statuses)
         if status == 429:
             return httpx2.Response(429, json={"error": {"message": "Rate limit exceeded"}})
@@ -2599,6 +2645,8 @@ def run_background_inference_checks():
         with (
             patch(f"{__name__}._reference_tracer", tracer_provider.get_tracer("gen_ai.reference")),
             patch(f"{__name__}.record_inference_usage") as record_usage,
+            patch(f"{__name__}._inference_duration") as duration_metric,
+            patch(f"{__name__}.perf_counter", side_effect=lambda: now),
             openai.OpenAI(
                 base_url=MOCK_BASE_URL,
                 api_key="mock-key",
@@ -2636,11 +2684,23 @@ def run_background_inference_checks():
                 record_usage.assert_called_once()
                 assert record_usage.call_args.args[0] == {}
                 assert record_usage.call_args.kwargs == {"record_missing": True, "error_type": error_type}
-                for attrs in (chat.attributes, record_usage.call_args.args[1]):
+                duration_metric.record.assert_called_once()
+                elapsed, duration_attrs = duration_metric.record.call_args.args
+                assert elapsed == 1.0 + 0.25 * len(polls)
+                assert duration_attrs["error.type"] == error_type
+                assert duration_attrs.get("gen_ai.response.status_code") == chat.attributes.get(
+                    "gen_ai.response.status_code"
+                )
+                assert duration_attrs.get("gen_ai.response.status_reason") == chat.attributes.get(
+                    "gen_ai.response.status_reason"
+                )
+                assert "gen_ai.response.status_code" not in record_usage.call_args.args[1]
+                for attrs in (chat.attributes, record_usage.call_args.args[1], duration_attrs):
                     assert attrs.get("gen_ai.response.model") == expected_model
                     assert attrs.get("gen_ai.response.service_tier") == expected_tier
                 exporter.clear()
                 record_usage.reset_mock()
+                duration_metric.record.reset_mock()
 
             response_statuses = iter(("queued", "in_progress", "completed", "completed"))
             run_background_inference_reference(client)
@@ -2664,6 +2724,16 @@ def run_background_inference_checks():
     assert usages == [expected_usage, {}, expected_usage, expected_usage]
     record_usage.assert_called_once()
     assert record_usage.call_args.args[0] == expected_usage
+    # One create and two polls. The later read belongs only to its own fetch.
+    duration_metric.record.assert_called_once_with(
+        1.5,
+        {
+            **record_usage.call_args.args[1],
+            "gen_ai.response.status_code": "completed",
+            "gen_ai.response.status_reason": "completed",
+        },
+    )
+    assert "error.type" not in record_usage.call_args.args[1]
     print("    -> background inference checks passed")
 
 

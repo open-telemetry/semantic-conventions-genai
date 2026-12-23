@@ -12,6 +12,7 @@
       "server.port"
     ],
     "gen_ai.client.inference": [
+      "azure.resource_provider.namespace",
       "gen_ai.operation.name",
       "gen_ai.provider.name",
       "gen_ai.request.model",

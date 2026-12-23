@@ -431,8 +431,8 @@ def _interaction_status(interaction):
         return None, None
     status_reason = getattr(raw_status, "value", str(raw_status))
     if status_reason == "requires_action":
-        outputs = getattr(interaction, "outputs", None) or []
-        has_fc = any(getattr(item, "type", None) == "function_call" for item in outputs)
+        items = [*(getattr(interaction, "steps", None) or ()), *(getattr(interaction, "outputs", None) or ())]
+        has_fc = any(getattr(item, "type", None) == "function_call" for item in items)
         return ("tool_call" if has_fc else "_OTHER"), status_reason
     return _INTERACTION_STATUS_MAP.get(status_reason, "_OTHER"), status_reason
 
@@ -1146,8 +1146,24 @@ def run_create_agent():
             raise
 
 
+def run_interaction_status_checks():
+    """Check Interaction status mapping, including requires_action with function_call steps."""
+    from google.genai._gaos.types.interactions.step import FunctionCallStep
+    from google.genai.interactions import Interaction
+
+    fc_step = FunctionCallStep(id="call-1", name="get_weather", arguments={"location": "Seattle"})
+    assert _interaction_status(Interaction(status="requires_action", steps=[fc_step])) == (
+        "tool_call",
+        "requires_action",
+    )
+    assert _interaction_status(Interaction(status="requires_action", steps=[])) == ("_OTHER", "requires_action")
+    print("    -> interaction status checks passed")
+
+
 def main():
     print("=== Reference Implementation: Google GenAI ===")
+
+    run_interaction_status_checks()
 
     tp, lp, mp = setup_otel()
     # NO instrument() call - reference implementation only

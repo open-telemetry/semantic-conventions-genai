@@ -160,17 +160,6 @@
   "entities": {},
   "findings": [
     {
-      "id": "genai_span_name_format",
-      "message": "execute_tool span name should be 'execute_tool exec_command', got 'execute_tool exec_command bash'",
-      "signal_type": "span",
-      "signal_name": "execute_tool exec_command bash",
-      "context": {
-        "expected_form": "execute_tool exec_command",
-        "keyed_attr": "gen_ai.tool.name",
-        "operation": "execute_tool"
-      }
-    },
-    {
       "id": "deprecated",
       "message": "Attribute 'gen_ai.response.finish_reasons' is deprecated; reason = 'obsoleted', note = 'Use `gen_ai.response.status_code` for the normalized response outcome and `gen_ai.response.status_reason` for the raw provider finish reason or status.\n'.",
       "signal_type": "span",

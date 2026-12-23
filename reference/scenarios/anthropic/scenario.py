@@ -488,6 +488,7 @@ def run_chat_streaming_close(handler, client, *, close_early=True):
         inv.input_messages = [InputMessage(role="user", parts=[Text(content=messages[0]["content"])])]
         text = ""
         stop_reason = None
+        received_response = False
         started_at = perf_counter()
         stream = ObservedStream(
             client.messages.stream(model=request_model, max_tokens=request_max_tokens, messages=messages)
@@ -495,6 +496,7 @@ def run_chat_streaming_close(handler, client, *, close_early=True):
         try:
             with stream:
                 for event in stream:
+                    received_response = True
                     received_at = perf_counter()
                     if event.type == "message_start":
                         message = event.message
@@ -532,13 +534,15 @@ def run_chat_streaming_close(handler, client, *, close_early=True):
                 inv.metric_attributes["gen_ai.response.status_reason"] = stop_reason
             else:
                 if stream.error is not None:
-                    status_code = "failed"
+                    if received_response:
+                        status_code = "failed"
                 elif stream.closed_early:
                     status_code = "cancelled"
-                else:
+                elif received_response:
                     status_code = "completed"
-                inv.attributes["gen_ai.response.status_code"] = status_code
-                inv.metric_attributes["gen_ai.response.status_code"] = status_code
+                if status_code is not None:
+                    inv.attributes["gen_ai.response.status_code"] = status_code
+                    inv.metric_attributes["gen_ai.response.status_code"] = status_code
             if text:
                 inv.output_messages = [OutputMessage(role="assistant", parts=[Text(content=text)])]
             record_inference_usage(inv, request_model, host, port, error=stream.error)
@@ -560,7 +564,9 @@ def run_chat_streaming_checks():
     from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
     from opentelemetry.util.genai.handler import TelemetryHandler
 
-    def check_stream(*, close_early=False, stop_reason=None, stream_error=False, include_text=True):
+    def check_stream(
+        *, close_early=False, stop_reason=None, stream_error=False, include_text=True, pre_response_timeout=False
+    ):
         observed = []
         responses = []
         now = 0.0
@@ -619,6 +625,8 @@ def run_chat_streaming_checks():
             assert request_body["stream"] is True
             assert request_body["max_tokens"] == 100
             now += 0.5
+            if pre_response_timeout:
+                raise httpx2.ConnectTimeout("connect timed out", request=request)
             response = httpx2.Response(200, headers={"content-type": "text/event-stream"}, content=events())
             responses.append(response)
             return response
@@ -652,18 +660,28 @@ def run_chat_streaming_checks():
                 try:
                     run_chat_streaming_close(handler, client, close_early=close_early)
                 except anthropic.APIError:
-                    if not stream_error:
+                    if not (stream_error or pre_response_timeout):
                         raise
                 else:
-                    assert not stream_error, "expected the Anthropic SDK to raise"
+                    assert not (stream_error or pre_response_timeout), "expected the Anthropic SDK to raise"
 
             (span,) = exporter.get_finished_spans()
             (stream,) = observed
+            assert "gen_ai.response.finish_reasons" not in span.attributes
+            if pre_response_timeout:
+                assert responses == []
+                assert "gen_ai.response.status_code" not in span.attributes
+                assert "gen_ai.response.status_reason" not in span.attributes
+                assert span.status.status_code == StatusCode.ERROR
+                assert span.attributes["error.type"] == "anthropic.APITimeoutError"
+                (duration,) = _duration_points(reader)
+                assert "gen_ai.response.status_code" not in duration.attributes
+                assert duration.attributes["error.type"] == "anthropic.APITimeoutError"
+                return
             (http_response,) = responses
             assert stream.closed_early == (close_early or stream_error)
             assert stream.exhausted == (not (close_early or stream_error))
             assert http_response.is_closed
-            assert "gen_ai.response.finish_reasons" not in span.attributes
             if close_early:
                 assert span.attributes["gen_ai.response.status_code"] == "cancelled"
                 assert "gen_ai.response.status_reason" not in span.attributes
@@ -738,6 +756,7 @@ def run_chat_streaming_checks():
     check_stream(stream_error=True)
     check_stream(stop_reason="end_turn", stream_error=True)
     check_stream(stop_reason="end_turn", include_text=False)
+    check_stream(pre_response_timeout=True)
     print("    -> chat streaming checks passed")
 
 

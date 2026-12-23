@@ -171,6 +171,7 @@ def run_chat():
         "gen_ai.operation.name": "chat",
         "gen_ai.provider.name": provider_name,
         "gen_ai.request.model": request_model,
+        "openai.api.type": "chat_completions",
         "server.address": _SERVER_ADDRESS,
         "server.port": _SERVER_PORT,
     }
@@ -273,6 +274,7 @@ def run_chat_streaming():
         "gen_ai.operation.name": "chat",
         "gen_ai.provider.name": provider_name,
         "gen_ai.request.model": request_model,
+        "openai.api.type": "chat_completions",
         "server.address": _SERVER_ADDRESS,
         "server.port": _SERVER_PORT,
     }
@@ -388,6 +390,7 @@ def run_chat_tool_call():
         "gen_ai.operation.name": "chat",
         "gen_ai.provider.name": provider_name,
         "gen_ai.request.model": request_model,
+        "openai.api.type": "chat_completions",
         "server.address": _SERVER_ADDRESS,
         "server.port": _SERVER_PORT,
     }
@@ -535,6 +538,7 @@ def run_chat_cached():
             }
             start_time = time.perf_counter()
             metric_attributes = dict(span_attributes)
+            span_attributes["openai.api.type"] = "responses"
             with _reference_tracer.start_as_current_span(
                 "chat gpt-4o-mini", kind=SpanKind.CLIENT, attributes=span_attributes
             ) as span:
@@ -676,7 +680,11 @@ def run_chat_streaming_cached():
                 "server.address": _SERVER_ADDRESS,
                 "server.port": _SERVER_PORT,
             }
-            span_attributes = {**metric_attributes, "gen_ai.request.stream": True}
+            span_attributes = {
+                **metric_attributes,
+                "gen_ai.request.stream": True,
+                "openai.api.type": "chat_completions",
+            }
             start_time = time.perf_counter()
             with _reference_tracer.start_as_current_span(
                 "chat gpt-4o-mini", kind=SpanKind.CLIENT, attributes=span_attributes

@@ -207,6 +207,7 @@ def run_chat_cached():
             }
             start_time = time.perf_counter()
             metric_attributes = dict(span_attributes)
+            span_attributes["openai.api.type"] = "chat_completions"
             with _reference_tracer.start_as_current_span(
                 f"chat {request_model}", kind=SpanKind.CLIENT, attributes=span_attributes
             ) as span:

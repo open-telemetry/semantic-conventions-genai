@@ -76,7 +76,7 @@ Run `uv run update-reports` to regenerate.
 | [Client Inference Operation Input Tokens](reports/gen-ai-client-inference-operation-input-tokens-metric.md) | anthropic, azure-ai-inference, azure-openai, dspy, google-genai, groq, litellm, openai, openai-agents |
 | [Client Inference Operation Output Tokens](reports/gen-ai-client-inference-operation-output-tokens-metric.md) | anthropic, azure-ai-inference, azure-openai, dspy, google-genai, groq, litellm, openai, openai-agents |
 | [Client Operation Duration](reports/gen-ai-client-operation-duration-metric.md) | openai |
-| [Client Inference Duration](reports/gen-ai-client-inference-duration-metric.md) | anthropic, dspy, groq, litellm, openai-agents |
+| [Client Inference Duration](reports/gen-ai-client-inference-duration-metric.md) | anthropic, dspy, groq, litellm, openai, openai-agents |
 | [Client Inference Time To First Chunk](reports/gen-ai-client-inference-time-to-first-chunk-metric.md) | anthropic, litellm, openai, openai-agents |
 | [Client Inference Time Per Output Chunk](reports/gen-ai-client-inference-time-per-output-chunk-metric.md) | litellm, openai, openai-agents |
 | [Client Embeddings Duration](reports/gen-ai-client-embeddings-duration-metric.md) | aws-bedrock, azure-ai-inference, azure-openai, cohere, google-genai, litellm, mistralai, openai |

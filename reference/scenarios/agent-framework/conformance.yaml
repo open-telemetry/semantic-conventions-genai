@@ -19,24 +19,6 @@ scenarios:
             reason: obsoleted
             note: "Use `gen_ai.response.status_code` for the normalized response outcome and `gen_ai.response.status_reason` for the raw provider finish reason or status.\n"
         reason: invoke_agent still references deprecated gen_ai.response.finish_reasons until agent status is defined (#729).
-      - id: genai_span_name_format
-        context:
-          expected_form: execute_tool load_skill
-          keyed_attr: gen_ai.tool.name
-          operation: execute_tool
-        reason: The runner does not recognize the span-name refinement for load-skill tools.
-      - id: genai_span_name_format
-        context:
-          expected_form: execute_tool read_skill_resource
-          keyed_attr: gen_ai.tool.name
-          operation: execute_tool
-        reason: The runner does not recognize the span-name refinement for skill-resource tools.
-      - id: genai_span_name_format
-        context:
-          expected_form: execute_tool run_skill_script
-          keyed_attr: gen_ai.tool.name
-          operation: execute_tool
-        reason: The runner does not recognize the span-name refinement for command tools.
     spans:
       - match:
           type: gen_ai.invoke_agent.internal

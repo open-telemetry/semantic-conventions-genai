@@ -31,6 +31,7 @@
       "gen_ai.usage.input_tokens",
       "gen_ai.usage.output_tokens",
       "gen_ai.usage.reasoning.output_tokens",
+      "openai.api.type",
       "server.address",
       "server.port"
     ]
