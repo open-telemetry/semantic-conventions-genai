@@ -16,8 +16,7 @@ from pathlib import Path
 from typing import Any, TypedDict
 
 import pytest
-from jsonschema import Draft202012Validator, validators
-from jsonschema.protocols import Validator
+from jsonschema import Draft202012Validator
 from jsonschema.exceptions import ValidationError
 from ruamel.yaml import YAML
 
@@ -46,11 +45,10 @@ class Error(TypedDict):
     message: str
 
 
-def load_validator(schema_file: Path) -> Validator:
+def load_validator(schema_file: Path) -> Draft202012Validator:
     schema = json.loads(schema_file.read_text(encoding="utf-8"))
-    cls = validators.validator_for(schema, default=Draft202012Validator)
-    cls.check_schema(schema)
-    return cls(schema)
+    Draft202012Validator.check_schema(schema)
+    return Draft202012Validator(schema)
 
 
 VALIDATORS = {f.name: load_validator(f) for f in SCHEMA_FILES}
@@ -154,8 +152,7 @@ def test_schema(case_file: Path, request: pytest.FixtureRequest):
 
     raw_errors = VALIDATORS[case["schema"]].iter_errors(to_json(case["document"]))
     errors = sorted((leaf for e in raw_errors for leaf in unwrap(e)), key=sort_key)
-    # The draft 2020-12 meta-schema reaches the same subschema through several `$dynamicRef`s, so errors repeat.
-    actual = list({sort_key(e): snapshot(e) for e in errors}.values())
+    actual = [snapshot(e) for e in errors]
 
     if request.config.getoption("--update-snapshots"):
         if case.get(ERRORS_KEY) != actual:

@@ -24,14 +24,12 @@ import argparse
 import json
 from enum import StrEnum
 from pathlib import Path
-from typing import Annotated, Any, List, Literal, Optional, Union, get_args
+from typing import Any, List, Literal, Optional, Union, get_args
 
 from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
-    GetCoreSchemaHandler,
-    GetJsonSchemaHandler,
     RootModel,
 )
 from pydantic.json_schema import GenerateJsonSchema, JsonSchemaValue
@@ -529,30 +527,6 @@ class SystemInstructions(RootModel[List[SystemInstructionPart]]):
 # --------------------------------------------------------------------------
 
 
-JSON_SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema"
-
-
-class JsonSchemaDocument:
-    """Metadata for Pydantic: exported JSON Schema references the draft 2020-12 meta-schema; core validation stays permissive."""
-
-    @classmethod
-    def __get_pydantic_core_schema__(
-        cls, source_type: Any, handler: GetCoreSchemaHandler
-    ):
-        return core_schema.any_schema()
-
-    @classmethod
-    def __get_pydantic_json_schema__(
-        cls, core_schema_obj, handler: GetJsonSchemaHandler
-    ):
-        # Single-branch anyOf avoids a top-level $ref so Pydantic does not resolve the external meta-schema URL as #/defs.
-        return {"anyOf": [{"$ref": JSON_SCHEMA_DIALECT}]}
-
-
-# Runtime values are plain dicts (JSON object); type checkers see dict[str, Any]. JsonSchemaDocument only customizes JSON Schema export.
-JsonSchemaDocumentDict = Annotated[dict[str, Any], JsonSchemaDocument]
-
-
 class FunctionToolDefinition(BaseModel):
     """
     Represents a tool definition in the form of a function.
@@ -564,11 +538,12 @@ class FunctionToolDefinition(BaseModel):
         default=None,
         description="The description of the tool.",
     )
-    parameters: Optional[JsonSchemaDocumentDict] = Field(
+    parameters: Optional[dict[str, Any]] = Field(
         default=None,
         description=(
-            "JSON Schema document describing the parameters accepted by the tool. "
-            "The value MUST conform to JSON Schema draft 2020-12."
+            "Schema describing the parameters accepted by the tool, as provided to the model. "
+            "Usually a JSON Schema document. "
+            "Semantic conventions for individual providers SHOULD document the format."
         ),
     )
 
@@ -631,9 +606,7 @@ class ToolDefinitions(RootModel[List[ToolDefinition]]):
     Represents the list of tool definitions available to the GenAI agent or model.
     """
 
-    # Must match the draft of the meta-schema referenced by JsonSchemaDocument: validators such as
-    # the Rust `jsonschema` crate (used by weaver) only resolve the meta-schema of the schema's own draft offline.
-    model_config = ConfigDict(json_schema_extra={"$schema": JSON_SCHEMA_DIALECT})
+    pass
 
 
 # --------------------------------------------------------------------------
@@ -821,11 +794,12 @@ def main() -> None:
 
     for filename, model in SCHEMAS.items():
         target = output_dir / filename
-        schema = model.model_json_schema(schema_generator=NonNullableOptionalJsonSchema)
-        if "$schema" in schema:
-            schema = {"$schema": schema.pop("$schema"), **schema}
         with target.open("w", encoding="utf-8", newline="\n") as f:
-            json.dump(schema, f, indent=4)
+            json.dump(
+                model.model_json_schema(schema_generator=NonNullableOptionalJsonSchema),
+                f,
+                indent=4,
+            )
             f.write("\n")
         try:
             print(f"wrote {target.relative_to(repo_root)}")
