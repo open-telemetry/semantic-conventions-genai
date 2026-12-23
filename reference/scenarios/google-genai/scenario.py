@@ -135,6 +135,7 @@ def _patch_automatic_function_calling(tool_definitions=None, emit_event=None):
         ) as gen_span:
             if tool_definitions:
                 gen_span.set_attribute("gen_ai.tool.definitions", tool_definitions)
+            request_contents = list(contents) if isinstance(contents, list) else contents
             response = original_generate(self, model=model, contents=contents, config=config)
             if response is not None:
                 if response.response_id:
@@ -153,7 +154,7 @@ def _patch_automatic_function_calling(tool_definitions=None, emit_event=None):
                     _record_inference_usage(usage, _usage_metric_attributes(model, response))
                 generation_contexts[id(response)] = (response, gen_span.get_span_context())
                 if emit_event is not None:
-                    emit_event(model, response, usage)
+                    emit_event(model, request_contents, response, usage)
             return response
 
     def instrumented_dispatch(response, function_map):
@@ -327,6 +328,70 @@ def _record_inference_usage(usage, metric_attributes):
     reasoning_tokens = usage.get("gen_ai.usage.reasoning.output_tokens")
     if reasoning_tokens is not None and reasoning_tokens > 0:
         _reasoning_output_tokens.add(reasoning_tokens, metric_attributes)
+
+
+def _serialize_part(part):
+    """Convert a Google GenAI Part (or string) to an OTel GenAI message part dict."""
+    if isinstance(part, str):
+        return {"type": "text", "content": part}
+    function_call = getattr(part, "function_call", None)
+    if function_call is not None:
+        item = {
+            "type": "tool_call",
+            "name": function_call.name,
+            "arguments": dict(function_call.args or {}),
+        }
+        if getattr(function_call, "id", None):
+            item["id"] = function_call.id
+        return item
+    function_response = getattr(part, "function_response", None)
+    if function_response is not None:
+        item = {
+            "type": "tool_call_response",
+            "response": function_response.response,
+        }
+        if getattr(function_response, "id", None):
+            item["id"] = function_response.id
+        return item
+    text = getattr(part, "text", None)
+    if text is not None:
+        return {"type": "text", "content": text}
+    return None
+
+
+def _serialize_contents(contents):
+    """Convert Google GenAI request contents into OTel `gen_ai.input.messages`."""
+    if contents is None:
+        return []
+    if isinstance(contents, str):
+        return [{"role": "user", "parts": [{"type": "text", "content": contents}]}]
+    items = contents if isinstance(contents, (list, tuple)) else [contents]
+    messages = []
+    for item in items:
+        if isinstance(item, str):
+            messages.append({"role": "user", "parts": [{"type": "text", "content": item}]})
+        elif hasattr(item, "parts"):
+            parts = [serialized for raw in (item.parts or []) if (serialized := _serialize_part(raw)) is not None]
+            messages.append({"role": getattr(item, "role", None) or "user", "parts": parts})
+        elif isinstance(item, dict):
+            raw_parts = item.get("parts") or []
+            parts = [serialized for raw in raw_parts if (serialized := _serialize_part(raw)) is not None]
+            messages.append({"role": item.get("role") or "user", "parts": parts})
+    return messages
+
+
+def _serialize_output_messages(response):
+    """Convert Google GenAI response candidates into OTel `gen_ai.output.messages`."""
+    candidate = response.candidates[0] if getattr(response, "candidates", None) else None
+    content = getattr(candidate, "content", None) if candidate is not None else None
+    if content is not None:
+        parts = [serialized for raw in (content.parts or []) if (serialized := _serialize_part(raw)) is not None]
+        if not parts and getattr(response, "text", None):
+            parts = [{"type": "text", "content": response.text}]
+        return [{"role": getattr(content, "role", None) or "model", "parts": parts}]
+    if getattr(response, "text", None):
+        return [{"role": "model", "parts": [{"type": "text", "content": response.text}]}]
+    return []
 
 
 def _emit_inference_event(request_model, input_messages, output_messages, response, usage):
@@ -682,24 +747,10 @@ def run_chat_tool_call(fail=False):
             },
         }
     ]
-    input_messages = [{"role": "user", "parts": [{"type": "text", "content": "What's the weather in Seattle?"}]}]
 
-    def _emit_generation_event(model, resp, usage):
-        tool_call = None
-        if resp.candidates and resp.candidates[0].content.parts:
-            part = resp.candidates[0].content.parts[0]
-            if hasattr(part, "function_call") and part.function_call:
-                tool_call = part.function_call
-        output_messages = [
-            {
-                "role": resp.candidates[0].content.role,
-                "parts": (
-                    [{"type": "tool_call", "name": tool_call.name, "arguments": dict(tool_call.args)}]
-                    if tool_call
-                    else [{"type": "text", "content": resp.text}]
-                ),
-            }
-        ]
+    def _emit_generation_event(model, contents, resp, usage):
+        input_messages = _serialize_contents(contents)
+        output_messages = _serialize_output_messages(resp)
         _emit_inference_event(model, input_messages, output_messages, resp, usage)
 
     with _patch_automatic_function_calling(tool_definitions=tool_definitions, emit_event=_emit_generation_event):
