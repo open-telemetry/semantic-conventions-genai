@@ -2390,6 +2390,86 @@ def run_fetch_response_with_tools_reference():
             _emit_fetch_response_span(client, created.id)
 
 
+def run_fetch_response_with_reasoning_reference():
+    """Fetch stored responses whose output carries a reasoning item.
+
+    A `summary` item (GPT-5 with `reasoning.summary`) and a `content` (raw) item
+    (gpt-oss behind a compatible endpoint) are created with `store=True` and
+    fetched back with `responses.retrieve`. The fetch span records the reasoning
+    parts of `gen_ai.output.messages` with the same `content_kind` as inference.
+    The shared mock server returns no reasoning items, so a local transport
+    answers both calls.
+    """
+    import httpx2
+    import openai
+
+    print("  [fetch_response_reasoning] fetch stored responses with a reasoning item (reference implementation)")
+    stored_responses = {}
+    reasoning_items = {
+        "gpt-5-mini": {
+            "id": "rs_011",
+            "type": "reasoning",
+            "summary": [{"type": "summary_text", "text": "Multiplied 17 by 24 in two steps."}],
+        },
+        "gpt-oss-20b": {
+            "id": "rs_012",
+            "type": "reasoning",
+            "summary": [],
+            "content": [{"type": "reasoning_text", "text": "17 * 24 = 17 * 20 + 17 * 4 = 340 + 68."}],
+        },
+    }
+    response_ids = {"gpt-5-mini": "resp-stored-reasoning-gpt5", "gpt-oss-20b": "resp-stored-reasoning-gpt-oss"}
+
+    def respond(request):
+        if request.method == "POST" and request.url.path == "/v1/responses":
+            body = json.loads(request.content)
+            response = {
+                "id": response_ids[body["model"]],
+                "object": "response",
+                "created_at": 1700000000,
+                "status": "completed",
+                "model": body["model"],
+                "output": [
+                    reasoning_items[body["model"]],
+                    {
+                        "id": "msg_011",
+                        "type": "message",
+                        "role": "assistant",
+                        "status": "completed",
+                        "content": [{"type": "output_text", "text": "17 * 24 = 408.", "annotations": []}],
+                    },
+                ],
+                "usage": {
+                    "input_tokens": 14,
+                    "output_tokens": 40,
+                    "total_tokens": 54,
+                    "input_tokens_details": {"cached_tokens": 0},
+                    "output_tokens_details": {"reasoning_tokens": 31},
+                },
+            }
+            if body["store"]:
+                stored_responses[response["id"]] = response
+            return httpx2.Response(200, json=response)
+        if request.method == "GET" and request.url.path.startswith("/v1/responses/"):
+            return httpx2.Response(200, json=stored_responses[request.url.path.rsplit("/", 1)[1]])
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    with openai.OpenAI(
+        base_url=MOCK_BASE_URL,
+        api_key="mock-key",
+        max_retries=0,
+        http_client=httpx2.Client(transport=httpx2.MockTransport(respond)),
+    ) as client:
+        for request_model, reasoning in (
+            ("gpt-5-mini", {"effort": "medium", "summary": "auto"}),
+            ("gpt-oss-20b", {"effort": "medium"}),
+        ):
+            created = client.responses.create(
+                model=request_model, input="What is 17 * 24?", reasoning=reasoning, store=True
+            )
+            _emit_fetch_response_span(client, created.id)
+
+
 def run_fetch_response_error_reference():
     """Exercise a fetch exception raised by the SDK for a missing response."""
     import httpx2
@@ -2697,6 +2777,7 @@ def main(*, caller_close=False):
     run_fetch_response_reference(client)
     run_background_inference_reference(client)
     run_fetch_response_with_tools_reference()
+    run_fetch_response_with_reasoning_reference()
     run_fetch_response_error_reference()
     run_embeddings_reference(client)
     run_embeddings_error_reference()
