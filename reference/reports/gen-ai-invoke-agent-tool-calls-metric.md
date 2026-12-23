@@ -1,6 +1,6 @@
 # Invoke Agent Tool Calls Metric
 
-> **[Semantic Convention](../../docs/gen-ai/gen-ai-metrics.md#metric-gen_aiinvoke_agenttool_calls)**
+> **[Semantic Convention](../../docs/gen-ai/registry/metrics/gen_ai.invoke_agent.tool_calls.md)**
 
 ## Required
 
@@ -12,7 +12,6 @@
 
 | Attribute | Supporting Libraries |
 | --- | --- |
-| gen_ai.agent.name | [adk_a2a], [google-adk] |
+| gen_ai.agent.name | [google-adk] |
 
-[adk_a2a]: ../scenarios/adk_a2a/scenario.py
 [google-adk]: ../scenarios/google-adk/scenario.py

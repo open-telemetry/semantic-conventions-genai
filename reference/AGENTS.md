@@ -88,7 +88,8 @@ inference-operation-details event — ask:
 ## Step 2 — Implement in a reference scenario
 
 Follow the [scenario scope](CONTRIBUTING.md#scenario-scope) guidance when deciding
-which cases to cover.
+which cases to cover. Use the [reference telemetry rules](CONTRIBUTING.md#reference-telemetry)
+when instrumenting library calls.
 
 The reference scenario is the test. Put cases and expected telemetry in
 `conformance.yaml`. If it cannot express a needed check, assert against the
