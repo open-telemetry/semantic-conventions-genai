@@ -124,7 +124,7 @@ class ReferenceJsonRpcDispatcher(JsonRpcDispatcher):
             span_attrs["a2a.message.id"] = message["messageId"]
         if message.get("referenceTaskIds"):
             span_attrs["gen_ai.request.reference_task_ids"] = message["referenceTaskIds"]
-        if task_id := message.get("taskId") or params.get("id"):
+        if task_id := message.get("taskId") or params.get("taskId") or params.get("id"):
             span_attrs["gen_ai.task.id"] = task_id
         if request.client:
             span_attrs["client.address"] = request.client.host
