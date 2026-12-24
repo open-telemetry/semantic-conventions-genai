@@ -21,13 +21,10 @@
                     "type": "string"
                 },
                 "parameters": {
-                    "anyOf": [
-                        {
-                            "$ref": "http://json-schema.org/draft-07/schema#"
-                        }
-                    ],
-                    "description": "JSON Schema document describing the parameters accepted by the tool. The value MUST conform to JSON Schema draft-07.",
-                    "title": "Parameters"
+                    "additionalProperties": true,
+                    "description": "Schema describing the parameters accepted by the tool, as provided to the model. Usually a JSON Schema document. Semantic conventions for individual providers SHOULD document the format.",
+                    "title": "Parameters",
+                    "type": "object"
                 }
             },
             "required": [

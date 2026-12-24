@@ -24,14 +24,12 @@ import argparse
 import json
 from enum import StrEnum
 from pathlib import Path
-from typing import Annotated, Any, List, Literal, Optional, Union, get_args
+from typing import Any, List, Literal, Optional, Union, get_args
 
 from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
-    GetCoreSchemaHandler,
-    GetJsonSchemaHandler,
     RootModel,
 )
 from pydantic.json_schema import GenerateJsonSchema, JsonSchemaValue
@@ -529,27 +527,6 @@ class SystemInstructions(RootModel[List[SystemInstructionPart]]):
 # --------------------------------------------------------------------------
 
 
-class JsonSchemaDraft7:
-    """Metadata for Pydantic: exported JSON Schema references draft-07; core validation stays permissive."""
-
-    @classmethod
-    def __get_pydantic_core_schema__(
-        cls, source_type: Any, handler: GetCoreSchemaHandler
-    ):
-        return core_schema.any_schema()
-
-    @classmethod
-    def __get_pydantic_json_schema__(
-        cls, core_schema_obj, handler: GetJsonSchemaHandler
-    ):
-        # Single-branch anyOf avoids a top-level $ref so Pydantic does not resolve the external meta-schema URL as #/defs.
-        return {"anyOf": [{"$ref": "http://json-schema.org/draft-07/schema#"}]}
-
-
-# Runtime values are plain dicts (JSON object); type checkers see dict[str, Any]. JsonSchemaDraft7 only customizes JSON Schema export.
-JsonSchemaDraft7Dict = Annotated[dict[str, Any], JsonSchemaDraft7]
-
-
 class FunctionToolDefinition(BaseModel):
     """
     Represents a tool definition in the form of a function.
@@ -561,11 +538,12 @@ class FunctionToolDefinition(BaseModel):
         default=None,
         description="The description of the tool.",
     )
-    parameters: Optional[JsonSchemaDraft7Dict] = Field(
+    parameters: Optional[dict[str, Any]] = Field(
         default=None,
         description=(
-            "JSON Schema document describing the parameters accepted by the tool. "
-            "The value MUST conform to JSON Schema draft-07."
+            "Schema describing the parameters accepted by the tool, as provided to the model. "
+            "Usually a JSON Schema document. "
+            "Semantic conventions for individual providers SHOULD document the format."
         ),
     )
 
