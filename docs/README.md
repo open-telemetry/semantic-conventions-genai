@@ -20,6 +20,9 @@ references live in per-namespace registries: [GenAI](/docs/gen-ai/registry/READM
 [MCP](/docs/mcp/registry/README.md), [A2A](/docs/a2a/registry/README.md),
 [OpenAI](/docs/openai/registry/README.md), [AWS](/docs/aws/registry/README.md).
 
+Upgrading from semantic-conventions v1.41.0 or earlier? See the
+[migration guide](/docs/gen-ai/non-normative/migration.md).
+
 <details>
 <summary>Table of contents</summary>
 
