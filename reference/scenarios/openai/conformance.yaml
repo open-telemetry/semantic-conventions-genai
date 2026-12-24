@@ -103,6 +103,45 @@ scenarios:
           type: gen_ai.client.inference
       - match:
           attributes:
+            gen_ai.operation.name: chat
+            gen_ai.response.id: resp-reasoning-gpt5
+          type: gen_ai.client.inference
+        expect:
+          count: 1
+          attributes:
+            gen_ai.request.model: gpt-5-mini
+            gen_ai.request.reasoning.level: medium
+            openai.request.reasoning.summary: auto
+            gen_ai.output.messages:
+              - role: assistant
+                parts:
+                  - type: reasoning
+                    content: Multiplied 17 by 24 in two steps.
+                    content_kind: summary
+                  - type: text
+                    content: 17 * 24 = 408.
+      - match:
+          attributes:
+            gen_ai.operation.name: chat
+            gen_ai.response.id: resp-reasoning-gpt-oss
+          type: gen_ai.client.inference
+        expect:
+          count: 1
+          attributes:
+            gen_ai.request.model: gpt-oss-20b
+            gen_ai.request.reasoning.level: medium
+            openai.request.reasoning.summary:
+              present: false
+            gen_ai.output.messages:
+              - role: assistant
+                parts:
+                  - type: reasoning
+                    content: 17 * 24 = 17 * 20 + 17 * 4 = 340 + 68.
+                    content_kind: raw
+                  - type: text
+                    content: 17 * 24 = 408.
+      - match:
+          attributes:
             gen_ai.operation.name: generate_content
           type: gen_ai.client.inference
       - match:
@@ -147,6 +186,42 @@ scenarios:
             gen_ai.usage.cache_read.input_tokens: 5
             gen_ai.usage.cache_write.input_tokens: 8
             gen_ai.usage.reasoning.output_tokens: 3
+      - match:
+          attributes:
+            gen_ai.operation.name: fetch_response
+            gen_ai.response.id: resp-stored-reasoning-gpt5
+          kind: client
+          type: gen_ai.fetch_response.client
+        expect:
+          count: 1
+          attributes:
+            gen_ai.response.status: completed
+            gen_ai.output.messages:
+              - role: assistant
+                parts:
+                  - type: reasoning
+                    content: Multiplied 17 by 24 in two steps.
+                    content_kind: summary
+                  - type: text
+                    content: 17 * 24 = 408.
+      - match:
+          attributes:
+            gen_ai.operation.name: fetch_response
+            gen_ai.response.id: resp-stored-reasoning-gpt-oss
+          kind: client
+          type: gen_ai.fetch_response.client
+        expect:
+          count: 1
+          attributes:
+            gen_ai.response.status: completed
+            gen_ai.output.messages:
+              - role: assistant
+                parts:
+                  - type: reasoning
+                    content: 17 * 24 = 17 * 20 + 17 * 4 = 340 + 68.
+                    content_kind: raw
+                  - type: text
+                    content: 17 * 24 = 408.
   caller_close:
     run: uv run --frozen --python 3.12 --project . python -c 'import scenario; scenario.main(caller_close=True)'
     expected_violations:

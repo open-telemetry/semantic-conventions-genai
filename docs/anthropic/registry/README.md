@@ -4,6 +4,7 @@
 # Anthropic registry
 
 - [Spans](#spans)
+- [Attributes](#attributes)
 
 ## Spans
 
@@ -12,3 +13,14 @@
 | Refinement | Base span | Stability |
 | --- | --- | --- |
 | [Anthropic client inference](/docs/anthropic/registry/spans/refinement.anthropic.gen_ai.client.inference.md) | [`gen_ai.client.inference`](/docs/gen-ai/registry/spans/gen_ai.client.inference.md) | ![Development](https://img.shields.io/badge/-development-blue) |
+
+## Attributes
+
+Attributes defined in the `anthropic` namespace. Application developers are encouraged to reuse existing attributes; see these [naming recommendations](https://opentelemetry.io/docs/specs/semconv/general/naming/#recommendations-for-application-developers) regarding attribute selection and naming for custom use cases.
+
+| Key | Stability | Value Type | Description | Example Values |
+| --- | --- | --- | --- | --- |
+| <a id="anthropic-request-thinking-display" href="#anthropic-request-thinking-display">`anthropic.request.thinking.display`</a> | ![Development](https://img.shields.io/badge/-development-blue) | string | Controls whether thinking blocks in the response carry reasoning text. [1] | `summarized`; `omitted` |
+
+
+**[1] `anthropic.request.thinking.display`:** The value SHOULD be the exact string value sent in the [`thinking.display`](https://platform.claude.com/docs/en/build-with-claude/thinking#show-a-summary-of-the-thinking) request parameter.
