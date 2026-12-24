@@ -12,6 +12,7 @@
 
 | Refinement | Base span | Stability |
 | --- | --- | --- |
+| [AWS Bedrock client embeddings](/docs/aws/registry/spans/refinement.aws.bedrock.gen_ai.client.embeddings.md) | [`gen_ai.client.embeddings`](/docs/gen-ai/registry/spans/gen_ai.client.embeddings.md) | ![Development](https://img.shields.io/badge/-development-blue) |
 | [AWS Bedrock client inference](/docs/aws/registry/spans/refinement.aws.bedrock.gen_ai.client.inference.md) | [`gen_ai.client.inference`](/docs/gen-ai/registry/spans/gen_ai.client.inference.md) | ![Development](https://img.shields.io/badge/-development-blue) |
 
 ## Attributes
