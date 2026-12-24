@@ -14,11 +14,6 @@ scenarios:
     expected_violations:
       - id: genai_expected_attribute_missing
         context:
-          missing_attribute: gen_ai.response.model
-          operation: embeddings
-        reason: The Titan embeddings response body does not include a model.
-      - id: genai_expected_attribute_missing
-        context:
           missing_attribute: gen_ai.response.id
           operation: chat
         reason: The Bedrock Converse response does not include a response id.
@@ -46,7 +41,22 @@ scenarios:
       - match:
           attributes:
             gen_ai.operation.name: embeddings
+            gen_ai.provider.name: aws.bedrock
+          kind: client
           type: gen_ai.client.embeddings
+        expect:
+          count: 1
+          attributes:
+            gen_ai.response.model:
+              present: false
+            gen_ai.request.model:
+              present: true
+            gen_ai.request.encoding_formats:
+              present: true
+            gen_ai.usage.input_tokens:
+              present: true
+            gen_ai.embeddings.dimension.count:
+              present: true
     metrics:
       - gen_ai.client.embeddings.duration
       - gen_ai.client.embeddings.operation.input_tokens
