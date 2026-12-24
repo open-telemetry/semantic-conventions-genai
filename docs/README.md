@@ -364,12 +364,18 @@ sum(gen_ai.usage.input_tokens)
 > A `fetch_response` span can report the same usage as another fetch of that
 > response or as the original inference span.
 
-For example, in one trace a coordinator makes two `chat` calls (70/15 and
-80/20 input/output tokens) and a specialist makes one (50/15). Sum all three
-calls for a total of 200 input and 50 output tokens. Use the
-[`gen_ai.invoke_agent.internal` spans](/docs/gen-ai/registry/spans/gen_ai.invoke_agent.internal.md)
-for the per-agent breakdown (150/35 for the coordinator and 50/15 for the
-specialist). Adding those counts to the trace total would double it to 400/100.
+For example, in a trace where a coordinator delegates to a specialist:
+
+```text
+invoke_agent coordinator      (150 input tokens, own calls only)
+├── chat                      (70 input tokens)
+├── invoke_agent specialist   (50 input tokens)
+│   └── chat                  (50 input tokens)
+└── chat                      (80 input tokens)
+```
+
+Sum `chat` spans for the trace total (200), or use `invoke_agent` spans for a
+per-agent breakdown (150 and 50). Summing all spans double-counts them (400).
 
 ## Inference token metrics
 
