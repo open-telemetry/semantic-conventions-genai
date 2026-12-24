@@ -936,6 +936,15 @@ spans:
       - ref_group: attributes.gen_ai.invoke_agent.common
       - ref_group: attributes.gen_ai.invoked_agent
       - ref_group: attributes.gen_ai.usage
+      - ref: gen_ai.usage.reasoning.output_tokens
+        brief: >
+          The sum of `gen_ai.usage.reasoning.output_tokens` (e.g. chain-of-thought, extended thinking)
+          across the inference calls the invocation itself issued, excluding sub-agents.
+        requirement_level:
+          recommended: When available and non-zero.
+        note: >
+          The value SHOULD be included in `gen_ai.usage.output_tokens`
+          and SHOULD cover the same inference calls as that attribute.
       - ref_group: attributes.gen_ai.content
       - ref_group: attributes.gen_ai.error
       - ref: gen_ai.tool.definitions
