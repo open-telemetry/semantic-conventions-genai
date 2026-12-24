@@ -1,6 +1,6 @@
 # MCP Server Operation Duration Metric
 
-> **[Semantic Convention](../../docs/gen-ai/mcp.md#metric-mcpserveroperationduration)**
+> **[Semantic Convention](../../docs/mcp/registry/metrics/mcp.server.operation.duration.md)**
 
 ## Required
 
@@ -14,7 +14,7 @@
 | --- | --- |
 | gen_ai.prompt.name | [mcp] |
 | gen_ai.tool.name | [mcp] |
-| rpc.response.status_code | [mcp] |
+| rpc.status_code | [mcp] |
 
 ## Recommended
 

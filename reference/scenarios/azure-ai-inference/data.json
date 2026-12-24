@@ -13,9 +13,11 @@
       "server.port"
     ],
     "gen_ai.client.inference": [
+      "azure.resource_provider.namespace",
       "gen_ai.operation.name",
       "gen_ai.provider.name",
       "gen_ai.request.model",
+      "gen_ai.request.stream",
       "gen_ai.response.finish_reasons",
       "gen_ai.response.id",
       "gen_ai.response.model",
@@ -54,6 +56,22 @@
     ],
     "gen_ai.client.embeddings.operation.input_tokens": [
       "gen_ai.embeddings.input_type",
+      "gen_ai.operation.name",
+      "gen_ai.provider.name",
+      "gen_ai.request.model",
+      "gen_ai.response.model",
+      "server.address",
+      "server.port"
+    ],
+    "gen_ai.client.inference.operation.input_tokens": [
+      "gen_ai.operation.name",
+      "gen_ai.provider.name",
+      "gen_ai.request.model",
+      "gen_ai.response.model",
+      "server.address",
+      "server.port"
+    ],
+    "gen_ai.client.inference.operation.output_tokens": [
       "gen_ai.operation.name",
       "gen_ai.provider.name",
       "gen_ai.request.model",

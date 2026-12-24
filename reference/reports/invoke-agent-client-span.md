@@ -1,13 +1,12 @@
 # Invoke Agent Client Span
 
-> **[Semantic Convention](../../docs/gen-ai/client-invoke-agent.md#span-gen_aiclientinvoke_agent)**
+> **[Semantic Convention](../../docs/gen-ai/registry/spans/gen_ai.client.invoke_agent.md)**
 
 ## Required
 
 | Attribute | Supporting Libraries |
 | --- | --- |
 | gen_ai.operation.name | [aws-bedrock-agent], [azure-ai-foundry], [google-genai], [openai-assistants] |
-| gen_ai.provider.name | [aws-bedrock-agent], [azure-ai-foundry], [google-genai], [openai-assistants] |
 
 ## Conditionally Required
 
@@ -20,6 +19,7 @@
 | gen_ai.conversation.id | [aws-bedrock-agent], [openai-assistants] |
 | gen_ai.data_source.id | (none) |
 | gen_ai.output.type | [azure-ai-foundry] |
+| gen_ai.provider.name | [aws-bedrock-agent], [azure-ai-foundry], [google-genai], [openai-assistants] |
 | gen_ai.request.choice.count | (none) |
 | gen_ai.request.seed | (none) |
 | gen_ai.request.stream | [google-genai], [openai-assistants] |

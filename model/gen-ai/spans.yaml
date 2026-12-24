@@ -168,6 +168,9 @@ attribute_groups:
       - ref: gen_ai.request.reasoning.level
         requirement_level:
           recommended: When applicable.
+      - ref: gen_ai.request.service_tier
+        requirement_level:
+          conditionally_required: If and only if provided in the request.
       - ref: gen_ai.request.previous_response.id
         requirement_level:
           recommended: When available and if the request references a previous response.
@@ -179,9 +182,15 @@ attribute_groups:
         requirement_level: recommended
       - ref: gen_ai.response.finish_reasons
         requirement_level: recommended
+      - ref: gen_ai.response.service_tier
+        requirement_level:
+          conditionally_required: If and only if returned by the provider.
       - ref: gen_ai.response.time_to_first_chunk
         requirement_level:
           recommended: If the request was a streaming request.
+      - ref: gen_ai.response.cached
+        requirement_level:
+          recommended: When the response was served from a response cache.
       - ref: gen_ai.usage.reasoning.output_tokens
         brief: >
           The number of output tokens used for reasoning (e.g. chain-of-thought, extended thinking),
@@ -192,44 +201,65 @@ attribute_groups:
           The value SHOULD be included in `gen_ai.usage.output_tokens`.
       - ref: gen_ai.prompt.name
         requirement_level:
-          conditionally_required: when a named prompt template is used
+          conditionally_required: When a named prompt template is used.
       - ref: gen_ai.prompt.version
         requirement_level:
-          conditionally_required: when `gen_ai.prompt.name` is set and a version is available
+          conditionally_required: When `gen_ai.prompt.name` is set and a version is available.
       - ref: gen_ai.prompt.variables
+        requirement_level: opt_in
+      - ref: gen_ai.prompt.variables_ref
         requirement_level: opt_in
       - ref: gen_ai.conversation.id
         requirement_level:
           conditionally_required: If and only if the instrumented library has one readily available, or the user application provides one through OpenTelemetry context or library-specific mechanisms.
       - ref: gen_ai.conversation.compacted
         requirement_level:
-          recommended: when available
+          recommended: When available.
 
 spans:
   - type: gen_ai.client.inference
-    requirement_level: recommended
     kind: client
     name:
+      templates:
+        - "{gen_ai.operation.name} {gen_ai.request.model}"
+        - "{gen_ai.operation.name}"
       note: |
-        **Span name** SHOULD be `{gen_ai.operation.name} {gen_ai.request.model}`.
-        Semantic conventions for individual GenAI systems and frameworks MAY specify different span name format
-        and MUST follow the overall [guidelines for span names](https://github.com/open-telemetry/opentelemetry-specification/blob/v1.56.0/specification/trace/api.md#span).
+        Semantic conventions for individual GenAI systems and frameworks MAY specify different span name format.
     brief: >
       This span represents a logical client call to Generative AI model or
       service that generates a response or requests a tool call based on the input prompt.
     note: |
-      **Span kind** SHOULD be `CLIENT` and MAY be set to `INTERNAL` on spans representing
-      call to models running in the same process. It's RECOMMENDED to use `CLIENT` kind
-      when the GenAI system being instrumented usually runs in a different process than its
-      client or when the GenAI call happens over instrumented protocol such as HTTP.
+      The span SHOULD cover the logical operation as observed by the caller, including
+      automatic retries, until the response is fully received or the operation fails
+      or is cancelled.
 
-      One client request may involve multiple server-side inference operations.
-      The model provider or server, when instrumented, may record those operations
-      as nested inference spans.
+      For streaming responses, the span ends when the stream completes, fails, or is
+      closed by the caller. Instrumentation SHOULD set the `gen_ai.usage.*` attributes
+      from the token usage the provider reported before then, including usage reported
+      after the last output chunk. If the stream ends early, these counts can be lower
+      than the tokens actually used.
+
+      For background generations, instrumentations SHOULD NOT record this span for the call
+      that only starts the generation, and SHOULD, when possible, record it for the full
+      start-and-poll loop. See [Background inference](/docs/gen-ai/client-inference.md#background-inference) for details.
+
+      One client call may involve multiple inference operations. The model provider,
+      when instrumented, may record them as nested client inference spans or other
+      spans describing its internal processing.
+
+      When a client-side, framework, or remote gateway cache serves the entire
+      response without invoking the model, instrumentations that emit this span
+      SHOULD set `gen_ai.response.cached` to `true` and omit `gen_ai.usage.*` token
+      attributes. For client-side or framework caches, instrumentations MAY skip
+      emitting the span instead when they can reliably avoid starting it on cache
+      hits.
 
       Telemetry consumers should group inference spans by [`service.name`](https://opentelemetry.io/docs/specs/semconv/registry/entities/service/)
       when counting operations or tokens.
     stability: development
+    annotations:
+      markdown:
+        operation: gen_ai.client.inference
     attributes:
       - ref_group: attributes.gen_ai.common
       - ref_group: attributes.gen_ai.address_and_port
@@ -251,13 +281,13 @@ spans:
         sampling_relevant: true
 
   - type: gen_ai.realtime_inference.client
-    requirement_level: recommended
     kind: client
     name:
+      templates:
+        - "{gen_ai.operation.name} {gen_ai.request.model}"
+        - "{gen_ai.operation.name}"
       note: |
-        **Span name** SHOULD be `{gen_ai.operation.name} {gen_ai.request.model}`.
-        Semantic conventions for individual GenAI systems and frameworks MAY specify different span name format
-        and MUST follow the overall [guidelines for span names](https://github.com/open-telemetry/opentelemetry-specification/blob/v1.56.0/specification/trace/api.md#span).
+        Semantic conventions for individual GenAI systems and frameworks MAY specify different span name format.
     brief: >
       This span represents one server-side model generation within a realtime, bidirectional
       streaming session (such as OpenAI Realtime or Gemini Live).
@@ -287,6 +317,9 @@ spans:
 
       The `gen_ai.operation.name` SHOULD be `realtime_inference`.
     stability: development
+    annotations:
+      markdown:
+        operation: gen_ai.client.realtime_inference
     attributes:
       - ref_group: attributes.gen_ai.common
       - ref_group: attributes.gen_ai.address_and_port
@@ -294,8 +327,7 @@ spans:
       - ref_group: attributes.gen_ai.usage.breakdown
       - ref_group: attributes.gen_ai.error
       - ref_group: attributes.gen_ai.realtime_session
-      - ref: gen_ai.system_instructions
-        requirement_level: opt_in
+      - ref_group: attributes.gen_ai.content
       - ref: gen_ai.input.messages
         requirement_level: opt_in
         note: >
@@ -320,11 +352,27 @@ spans:
           For providers with session-level tools and per-generation overrides, record
           the generation's tools if set, otherwise the session's tools.
 
-          Since this attribute could be large, it's NOT RECOMMENDED to populate
-          non-required properties by default. Instrumentations MAY provide a way
-          to enable populating optional properties.
+          Instrumentations SHOULD populate fields when values are available,
+          unless the field description says otherwise.
+
+          See [Recording content on attributes](/docs/README.md#recording-content-on-attributes)
+          section for more details.
       - ref: gen_ai.request.max_tokens
         requirement_level: recommended
+      - ref: gen_ai.request.temperature
+        requirement_level: recommended
+      - ref: gen_ai.request.top_p
+        requirement_level: recommended
+      - ref: gen_ai.request.top_k
+        requirement_level:
+          conditionally_required: If applicable.
+      - ref: gen_ai.request.frequency_penalty
+        requirement_level: recommended
+      - ref: gen_ai.request.presence_penalty
+        requirement_level: recommended
+      - ref: gen_ai.request.seed
+        requirement_level:
+          conditionally_required: If applicable and if the request includes a seed.
       - ref: gen_ai.request.reasoning.level
         requirement_level:
           recommended: When applicable.
@@ -358,12 +406,12 @@ spans:
         sampling_relevant: true
 
   - type: gen_ai.user_speech.internal
-    requirement_level: opt_in
     kind: internal
     name:
+      templates:
+        - "{gen_ai.operation.name}"
       note: |
-        **Span name** SHOULD be `{gen_ai.operation.name}`.
-        Semantic conventions for individual GenAI systems and frameworks MAY specify a different span name format.
+        Semantic conventions for individual GenAI systems and frameworks MAY specify different span name format.
     brief: >
       This span represents the capture of a user speech utterance.
     note: |
@@ -382,6 +430,11 @@ spans:
 
       The `gen_ai.operation.name` SHOULD be `user_speech`.
     stability: development
+    annotations:
+      advisory:
+        opt_in: true
+      markdown:
+        operation: gen_ai.client.realtime_inference
     attributes:
       - ref_group: attributes.gen_ai.error
       - ref_group: attributes.gen_ai.realtime_session
@@ -394,15 +447,29 @@ spans:
         sampling_relevant: true
 
   - type: gen_ai.client.embeddings
-    requirement_level: recommended
     kind: client
     name:
-      note: >
-        **Span name** SHOULD be `{gen_ai.operation.name} {gen_ai.request.model}`.
+      templates:
+        - "{gen_ai.operation.name} {gen_ai.request.model}"
+        - "{gen_ai.operation.name}"
     brief: >
       Describes a GenAI embeddings operation - a client call to a model or service
       that returns embeddings for one or more inputs.
+    note: |
+      The span SHOULD cover the logical operation as observed by the caller, including
+      automatic retries, until the response is fully received or the operation fails
+      or is cancelled.
+
+      When a client-side, framework, or remote gateway cache serves the entire
+      response without invoking the model, instrumentations that emit this span
+      SHOULD set `gen_ai.response.cached` to `true` and omit `gen_ai.usage.*` token
+      attributes. For client-side or framework caches, instrumentations MAY skip
+      emitting the span instead when they can reliably avoid starting it on cache
+      hits.
     stability: development
+    annotations:
+      markdown:
+        operation: gen_ai.client.embeddings
     attributes:
       - ref_group: attributes.gen_ai.embeddings
       - ref_group: attributes.gen_ai.address_and_port
@@ -419,6 +486,9 @@ spans:
         sampling_relevant: true
       - ref: gen_ai.request.encoding_formats
         requirement_level: recommended
+      - ref: gen_ai.response.cached
+        requirement_level:
+          recommended: When the response was served from a response cache.
       - ref: gen_ai.usage.input_tokens
         requirement_level: recommended
         note: |
@@ -427,11 +497,13 @@ spans:
 
           When the provider reports both billed and model-consumed token counts,
           instrumentations SHOULD report the billed count.
+
+          The same tokens can be reported on multiple types of spans. See
+          [how to aggregate token usage](/docs/README.md#how-to-aggregate-token-usage).
       - ref: gen_ai.embeddings.dimension.count
         requirement_level: recommended
 
   - type: gen_ai.retrieval.client
-    requirement_level: recommended
     kind: client
     name:
       note: |
@@ -443,6 +515,9 @@ spans:
     note: |
       The `gen_ai.operation.name` SHOULD be `retrieval`.
     stability: development
+    annotations:
+      markdown:
+        operation: gen_ai.retrieval
     # Hosted retrieval and search APIs are not GenAI-specific, see
     # https://github.com/open-telemetry/semantic-conventions-genai/issues/637 and
     # https://github.com/open-telemetry/semantic-conventions/issues/1869
@@ -470,15 +545,21 @@ spans:
           conditionally_required: When applicable.
 
   - type: gen_ai.retrieval
-    requirement_level: recommended
     kind: internal
     name:
-      note: |
-        **Span name** SHOULD be `{gen_ai.operation.name}`.
+      templates:
+        - "{gen_ai.operation.name}"
     brief: >
       Describes a retrieval operation - an execution of a framework retrieval pipeline
       that returns documents relevant to a query.
+    note: |
+      The span SHOULD cover the logical operation as observed by the caller, including
+      automatic retries, until the response is fully received or the operation fails
+      or is cancelled.
     stability: development
+    annotations:
+      markdown:
+        operation: gen_ai.retrieval
     entity_associations:
       - "gen_ai.main_agent"
     attributes:
@@ -488,25 +569,40 @@ spans:
         sampling_relevant: true
       - ref: gen_ai.retrieval.query.text
         requirement_level: opt_in
+      - ref: gen_ai.retrieval.query.text_ref
+        requirement_level: opt_in
       - ref: gen_ai.retrieval.top_k
         requirement_level: recommended
       - ref: gen_ai.retrieval.documents
+        requirement_level: opt_in
+      - ref: gen_ai.retrieval.documents_ref
         requirement_level: opt_in
 
   - type: gen_ai.fetch_response.client
     kind: client
     name:
+      templates:
+        - "{gen_ai.operation.name}"
       note: |
-        **Span name** SHOULD be `{gen_ai.operation.name}`. The response identifier is high
-        cardinality, so it is not included in the span name. Semantic conventions for individual
-        GenAI providers MAY specify a different span name format.
+        Semantic conventions for individual GenAI providers MAY specify a different span name format.
     brief: >
       Describes a request to a Generative AI provider that fetches a
       previously generated model response by its identifier.
     note: |
+      The span SHOULD cover the logical operation as observed by the caller, including
+      automatic retries, until the response is fully received or the operation fails
+      or is cancelled.
+
       The `gen_ai.operation.name` SHOULD be `fetch_response`.
 
+      The fetch consumes no tokens. Token usage carried on the fetched response describes the
+      generation identified by `gen_ai.response.id`. Instrumentations SHOULD NOT report
+      token usage metrics for this operation.
+
     stability: development
+    annotations:
+      markdown:
+        operation: gen_ai.client.fetch_response
     attributes:
       - ref_group: attributes.gen_ai.address_and_port
       - ref_group: attributes.gen_ai.error
@@ -548,6 +644,12 @@ spans:
       - ref: gen_ai.tool.definitions
         requirement_level: opt_in
         brief: The list of tool definitions supplied to the model request that generated the fetched response.
+      - ref: gen_ai.system_instructions_ref
+        requirement_level: opt_in
+      - ref: gen_ai.output.messages_ref
+        requirement_level: opt_in
+      - ref: gen_ai.tool.definitions_ref
+        requirement_level: opt_in
       - ref: gen_ai.response.model
         requirement_level: recommended
       - ref: gen_ai.response.status
@@ -560,20 +662,38 @@ spans:
       - ref: gen_ai.response.finish_reasons
         requirement_level: recommended
         note: >
-          Conveys the outcome of the original generation as recorded on the fetched response,
-          derived from its status: a completed generation maps to its stop reason, an incomplete
-          one to why it was cut short (for example `length` or `content_filter`), and a failed or
-          cancelled generation to `error`.
+          When the fetched response has a final status, the finish reason describes the
+          original generation. A completed generation maps to its stop reason, an incomplete
+          one to why it was cut short (for example `length` or `content_filter`), a failed
+          generation to `error`, and a cancelled generation to `interrupted`.
+          If a fetched stream ends before a final status arrives, report `interrupted`
+          for a caller close without an error and `error` for an unexpected ending.
+      - ref: gen_ai.usage.input_tokens
+        requirement_level: recommended
+      - ref: gen_ai.usage.output_tokens
+        requirement_level: recommended
+      - ref: gen_ai.usage.cache_read.input_tokens
+        requirement_level:
+          recommended: When available and non-zero.
+      - ref: gen_ai.usage.cache_write.input_tokens
+        requirement_level:
+          recommended: When available and non-zero.
+      - ref: gen_ai.usage.reasoning.output_tokens
+        requirement_level:
+          recommended: When available and non-zero.
 
   - type: gen_ai.memory.client
-    requirement_level: recommended
     kind: client
     name:
-      note: |
-        **Span name** SHOULD be `{gen_ai.operation.name}`.
+      templates:
+        - "{gen_ai.operation.name}"
     brief: >
       Describes a memory operation, including memory store lifecycle operations and memory record operations.
     note: |
+      The span SHOULD cover the logical operation as observed by the caller, including
+      automatic retries, until the response is fully received or the operation fails
+      or is cancelled.
+
       The `gen_ai.operation.name` SHOULD be one of `create_memory_store`, `search_memory`, `create_memory`,
       `update_memory`, `upsert_memory`, `delete_memory`, or `delete_memory_store`.
 
@@ -586,14 +706,12 @@ spans:
       Use `upsert_memory` when the caller invokes a public API that may create, update, or consolidate
       memory records without the caller choosing which.
 
-      **Span kind** SHOULD be `CLIENT` and MAY be set to `INTERNAL` on spans representing
-      calls to memory systems running in the same process. It's RECOMMENDED to use `CLIENT` kind
-      when the memory system being instrumented usually runs in a different process than its
-      client or when the memory call happens over instrumented protocol such as HTTP.
-
       For `delete_memory`, lack of `gen_ai.memory.record.id` may indicate that
       the operation intends to delete all memory records in the specified store.
     stability: development
+    annotations:
+      markdown:
+        operation: gen_ai.client.memory
     attributes:
       - ref: gen_ai.operation.name
         requirement_level: required
@@ -613,22 +731,34 @@ spans:
           recommended: If the operation involves memory records and the count is available.
       - ref: gen_ai.memory.query.text
         requirement_level: opt_in
+      - ref: gen_ai.memory.query.text_ref
+        requirement_level: opt_in
       - ref: gen_ai.memory.records
+        requirement_level: opt_in
+      - ref: gen_ai.memory.records_ref
         requirement_level: opt_in
 
   - type: gen_ai.create_agent.client
-    requirement_level: recommended
     kind: client
     name:
+      templates:
+        - "{gen_ai.operation.name} {gen_ai.agent.name}"
+        - "{gen_ai.operation.name}"
       note: |
-        **Span name** SHOULD be `create_agent {gen_ai.agent.name}`.
         Semantic conventions for individual GenAI systems and frameworks MAY specify different span name format.
     brief: >
       Describes GenAI agent creation and is usually applicable when working
       with remote agent services.
     note: |
+      The span SHOULD cover the logical operation as observed by the caller, including
+      automatic retries, until the response is fully received or the operation fails
+      or is cancelled.
+
       The `gen_ai.operation.name` SHOULD be `create_agent`.
     stability: development
+    annotations:
+      markdown:
+        operation: gen_ai.client.create_agent
     attributes:
       - ref_group: attributes.gen_ai.common
       - ref_group: attributes.gen_ai.address_and_port
@@ -666,19 +796,25 @@ spans:
       - ref: gen_ai.system_instructions
         requirement_level: opt_in
         note: ""  # note is not needed here
+      - ref: gen_ai.system_instructions_ref
+        requirement_level: opt_in
 
 
   - type: gen_ai.client.invoke_agent
-    requirement_level: recommended
     kind: client
     name:
+      templates:
+        - "{gen_ai.operation.name} {gen_ai.agent.name}"
+        - "{gen_ai.operation.name}"
       note: |
-        **Span name** SHOULD be `invoke_agent {gen_ai.agent.name}` if `gen_ai.agent.name` is readily available.
-        When `gen_ai.agent.name` is not available, it SHOULD be `invoke_agent`.
         Semantic conventions for individual GenAI systems and frameworks MAY specify different span name format.
     brief: >
       Describes GenAI agent invocation over a remote service.
     note: |
+      The span SHOULD cover the logical operation as observed by the caller, including
+      automatic retries, until the response is fully received or the operation fails
+      or is cancelled.
+
       The `gen_ai.operation.name` SHOULD be `invoke_agent`.
 
       This span SHOULD be emitted when the instrumented API represents the target as
@@ -689,9 +825,16 @@ spans:
       AWS Bedrock Agents, Gemini Enterprise Agent Platform, Azure AI Foundry Agent
       Service, or an A2A endpoint.
 
+      `gen_ai.provider.name` identifies the GenAI provider of the agent service,
+      for example `openai` or `aws.bedrock`. Instrumentation SHOULD NOT set it
+      to a protocol or framework name, such as `a2a`.
+
       For local agent invocations, refer to the
       `gen_ai.invoke_agent.internal` span.
     stability: development
+    annotations:
+      markdown:
+        operation: gen_ai.client.invoke_agent
     attributes:
       - ref_group: attributes.gen_ai.invoke_agent.common
       - ref_group: attributes.gen_ai.invoked_agent
@@ -704,7 +847,8 @@ spans:
       - ref: gen_ai.tool.definitions
         brief: The list of tool definitions configured for the invoked remote agent.
       - ref: gen_ai.provider.name
-        requirement_level: required
+        requirement_level:
+          conditionally_required: If the GenAI provider of the agent service is known to the instrumentation.
         sampling_relevant: true
       - ref: gen_ai.operation.name
         annotations:
@@ -735,18 +879,20 @@ spans:
           conditionally_required: When available.
 
   - type: gen_ai.invoke_agent.internal
-    requirement_level: recommended
     kind: internal
     name:
+      templates:
+        - "{gen_ai.operation.name} {gen_ai.agent.name}"
+        - "{gen_ai.operation.name}"
       note: |
-        **Span name** SHOULD be `{gen_ai.operation.name} {gen_ai.agent.name}` if `gen_ai.agent.name`
-        is readily available. When `gen_ai.agent.name` is not available, it SHOULD be
-        `{gen_ai.operation.name}`.
-        Semantic conventions for individual GenAI systems and frameworks MAY specify a different
-        span name format.
+        Semantic conventions for individual GenAI systems and frameworks MAY specify different span name format.
     brief: >
       Describes an in-process GenAI agent, workflow, or framework entrypoint invocation.
     note: |
+      The span SHOULD cover the logical operation as observed by the caller, including
+      automatic retries, until the response is fully received or the operation fails
+      or is cancelled.
+
       This span SHOULD be emitted for an agent, workflow, or framework entrypoint invocation
       executed within the instrumented process. Instrumentation SHOULD use information available
       from the API type or configuration.
@@ -781,12 +927,14 @@ spans:
       application SHOULD be reported even when nested, for example a sub-graph invoked as a node
       of another graph.
     stability: development
+    annotations:
+      markdown:
+        operation: gen_ai.invoke_agent
     entity_associations:
       - "gen_ai.main_agent"
     attributes:
       - ref_group: attributes.gen_ai.invoke_agent.common
       - ref_group: attributes.gen_ai.invoked_agent
-      - ref_group: attributes.gen_ai.request.params
       - ref_group: attributes.gen_ai.usage
       - ref_group: attributes.gen_ai.content
       - ref_group: attributes.gen_ai.error
@@ -800,9 +948,11 @@ spans:
           Do not combine tool lists across child agents, handoffs, or steps. Record the tools
           supplied to each model call on its inference span instead.
 
-          Since this attribute could be large, it's NOT RECOMMENDED to populate
-          non-required properties by default. Instrumentations MAY provide a way
-          to enable populating optional properties.
+          Instrumentations SHOULD populate fields when values are available,
+          unless the field description says otherwise.
+
+          See [Recording content on attributes](/docs/README.md#recording-content-on-attributes)
+          section for more details.
       - ref: gen_ai.operation.name
         annotations:
           markdown:
@@ -814,57 +964,45 @@ spans:
         sampling_relevant: true
       - ref: gen_ai.agent.name
         sampling_relevant: true
-      - ref: gen_ai.request.max_tokens
+      - ref: gen_ai.agent.invocation.root
         requirement_level:
-          recommended: When `gen_ai.operation.name` is `invoke_agent`.
-      - ref: gen_ai.request.choice.count
-        requirement_level:
-          conditionally_required: When `gen_ai.operation.name` is `invoke_agent`, if available, in the request, and !=1.
-      - ref: gen_ai.request.temperature
-        requirement_level:
-          recommended: When `gen_ai.operation.name` is `invoke_agent`.
-      - ref: gen_ai.request.top_p
-        requirement_level:
-          recommended: When `gen_ai.operation.name` is `invoke_agent`.
-      - ref: gen_ai.request.stop_sequences
-        requirement_level:
-          recommended: When `gen_ai.operation.name` is `invoke_agent`.
-      - ref: gen_ai.request.frequency_penalty
-        requirement_level:
-          recommended: When `gen_ai.operation.name` is `invoke_agent`.
-      - ref: gen_ai.request.presence_penalty
-        requirement_level:
-          recommended: When `gen_ai.operation.name` is `invoke_agent`.
-      - ref: gen_ai.request.seed
-        requirement_level:
-          conditionally_required: When `gen_ai.operation.name` is `invoke_agent`, if applicable and if the request includes a seed.
-      - ref: gen_ai.output.type
-        requirement_level:
-          conditionally_required: When `gen_ai.operation.name` is `invoke_agent`, when applicable and if the request includes an output format.
+          conditionally_required: If and only if the invocation is not nested.
+        sampling_relevant: true
       - ref: gen_ai.response.finish_reasons
         requirement_level:
           recommended: When `gen_ai.operation.name` is `invoke_agent`.
       - ref: gen_ai.usage.input_tokens
+        brief: >
+          The sum of `gen_ai.usage.input_tokens` across the inference calls the
+          invocation itself issued, excluding sub-agents.
         requirement_level:
           recommended: When `gen_ai.operation.name` is `invoke_agent`.
       - ref: gen_ai.usage.output_tokens
+        brief: >
+          The sum of `gen_ai.usage.output_tokens` across the inference calls the
+          invocation itself issued, excluding sub-agents.
         requirement_level:
           recommended: When `gen_ai.operation.name` is `invoke_agent`.
 
   - type: gen_ai.execute_tool
-    requirement_level: recommended
     kind: internal
     name:
-      note: >
-        **Span name** SHOULD be `execute_tool {gen_ai.tool.name}`.
+      templates:
+        - "{gen_ai.operation.name} {gen_ai.tool.name}"
+      note: |
+        Semantic conventions for individual frameworks MAY specify different span name format.
     brief: Describes tool execution span.
     note: |
+      The span SHOULD cover the logical operation as observed by the caller, including
+      automatic retries, until the response is fully received or the operation fails
+      or is cancelled.
+
       `gen_ai.operation.name` SHOULD be `execute_tool`.
 
       GenAI instrumentations that can instrument tool execution calls SHOULD do so,
       unless another instrumentation can reliably cover all supported tool types.
       MCP tool executions may also be traced by the
-      [corresponding MCP instrumentation](/docs/gen-ai/mcp.md#client).
+      [corresponding MCP instrumentation](/docs/mcp/README.md#client).
 
       Tools are often executed directly by application code. Application developers
       are encouraged to follow this semantic convention for tools invoked by their
@@ -873,15 +1011,19 @@ spans:
 
       When the library API or state identifies a specialized tool call,
       instrumentation SHOULD apply the corresponding
-      [refinement](/docs/gen-ai/execute-tool.md#specialized-tool-call-spans) to the execute-tool
+      [refinement](/docs/gen-ai/execute-tool.md#spans) to the execute-tool
       span. Available refinements include
-      [agents exposed as tools](/docs/gen-ai/execute-tool.md#agent-as-a-tool) and
-      [Agent Skills](/docs/gen-ai/execute-tool.md#agent-skills).
+      [agents exposed as tools](/docs/gen-ai/registry/spans/refinement.gen_ai.execute_tool.transfer.md),
+      Agent Skills ([load](/docs/gen-ai/registry/spans/refinement.gen_ai.execute_tool.load_skill.md), [read resource](/docs/gen-ai/registry/spans/refinement.gen_ai.execute_tool.read_skill_resource.md)), and
+      [command execution](/docs/gen-ai/registry/spans/refinement.gen_ai.execute_tool.command.md).
     stability: development
+    annotations:
+      markdown:
+        operation: gen_ai.execute_tool
     entity_associations:
       - "gen_ai.main_agent"
     attributes:
-      - ref_group: attributes.gen_ai.error
+      - ref_group: attributes.gen_ai.execute_tool.error
       - ref_group: attributes.gen_ai.execute_tool.common
       - ref: gen_ai.operation.name
         annotations:
@@ -906,19 +1048,26 @@ spans:
           conditionally_required: If available.
       - ref: gen_ai.tool.call.arguments
         requirement_level: opt_in
+      - ref: gen_ai.tool.call.arguments_ref
+        requirement_level: opt_in
       - ref: gen_ai.tool.call.result
+        requirement_level: opt_in
+      - ref: gen_ai.tool.call.result_ref
         requirement_level: opt_in
 
   - type: gen_ai.plan.internal
-    requirement_level: recommended
     kind: internal
     name:
-      note: >
-        **Span name** SHOULD be `plan {gen_ai.agent.name}` if `gen_ai.agent.name` is readily available.
-        When `gen_ai.agent.name` is not available, it SHOULD be `plan`.
+      templates:
+        - "{gen_ai.operation.name} {gen_ai.agent.name}"
+        - "{gen_ai.operation.name}"
     brief: >
       Represents an agent planning or task decomposition phase.
     note: |
+      The span SHOULD cover the logical operation as observed by the caller, including
+      automatic retries, until the response is fully received or the operation fails
+      or is cancelled.
+
       The `gen_ai.operation.name` SHOULD be `plan`.
 
       A plan span represents the decision phase where an agent formulates
@@ -932,6 +1081,9 @@ spans:
       NOT be reported when the instrumentation cannot distinguish planning from generic
       reasoning or normal inference.
     stability: development
+    annotations:
+      markdown:
+        operation: gen_ai.plan
     entity_associations:
       - "gen_ai.main_agent"
     attributes:
@@ -951,14 +1103,12 @@ spans:
 span_refinements:
   - id: openai.gen_ai.client.inference
     ref: gen_ai.client.inference
-    brief: >
-      Semantic Conventions for [OpenAI](https://openai.com/) client spans extend
-      and override the semantic conventions for [Gen AI Spans](gen-ai-spans.md).
-    note: |
-      `gen_ai.provider.name` MUST be set to `"openai"` and SHOULD be provided **at span creation time**.
+    brief: Describes an inference call to [OpenAI](https://openai.com/).
     stability: development
     attributes:
       - ref: gen_ai.provider.name
+        note: MUST be set to `openai`.
+        examples: ["openai"]
         annotations:
           markdown:
             omit_enum_table: true
@@ -966,8 +1116,11 @@ span_refinements:
       - ref: gen_ai.request.model
         requirement_level: required
       - ref: gen_ai.usage.input_tokens
-        note: >
+        note: |
           The total input token count is returned by `usage.input_tokens` or a similar property in the model response.
+
+          The same tokens can be reported on multiple types of spans. See
+          [how to aggregate token usage](/docs/README.md#how-to-aggregate-token-usage).
       - ref: gen_ai.usage.cache_read.input_tokens
         note: >
           Corresponds to `usage.input_tokens_details.cached_tokens` or a similar property in the model response.
@@ -977,12 +1130,6 @@ span_refinements:
       - ref: gen_ai.request.reasoning.level
         note: >
           Corresponds to the [`reasoning.effort`](https://platform.openai.com/docs/guides/reasoning#reasoning-effort) request parameter.
-      - ref: openai.request.service_tier
-        requirement_level:
-          conditionally_required: If the request includes a service_tier and the value is not 'auto'.
-      - ref: openai.response.service_tier
-        requirement_level:
-          conditionally_required: If the response was received and includes a service_tier.
       - ref: openai.response.system_fingerprint
         requirement_level: recommended
       - ref: openai.api.type
@@ -991,17 +1138,13 @@ span_refinements:
   - id: openai.fetch_response.client
     ref: gen_ai.fetch_response.client
     brief: >
-      Semantic Conventions for the [OpenAI](https://openai.com/) [Get a model response](https://platform.openai.com/docs/api-reference/responses/get)
-      operation extend and override the semantic conventions for [Gen AI Spans](gen-ai-spans.md).
-    note: |
-      Describes the [OpenAI Get a model response](https://platform.openai.com/docs/api-reference/responses/get)
-      operation, which fetches a stored response from the Responses API by its identifier. No
-      inference is performed and no tokens are consumed by this operation.
-
-      `gen_ai.provider.name` MUST be set to `"openai"` and SHOULD be provided **at span creation time**.
+      Describes an [OpenAI Get a model response](https://platform.openai.com/docs/api-reference/responses/get)
+      call, which fetches a stored response from the Responses API by its identifier.
     stability: development
     attributes:
       - ref: gen_ai.provider.name
+        note: MUST be set to `openai`.
+        examples: ["openai"]
         annotations:
           markdown:
             omit_enum_table: true
@@ -1021,23 +1164,37 @@ span_refinements:
         requirement_level: recommended
         note: >
           Derived from the fetched response `status`: a `completed` response maps to its stop
-          reason, a `failed` or `cancelled` response to `error`, and an `incomplete` response to
-          its `incomplete_details.reason` (for example `max_output_tokens` maps to `length` and
-          `content_filter` to `content_filter`).
-      - ref: openai.response.service_tier
+          reason, a `failed` response to `error`, a `cancelled` response to `interrupted`, and an
+          `incomplete` response to its `incomplete_details.reason` (for example `max_output_tokens`
+          maps to `length` and `content_filter` to `content_filter`).
+      - ref: gen_ai.response.service_tier
         requirement_level:
-          conditionally_required: If the response was received and includes a service_tier.
+          conditionally_required: If and only if returned by the provider.
+      - ref: gen_ai.usage.input_tokens
+        note: >
+          Corresponds to `usage.input_tokens` on the fetched response. Absent while the response
+          is `queued` or `in_progress`, and on a `failed` response without usage.
+      - ref: gen_ai.usage.output_tokens
+        note: >
+          Corresponds to `usage.output_tokens` on the fetched response. Absent while the response
+          is `queued` or `in_progress`, and on a `failed` response without usage.
+      - ref: gen_ai.usage.cache_read.input_tokens
+        note: >
+          Corresponds to `usage.input_tokens_details.cached_tokens` on the fetched response.
+      - ref: gen_ai.usage.reasoning.output_tokens
+        note: >
+          Corresponds to `usage.output_tokens_details.reasoning_tokens` on the fetched response.
 
   - id: azure.ai.gen_ai.client.inference
     ref: gen_ai.client.inference
     brief: >
-      Semantic Conventions for [Azure AI Inference](https://learn.microsoft.com/rest/api/microsoft-foundry/modelinference/)
-      client spans extend and override the semantic conventions for [Gen AI Spans](gen-ai-spans.md).
-    note: |
-      `gen_ai.provider.name` MUST be set to `"azure.ai.inference"` and SHOULD be provided **at span creation time**.
+      Describes an inference call to
+      [Azure AI Inference](https://learn.microsoft.com/rest/api/microsoft-foundry/modelinference/).
     stability: development
     attributes:
       - ref: gen_ai.provider.name
+        note: MUST be set to `azure.ai.inference`.
+        examples: ["azure.ai.inference"]
         annotations:
           markdown:
             omit_enum_table: true
@@ -1059,14 +1216,12 @@ span_refinements:
 
   - id: anthropic.gen_ai.client.inference
     ref: gen_ai.client.inference
-    brief: >
-      Semantic Conventions for [Anthropic](https://www.anthropic.com/) client spans extend
-      and override the semantic conventions for [Gen AI Spans](gen-ai-spans.md).
-    note: |
-      `gen_ai.provider.name` MUST be set to `"anthropic"` and SHOULD be provided **at span creation time**.
+    brief: Describes an inference call to [Anthropic](https://www.anthropic.com/).
     stability: development
     attributes:
       - ref: gen_ai.provider.name
+        note: MUST be set to `anthropic`.
+        examples: ["anthropic"]
         annotations:
           markdown:
             omit_enum_table: true
@@ -1076,44 +1231,47 @@ span_refinements:
         note: >
           Corresponds to the [`output_config.effort`](https://docs.anthropic.com/en/docs/build-with-claude/effort) request parameter.
       - ref: gen_ai.usage.input_tokens
-        note: >
+        note: |
           Anthropic `input_tokens` excludes cached tokens. Compute:
-          `gen_ai.usage.input_tokens = input_tokens + cache_read_input_tokens + cache_write_input_tokens`
+          `gen_ai.usage.input_tokens = input_tokens + cache_read_input_tokens + cache_creation_input_tokens`
+
+          The same tokens can be reported on multiple types of spans. See
+          [how to aggregate token usage](/docs/README.md#how-to-aggregate-token-usage).
       - ref: gen_ai.usage.cache_read.input_tokens
         note: >
+          Corresponds to `usage.cache_read_input_tokens` in the model response.
           Anthropic reports this separately from `input_tokens`.
           This value MUST be added to the Anthropic `input_tokens` to compute `gen_ai.usage.input_tokens`.
       - ref: gen_ai.usage.cache_write.input_tokens
         note: >
+          Corresponds to `usage.cache_creation_input_tokens` in the model response.
           Anthropic reports this separately from `input_tokens`.
           This value MUST be added to the Anthropic `input_tokens` to compute `gen_ai.usage.input_tokens`.
+      - ref: gen_ai.usage.reasoning.output_tokens
+        note: >
+          Corresponds to `usage.output_tokens_details.thinking_tokens` in the model response.
 
   - id: aws.bedrock.gen_ai.client.inference
     ref: gen_ai.client.inference
-    brief: >
-      Semantic Conventions for [AWS Bedrock](https://aws.amazon.com/bedrock/) client spans extend
-      and override the semantic conventions for [Gen AI Spans](gen-ai-spans.md).
-    note: |
-      `gen_ai.provider.name` MUST be set to `"aws.bedrock"` and SHOULD be provided **at span creation time**.
+    brief: Describes an inference call to [AWS Bedrock](https://aws.amazon.com/bedrock/).
     stability: development
     attributes:
       - ref: gen_ai.provider.name
+        note: MUST be set to `aws.bedrock`.
+        examples: ["aws.bedrock"]
         annotations:
           markdown:
             omit_enum_table: true
       - ref: gen_ai.request.top_k
         requirement_level: recommended
       - ref: aws.bedrock.guardrail.id
-        requirement_level: required
+        requirement_level:
+          conditionally_required: If and only if provided in the request.
       - ref: aws.bedrock.knowledge_base.id
         requirement_level: recommended
 
   - id: gen_ai.execute_tool.transfer
     ref: gen_ai.execute_tool
-    name:
-      note: |
-        **Span name** SHOULD be `execute_tool {gen_ai.tool.name}`.
-        Semantic conventions for individual frameworks MAY specify different span name format.
     brief: >
       Describes a tool call that transfers work or control to another agent.
     note: |
@@ -1143,10 +1301,9 @@ span_refinements:
     ref: gen_ai.execute_tool
     brief: Describes a tool call that loads a skill into an agent's context.
     name:
-      note: |
-        **Span name** SHOULD be `execute_tool {gen_ai.tool.name} {gen_ai.skill.name}`
-        when `gen_ai.skill.name` is available and `execute_tool {gen_ai.tool.name}`
-        otherwise.
+      templates:
+        - "{gen_ai.operation.name} {gen_ai.tool.name} {gen_ai.skill.name}"
+        - "{gen_ai.operation.name} {gen_ai.tool.name}"
     note: |
       This refinement applies when a dedicated tool loads a skill.
       Examples include:
@@ -1175,16 +1332,15 @@ span_refinements:
     ref: gen_ai.execute_tool
     brief: Describes a tool call that reads a resource belonging to a skill.
     name:
+      templates:
+        - "{gen_ai.operation.name} {gen_ai.tool.name} {gen_ai.skill.name} {gen_ai.skill.resource.name}"
+        - "{gen_ai.operation.name} {gen_ai.tool.name} {gen_ai.skill.resource.name}"
+        - "{gen_ai.operation.name} {gen_ai.tool.name}"
       note: |
-        **Span name** SHOULD be
-        `execute_tool {gen_ai.tool.name} {gen_ai.skill.name} {gen_ai.skill.resource.name}`
-        when the skill and resource names are available,
-        `execute_tool {gen_ai.tool.name} {gen_ai.skill.resource.name}` when only the
-        resource name is available, and `execute_tool {gen_ai.tool.name}` otherwise.
-
         The skill name SHOULD NOT be appended by itself.
     note: |
-      This refinement applies when a dedicated tool reads a skill resource.
+      This refinement applies when a dedicated tool reads an
+      [Agent Skill](https://agentskills.io) resource.
       Examples include:
 
       - [Google ADK](https://adk.dev/skills/) `load_skill_resource`;
@@ -1214,17 +1370,12 @@ span_refinements:
     ref: gen_ai.execute_tool
     brief: Describes a tool call that executes one or more commands.
     name:
+      templates:
+        - "{gen_ai.operation.name} {gen_ai.tool.name} {gen_ai.skill.name} {gen_ai.skill.resource.name}"
+        - "{gen_ai.operation.name} {gen_ai.tool.name} {gen_ai.skill.resource.name}"
+        - "{gen_ai.operation.name} {gen_ai.tool.name} {process.executable.name}"
+        - "{gen_ai.operation.name} {gen_ai.tool.name}"
       note: |
-        **Span name** SHOULD be:
-
-        - `execute_tool {gen_ai.tool.name} {gen_ai.skill.name} {gen_ai.skill.resource.name}`
-          when the skill and resource names are both available;
-        - `execute_tool {gen_ai.tool.name} {gen_ai.skill.resource.name}` when only the
-          skill resource name is available;
-        - `execute_tool {gen_ai.tool.name} {process.executable.name}` when only the
-          executable name is available;
-        - `execute_tool {gen_ai.tool.name}` otherwise.
-
         The skill name SHOULD NOT be appended without the resource name.
     note: |
       This refinement applies when a tool represents command execution,

@@ -18,8 +18,10 @@
       "gen_ai.input.messages",
       "gen_ai.operation.name",
       "gen_ai.output.messages",
+      "gen_ai.output.type",
       "gen_ai.prompt.name",
       "gen_ai.prompt.variables",
+      "gen_ai.prompt.variables_ref",
       "gen_ai.prompt.version",
       "gen_ai.provider.name",
       "gen_ai.request.choice.count",
@@ -30,6 +32,7 @@
       "gen_ai.request.previous_response.id",
       "gen_ai.request.reasoning.level",
       "gen_ai.request.seed",
+      "gen_ai.request.service_tier",
       "gen_ai.request.stop_sequences",
       "gen_ai.request.stream",
       "gen_ai.request.temperature",
@@ -37,6 +40,7 @@
       "gen_ai.response.finish_reasons",
       "gen_ai.response.id",
       "gen_ai.response.model",
+      "gen_ai.response.service_tier",
       "gen_ai.response.time_to_first_chunk",
       "gen_ai.tool.definitions",
       "gen_ai.usage.audio.input_tokens",
@@ -46,6 +50,7 @@
       "gen_ai.usage.input_tokens",
       "gen_ai.usage.output_tokens",
       "gen_ai.usage.reasoning.output_tokens",
+      "openai.api.type",
       "server.address",
       "server.port"
     ],
@@ -53,15 +58,25 @@
       "error.type",
       "gen_ai.operation.name",
       "gen_ai.output.messages",
+      "gen_ai.output.messages_ref",
       "gen_ai.provider.name",
       "gen_ai.request.stream",
       "gen_ai.request.stream_cursor",
       "gen_ai.response.finish_reasons",
       "gen_ai.response.id",
       "gen_ai.response.model",
+      "gen_ai.response.service_tier",
       "gen_ai.response.status",
       "gen_ai.system_instructions",
+      "gen_ai.system_instructions_ref",
       "gen_ai.tool.definitions",
+      "gen_ai.tool.definitions_ref",
+      "gen_ai.usage.cache_read.input_tokens",
+      "gen_ai.usage.cache_write.input_tokens",
+      "gen_ai.usage.input_tokens",
+      "gen_ai.usage.output_tokens",
+      "gen_ai.usage.reasoning.output_tokens",
+      "openai.api.type",
       "server.address",
       "server.port"
     ]
@@ -89,13 +104,16 @@
       "gen_ai.output.messages",
       "gen_ai.prompt.name",
       "gen_ai.prompt.variables",
+      "gen_ai.prompt.variables_ref",
       "gen_ai.prompt.version",
       "gen_ai.provider.name",
       "gen_ai.request.model",
       "gen_ai.request.previous_response.id",
+      "gen_ai.request.service_tier",
       "gen_ai.response.finish_reasons",
       "gen_ai.response.id",
       "gen_ai.response.model",
+      "gen_ai.response.service_tier",
       "gen_ai.usage.audio.input_tokens",
       "gen_ai.usage.audio.output_tokens",
       "gen_ai.usage.cache_read.input_tokens",
@@ -126,12 +144,22 @@
       "server.address",
       "server.port"
     ],
+    "gen_ai.client.inference.duration": [
+      "gen_ai.operation.name",
+      "gen_ai.provider.name",
+      "gen_ai.request.model",
+      "gen_ai.response.model",
+      "gen_ai.response.service_tier",
+      "server.address",
+      "server.port"
+    ],
     "gen_ai.client.inference.operation.input_tokens": [
       "error.type",
       "gen_ai.operation.name",
       "gen_ai.provider.name",
       "gen_ai.request.model",
       "gen_ai.response.model",
+      "gen_ai.response.service_tier",
       "server.address",
       "server.port"
     ],
@@ -141,6 +169,16 @@
       "gen_ai.provider.name",
       "gen_ai.request.model",
       "gen_ai.response.model",
+      "gen_ai.response.service_tier",
+      "server.address",
+      "server.port"
+    ],
+    "gen_ai.client.inference.time_per_output_chunk": [
+      "gen_ai.operation.name",
+      "gen_ai.provider.name",
+      "gen_ai.request.model",
+      "gen_ai.response.model",
+      "gen_ai.response.service_tier",
       "server.address",
       "server.port"
     ],
@@ -149,49 +187,68 @@
       "gen_ai.provider.name",
       "gen_ai.request.model",
       "gen_ai.response.model",
+      "gen_ai.response.service_tier",
       "server.address",
       "server.port"
     ],
     "gen_ai.client.inference.usage.cache_read.input_tokens": [
+      "error.type",
       "gen_ai.operation.name",
       "gen_ai.provider.name",
       "gen_ai.request.model",
       "gen_ai.response.model",
+      "gen_ai.response.service_tier",
       "gen_ai.token.modality",
       "server.address",
       "server.port"
     ],
     "gen_ai.client.inference.usage.cache_write.input_tokens": [
+      "error.type",
       "gen_ai.operation.name",
       "gen_ai.provider.name",
       "gen_ai.request.model",
       "gen_ai.response.model",
+      "gen_ai.response.service_tier",
       "gen_ai.token.modality",
       "server.address",
       "server.port"
     ],
     "gen_ai.client.inference.usage.input_tokens": [
+      "error.type",
       "gen_ai.operation.name",
       "gen_ai.provider.name",
       "gen_ai.request.model",
       "gen_ai.response.model",
+      "gen_ai.response.service_tier",
       "gen_ai.token.modality",
       "server.address",
       "server.port"
     ],
     "gen_ai.client.inference.usage.output_tokens": [
+      "error.type",
       "gen_ai.operation.name",
       "gen_ai.provider.name",
       "gen_ai.request.model",
       "gen_ai.response.model",
+      "gen_ai.response.service_tier",
       "gen_ai.token.modality",
       "server.address",
       "server.port"
     ],
     "gen_ai.client.inference.usage.reasoning.output_tokens": [
+      "error.type",
       "gen_ai.operation.name",
       "gen_ai.provider.name",
       "gen_ai.request.model",
+      "gen_ai.response.model",
+      "gen_ai.response.service_tier",
+      "server.address",
+      "server.port"
+    ],
+    "gen_ai.client.operation.duration": [
+      "error.type",
+      "gen_ai.operation.name",
+      "gen_ai.provider.name",
       "gen_ai.response.model",
       "server.address",
       "server.port"
@@ -277,6 +334,56 @@
       "context": {
         "missing_attribute": "gen_ai.usage.input_tokens",
         "operation": "embeddings"
+      }
+    },
+    {
+      "id": "genai_expected_attribute_missing",
+      "message": "Span 'fetch_response' (operation 'fetch_response') is missing expected attribute 'gen_ai.response.finish_reasons'",
+      "signal_type": "span",
+      "signal_name": "fetch_response",
+      "context": {
+        "missing_attribute": "gen_ai.response.finish_reasons",
+        "operation": "fetch_response"
+      }
+    },
+    {
+      "id": "genai_expected_attribute_missing",
+      "message": "Span 'fetch_response' (operation 'fetch_response') is missing expected attribute 'gen_ai.response.model'",
+      "signal_type": "span",
+      "signal_name": "fetch_response",
+      "context": {
+        "missing_attribute": "gen_ai.response.model",
+        "operation": "fetch_response"
+      }
+    },
+    {
+      "id": "genai_expected_attribute_missing",
+      "message": "Span 'fetch_response' (operation 'fetch_response') is missing expected attribute 'gen_ai.response.status'",
+      "signal_type": "span",
+      "signal_name": "fetch_response",
+      "context": {
+        "missing_attribute": "gen_ai.response.status",
+        "operation": "fetch_response"
+      }
+    },
+    {
+      "id": "genai_expected_attribute_missing",
+      "message": "Span 'fetch_response' (operation 'fetch_response') is missing expected attribute 'gen_ai.usage.input_tokens'",
+      "signal_type": "span",
+      "signal_name": "fetch_response",
+      "context": {
+        "missing_attribute": "gen_ai.usage.input_tokens",
+        "operation": "fetch_response"
+      }
+    },
+    {
+      "id": "genai_expected_attribute_missing",
+      "message": "Span 'fetch_response' (operation 'fetch_response') is missing expected attribute 'gen_ai.usage.output_tokens'",
+      "signal_type": "span",
+      "signal_name": "fetch_response",
+      "context": {
+        "missing_attribute": "gen_ai.usage.output_tokens",
+        "operation": "fetch_response"
       }
     }
   ]

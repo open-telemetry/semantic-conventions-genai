@@ -5,6 +5,10 @@ Sample documents validated against the committed JSON schemas in
 reports snapshotted alongside. They catch unintended changes to what a schema
 accepts or rejects, and document the intended behaviour by example.
 
+Documents are validated as consumers read them: properties with a `null` value
+are dropped first, since consumers should treat them the same as absent
+properties.
+
 ```bash
 make test-json-schemas                 # from the repo root
 uv run pytest                          # from docs/gen-ai/non-normative
@@ -20,10 +24,10 @@ telemetry:
 
 ```yaml
 # yaml-language-server: $schema=../case.schema.json
-description: Every message needs `role` and `parts`
+description: Every message part needs a `type` discriminator
 schema: gen-ai-input-messages.json
 document: [
-  { "role": "user" }
+  { "role": "user", "parts": [{ "content": "hi" }] }
 ]
 ```
 
@@ -45,13 +49,13 @@ Review it: an empty list means the document is valid.
 
 ```yaml
 errors:
-  - path: $[0]
+  - path: $[0].parts[0]
     keyword: required
-    message: "'parts' is a required property"
+    message: "'type' is a required property"
 ```
 
 Each error records the JSON path of the offending value, the failing keyword,
-and the validator's message. For `anyOf` unions (nullable fields, message parts,
+and the validator's message. For `anyOf` unions (message parts,
 tool definitions), when a single branch's `type` matches or all branches fail
 the same way, that branch's errors are recorded directly instead of the outer
 `anyOf` failure.

@@ -1,6 +1,6 @@
 # Create Agent Span
 
-> **[Semantic Convention](../../docs/gen-ai/gen-ai-agent-spans.md#create-agent-span)**
+> **[Semantic Convention](../../docs/gen-ai/registry/spans/gen_ai.create_agent.client.md)**
 
 ## Required
 
@@ -31,6 +31,7 @@
 | Attribute | Supporting Libraries |
 | --- | --- |
 | gen_ai.system_instructions | [anthropic], [aws-bedrock-agent], [azure-ai-foundry], [google-genai], [mistralai], [openai-assistants] |
+| gen_ai.system_instructions_ref | [anthropic] |
 
 [anthropic]: ../scenarios/anthropic/scenario.py
 [aws-bedrock-agent]: ../scenarios/aws-bedrock-agent/scenario.py
