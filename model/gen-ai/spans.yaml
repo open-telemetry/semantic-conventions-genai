@@ -1103,8 +1103,9 @@ spans:
 span_refinements:
   - id: openai.gen_ai.client.inference
     ref: gen_ai.client.inference
-    brief: Describes an inference call to [OpenAI](https://openai.com/).
-    note: |
+    brief: |
+      Describes an inference call to [OpenAI](https://openai.com/).
+
       Instrumentations SHOULD set `content_kind` on `reasoning` parts of
       `gen_ai.output.messages` built from a reasoning item: `summary` for text
       from `summary` entries (`summary_text`) and `raw` for text from `content`
@@ -1224,18 +1225,15 @@ span_refinements:
 
   - id: anthropic.gen_ai.client.inference
     ref: gen_ai.client.inference
-    brief: Describes an inference call to [Anthropic](https://www.anthropic.com/).
-    note: |
+    brief: |
+      Describes an inference call to [Anthropic](https://www.anthropic.com/).
+
       Instrumentations SHOULD set `content_kind` to `summary` on `reasoning`
       parts built from a `thinking` block with non-empty `thinking` text
-      only when the model is known to be a Claude model and
-      `thinking.display` is `summarized`. Otherwise leave it unset, for
-      example when the text is empty (`thinking.display` is `omitted`) or
-      when an Anthropic-compatible server (such as vLLM) returns the model's
-      raw reasoning in `thinking`.
-      Instrumentations MAY also set it to `summary` when the model is a
-      Claude model, its documented default display is `summarized` and
-      `thinking.display` is not set.
+      when the model is a Claude model, because Claude returns a summary of
+      its reasoning. Otherwise leave it unset, for example when the text is
+      empty (`thinking.display` is `omitted`) or when an Anthropic-compatible
+      server (such as vLLM) returns the model's raw reasoning in `thinking`.
     stability: development
     attributes:
       - ref: gen_ai.provider.name

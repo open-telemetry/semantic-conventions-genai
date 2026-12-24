@@ -62,6 +62,23 @@ scenarios:
       - match:
           attributes:
             gen_ai.operation.name: chat
+            gen_ai.response.id: msg-compatible-thinking
+          type: gen_ai.client.inference
+        expect:
+          count: 1
+          attributes:
+            gen_ai.request.model: Qwen/Qwen3-8B
+            anthropic.request.thinking.display: {present: false}
+            gen_ai.output.messages:
+              - role: assistant
+                parts:
+                  - type: reasoning
+                    content: The user wants 17 * 24. 17 * 20 = 340 and 17 * 4 = 68, so 408.
+                  - type: text
+                    content: 17 * 24 = 408.
+      - match:
+          attributes:
+            gen_ai.operation.name: chat
             gen_ai.response.id: msg-thinking-omitted
           type: gen_ai.client.inference
         expect:
@@ -100,6 +117,35 @@ scenarios:
                 parts:
                   - type: text
                     content: Now divide that by 24.
+      - match:
+          attributes:
+            gen_ai.operation.name: chat
+            gen_ai.response.id: msg-compatible-continuation
+          type: gen_ai.client.inference
+        expect:
+          count: 1
+          attributes:
+            gen_ai.request.model: Qwen/Qwen3-8B
+            anthropic.request.thinking.display: {present: false}
+            gen_ai.input.messages:
+              - role: user
+                parts:
+                  - type: text
+                    content: What is 17 * 24?
+              - role: assistant
+                parts:
+                  - type: reasoning
+                    content: Multiplied 17 by 24 in two steps.
+                  - type: text
+                    content: 17 * 24 = 408.
+              - role: user
+                parts:
+                  - type: text
+                    content: Now divide that by 24.
+      - match:
+          attributes:
+            gen_ai.operation.name: execute_tool
+          type: gen_ai.execute_tool
       - match:
           attributes:
             gen_ai.operation.name: create_agent

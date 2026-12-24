@@ -1220,6 +1220,8 @@ def run_chat_with_content_kind_checks():
             messages = json.loads(messages)
         return [part for message in messages for part in message["parts"] if part["type"] == "reasoning"]
 
+    os.environ["OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"] = "SPAN_AND_EVENT"
+    os.environ["OTEL_INSTRUMENTATION_GENAI_EMIT_EVENT"] = "true"
     span_exporter = InMemorySpanExporter()
     tracer_provider = TracerProvider()
     tracer_provider.add_span_processor(SimpleSpanProcessor(span_exporter))
