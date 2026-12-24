@@ -43,3 +43,6 @@ applyTo: "model/**,docs/**,reference/scenarios/**"
   fixture values.
 - Follow the [reference skill](../skills/reference/SKILL.md) for scenario code
   and READMEs.
+- Scenario READMEs describe the instrumented library, which operations apply
+  to it, and whether the scenario implements them, not how the scenario
+  instruments them.
