@@ -1,0 +1,24 @@
+file_format: definition/2
+
+span_refinements:
+  - id: ollama.gen_ai.client.inference
+    ref: gen_ai.client.inference
+    brief: >
+      Semantic Conventions for [Ollama](https://ollama.com/) client spans extend
+      and override the semantic conventions for [Client Inference](/docs/gen-ai/client-inference.md).
+    note: |
+      `gen_ai.provider.name` MUST be set to `"ollama"` and SHOULD be provided **at span creation time**.
+    stability: development
+    attributes:
+      - ref_group: ollama.client.request.attributes
+
+  - id: ollama.gen_ai.client.embeddings
+    ref: gen_ai.client.embeddings
+    brief: >
+      Semantic Conventions for [Ollama](https://ollama.com/) embeddings operations
+      extend and override the semantic conventions for [Client Embeddings](/docs/gen-ai/client-embeddings.md).
+    note: |
+      `gen_ai.provider.name` MUST be set to `"ollama"` and SHOULD be provided **at span creation time**.
+    stability: development
+    attributes:
+      - ref_group: ollama.client.request.attributes

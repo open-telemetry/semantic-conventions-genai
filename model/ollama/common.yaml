@@ -1,0 +1,10 @@
+file_format: definition/2
+attribute_groups:
+  - id: ollama.client.request.attributes
+    visibility: internal
+    attributes:
+      - ref: ollama.request.num_ctx
+        requirement_level:
+          conditionally_required: If the request `options` include `num_ctx`.
+        note: >
+          Corresponds to the `num_ctx` option in the request `options` object.

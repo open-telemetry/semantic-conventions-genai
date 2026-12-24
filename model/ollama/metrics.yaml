@@ -1,0 +1,36 @@
+file_format: definition/2
+attribute_groups:
+  - id: ollama.client.model.load.duration.attributes
+    visibility: internal
+    attributes:
+      - ref: gen_ai.operation.name
+        requirement_level: required
+        examples: ["chat", "embeddings", "text_completion"]
+      - ref: gen_ai.provider.name
+        requirement_level: required
+        examples: ["ollama"]
+      - ref: gen_ai.request.model
+        requirement_level: required
+      - ref: gen_ai.response.model
+        requirement_level: required
+      - ref: server.address
+        requirement_level: required
+      - ref: server.port
+        requirement_level: required
+
+metrics:
+  - name: ollama.client.model.load.duration
+    instrument: histogram
+    unit: "s"
+    brief: >
+      The time in seconds the model took to load, as reported by the Ollama
+      response's `load_duration` field (converted from nanoseconds).
+      Only recorded when the response includes a load duration; error.type
+      is not applicable because the metric requires a successful response.
+    stability: development
+    annotations:
+      code_generation:
+        explicit_bucket_boundaries: [0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300, 600]
+        metric_value_type: double
+    attributes:
+      - ref_group: ollama.client.model.load.duration.attributes
