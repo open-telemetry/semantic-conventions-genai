@@ -627,7 +627,7 @@ async def run_tool_call_error_reference(session: ReferenceMCPClientSession) -> N
 async def run_scenarios() -> None:
     mcp_server = _build_mcp_server()
     async with _serve_mcp(mcp_server) as url:
-        host, port = mock_server_host_port(url, omit_default_port=False)
+        host, port = mock_server_host_port(url)
         async with _connect_session(url, host, port) as session:
             await run_tool_list_reference(session)
             await run_tool_call_reference(session)

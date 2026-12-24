@@ -50,7 +50,7 @@ applicable `aws.bedrock.*` attributes and are not expected to include
 
 **[3] `gen_ai.request.model`:** The name of the GenAI model a request is being made to. If the model is supplied by a vendor, then the value must be the exact name of the model requested. If the model is a fine-tuned custom model, the value should have a more specific name than the base model that's been fine-tuned.
 
-**[4] `server.port`:** If and only if `server.address` is set and the port is not the default for the URL scheme (`443` for `https` and `wss`, `80` for `http` and `ws`).
+**[4] `server.port`:** If and only if `server.address` is set and the endpoint uses a non-default port.
 
 **[5] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
 

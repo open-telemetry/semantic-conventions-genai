@@ -169,7 +169,7 @@ Instrumentations MUST NOT use `gen_ai.conversation.id` as a realtime session ide
 
 **[11] `gen_ai.request.top_k`:** This is a decoding/sampling parameter (e.g., Anthropic `top_k`, Cohere `k`, Google `topK`), not an output-shaping parameter. In particular, OpenAI's `top_logprobs` controls how many per-token log-probabilities are returned in the response and does not change generation; it MUST NOT be reported as `gen_ai.request.top_k`.
 
-**[12] `server.port`:** If and only if `server.address` is set and the port is not the default for the URL scheme (`443` for `https` and `wss`, `80` for `http` and `ws`).
+**[12] `server.port`:** If and only if `server.address` is set and the endpoint uses a non-default port.
 
 **[13] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
 

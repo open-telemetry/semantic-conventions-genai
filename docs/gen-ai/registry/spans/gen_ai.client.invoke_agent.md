@@ -162,7 +162,7 @@ applicable `aws.bedrock.*` attributes and are not expected to include
 
 **[12] `gen_ai.request.stream`:** If and only if the request is streaming. If unset, the request is assumed to be non-streaming.
 
-**[13] `server.port`:** If and only if `server.address` is set and the port is not the default for the URL scheme (`443` for `https` and `wss`, `80` for `http` and `ws`).
+**[13] `server.port`:** If and only if `server.address` is set and the endpoint uses a non-default port.
 
 **[14] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
 

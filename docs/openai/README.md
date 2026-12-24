@@ -187,7 +187,7 @@ For example, `service_tier` in [OpenAI](https://developers.openai.com/api/refere
 `usage.service_tier` in [Anthropic](https://platform.claude.com/docs/en/api/service-tiers),
 or [`usageMetadata.trafficType`](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/rest/v1/GenerateContentResponse#GenerateContentResponse.UsageMetadata.FIELDS.traffic_type) in Vertex AI.
 
-**[14] `server.port`:** If and only if `server.address` is set and the port is not the default for the URL scheme (`443` for `https` and `wss`, `80` for `http` and `ws`).
+**[14] `server.port`:** If and only if `server.address` is set and the endpoint uses a non-default port.
 
 **[15] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
 
@@ -580,7 +580,7 @@ For example, `service_tier` in [OpenAI](https://developers.openai.com/api/refere
 `usage.service_tier` in [Anthropic](https://platform.claude.com/docs/en/api/service-tiers),
 or [`usageMetadata.trafficType`](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/rest/v1/GenerateContentResponse#GenerateContentResponse.UsageMetadata.FIELDS.traffic_type) in Vertex AI.
 
-**[8] `server.port`:** If and only if `server.address` is set and the port is not the default for the URL scheme (`443` for `https` and `wss`, `80` for `http` and `ws`).
+**[8] `server.port`:** If and only if `server.address` is set and the endpoint uses a non-default port.
 
 **[9] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
 
@@ -797,7 +797,7 @@ how `gen_ai.agent.name` is recorded in the context of that framework.
 
 **[6] `gen_ai.request.model`:** The name of the GenAI model a request is being made to. If the model is supplied by a vendor, then the value must be the exact name of the model requested. If the model is a fine-tuned custom model, the value should have a more specific name than the base model that's been fine-tuned.
 
-**[7] `server.port`:** If and only if `server.address` is set and the port is not the default for the URL scheme (`443` for `https` and `wss`, `80` for `http` and `ws`).
+**[7] `server.port`:** If and only if `server.address` is set and the endpoint uses a non-default port.
 
 **[8] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
 
@@ -947,7 +947,7 @@ how `gen_ai.agent.name` is recorded in the context of that framework.
 
 **[6] `gen_ai.request.model`:** The name of the GenAI model a request is being made to. If the model is supplied by a vendor, then the value must be the exact name of the model requested. If the model is a fine-tuned custom model, the value should have a more specific name than the base model that's been fine-tuned.
 
-**[7] `server.port`:** If and only if `server.address` is set and the port is not the default for the URL scheme (`443` for `https` and `wss`, `80` for `http` and `ws`).
+**[7] `server.port`:** If and only if `server.address` is set and the endpoint uses a non-default port.
 
 **[8] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
 
@@ -1094,7 +1094,7 @@ how `gen_ai.agent.name` is recorded in the context of that framework.
 
 **[6] `gen_ai.request.model`:** The name of the GenAI model a request is being made to. If the model is supplied by a vendor, then the value must be the exact name of the model requested. If the model is a fine-tuned custom model, the value should have a more specific name than the base model that's been fine-tuned.
 
-**[7] `server.port`:** If and only if `server.address` is set and the port is not the default for the URL scheme (`443` for `https` and `wss`, `80` for `http` and `ws`).
+**[7] `server.port`:** If and only if `server.address` is set and the endpoint uses a non-default port.
 
 **[8] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
 
@@ -1241,7 +1241,7 @@ how `gen_ai.agent.name` is recorded in the context of that framework.
 
 **[6] `gen_ai.request.model`:** The name of the GenAI model a request is being made to. If the model is supplied by a vendor, then the value must be the exact name of the model requested. If the model is a fine-tuned custom model, the value should have a more specific name than the base model that's been fine-tuned.
 
-**[7] `server.port`:** If and only if `server.address` is set and the port is not the default for the URL scheme (`443` for `https` and `wss`, `80` for `http` and `ws`).
+**[7] `server.port`:** If and only if `server.address` is set and the endpoint uses a non-default port.
 
 **[8] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
 
@@ -1376,7 +1376,7 @@ how `gen_ai.agent.name` is recorded in the context of that framework.
 
 **[5] `gen_ai.request.model`:** The name of the GenAI model a request is being made to. If the model is supplied by a vendor, then the value must be the exact name of the model requested. If the model is a fine-tuned custom model, the value should have a more specific name than the base model that's been fine-tuned.
 
-**[6] `server.port`:** If and only if `server.address` is set and the port is not the default for the URL scheme (`443` for `https` and `wss`, `80` for `http` and `ws`).
+**[6] `server.port`:** If and only if `server.address` is set and the endpoint uses a non-default port.
 
 **[7] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
 
@@ -1500,7 +1500,7 @@ how `gen_ai.agent.name` is recorded in the context of that framework.
 
 **[5] `gen_ai.request.model`:** The name of the GenAI model a request is being made to. If the model is supplied by a vendor, then the value must be the exact name of the model requested. If the model is a fine-tuned custom model, the value should have a more specific name than the base model that's been fine-tuned.
 
-**[6] `server.port`:** If and only if `server.address` is set and the port is not the default for the URL scheme (`443` for `https` and `wss`, `80` for `http` and `ws`).
+**[6] `server.port`:** If and only if `server.address` is set and the endpoint uses a non-default port.
 
 **[7] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
 
@@ -1630,7 +1630,7 @@ how `gen_ai.agent.name` is recorded in the context of that framework.
 
 **[5] `gen_ai.request.model`:** The name of the GenAI model a request is being made to. If the model is supplied by a vendor, then the value must be the exact name of the model requested. If the model is a fine-tuned custom model, the value should have a more specific name than the base model that's been fine-tuned.
 
-**[6] `server.port`:** If and only if `server.address` is set and the port is not the default for the URL scheme (`443` for `https` and `wss`, `80` for `http` and `ws`).
+**[6] `server.port`:** If and only if `server.address` is set and the endpoint uses a non-default port.
 
 **[7] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
 
@@ -1778,7 +1778,7 @@ how `gen_ai.agent.name` is recorded in the context of that framework.
 
 **[5] `gen_ai.request.model`:** The name of the GenAI model a request is being made to. If the model is supplied by a vendor, then the value must be the exact name of the model requested. If the model is a fine-tuned custom model, the value should have a more specific name than the base model that's been fine-tuned.
 
-**[6] `server.port`:** If and only if `server.address` is set and the port is not the default for the URL scheme (`443` for `https` and `wss`, `80` for `http` and `ws`).
+**[6] `server.port`:** If and only if `server.address` is set and the endpoint uses a non-default port.
 
 **[7] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
 
@@ -1923,7 +1923,7 @@ how `gen_ai.agent.name` is recorded in the context of that framework.
 
 **[5] `gen_ai.request.model`:** The name of the GenAI model a request is being made to. If the model is supplied by a vendor, then the value must be the exact name of the model requested. If the model is a fine-tuned custom model, the value should have a more specific name than the base model that's been fine-tuned.
 
-**[6] `server.port`:** If and only if `server.address` is set and the port is not the default for the URL scheme (`443` for `https` and `wss`, `80` for `http` and `ws`).
+**[6] `server.port`:** If and only if `server.address` is set and the endpoint uses a non-default port.
 
 **[7] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
 

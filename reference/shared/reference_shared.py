@@ -120,12 +120,8 @@ def to_plain(value):
 _DEFAULT_PORTS = {"http": 80, "https": 443, "ws": 80, "wss": 443}
 
 
-def mock_server_host_port(url: str, *, omit_default_port: bool = True) -> tuple[str | None, int | None]:
-    """Return ``(hostname, port)`` parsed from ``url``.
-
-    The port is ``None`` when it is the default for the URL scheme, because the
-    GenAI conventions omit ``server.port`` in that case. The MCP and A2A
-    conventions don't, so their scenarios pass ``omit_default_port=False``.
+def mock_server_host_port(url: str) -> tuple[str | None, int | None]:
+    """Return ``(hostname, port)`` parsed from ``url``, with ``port`` as ``None`` when default.
 
     Callers set ``server.address`` / ``server.port`` span attributes inline
     using these values; this helper sets no attributes. Pass the same
@@ -133,7 +129,7 @@ def mock_server_host_port(url: str, *, omit_default_port: bool = True) -> tuple[
     so the connection is visible at the call site.
     """
     parsed = urlparse(url)
-    if omit_default_port and parsed.port == _DEFAULT_PORTS.get(parsed.scheme):
+    if parsed.port == _DEFAULT_PORTS.get(parsed.scheme):
         return parsed.hostname, None
     return parsed.hostname, parsed.port
 
