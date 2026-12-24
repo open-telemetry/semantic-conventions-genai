@@ -102,16 +102,6 @@
         "missing_attribute": "gen_ai.response.model",
         "operation": "chat"
       }
-    },
-    {
-      "id": "genai_expected_attribute_missing",
-      "message": "Span 'embeddings amazon.titan-embed-text-v2:0' (operation 'embeddings') is missing expected attribute 'gen_ai.response.model'",
-      "signal_type": "span",
-      "signal_name": "embeddings amazon.titan-embed-text-v2:0",
-      "context": {
-        "missing_attribute": "gen_ai.response.model",
-        "operation": "embeddings"
-      }
     }
   ]
 }
