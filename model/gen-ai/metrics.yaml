@@ -53,6 +53,8 @@ attribute_groups:
     visibility: internal
     attributes:
       - ref: gen_ai.provider.name
+        note: MUST be set to `openai`.
+        examples: ["openai"]
         annotations:
           markdown:
             omit_enum_table: true
