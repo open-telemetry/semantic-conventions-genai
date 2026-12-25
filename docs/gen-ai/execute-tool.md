@@ -121,8 +121,10 @@ When the LLM response contains a structured tool invocation with a stable
 2. SHOULD, when starting the `execute_tool` span, look up the `SpanContext` for
    that `tool_call_id` and construct the link from it:
    `Link(span_context, attributes={"gen_ai.attribution.link_type": "CAUSED_BY_GENERATION"})`.
-   The link MUST be attached at span creation time, since links cannot be added
-   to a span after it has started.
+   The link SHOULD be attached at span creation time so that head samplers can
+   inspect it when making sampling decisions (even though the Trace API also
+   supports [adding links](https://github.com/open-telemetry/opentelemetry-specification/blob/main/specification/trace/api.md#add-link)
+   after a span has started).
 
 **Tool calls without a `tool_call_id`** (e.g., text-based ReAct patterns or SDK
 dispatchers that pass the response object directly):
@@ -143,7 +145,7 @@ that expressed the tool call. This document does not define such attributes.
 ```
 invoke_agent "research_agent"            [INTERNAL]
 ├── chat "gpt-4o"                        [CLIENT]  ← span A
-│   └── gen_ai.choice event (tool_calls: [search])
+│   └── gen_ai.client.inference.operation.details event (tool_call: "search")
 └── execute_tool "search"                [INTERNAL]
     └── link → span A  {gen_ai.attribution.link_type: "CAUSED_BY_GENERATION"}
 ```

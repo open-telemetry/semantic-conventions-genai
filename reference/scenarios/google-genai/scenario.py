@@ -355,6 +355,8 @@ def _serialize_part(part):
         return item
     text = getattr(part, "text", None)
     if text is not None:
+        if getattr(part, "thought", False):
+            return {"type": "reasoning", "content": text}
         return {"type": "text", "content": text}
     return None
 
