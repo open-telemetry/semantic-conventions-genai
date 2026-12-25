@@ -11,6 +11,10 @@ attributes:
           value: "responses"
           brief: The OpenAI [Responses API](https://developers.openai.com/api/reference/responses/overview).
           stability: development
+        - id: completions
+          value: "completions"
+          brief: The legacy OpenAI [Completions API](https://developers.openai.com/api/reference/resources/completions).
+          stability: development
     brief: The type of OpenAI API being used.
     stability: development
   - key: openai.response.system_fingerprint
