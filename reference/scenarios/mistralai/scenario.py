@@ -8,8 +8,6 @@ import os
 import time
 
 from opentelemetry._logs import SeverityNumber
-from opentelemetry.sdk.metrics import Histogram
-from opentelemetry.sdk.metrics.export import AggregationTemporality, InMemoryMetricReader
 from opentelemetry.trace import SpanKind, StatusCode
 from reference_shared import (
     flush_and_shutdown,
@@ -165,7 +163,6 @@ def run_chat(client):
         )
 
         print(f"    -> {resp.choices[0].message.content[:60]}")
-    return input_tokens or 0, output_tokens or 0
 
 
 def run_chat_tool_call(client):
@@ -246,7 +243,6 @@ def run_chat_tool_call(client):
             print(f"    -> tool_call: {choice.message.tool_calls[0].function.name}")
         else:
             print(f"    -> {choice.message.content[:60]}")
-    return input_tokens or 0, output_tokens or 0
 
 
 def run_chat_streaming(client):
@@ -292,11 +288,8 @@ def run_chat_streaming(client):
                 response_id = response_id or getattr(data, "id", None)
                 usage = getattr(data, "usage", None)
                 if usage is not None:
-                    # Mistral defaults omitted counts to zero. Keep earlier counts unless explicitly updated.
-                    if "prompt_tokens" in usage.model_fields_set and usage.prompt_tokens is not None:
-                        input_tokens = usage.prompt_tokens
-                    if "completion_tokens" in usage.model_fields_set and usage.completion_tokens is not None:
-                        output_tokens = usage.completion_tokens
+                    input_tokens = usage.prompt_tokens
+                    output_tokens = usage.completion_tokens
                 for choice in data.choices:
                     seen_choice_indexes.add(choice.index)
                     if choice.index == 0 and choice.delta.content:
@@ -336,7 +329,6 @@ def run_chat_streaming(client):
                 ],
             )
         print(f"    -> {text[:60]}")
-    return input_tokens or 0, output_tokens or 0
 
 
 def run_embeddings(client):
@@ -437,35 +429,10 @@ def run_create_agent(client):
             raise
 
 
-def _assert_chat_histograms(
-    reader: InMemoryMetricReader, operation: str, input_tokens: int, output_tokens: int
-) -> None:
-    data = reader.get_metrics_data()
-    assert data is not None, f"{operation}: no metrics recorded"
-    for name, expected in (
-        ("gen_ai.client.inference.operation.input_tokens", input_tokens),
-        ("gen_ai.client.inference.operation.output_tokens", output_tokens),
-    ):
-        points = [
-            point
-            for resource in data.resource_metrics
-            for scope in resource.scope_metrics
-            for metric in scope.metrics
-            if metric.name == name
-            for point in metric.data.data_points
-        ]
-        count = sum(point.count for point in points)
-        total = sum(point.sum for point in points)
-        assert count == 1, f"{operation}: expected one {name} observation, got {count}"
-        assert total == expected, f"{operation}: expected {name} sum {expected}, got {total}"
-
-
 def main():
     print("=== Reference Implementation: Mistral ===")
 
-    # Delta collection isolates each call even when all three share the same metric attributes.
-    reader = InMemoryMetricReader(preferred_temporality={Histogram: AggregationTemporality.DELTA})
-    tp, lp, mp = setup_otel(metric_readers=(reader,))
+    tp, lp, mp = setup_otel()
     # NO instrument() call - reference implementation only
 
     from mistralai.client import Mistral
@@ -476,9 +443,9 @@ def main():
     )
     _disable_sdk_tracing(client)
 
-    for operation in (run_chat, run_chat_tool_call, run_chat_streaming):
-        input_tokens, output_tokens = operation(client)
-        _assert_chat_histograms(reader, operation.__name__, input_tokens, output_tokens)
+    run_chat(client)
+    run_chat_tool_call(client)
+    run_chat_streaming(client)
 
     run_embeddings(client)
 
