@@ -66,8 +66,9 @@ attribute_groups:
         requirement_level: recommended
       - ref: server.port
         brief: GenAI server port.
+        examples: [8080, 11434]
         requirement_level:
-          conditionally_required: If `server.address` is set.
+          conditionally_required: If and only if `server.address` is set and the endpoint uses a non-default port.
 
   - id: attributes.gen_ai.invoked_agent
     visibility: internal

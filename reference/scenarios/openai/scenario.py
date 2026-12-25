@@ -287,7 +287,7 @@ def responses_output_messages(response):
     return [message]
 
 
-def run_chat_reference(client):
+def run_chat_reference(client, base_url=MOCK_BASE_URL):
     """Scenario: basic chat completion with reference implementation."""
     print("  [chat] basic chat completion (reference implementation)")
     request_model = "gpt-4o-mini"
@@ -305,7 +305,7 @@ def run_chat_reference(client):
         {"role": "system", "content": "You are a helpful assistant."},
         {"role": "user", "content": "Say hello."},
     ]
-    host, port = mock_server_host_port(MOCK_BASE_URL)
+    host, port = mock_server_host_port(base_url)
     input_messages = [{"role": m["role"], "parts": [{"type": "text", "content": m["content"]}]} for m in messages]
     span_attributes = {
         "gen_ai.operation.name": "chat",
@@ -421,6 +421,27 @@ def run_chat_reference(client):
                 exception=e,
             )
             raise
+
+
+def run_chat_default_port_reference():
+    """Configure the OpenAI endpoint with its default port and have the transport send the request to the mock."""
+    import httpx2
+    import openai
+
+    base_url = "https://api.openai.com:443/v1"
+    mock_url = httpx2.URL(MOCK_BASE_URL)
+
+    class MockServerTransport(httpx2.HTTPTransport):
+        def handle_request(self, request):
+            request.url = request.url.copy_with(scheme=mock_url.scheme, host=mock_url.host, port=mock_url.port)
+            return super().handle_request(request)
+
+    with openai.OpenAI(
+        base_url=base_url,
+        api_key="mock-key",
+        http_client=httpx2.Client(transport=MockServerTransport()),
+    ) as client:
+        run_chat_reference(client, base_url)
 
 
 def run_chat_error_reference():
@@ -2454,6 +2475,7 @@ def main(*, caller_close=False):
         return
 
     run_chat_reference(client)
+    run_chat_default_port_reference()
     run_chat_error_reference()
     run_chat_parse_error_reference()
     run_responses_compaction_reference(client)
