@@ -1142,6 +1142,7 @@ def run_chat_streaming_timing_checks():
             assert record_usage.call_args.args[0] == expected_usage
             for key, value in expected_usage.items():
                 assert spans[0].attributes[key] == value
+            assert spans[0].attributes["gen_ai.request.service_tier"] == "auto"
             logs = log_exporter.get_finished_logs()
             assert len(logs) == (1 if stream_error else 0)
             if stream_error:
@@ -1160,6 +1161,7 @@ def run_chat_streaming_timing_checks():
             elif stream_deltas:
                 assert spans[0].attributes["gen_ai.response.finish_reasons"] == (end_reason or "error",)
             metric_attributes = dict(record_usage.call_args.args[1])
+            assert metric_attributes["gen_ai.request.service_tier"] == "auto"
             assert "error.type" not in metric_attributes
             if stream_error:
                 metric_attributes["error.type"] = spans[0].attributes["error.type"]
@@ -1198,6 +1200,7 @@ def run_chat_streaming_timing_checks():
                 assert ttfc_points[0].count == 1
                 assert ttfc_points[0].sum == ttfc
                 assert ttfc_points[0].attributes["gen_ai.response.model"] == "gpt-4o-mini"
+                assert ttfc_points[0].attributes["gen_ai.request.service_tier"] == "auto"
                 expected_tier = "priority" if service_tier_at in ("start", "first_chunk") else None
                 assert ttfc_points[0].attributes.get("gen_ai.response.service_tier") == expected_tier
                 if service_tier_at is not None:
@@ -1212,6 +1215,7 @@ def run_chat_streaming_timing_checks():
                 assert isclose(point.max, max(expected_intervals), abs_tol=1e-9)
                 assert point.attributes == ttfc_points[0].attributes
                 assert point.attributes.get("gen_ai.response.service_tier") == expected_tier
+                assert point.attributes["gen_ai.request.service_tier"] == "auto"
             else:
                 assert output_chunk_points == []
             assert points == {}
