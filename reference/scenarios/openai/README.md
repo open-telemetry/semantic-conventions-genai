@@ -8,6 +8,7 @@ Assistants API is covered by the `openai-assistants` scenario).
 | Operation | Should be instrumented here | Status |
 | --- | --- | --- |
 | inference (`chat`) | Yes — calls the model directly | ✅ Implemented, including background inference duration, streaming TTFC, output-chunk intervals, service-tier timing labels, and structured-output failures |
+| inference (`text_completion`) | Yes, legacy Completions API `client.completions.create` | ✅ Implemented |
 | embeddings | Yes — calls the model directly | ✅ Implemented |
 | fetch_response | Yes — Responses API `client.responses.retrieve` | ✅ Implemented, including operation duration and tool definitions |
 | execute_tool | No — the base client returns tool calls but doesn't execute them; the tool runs in app code | ➖ Not instrumentable |
