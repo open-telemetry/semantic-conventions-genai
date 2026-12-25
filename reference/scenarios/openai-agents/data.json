@@ -147,21 +147,16 @@
       "gen_ai.response.service_tier",
       "server.address",
       "server.port"
+    ],
+    "gen_ai.execute_tool.duration": [
+      "error.type",
+      "gen_ai.agent.name",
+      "gen_ai.tool.name",
+      "gen_ai.tool.type"
     ]
   },
   "entities": {},
   "findings": [
-    {
-      "id": "genai_span_name_format",
-      "message": "execute_tool span name should be 'execute_tool exec_command', got 'execute_tool exec_command bash'",
-      "signal_type": "span",
-      "signal_name": "execute_tool exec_command bash",
-      "context": {
-        "expected_form": "execute_tool exec_command",
-        "keyed_attr": "gen_ai.tool.name",
-        "operation": "execute_tool"
-      }
-    },
     {
       "id": "genai_expected_attribute_missing",
       "message": "Span 'invoke_agent turn-limit-agent' (operation 'invoke_agent') is missing expected attribute 'gen_ai.response.finish_reasons'",
