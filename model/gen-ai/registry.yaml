@@ -1419,6 +1419,21 @@ attributes:
     brief: A free-form explanation for the assigned score provided by the evaluator.
     examples: ["The response is factually accurate but lacks sufficient detail to fully address the question."]
     stability: development
+  - key: gen_ai.evaluation.sampling.probability
+    type: double
+    brief: The probability with which the evaluated operation was selected for this evaluation.
+    note: |
+      The value MUST be greater than 0 and less than or equal to 1. It is the
+      probability in effect when the operation was selected, before the outcome
+      of the selection was known.
+
+      This attribute describes the evaluator's own selection. It MUST NOT include
+      the probability of trace or log sampling.
+
+      Consumers can weight each result by the inverse of this value to estimate
+      rates over all operations eligible for the evaluation.
+    examples: [0.1, 1.0]
+    stability: development
   - key: gen_ai.prompt.name
     type: string
     brief: The name of the prompt that uniquely identifies it.

@@ -19,18 +19,31 @@ This event captures the result of evaluating GenAI output for quality, accuracy,
 | --- | --- | --- | --- | --- | --- |
 | [`gen_ai.evaluation.name`](/docs/gen-ai/registry/README.md#gen-ai-evaluation-name) | ![Development](https://img.shields.io/badge/-development-blue) | `Required` | string | The name of the evaluation metric used for the GenAI response. | `Relevance`; `IntentResolution` |
 | [`error.type`](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/registry/attributes/error.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Conditionally Required` If the operation ended in an error. | string | Describes a class of error the operation ended with. [1] | `timeout`; `java.net.UnknownHostException`; `server_certificate_invalid`; `500` |
-| [`gen_ai.evaluation.score.label`](/docs/gen-ai/registry/README.md#gen-ai-evaluation-score-label) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` If applicable. | string | Human readable label for evaluation. [2] | `relevant`; `not_relevant`; `correct`; `incorrect`; `pass`; `fail` |
+| [`gen_ai.evaluation.sampling.probability`](/docs/gen-ai/registry/README.md#gen-ai-evaluation-sampling-probability) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` [2] | double | The probability with which the evaluated operation was selected for this evaluation. [3] | `0.1`; `1.0` |
+| [`gen_ai.evaluation.score.label`](/docs/gen-ai/registry/README.md#gen-ai-evaluation-score-label) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` If applicable. | string | Human readable label for evaluation. [4] | `relevant`; `not_relevant`; `correct`; `incorrect`; `pass`; `fail` |
 | [`gen_ai.evaluation.score.value`](/docs/gen-ai/registry/README.md#gen-ai-evaluation-score-value) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` If applicable. | double | The evaluation score returned by the evaluator. | `4.0` |
 | [`gen_ai.evaluation.explanation`](/docs/gen-ai/registry/README.md#gen-ai-evaluation-explanation) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string | A free-form explanation for the assigned score provided by the evaluator. | `The response is factually accurate but lacks sufficient detail to fully address the question.` |
-| [`gen_ai.response.id`](/docs/gen-ai/registry/README.md#gen-ai-response-id) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` When available. | string | The unique identifier for the completion. [3] | `chatcmpl-123` |
+| [`gen_ai.response.id`](/docs/gen-ai/registry/README.md#gen-ai-response-id) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` When available. | string | The unique identifier for the completion. [5] | `chatcmpl-123` |
 
 **[1] `error.type`:** The `error.type` SHOULD match the error code returned by the Generative AI provider or the client library,
 the canonical name of exception that occurred, or another low-cardinality error identifier.
 Instrumentations SHOULD document the list of errors they report.
 
-**[2] `gen_ai.evaluation.score.label`:** This attribute provides a human-readable interpretation of the evaluation score produced by an evaluator. For example, a score value of 1 could mean "relevant" in one evaluation system and "not relevant" in another, depending on the scoring range and evaluator. The label SHOULD have low cardinality. Possible values depend on the evaluation metric and evaluator used; implementations SHOULD document the possible values.
+**[2] `gen_ai.evaluation.sampling.probability`:** If and only if the operation was selected by probability sampling and the probability is known.
 
-**[3] `gen_ai.response.id`:** The unique identifier assigned to the specific
+**[3] `gen_ai.evaluation.sampling.probability`:** The value MUST be greater than 0 and less than or equal to 1. It is the
+probability in effect when the operation was selected, before the outcome
+of the selection was known.
+
+This attribute describes the evaluator's own selection. It MUST NOT include
+the probability of trace or log sampling.
+
+Consumers can weight each result by the inverse of this value to estimate
+rates over all operations eligible for the evaluation.
+
+**[4] `gen_ai.evaluation.score.label`:** This attribute provides a human-readable interpretation of the evaluation score produced by an evaluator. For example, a score value of 1 could mean "relevant" in one evaluation system and "not relevant" in another, depending on the scoring range and evaluator. The label SHOULD have low cardinality. Possible values depend on the evaluation metric and evaluator used; implementations SHOULD document the possible values.
+
+**[5] `gen_ai.response.id`:** The unique identifier assigned to the specific
 completion being evaluated. This attribute helps correlate the evaluation
 event with the corresponding operation when span id is not available.
 

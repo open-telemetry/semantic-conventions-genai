@@ -1,0 +1,14 @@
+{
+  "spans": {},
+  "events": {
+    "gen_ai.evaluation.result": [
+      "gen_ai.evaluation.explanation",
+      "gen_ai.evaluation.name",
+      "gen_ai.evaluation.sampling.probability",
+      "gen_ai.evaluation.score.value"
+    ]
+  },
+  "metrics": {},
+  "entities": {},
+  "findings": []
+}
