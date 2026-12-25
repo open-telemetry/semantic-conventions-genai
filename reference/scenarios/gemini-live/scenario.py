@@ -46,13 +46,18 @@ import os
 import ssl
 import time
 from contextlib import suppress
+from unittest.mock import patch
 
 from opentelemetry._logs import SeverityNumber
+from opentelemetry.sdk.metrics.export import InMemoryMetricReader
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import SpanKind, Status, StatusCode
 from reference_shared import (
     flush_and_shutdown,
     mock_server_host_port,
     reference_event_logger,
+    reference_meter,
     reference_tracer,
     setup_otel,
 )
@@ -60,6 +65,29 @@ from reference_shared import (
 MOCK_BASE_URL = os.environ["MOCK_LLM_URL"]
 
 _reference_tracer = reference_tracer()
+_reference_meter = reference_meter()
+
+_duration = _reference_meter.create_histogram(
+    "gen_ai.client.realtime_inference.duration",
+    unit="s",
+    description="GenAI client realtime inference operation duration.",
+    explicit_bucket_boundaries_advisory=[0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60],
+)
+_input_tokens = _reference_meter.create_counter(
+    "gen_ai.client.realtime_inference.usage.input_tokens",
+    unit="{token}",
+    description="The number of input (prompt) tokens used, including cached tokens.",
+)
+_output_tokens = _reference_meter.create_counter(
+    "gen_ai.client.realtime_inference.usage.output_tokens",
+    unit="{token}",
+    description="The number of output (completion) tokens used, including reasoning tokens.",
+)
+_reasoning_output_tokens = _reference_meter.create_counter(
+    "gen_ai.client.realtime_inference.usage.reasoning.output_tokens",
+    unit="{token}",
+    description="The number of output tokens used for reasoning (e.g. chain-of-thought, extended thinking).",
+)
 
 # Tiny base64 stand-in for the PCM16 audio the user "speaks". The mock does not
 # decode it; it only needs to be a valid base64 audio payload.
@@ -78,14 +106,39 @@ def _gemini_live_base_url(http_base_url):
     return host, port + 1
 
 
-def _audio_modality_tokens(details):
-    """Return the token count for the AUDIO modality entry, if present."""
-    if not details:
-        return None
-    for detail in details:
-        if detail.modality is not None and str(detail.modality).endswith("AUDIO"):
-            return detail.token_count
-    return None
+# Maps Google `MediaModality` values to `gen_ai.token.modality`.
+_MODALITY_MAP = {"TEXT": "text", "IMAGE": "image", "AUDIO": "audio"}
+
+
+def _record_tokens(span, counter, suffix, total, details, metric_attributes):
+    """Record a reported count on the span and, split by modality, on the counter."""
+    if not total:
+        return
+    span.set_attribute(f"gen_ai.usage.{suffix}", total)
+    unknown = total
+    for detail in details or []:
+        modality = _MODALITY_MAP.get(detail.modality)
+        if modality and detail.token_count:
+            span.set_attribute(f"gen_ai.usage.{modality}.{suffix}", detail.token_count)
+            counter.add(detail.token_count, {**metric_attributes, "gen_ai.token.modality": modality})
+            unknown -= detail.token_count
+    if unknown > 0:
+        counter.add(unknown, {**metric_attributes, "gen_ai.token.modality": "unknown"})
+
+
+def _record_usage(span, usage, metric_attributes):
+    _record_tokens(
+        span, _input_tokens, "input_tokens", usage.prompt_token_count, usage.prompt_tokens_details, metric_attributes
+    )
+    # The response count leaves out the reasoning tokens, which have no modality.
+    reasoning_tokens = usage.thoughts_token_count or 0
+    output_tokens = (usage.response_token_count or 0) + reasoning_tokens
+    _record_tokens(
+        span, _output_tokens, "output_tokens", output_tokens, usage.response_tokens_details, metric_attributes
+    )
+    if reasoning_tokens:
+        span.set_attribute("gen_ai.usage.reasoning.output_tokens", reasoning_tokens)
+        _reasoning_output_tokens.add(reasoning_tokens, metric_attributes)
 
 
 def _user_audio_message():
@@ -212,7 +265,9 @@ async def _run_generation(
 
     output_type = _output_type(config.response_modalities)
     attributes = _live_attributes(request_model, host, port, "realtime_inference", output_type=output_type)
+    metric_attributes = _live_attributes(request_model, host, port, "realtime_inference")
     span = None
+    generation_start_time = None
     generation_end_time = None
     finish_reason = None
     input_transcript_deltas = []
@@ -226,7 +281,10 @@ async def _run_generation(
         nonlocal span
         if span is None:
             span = _reference_tracer.start_span(
-                f"realtime_inference {request_model}", kind=SpanKind.CLIENT, attributes=attributes
+                f"realtime_inference {request_model}",
+                kind=SpanKind.CLIENT,
+                attributes=attributes,
+                start_time=generation_start_time,
             )
             span.set_attribute("gen_ai.input.messages", input_messages)
             if config.temperature is not None:
@@ -280,6 +338,7 @@ async def _run_generation(
                     server_content.output_transcription and server_content.output_transcription.text
                 ) or bool(server_content.model_turn and server_content.model_turn.parts)
                 if has_output:
+                    generation_start_time = generation_start_time or time.time_ns()
                     start_generation_span()
                 provider_reason = _turn_complete_reason(server_content)
                 if provider_reason is not None:
@@ -353,24 +412,23 @@ async def _run_generation(
         span.set_attribute("gen_ai.response.finish_reasons", [finish_reason])
         span.set_attribute("gen_ai.output.messages", output_messages)
         if usage:
-            if usage.prompt_token_count:
-                span.set_attribute("gen_ai.usage.input_tokens", usage.prompt_token_count)
-            if usage.response_token_count:
-                span.set_attribute("gen_ai.usage.output_tokens", usage.response_token_count)
-            input_audio_tokens = _audio_modality_tokens(usage.prompt_tokens_details)
-            if input_audio_tokens is not None:
-                span.set_attribute("gen_ai.usage.audio.input_tokens", input_audio_tokens)
-            output_audio_tokens = _audio_modality_tokens(usage.response_tokens_details)
-            if output_audio_tokens is not None:
-                span.set_attribute("gen_ai.usage.audio.output_tokens", output_audio_tokens)
+            _record_usage(span, usage, metric_attributes)
         span.end(end_time=generation_end_time)
+        # Gemini doesn't report when a generation starts, so a tool call without
+        # earlier output has no duration.
+        if generation_start_time is not None:
+            _duration.record((generation_end_time - generation_start_time) / 1e9, metric_attributes)
         return function_call
     except Exception as error:
         error_type = type(error).__qualname__
         if span is not None:
             span.set_attribute("error.type", error_type)
             span.set_status(Status(StatusCode.ERROR, str(error)))
-            span.end()
+            end_time = generation_end_time or time.time_ns()
+            span.end(end_time=end_time)
+            if generation_start_time is not None:
+                duration = (end_time - generation_start_time) / 1e9
+                _duration.record(duration, {**metric_attributes, "error.type": error_type})
         _fail_active_speech_span(speech_state, error)
         raise
 
@@ -580,9 +638,53 @@ async def run_gemini_live_reference():
 def main():
     print("=== Reference Implementation: Google Gemini Live (voice-native) Reference Implementation ===")
 
-    tp, lp, mp = setup_otel()
+    metric_reader = InMemoryMetricReader()
+    tp, lp, mp = setup_otel(metric_readers=(metric_reader,))
+    span_exporter = InMemorySpanExporter()
+    tp.add_span_processor(SimpleSpanProcessor(span_exporter))
 
-    asyncio.run(run_gemini_live_reference())
+    with patch.object(_duration, "record", wraps=_duration.record) as durations:
+        asyncio.run(run_gemini_live_reference())
+
+    # The generation that ends with the tool call has no duration.
+    generations = [
+        span
+        for span in span_exporter.get_finished_spans()
+        if span.attributes["gen_ai.operation.name"] == "realtime_inference"
+        and span.attributes.get("gen_ai.response.finish_reasons") != ("tool_call",)
+    ]
+    metric_keys = (
+        "gen_ai.operation.name",
+        "gen_ai.provider.name",
+        "gen_ai.request.model",
+        "gen_ai.response.model",
+        "server.address",
+        "server.port",
+        "error.type",
+    )
+    for span, measurement in zip(generations, durations.call_args_list, strict=True):
+        duration, attributes = measurement.args
+        assert duration == (span.end_time - span.start_time) / 1e9
+        assert attributes == {key: span.attributes[key] for key in metric_keys if key in span.attributes}
+
+    usage = "gen_ai.client.realtime_inference.usage."
+    tokens = {
+        (metric.name.removeprefix(usage), point.attributes.get("gen_ai.token.modality")): point.value
+        for resource in metric_reader.get_metrics_data().resource_metrics
+        for scope in resource.scope_metrics
+        for metric in scope.metrics
+        if metric.name.startswith(usage)
+        for point in metric.data.data_points
+    }
+    # Three of the five generations report usage, including the interrupted one.
+    assert tokens == {
+        ("input_tokens", "text"): 3 * 17,
+        ("input_tokens", "audio"): 3 * 25,
+        ("output_tokens", "text"): 3 * 8,
+        ("output_tokens", "audio"): 3 * 20,
+        ("output_tokens", "unknown"): 3 * 6,
+        ("reasoning.output_tokens", None): 3 * 6,
+    }
 
     flush_and_shutdown(tp, lp, mp)
 

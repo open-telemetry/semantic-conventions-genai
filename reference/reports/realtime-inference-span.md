@@ -35,17 +35,17 @@
 | gen_ai.usage.audio.cache_read.input_tokens | (none) |
 | gen_ai.usage.audio.input_tokens | [google-genai][google-genai@gemini-live], [openai][openai@openai-realtime] |
 | gen_ai.usage.audio.output_tokens | [google-genai][google-genai@gemini-live], [openai][openai@openai-realtime] |
-| gen_ai.usage.cache_read.input_tokens | (none) |
+| gen_ai.usage.cache_read.input_tokens | [openai][openai@openai-realtime] |
 | gen_ai.usage.cache_write.input_tokens | (none) |
 | gen_ai.usage.image.cache_read.input_tokens | (none) |
 | gen_ai.usage.image.input_tokens | (none) |
 | gen_ai.usage.image.output_tokens | (none) |
 | gen_ai.usage.input_tokens | [google-genai][google-genai@gemini-live], [openai][openai@openai-realtime] |
 | gen_ai.usage.output_tokens | [google-genai][google-genai@gemini-live], [openai][openai@openai-realtime] |
-| gen_ai.usage.reasoning.output_tokens | (none) |
-| gen_ai.usage.text.cache_read.input_tokens | (none) |
-| gen_ai.usage.text.input_tokens | (none) |
-| gen_ai.usage.text.output_tokens | (none) |
+| gen_ai.usage.reasoning.output_tokens | [google-genai][google-genai@gemini-live] |
+| gen_ai.usage.text.cache_read.input_tokens | [openai][openai@openai-realtime] |
+| gen_ai.usage.text.input_tokens | [google-genai][google-genai@gemini-live], [openai][openai@openai-realtime] |
+| gen_ai.usage.text.output_tokens | [google-genai][google-genai@gemini-live], [openai][openai@openai-realtime] |
 | server.address | [google-genai][google-genai@gemini-live], [openai][openai@openai-realtime] |
 
 ## Opt-In
