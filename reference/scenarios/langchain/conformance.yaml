@@ -15,6 +15,7 @@ scenarios:
       - gen_ai.execute_tool.exception
     metrics:
       - gen_ai.execute_tool.duration
+      - gen_ai.invoke_agent.duration
       - gen_ai.retrieval.duration
     spans:
       - match:
