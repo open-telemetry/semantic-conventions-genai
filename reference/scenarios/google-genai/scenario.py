@@ -147,8 +147,10 @@ def _capture_generation_and_tool_spans(observed_tool_calls=None, tool_definition
             calls = [
                 part.function_call
                 for part in parts
-                if getattr(part, "function_call", None) is not None
-                and getattr(part.function_call, "name", None)
+                if (
+                    getattr(part, "function_call", None) is not None
+                    and getattr(part.function_call, "name", None)
+                )
             ]
             if calls:
                 context = generation_span.get_span_context()
