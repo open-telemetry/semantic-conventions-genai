@@ -83,8 +83,8 @@ Attributes defined in the `a2a` namespace. Application developers are encouraged
 
 | Key | Stability | Value Type | Description | Example Values |
 | --- | --- | --- | --- | --- |
-| <a id="a2a-message-reference-task-ids" href="#a2a-message-reference-task-ids">`a2a.message.reference_task_ids`</a> | ![Deprecated](https://img.shields.io/badge/-deprecated-red)<br>Task IDs referenced by the A2A request message. | string[] | Task IDs referenced by the A2A request message. [5] | `["task-abc-5678"]` |
-| <a id="a2a-task-id" href="#a2a-task-id">`a2a.task.id`</a> | ![Deprecated](https://img.shields.io/badge/-deprecated-red)<br>The unique identifier of an A2A task. | string | The unique identifier of an A2A task. [6] | `task-5f2a7c7d9f8e4d2a` |
+| <a id="a2a-message-reference-task-ids" href="#a2a-message-reference-task-ids">`a2a.message.reference_task_ids`</a> | ![Deprecated](https://img.shields.io/badge/-deprecated-red)<br>Use `gen_ai.request.reference_task_ids` instead. | string[] | Task IDs referenced by the A2A request message. [5] | `["task-abc-5678"]` |
+| <a id="a2a-task-id" href="#a2a-task-id">`a2a.task.id`</a> | ![Deprecated](https://img.shields.io/badge/-deprecated-red)<br>Use `gen_ai.task.id` instead. | string | The unique identifier of an A2A task. [6] | `task-5f2a7c7d9f8e4d2a` |
 
 
 **[5] `a2a.message.reference_task_ids`:** See the A2A specification for the [Message](https://a2a-protocol.org/latest/specification/#414-message) object.

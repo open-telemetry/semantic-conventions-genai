@@ -98,6 +98,7 @@ attributes:
     deprecated:
       reason: renamed
       renamed_to: gen_ai.request.reference_task_ids
+      note: Use `gen_ai.request.reference_task_ids` instead.
     note: >
       See the A2A specification for the
       [Message](https://a2a-protocol.org/latest/specification/#414-message)
@@ -111,6 +112,7 @@ attributes:
     deprecated:
       reason: renamed
       renamed_to: gen_ai.task.id
+      note: Use `gen_ai.task.id` instead.
     note: >
       See the A2A specification for the
       [Task](https://a2a-protocol.org/latest/specification/#411-task)
