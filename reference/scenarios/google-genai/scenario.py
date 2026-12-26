@@ -106,7 +106,7 @@ _reasoning_output_tokens = _reference_meter.create_counter(
 
 
 @contextmanager
-def _patch_automatic_function_calling(tool_definitions=None, emit_event=None):
+def _patch_automatic_function_calling(tool_definitions=None, emit_event=None, *, tracer=None, record_usage=True):
     """Emit per-generation and execute_tool spans from automatic function calling.
 
     `_generate_content_with_continuation` is wrapped so each per-generation
@@ -124,6 +124,7 @@ def _patch_automatic_function_calling(tool_definitions=None, emit_event=None):
     original_dispatch = _extra_utils.get_function_response_parts
     original_generate = models.Models._generate_content_with_continuation
     generation_contexts = {}
+    span_tracer = tracer or _reference_tracer
 
     def instrumented_generate(self, *, model, contents, config=None):
         gen_attributes = {
@@ -132,7 +133,7 @@ def _patch_automatic_function_calling(tool_definitions=None, emit_event=None):
             "gen_ai.request.model": model,
             "server.address": _SERVER_ADDRESS,
         }
-        with _reference_tracer.start_as_current_span(
+        with span_tracer.start_as_current_span(
             f"generate_content {model}", kind=SpanKind.CLIENT, attributes=gen_attributes
         ) as gen_span:
             if tool_definitions:
@@ -153,7 +154,8 @@ def _patch_automatic_function_calling(tool_definitions=None, emit_event=None):
                     usage = _usage_attributes(response.usage_metadata)
                     for attr, value in usage.items():
                         gen_span.set_attribute(attr, value)
-                    _record_inference_usage(usage, _usage_metric_attributes(model, response))
+                    if record_usage:
+                        _record_inference_usage(usage, _usage_metric_attributes(model, response))
                 generation_contexts[id(response)] = (response, gen_span.get_span_context())
                 if emit_event is not None:
                     emit_event(model, request_contents, response, usage)
@@ -176,6 +178,10 @@ def _patch_automatic_function_calling(tool_definitions=None, emit_event=None):
                 "gen_ai.tool.name": call.name,
                 "gen_ai.tool.type": "function",
             }
+            if call.id:
+                tool_span_attributes["gen_ai.tool.call.id"] = call.id
+            if getattr(response, "response_id", None):
+                tool_span_attributes["gen_ai.response.id"] = response.response_id
             description = (getattr(func, "__doc__", "") or "").strip().splitlines()
             if description:
                 tool_span_attributes["gen_ai.tool.description"] = description[0]
@@ -184,7 +190,7 @@ def _patch_automatic_function_calling(tool_definitions=None, emit_event=None):
                 if generation_context is not None and generation_context.is_valid
                 else []
             )
-            with _reference_tracer.start_as_current_span(
+            with span_tracer.start_as_current_span(
                 f"execute_tool {call.name}", attributes=tool_span_attributes, links=links, record_exception=False
             ) as tool_span:
                 try:
@@ -225,9 +231,17 @@ def _patch_automatic_function_calling(tool_definitions=None, emit_event=None):
         generation_contexts.clear()
 
 
-def _check_tool_call_attribution(span_exporter):
-    """Check shared-response and separate-generation attribution targets."""
+def _check_tool_call_attribution():
+    """Check shared-response and separate-generation attribution in an isolated provider."""
     from google.genai import _extra_utils, models
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+    isolated_exporter = InMemorySpanExporter()
+    isolated_provider = TracerProvider()
+    isolated_provider.add_span_processor(SimpleSpanProcessor(isolated_exporter))
+    isolated_tracer = isolated_provider.get_tracer(__name__)
 
     class FakeResponse:
         def __init__(self, response_id, parts, prompt_tokens, candidate_tokens, text=None):
@@ -305,13 +319,11 @@ def _check_tool_call_attribution(span_exporter):
         return f"Sunny in {location}"
 
     function_map = {"get_weather": get_weather}
-    first_span = len(span_exporter.get_finished_spans())
-
     with (
         patch.object(models.Models, "_generate_content_with_continuation", fake_generate),
         patch.object(_extra_utils, "get_function_response_parts", fake_dispatch),
-        _patch_automatic_function_calling(),
-        _reference_tracer.start_as_current_span("google_genai attribution check") as parent,
+        _patch_automatic_function_calling(tracer=isolated_tracer, record_usage=False),
+        isolated_tracer.start_as_current_span("google_genai attribution check") as parent,
     ):
         response_1 = models.Models._generate_content_with_continuation(
             None, model="gemini-2.0-flash", contents="Weather in Seattle and Boston?"
@@ -322,7 +334,7 @@ def _check_tool_call_attribution(span_exporter):
         )
         _extra_utils.get_function_response_parts(response_2, function_map)
 
-    spans = span_exporter.get_finished_spans()[first_span:]
+    spans = isolated_exporter.get_finished_spans()
     generation_spans = [
         span
         for span in spans
@@ -337,43 +349,53 @@ def _check_tool_call_attribution(span_exporter):
 
     assert len(generation_spans) == 2
     assert len(tool_spans) == 3
-    assert tool_spans[0].links[0].context.trace_id == generation_spans[0].context.trace_id
-    assert tool_spans[0].links[0].context.span_id == generation_spans[0].context.span_id
-    assert tool_spans[1].links[0].context.trace_id == generation_spans[0].context.trace_id
-    assert tool_spans[1].links[0].context.span_id == generation_spans[0].context.span_id
-    assert tool_spans[2].links[0].context.trace_id == generation_spans[1].context.trace_id
-    assert tool_spans[2].links[0].context.span_id == generation_spans[1].context.span_id
-    assert all(
-        tool_span.links[0].attributes["gen_ai.attribution.link_type"] == "CAUSED_BY_GENERATION"
-        for tool_span in tool_spans
-    )
+    generations_by_response = {span.attributes["gen_ai.response.id"]: span for span in generation_spans}
+    expected_response_by_call = {"call-1": "resp-1", "call-2": "resp-1", "call-3": "resp-2"}
+    assert {span.attributes.get("gen_ai.tool.call.id") for span in tool_spans} == set(expected_response_by_call)
+    for tool_span in tool_spans:
+        call_id = tool_span.attributes["gen_ai.tool.call.id"]
+        expected_generation = generations_by_response[expected_response_by_call[call_id]]
+        assert len(tool_span.links) == 1
+        assert tool_span.links[0].context.trace_id == expected_generation.context.trace_id
+        assert tool_span.links[0].context.span_id == expected_generation.context.span_id
+        assert tool_span.links[0].attributes["gen_ai.attribution.link_type"] == "CAUSED_BY_GENERATION"
     assert all(tool_span.parent.trace_id == parent.context.trace_id for tool_span in tool_spans)
     assert all(tool_span.parent.span_id == parent.context.span_id for tool_span in tool_spans)
 
 
 def _assert_real_tool_call_attribution(span_exporter, first_span, tool_name):
-    """Assert the real Google GenAI tool call is linked to its generation."""
+    """Assert every real Google GenAI tool call is linked to its generation."""
     spans = span_exporter.get_finished_spans()[first_span:]
-    parent = next(span for span in spans if span.name == "google_genai generate_content")
-    generation = next(
+    parents = [span for span in spans if span.name == "google_genai generate_content"]
+    generations = [
         span
         for span in spans
         if span.name.startswith("generate_content ")
         and span.attributes.get("gen_ai.operation.name") == "generate_content"
-    )
-    tool = next(
+    ]
+    tools = [
         span
         for span in spans
         if span.attributes.get("gen_ai.operation.name") == "execute_tool"
         and span.attributes.get("gen_ai.tool.name") == tool_name
-    )
+    ]
 
-    assert len(tool.links) == 1
-    assert tool.links[0].context.trace_id == generation.context.trace_id
-    assert tool.links[0].context.span_id == generation.context.span_id
-    assert tool.links[0].attributes["gen_ai.attribution.link_type"] == "CAUSED_BY_GENERATION"
-    assert tool.parent.trace_id == parent.context.trace_id
-    assert tool.parent.span_id == parent.context.span_id
+    assert len(parents) == 1
+    assert generations
+    assert tools
+    generation_contexts = {
+        (span.context.trace_id, span.context.span_id) for span in generations
+    }
+    call_ids = [span.attributes.get("gen_ai.tool.call.id") for span in tools]
+    assert all(call_ids)
+    assert len(call_ids) == len(set(call_ids))
+    for tool in tools:
+        assert len(tool.links) == 1
+        link = tool.links[0]
+        assert (link.context.trace_id, link.context.span_id) in generation_contexts
+        assert link.attributes["gen_ai.attribution.link_type"] == "CAUSED_BY_GENERATION"
+        assert tool.parent.trace_id == parents[0].context.trace_id
+        assert tool.parent.span_id == parents[0].context.span_id
 
 
 # Maps Google `MediaModality` values to the `gen_ai.usage.<modality>.*` suffix.
@@ -1227,7 +1249,7 @@ def main():
     first_span = len(span_exporter.get_finished_spans())
     run_chat_tool_call(fail=True)
     _assert_real_tool_call_attribution(span_exporter, first_span, "get_forecast")
-    _check_tool_call_attribution(span_exporter)
+    _check_tool_call_attribution()
     run_chat_multimodal()
     run_generate_media()
     run_chat_streaming()
