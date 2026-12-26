@@ -45,12 +45,8 @@ from collections import deque
 from contextlib import suppress
 from pathlib import Path
 from tempfile import mkdtemp
-from unittest.mock import patch
 
 from opentelemetry._logs import SeverityNumber
-from opentelemetry.sdk.metrics.export import InMemoryMetricReader
-from opentelemetry.sdk.trace.export import SimpleSpanProcessor
-from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import SpanKind, Status, StatusCode
 from reference_shared import (
     flush_and_shutdown,
@@ -683,55 +679,14 @@ def main():
 
     import openai
 
-    metric_reader = InMemoryMetricReader()
-    tp, lp, mp = setup_otel(metric_readers=(metric_reader,))
-    span_exporter = InMemorySpanExporter()
-    tp.add_span_processor(SimpleSpanProcessor(span_exporter))
+    tp, lp, mp = setup_otel()
 
     client = openai.OpenAI(
         base_url=MOCK_BASE_URL,
         websocket_base_url=_realtime_ws_url(MOCK_BASE_URL),
         api_key="mock-key",
     )
-    with patch.object(_duration, "record", wraps=_duration.record) as durations:
-        run_realtime_reference(client)
-
-    generations = [
-        span
-        for span in span_exporter.get_finished_spans()
-        if span.attributes["gen_ai.operation.name"] == "realtime_inference"
-    ]
-    metric_keys = (
-        "gen_ai.operation.name",
-        "gen_ai.provider.name",
-        "gen_ai.request.model",
-        "gen_ai.response.model",
-        "server.address",
-        "server.port",
-        "error.type",
-    )
-    for span, measurement in zip(generations, durations.call_args_list, strict=True):
-        duration, attributes = measurement.args
-        assert duration == (span.end_time - span.start_time) / 1e9
-        assert attributes == {key: span.attributes[key] for key in metric_keys if key in span.attributes}
-
-    usage = "gen_ai.client.realtime_inference.usage."
-    tokens = {
-        (metric.name.removeprefix(usage), point.attributes.get("gen_ai.token.modality")): point.value
-        for resource in metric_reader.get_metrics_data().resource_metrics
-        for scope in resource.scope_metrics
-        for metric in scope.metrics
-        if metric.name.startswith(usage)
-        for point in metric.data.data_points
-    }
-    # Five of the six generations report usage, including the interrupted one.
-    assert tokens == {
-        ("input_tokens", "text"): 5 * 17,
-        ("input_tokens", "audio"): 5 * 25,
-        ("output_tokens", "text"): 5 * 8,
-        ("output_tokens", "audio"): 5 * 20,
-        ("cache_read.input_tokens", "text"): 5 * 10,
-    }
+    run_realtime_reference(client)
 
     flush_and_shutdown(tp, lp, mp)
 

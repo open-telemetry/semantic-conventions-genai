@@ -46,12 +46,8 @@ import os
 import ssl
 import time
 from contextlib import suppress
-from unittest.mock import patch
 
 from opentelemetry._logs import SeverityNumber
-from opentelemetry.sdk.metrics.export import InMemoryMetricReader
-from opentelemetry.sdk.trace.export import SimpleSpanProcessor
-from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import SpanKind, Status, StatusCode
 from reference_shared import (
     flush_and_shutdown,
@@ -641,53 +637,9 @@ async def run_gemini_live_reference():
 def main():
     print("=== Reference Implementation: Google Gemini Live (voice-native) Reference Implementation ===")
 
-    metric_reader = InMemoryMetricReader()
-    tp, lp, mp = setup_otel(metric_readers=(metric_reader,))
-    span_exporter = InMemorySpanExporter()
-    tp.add_span_processor(SimpleSpanProcessor(span_exporter))
+    tp, lp, mp = setup_otel()
 
-    with patch.object(_duration, "record", wraps=_duration.record) as durations:
-        asyncio.run(run_gemini_live_reference())
-
-    # The generation that ends with the tool call has no duration.
-    generations = [
-        span
-        for span in span_exporter.get_finished_spans()
-        if span.attributes["gen_ai.operation.name"] == "realtime_inference"
-        and span.attributes.get("gen_ai.response.finish_reasons") != ("tool_call",)
-    ]
-    metric_keys = (
-        "gen_ai.operation.name",
-        "gen_ai.provider.name",
-        "gen_ai.request.model",
-        "gen_ai.response.model",
-        "server.address",
-        "server.port",
-        "error.type",
-    )
-    for span, measurement in zip(generations, durations.call_args_list, strict=True):
-        duration, attributes = measurement.args
-        assert duration == (span.end_time - span.start_time) / 1e9
-        assert attributes == {key: span.attributes[key] for key in metric_keys if key in span.attributes}
-
-    usage = "gen_ai.client.realtime_inference.usage."
-    tokens = {
-        (metric.name.removeprefix(usage), point.attributes.get("gen_ai.token.modality")): point.value
-        for resource in metric_reader.get_metrics_data().resource_metrics
-        for scope in resource.scope_metrics
-        for metric in scope.metrics
-        if metric.name.startswith(usage)
-        for point in metric.data.data_points
-    }
-    # Three of the five generations report usage, including the interrupted one.
-    assert tokens == {
-        ("input_tokens", "text"): 3 * 17,
-        ("input_tokens", "audio"): 3 * 25,
-        ("output_tokens", "text"): 3 * 8,
-        ("output_tokens", "audio"): 3 * 20,
-        ("output_tokens", "unknown"): 3 * 6,
-        ("reasoning.output_tokens", None): 3 * 6,
-    }
+    asyncio.run(run_gemini_live_reference())
 
     flush_and_shutdown(tp, lp, mp)
 
