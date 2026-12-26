@@ -238,7 +238,9 @@ def _capture_generation_and_tool_spans(observed_tool_calls=None, observed_genera
         contexts_by_response.clear()
 
 
-def _assert_real_tool_call_attribution(span_exporter, first_span, observed_tool_calls, expected_call_generation_indices):
+def _assert_real_tool_call_attribution(
+    span_exporter, first_span, observed_tool_calls, expected_call_generation_indices
+):
     """Compare SDK-observed calls with fixture generation ordinals and exported links."""
     spans = span_exporter.get_finished_spans()[first_span:]
     parents = [span for span in spans if span.name == "google_genai generate_content"]
@@ -897,7 +899,9 @@ def _run_scripted_tool_attribution_case(
                 ),
             )
         assert response.candidates and response.text
-        _assert_real_tool_call_attribution(span_exporter, first_span, observed_tool_calls, expected_call_generation_indices)
+        _assert_real_tool_call_attribution(
+            span_exporter, first_span, observed_tool_calls, expected_call_generation_indices
+        )
     finally:
         http_client.close()
 
