@@ -379,9 +379,7 @@ def _assert_real_tool_call_attribution(span_exporter, first_span, tool_name, exp
         if span.name.startswith("generate_content ")
         and span.attributes.get("gen_ai.operation.name") == "generate_content"
     ]
-    tools = [
-        span for span in spans if span.attributes.get("gen_ai.operation.name") == "execute_tool"
-    ]
+    tools = [span for span in spans if span.attributes.get("gen_ai.operation.name") == "execute_tool"]
 
     assert len(parents) == 1
     assert generations
