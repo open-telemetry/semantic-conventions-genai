@@ -12,6 +12,9 @@ scenarios:
   reference:
     run: uv run --frozen --python 3.12 --project . python scenario.py
     events:
+      - gen_ai.agent.checkpointed
+      - gen_ai.agent.paused
+      - gen_ai.agent.resumed
       - gen_ai.execute_tool.exception
     metrics:
       - gen_ai.execute_tool.duration
@@ -34,9 +37,40 @@ scenarios:
       - match:
           attributes:
             gen_ai.operation.name: invoke_workflow
+            gen_ai.agent.name: Weather graph
           type: gen_ai.invoke_agent.internal
         expect:
           count: 1
+          attributes:
+            gen_ai.agent.invocation.root: true
+      # One workflow span per graph call: the call that pauses and the call that resumes.
+      - match:
+          attributes:
+            gen_ai.operation.name: invoke_workflow
+            gen_ai.agent.name: Approval graph
+          type: gen_ai.invoke_agent.internal
+        expect:
+          count: 2
+          attributes:
+            gen_ai.agent.invocation.root: true
+      # The same for the graph that stops at a static breakpoint.
+      - match:
+          attributes:
+            gen_ai.operation.name: invoke_workflow
+            gen_ai.agent.name: Breakpoint graph
+          type: gen_ai.invoke_agent.internal
+        expect:
+          count: 2
+          attributes:
+            gen_ai.agent.invocation.root: true
+      # A node that pauses twice: the first call and one call per resume.
+      - match:
+          attributes:
+            gen_ai.operation.name: invoke_workflow
+            gen_ai.agent.name: Two-step approval graph
+          type: gen_ai.invoke_agent.internal
+        expect:
+          count: 3
           attributes:
             gen_ai.agent.invocation.root: true
       - match:
