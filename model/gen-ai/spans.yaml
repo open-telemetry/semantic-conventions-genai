@@ -315,7 +315,7 @@ spans:
       Instrumentation SHOULD NOT create this span by default for generations expected to be
       long-running or non-conversational, such as speech translation or transcription.
 
-      The `gen_ai.operation.name` SHOULD be `realtime_inference`.
+      The `gen_ai.operation.name` SHOULD be `generate_realtime`.
     stability: development
     annotations:
       markdown:
@@ -428,7 +428,7 @@ spans:
       recorded in `gen_ai.input.messages` on the corresponding
       `gen_ai.realtime_inference.client` span.
 
-      The `gen_ai.operation.name` SHOULD be `user_speech`.
+      The `gen_ai.operation.name` SHOULD be `capture_speech`.
     stability: development
     annotations:
       advisory:
@@ -513,7 +513,7 @@ spans:
       Describes GenAI retrieval span - a request to a Generative AI service or framework
       that retrieves relevant information or context from a vector database or search system.
     note: |
-      The `gen_ai.operation.name` SHOULD be `retrieval`.
+      The `gen_ai.operation.name` SHOULD be `retrieve`.
     stability: development
     annotations:
       markdown:
@@ -997,7 +997,7 @@ spans:
       automatic retries, until the response is fully received or the operation fails
       or is cancelled.
 
-      `gen_ai.operation.name` SHOULD be `execute_tool`.
+      `gen_ai.operation.name` SHOULD be `call_tool`.
 
       GenAI instrumentations that can instrument tool execution calls SHOULD do so,
       unless another instrumentation can reliably cover all supported tool types.

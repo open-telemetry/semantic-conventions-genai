@@ -54,12 +54,12 @@ def run_agent_reference(llm):
 
     def _call_tool_with_span(tool_call, tools, verbose=False):
         tool_span_attributes = {
-            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.operation.name": "call_tool",
             "gen_ai.tool.name": tool_call.tool_name,
             "gen_ai.tool.type": "function",
         }
         with _reference_tracer.start_as_current_span(
-            f"execute_tool {tool_call.tool_name}", attributes=tool_span_attributes, record_exception=False
+            f"call_tool {tool_call.tool_name}", attributes=tool_span_attributes, record_exception=False
         ) as tool_span:
             try:
                 if tool_call.tool_id:
@@ -106,10 +106,10 @@ def retrieve_reference(retriever, query_text):
     """Wrap a LlamaIndex retriever call in a retrieval span and duration metric."""
     # The query embeddings call inside retrieve() belongs to the embeddings
     # instrumentation, so the retrieval span carries no provider, model, or server.
-    metric_attributes = {"gen_ai.operation.name": "retrieval"}
+    metric_attributes = {"gen_ai.operation.name": "retrieve"}
     start_time = time.perf_counter()
     with _reference_tracer.start_as_current_span(
-        "retrieval", attributes=metric_attributes, record_exception=False
+        "retrieve", attributes=metric_attributes, record_exception=False
     ) as span:
         try:
             span.set_attribute("gen_ai.retrieval.top_k", retriever.similarity_top_k)

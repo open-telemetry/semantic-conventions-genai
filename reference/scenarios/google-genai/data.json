@@ -158,32 +158,32 @@
     },
     {
       "id": "genai_expected_attribute_missing",
-      "message": "Span 'embeddings text-embedding-004' (operation 'embeddings') is missing expected attribute 'gen_ai.request.encoding_formats'",
+      "message": "Span 'embed text-embedding-004' (operation 'embed') is missing expected attribute 'gen_ai.request.encoding_formats'",
       "signal_type": "span",
-      "signal_name": "embeddings text-embedding-004",
+      "signal_name": "embed text-embedding-004",
       "context": {
         "missing_attribute": "gen_ai.request.encoding_formats",
-        "operation": "embeddings"
+        "operation": "embed"
       }
     },
     {
       "id": "genai_expected_attribute_missing",
-      "message": "Span 'embeddings text-embedding-004' (operation 'embeddings') is missing expected attribute 'gen_ai.response.model'",
+      "message": "Span 'embed text-embedding-004' (operation 'embed') is missing expected attribute 'gen_ai.response.model'",
       "signal_type": "span",
-      "signal_name": "embeddings text-embedding-004",
+      "signal_name": "embed text-embedding-004",
       "context": {
         "missing_attribute": "gen_ai.response.model",
-        "operation": "embeddings"
+        "operation": "embed"
       }
     },
     {
       "id": "genai_expected_attribute_missing",
-      "message": "Span 'embeddings text-embedding-004' (operation 'embeddings') is missing expected attribute 'gen_ai.usage.input_tokens'",
+      "message": "Span 'embed text-embedding-004' (operation 'embed') is missing expected attribute 'gen_ai.usage.input_tokens'",
       "signal_type": "span",
-      "signal_name": "embeddings text-embedding-004",
+      "signal_name": "embed text-embedding-004",
       "context": {
         "missing_attribute": "gen_ai.usage.input_tokens",
-        "operation": "embeddings"
+        "operation": "embed"
       }
     },
     {

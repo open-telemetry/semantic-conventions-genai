@@ -24,13 +24,13 @@ def _trace_tool_calls():
 
     def _run_tool_with_span(self, *args, **kwargs):
         tool_span_attributes = {
-            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.operation.name": "call_tool",
             "gen_ai.tool.name": self.name,
             "gen_ai.tool.description": self.description,
             "gen_ai.tool.type": "function",
         }
         with _reference_tracer.start_as_current_span(
-            f"execute_tool {self.name}", attributes=tool_span_attributes, record_exception=False
+            f"call_tool {self.name}", attributes=tool_span_attributes, record_exception=False
         ) as tool_span:
             try:
                 tool_span.set_attribute("gen_ai.tool.call.arguments", kwargs)

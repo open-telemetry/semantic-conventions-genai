@@ -21,17 +21,17 @@ scenarios:
       - id: genai_expected_attribute_missing
         context:
           missing_attribute: gen_ai.response.finish_reasons
-          operation: realtime_inference
+          operation: generate_realtime
         reason: The connection failure ends the error span before the provider reports a finish reason.
       - id: genai_expected_attribute_missing
         context:
           missing_attribute: gen_ai.usage.input_tokens
-          operation: realtime_inference
+          operation: generate_realtime
         reason: The connection failure ends the error span before the provider reports usage.
       - id: genai_expected_attribute_missing
         context:
           missing_attribute: gen_ai.usage.output_tokens
-          operation: realtime_inference
+          operation: generate_realtime
         reason: The connection failure ends the error span before the provider reports usage.
     # The realtime voice operations are not yet recognised by the shared
     # GenAI conformance classifier, so declare their span types here.
@@ -39,11 +39,11 @@ scenarios:
     spans:
       - match:
           attributes:
-            gen_ai.operation.name: realtime_inference
+            gen_ai.operation.name: generate_realtime
           kind: client
           type: gen_ai.realtime_inference.client
       - match:
           attributes:
-            gen_ai.operation.name: user_speech
+            gen_ai.operation.name: capture_speech
           kind: internal
           type: gen_ai.user_speech.internal
