@@ -277,6 +277,16 @@ async def _run_generation(
     usage = None
     function_call = None
 
+    def record_generation_end():
+        nonlocal generation_end_time
+        if generation_end_time is not None:
+            return
+        generation_end_time = time.time_ns()
+        # Usage can arrive in a later message. A tool call without earlier
+        # output has no observable start and therefore no duration.
+        if generation_start_time is not None:
+            _duration.record((generation_end_time - generation_start_time) / 1e9, metric_attributes)
+
     def start_generation_span():
         nonlocal span
         if span is None:
@@ -345,13 +355,10 @@ async def _run_generation(
                     finish_reason = provider_reason
                 if server_content.interrupted:
                     finish_reason = finish_reason or "interrupted"
-                    generation_end_time = generation_end_time or time.time_ns()
-                elif server_content.generation_complete:
+                    record_generation_end()
+                elif server_content.generation_complete or server_content.turn_complete:
                     finish_reason = finish_reason or "stop"
-                    generation_end_time = generation_end_time or time.time_ns()
-                elif server_content.turn_complete and generation_end_time is None:
-                    finish_reason = finish_reason or "stop"
-                    generation_end_time = time.time_ns()
+                    record_generation_end()
                 if server_content.output_transcription and server_content.output_transcription.text:
                     transcript_deltas.append(server_content.output_transcription.text)
                 if server_content.model_turn and server_content.model_turn.parts:
@@ -366,7 +373,7 @@ async def _run_generation(
                 call = message.tool_call.function_calls[0]
                 function_call = {"id": call.id, "name": call.name, "args": dict(call.args or {})}
                 finish_reason = "tool_call"
-                generation_end_time = time.time_ns()
+                record_generation_end()
                 break
 
         if span is None:
@@ -414,10 +421,6 @@ async def _run_generation(
         if usage:
             _record_usage(span, usage, metric_attributes)
         span.end(end_time=generation_end_time)
-        # Gemini doesn't report when a generation starts, so a tool call without
-        # earlier output has no duration.
-        if generation_start_time is not None:
-            _duration.record((generation_end_time - generation_start_time) / 1e9, metric_attributes)
         return function_call
     except Exception as error:
         error_type = type(error).__qualname__
@@ -426,7 +429,7 @@ async def _run_generation(
             span.set_status(Status(StatusCode.ERROR, str(error)))
             end_time = generation_end_time or time.time_ns()
             span.end(end_time=end_time)
-            if generation_start_time is not None:
+            if generation_start_time is not None and generation_end_time is None:
                 duration = (end_time - generation_start_time) / 1e9
                 _duration.record(duration, {**metric_attributes, "error.type": error_type})
         _fail_active_speech_span(speech_state, error)
