@@ -1,0 +1,1 @@
+Add duration and token usage metrics for realtime inference: `gen_ai.client.realtime_inference.duration`, `gen_ai.client.realtime_inference.usage.input_tokens`, `gen_ai.client.realtime_inference.usage.output_tokens`, `gen_ai.client.realtime_inference.usage.cache_read.input_tokens`, and `gen_ai.client.realtime_inference.usage.reasoning.output_tokens`.

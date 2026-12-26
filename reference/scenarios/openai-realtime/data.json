@@ -20,8 +20,12 @@
       "gen_ai.tool.definitions_ref",
       "gen_ai.usage.audio.input_tokens",
       "gen_ai.usage.audio.output_tokens",
+      "gen_ai.usage.cache_read.input_tokens",
       "gen_ai.usage.input_tokens",
       "gen_ai.usage.output_tokens",
+      "gen_ai.usage.text.cache_read.input_tokens",
+      "gen_ai.usage.text.input_tokens",
+      "gen_ai.usage.text.output_tokens",
       "server.address",
       "server.port"
     ],
@@ -49,7 +53,44 @@
       "server.port"
     ]
   },
-  "metrics": {},
+  "metrics": {
+    "gen_ai.client.realtime_inference.duration": [
+      "error.type",
+      "gen_ai.operation.name",
+      "gen_ai.provider.name",
+      "gen_ai.request.model",
+      "gen_ai.response.model",
+      "server.address",
+      "server.port"
+    ],
+    "gen_ai.client.realtime_inference.usage.cache_read.input_tokens": [
+      "gen_ai.operation.name",
+      "gen_ai.provider.name",
+      "gen_ai.request.model",
+      "gen_ai.response.model",
+      "gen_ai.token.modality",
+      "server.address",
+      "server.port"
+    ],
+    "gen_ai.client.realtime_inference.usage.input_tokens": [
+      "gen_ai.operation.name",
+      "gen_ai.provider.name",
+      "gen_ai.request.model",
+      "gen_ai.response.model",
+      "gen_ai.token.modality",
+      "server.address",
+      "server.port"
+    ],
+    "gen_ai.client.realtime_inference.usage.output_tokens": [
+      "gen_ai.operation.name",
+      "gen_ai.provider.name",
+      "gen_ai.request.model",
+      "gen_ai.response.model",
+      "gen_ai.token.modality",
+      "server.address",
+      "server.port"
+    ]
+  },
   "entities": {},
   "findings": [
     {

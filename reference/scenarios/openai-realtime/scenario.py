@@ -40,6 +40,7 @@ import base64
 import itertools
 import json
 import os
+import time
 from collections import deque
 from contextlib import suppress
 from pathlib import Path
@@ -51,6 +52,7 @@ from reference_shared import (
     flush_and_shutdown,
     mock_server_host_port,
     reference_event_logger,
+    reference_meter,
     reference_tracer,
     setup_otel,
 )
@@ -61,6 +63,29 @@ _UPLOAD_DIR = Path(mkdtemp())
 _upload_counter = itertools.count(1)
 
 _reference_tracer = reference_tracer()
+_reference_meter = reference_meter()
+
+_duration = _reference_meter.create_histogram(
+    "gen_ai.client.realtime_inference.duration",
+    unit="s",
+    description="GenAI client realtime inference operation duration.",
+    explicit_bucket_boundaries_advisory=[0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60],
+)
+_input_tokens = _reference_meter.create_counter(
+    "gen_ai.client.realtime_inference.usage.input_tokens",
+    unit="{token}",
+    description="The number of input (prompt) tokens used, including cached tokens.",
+)
+_output_tokens = _reference_meter.create_counter(
+    "gen_ai.client.realtime_inference.usage.output_tokens",
+    unit="{token}",
+    description="The number of output (completion) tokens used, including reasoning tokens.",
+)
+_cache_read_input_tokens = _reference_meter.create_counter(
+    "gen_ai.client.realtime_inference.usage.cache_read.input_tokens",
+    unit="{token}",
+    description="The number of input tokens served from a provider-managed cache.",
+)
 
 
 def _upload_json(name: str, payload: object) -> str:
@@ -181,6 +206,11 @@ class _RealtimeDriver:
         self.output_type = output_type
         self.session_tools = [tool.model_dump(exclude_none=True) for tool in session_tools or []]
         self.session_instructions = session_instructions
+        # The session id is left out because it is different for every session.
+        self._metric_attributes = {
+            **_live_attributes(provider, request_model, None, host, port, "realtime_inference"),
+            "gen_ai.response.model": response_model,
+        }
         # What the mock should do for each committed user utterance, in order:
         # a normal answer, an interrupted answer, the interrupted turn's follow-up
         # answer, then a tool call.
@@ -208,12 +238,19 @@ class _RealtimeDriver:
 
     def _end_active_spans(self, error):
         error_type = type(error).__qualname__
-        generation_span = self._gen["span"] if self._gen is not None else None
-        for span in (self._speech_span, generation_span):
+        failure_time = time.time_ns()
+        generation = self._gen or {}
+        generation_span = generation.get("span")
+        generation_end = generation.get("end_time", failure_time)
+        for span, end_time in ((self._speech_span, failure_time), (generation_span, generation_end)):
             if span is not None:
                 span.set_attribute("error.type", error_type)
                 span.set_status(Status(StatusCode.ERROR, str(error)))
-                span.end()
+                span.end(end_time=end_time)
+        if generation_span is not None:
+            _duration.record(
+                (generation_end - generation["start_time"]) / 1e9, {**self._metric_attributes, "error.type": error_type}
+            )
         self._speech_span = None
         self._gen = None
 
@@ -291,8 +328,12 @@ class _RealtimeDriver:
             "realtime_inference",
             output_type=self.output_type,
         )
+        start_time = time.time_ns()
         span = _reference_tracer.start_span(
-            f"realtime_inference {self.request_model}", kind=SpanKind.CLIENT, attributes=attributes
+            f"realtime_inference {self.request_model}",
+            kind=SpanKind.CLIENT,
+            attributes=attributes,
+            start_time=start_time,
         )
         response_id = event.response.id
         span.set_attribute("gen_ai.input.messages", self._gen["input_messages"])
@@ -315,6 +356,7 @@ class _RealtimeDriver:
             )
         span.set_attribute("gen_ai.response.model", self.response_model)
         self._gen["span"] = span
+        self._gen["start_time"] = start_time
         self._gen["response_id"] = response_id
 
     def _on_transcript_delta(self, event):
@@ -338,6 +380,7 @@ class _RealtimeDriver:
             }
 
     def _on_response_done(self, event):
+        self._gen["end_time"] = time.time_ns()
         span = self._gen["span"]
         if span is None:
             raise RuntimeError("Received response.done before response.created")
@@ -373,9 +416,7 @@ class _RealtimeDriver:
             "gen_ai.output.messages_ref",
             _upload_json(f"{self._gen['response_id']}_output.messages.json", output_messages),
         )
-        self._set_usage(span, usage)
-        span.end()
-        self._gen = None
+        self._end_generation(span, usage)
         self._function_call = None
 
         # The client runs the tool and returns the result; a follow-up generation
@@ -415,9 +456,7 @@ class _RealtimeDriver:
             "gen_ai.output.messages_ref",
             _upload_json(f"{gen['response_id']}_output.messages.json", output_messages),
         )
-        self._set_usage(span, usage)
-        span.end()
-        self._gen = None
+        self._end_generation(span, usage)
         print(f"    -> {transcript[:60]}")
 
         # A cancelled generation is an interruption: the barge-in utterance is
@@ -430,16 +469,36 @@ class _RealtimeDriver:
             else:
                 self._done = True
 
-    @staticmethod
-    def _set_usage(span, usage):
-        if not usage:
-            return
-        span.set_attribute("gen_ai.usage.input_tokens", usage.input_tokens)
-        span.set_attribute("gen_ai.usage.output_tokens", usage.output_tokens)
-        if usage.input_token_details and usage.input_token_details.audio_tokens is not None:
-            span.set_attribute("gen_ai.usage.audio.input_tokens", usage.input_token_details.audio_tokens)
-        if usage.output_token_details and usage.output_token_details.audio_tokens is not None:
-            span.set_attribute("gen_ai.usage.audio.output_tokens", usage.output_token_details.audio_tokens)
+    def _end_generation(self, span, usage):
+        if usage:
+            input_details = usage.input_token_details
+            self._record_tokens(span, _input_tokens, "input_tokens", usage.input_tokens, input_details)
+            self._record_tokens(span, _output_tokens, "output_tokens", usage.output_tokens, usage.output_token_details)
+            if input_details and input_details.cached_tokens:
+                self._record_tokens(
+                    span,
+                    _cache_read_input_tokens,
+                    "cache_read.input_tokens",
+                    input_details.cached_tokens,
+                    input_details.cached_tokens_details,
+                )
+        end_time = self._gen["end_time"]
+        span.end(end_time=end_time)
+        _duration.record((end_time - self._gen["start_time"]) / 1e9, self._metric_attributes)
+        self._gen = None
+
+    def _record_tokens(self, span, counter, suffix, total, details):
+        """Record a reported count on the span and, split by modality, on the counter."""
+        span.set_attribute(f"gen_ai.usage.{suffix}", total)
+        unknown = total
+        for modality in ("text", "image", "audio"):
+            count = getattr(details, f"{modality}_tokens", None)
+            if count:
+                span.set_attribute(f"gen_ai.usage.{modality}.{suffix}", count)
+                counter.add(count, {**self._metric_attributes, "gen_ai.token.modality": modality})
+                unknown -= count
+        if unknown > 0:
+            counter.add(unknown, {**self._metric_attributes, "gen_ai.token.modality": "unknown"})
 
 
 # Realtime response ``status`` is a transport/lifecycle value; map it to a model

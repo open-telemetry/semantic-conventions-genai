@@ -91,7 +91,8 @@ def _usage():
     return {
         "promptTokenCount": 42,
         "responseTokenCount": 28,
-        "totalTokenCount": 70,
+        "thoughtsTokenCount": 6,
+        "totalTokenCount": 76,
         "promptTokensDetails": [
             {"modality": "AUDIO", "tokenCount": 25},
             {"modality": "TEXT", "tokenCount": 17},

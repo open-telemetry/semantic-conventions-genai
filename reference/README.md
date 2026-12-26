@@ -81,6 +81,11 @@ Run `uv run update-reports` to regenerate.
 | [Client Inference Time Per Output Chunk](reports/gen-ai-client-inference-time-per-output-chunk-metric.md) | litellm, openai, openai-agents |
 | [Client Embeddings Duration](reports/gen-ai-client-embeddings-duration-metric.md) | aws-bedrock, azure-ai-inference, azure-openai, cohere, google-genai, litellm, mistralai, openai |
 | [Client Embeddings Operation Input Tokens](reports/gen-ai-client-embeddings-operation-input-tokens-metric.md) | aws-bedrock, azure-ai-inference, azure-openai, cohere, litellm, mistralai, openai |
+| [Client Realtime Inference Duration](reports/gen-ai-client-realtime-inference-duration-metric.md) | google-genai, openai |
+| [Client Realtime Inference Usage Input Tokens](reports/gen-ai-client-realtime-inference-usage-input-tokens-metric.md) | google-genai, openai |
+| [Client Realtime Inference Usage Output Tokens](reports/gen-ai-client-realtime-inference-usage-output-tokens-metric.md) | google-genai, openai |
+| [Client Realtime Inference Cache Read Input Tokens](reports/gen-ai-client-realtime-inference-usage-cache-read-input-tokens-metric.md) | openai |
+| [Client Realtime Inference Reasoning Output Tokens](reports/gen-ai-client-realtime-inference-usage-reasoning-output-tokens-metric.md) | google-genai |
 | [Server Request Duration](reports/gen-ai-server-request-duration-metric.md) | transformers |
 | [Server Time To First Token](reports/gen-ai-server-time-to-first-token-metric.md) | transformers |
 | [Server Time Per Output Token](reports/gen-ai-server-time-per-output-token-metric.md) | transformers |

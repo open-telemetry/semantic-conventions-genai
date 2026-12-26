@@ -67,7 +67,12 @@ def _usage():
         "total_tokens": 70,
         "input_tokens": 42,
         "output_tokens": 28,
-        "input_token_details": {"text_tokens": 17, "audio_tokens": 25},
+        "input_token_details": {
+            "text_tokens": 17,
+            "audio_tokens": 25,
+            "cached_tokens": 10,
+            "cached_tokens_details": {"text_tokens": 10, "audio_tokens": 0},
+        },
         "output_token_details": {"text_tokens": 8, "audio_tokens": 20},
     }
 
