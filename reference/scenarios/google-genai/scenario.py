@@ -239,13 +239,25 @@ def _capture_generation_and_tool_spans(observed_tool_calls=None, observed_genera
 
 
 def _assert_real_tool_call_attribution(
-    span_exporter, first_span, observed_tool_calls, expected_call_generation_indices
+    span_exporter, first_span, observed_tool_calls, expected_call_generation_indices, observed_generations=None
 ):
     """Compare SDK-observed calls with fixture generation ordinals and exported links."""
     spans = span_exporter.get_finished_spans()[first_span:]
     parents = [span for span in spans if span.name == "google_genai generate_content"]
     generations = [span for span in spans if span.attributes.get("gen_ai.operation.name") == "generate_content"]
     tools = [span for span in spans if span.attributes.get("gen_ai.operation.name") == "execute_tool"]
+
+    if observed_generations is not None:
+        assert len(observed_generations) == len(generations), (
+            f"Captured {len(observed_generations)} generations but exported {len(generations)}"
+        )
+        for index, (observed_context, generation_span) in enumerate(zip(observed_generations, generations)):
+            assert observed_context.trace_id == generation_span.context.trace_id, (
+                f"Generation {index} trace ID differs from the exported span"
+            )
+            assert observed_context.span_id == generation_span.context.span_id, (
+                f"Generation {index} span ID differs from the exported span"
+            )
 
     expected = dict(expected_call_generation_indices)
     observed = dict(observed_tool_calls)
@@ -736,7 +748,15 @@ def run_chat_tool_call(span_exporter, fail=False):
             config=types.GenerateContentConfig(tools=[tool]),
         )
 
-    _assert_real_tool_call_attribution(span_exporter, first_span, observed_tool_calls, dict(observed_tool_calls))
+    assert len(observed_tool_calls) == 1, (
+        f"Expected one automatic tool call in the shared mock scenario, observed {len(observed_tool_calls)}"
+    )
+    # The shared mock's first response contains the tool call; the follow-up
+    # response is a separate generation, even when both reuse the same response ID.
+    expected_call_generation_indices = {observed_tool_calls[0][0]: 0}
+    _assert_real_tool_call_attribution(
+        span_exporter, first_span, observed_tool_calls, expected_call_generation_indices, observed_generations
+    )
     usage = _usage_attributes(response.usage_metadata) if response.usage_metadata else {}
     input_messages = [{"role": "user", "parts": [{"type": "text", "content": "What's the weather in Seattle?"}]}]
     tool_call = None
@@ -901,7 +921,7 @@ def _run_scripted_tool_attribution_case(
             )
         assert response.candidates and response.text
         _assert_real_tool_call_attribution(
-            span_exporter, first_span, observed_tool_calls, expected_call_generation_indices
+            span_exporter, first_span, observed_tool_calls, expected_call_generation_indices, observed_generations
         )
     finally:
         http_client.close()
@@ -960,14 +980,16 @@ def run_tool_attribution_conformance_checks(span_exporter):
         [2],
     )
 
-    # Calls returned by separate model responses must retain their distinct targets.
+    # Deliberately reuse one response ID for both tool-call responses and the
+    # final response. Attribution must follow response-object identity/order,
+    # never a non-unique response ID.
     _run_scripted_tool_attribution_case(
         span_exporter,
-        "two_calls_two_generations",
+        "two_calls_two_generations_reused_response_id",
         [
-            (200, _scripted_function_call_response([("call-weather-002", "get_weather")], "resp-first")),
-            (200, _scripted_function_call_response([("call-weather-003", "get_weather")], "resp-second")),
-            (200, final_response),
+            (200, _scripted_function_call_response([("call-weather-002", "get_weather")], "resp-reused")),
+            (200, _scripted_function_call_response([("call-weather-003", "get_weather")], "resp-reused")),
+            (200, _scripted_text_response("resp-reused")),
         ],
         tools,
         3,
