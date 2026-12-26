@@ -144,14 +144,11 @@ def _capture_generation_and_tool_spans(observed_tool_calls=None, tool_definition
 
             candidate = response.candidates[0] if response.candidates else None
             parts = (candidate.content.parts if candidate and candidate.content else None) or []
-            calls = [
-                part.function_call
-                for part in parts
-                if (
-                    getattr(part, "function_call", None) is not None
-                    and getattr(part.function_call, "name", None)
-                )
-            ]
+            calls = []
+            for part in parts:
+                call = getattr(part, "function_call", None)
+                if call is not None and getattr(call, "name", None):
+                    calls.append(call)
             if calls:
                 context = generation_span.get_span_context()
                 contexts_by_response[id(response)] = (response, context)
