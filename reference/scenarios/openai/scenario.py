@@ -427,6 +427,8 @@ def run_chat_reference(client):
 
 def run_chat_error_reference():
     """Exercise an inference exception raised by the SDK for a rate-limit response."""
+    from unittest.mock import patch
+
     import httpx2
     import openai
 
@@ -438,18 +440,27 @@ def run_chat_error_reference():
             },
         )
     )
-    with openai.OpenAI(
-        base_url=MOCK_BASE_URL,
-        api_key="mock-key",
-        max_retries=0,
-        http_client=httpx2.Client(transport=transport),
-    ) as client:
+    with (
+        patch(f"{__name__}._operation_input_tokens", wraps=_operation_input_tokens) as input_histogram,
+        patch(f"{__name__}._operation_output_tokens", wraps=_operation_output_tokens) as output_histogram,
+        openai.OpenAI(
+            base_url=MOCK_BASE_URL,
+            api_key="mock-key",
+            max_retries=0,
+            http_client=httpx2.Client(transport=transport),
+        ) as client,
+    ):
         try:
             run_chat_reference(client)
         except openai.RateLimitError:
             pass
         else:
             raise AssertionError("Expected the SDK to reject the inference request")
+    for instrument in (input_histogram, output_histogram):
+        instrument.record.assert_called_once()
+        value, attrs = instrument.record.call_args.args
+        assert value == 0
+        assert attrs["gen_ai.request.service_tier"] == "auto"
 
 
 def run_chat_parse_error_reference():
