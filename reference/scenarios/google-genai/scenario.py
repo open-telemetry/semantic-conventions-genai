@@ -104,7 +104,7 @@ _reasoning_output_tokens = _reference_meter.create_counter(
 
 
 @contextmanager
-def _capture_generation_and_tool_spans(observed_tool_calls=None, tool_definitions=None):
+def _capture_generation_and_tool_spans(observed_tool_calls=None, observed_generations=None, tool_definitions=None):
     """Capture each SDK generation and link its dispatched tools to that exact response."""
     from google.genai import _extra_utils, models
 
@@ -142,6 +142,9 @@ def _capture_generation_and_tool_spans(observed_tool_calls=None, tool_definition
             if usage:
                 _record_inference_usage(usage, _usage_metric_attributes(model, response))
 
+            context = generation_span.get_span_context()
+            if observed_generations is not None:
+                observed_generations.append((response.response_id, context))
             candidate = response.candidates[0] if response.candidates else None
             parts = (candidate.content.parts if candidate and candidate.content else None) or []
             calls = []
@@ -150,7 +153,6 @@ def _capture_generation_and_tool_spans(observed_tool_calls=None, tool_definition
                 if call is not None and getattr(call, "name", None):
                     calls.append(call)
             if calls:
-                context = generation_span.get_span_context()
                 contexts_by_response[id(response)] = (response, context)
                 if observed_tool_calls is not None:
                     for call in calls:
@@ -718,11 +720,13 @@ def run_chat_tool_call(span_exporter, fail=False):
         }
     ]
     observed_tool_calls = []
+    observed_generations = []
     first_span = len(span_exporter.get_finished_spans())
     with (
         _reference_tracer.start_as_current_span("google_genai generate_content"),
         _capture_generation_and_tool_spans(
             observed_tool_calls=observed_tool_calls,
+            observed_generations=observed_generations,
             tool_definitions=tool_definitions,
         ),
     ):
@@ -751,11 +755,7 @@ def run_chat_tool_call(span_exporter, fail=False):
             ),
         }
     ]
-    event_span_context = observed_tool_calls[0][1] if observed_tool_calls else None
-    generation_context = next(
-        (span.context for span in span_exporter.get_finished_spans()[first_span:] if span.attributes.get("gen_ai.response.id") == event_span_context),
-        None,
-    ) if event_span_context else None
+    generation_context = dict(observed_generations).get(response.response_id)
     _emit_inference_event(request_model, input_messages, output_messages, response, usage, generation_context)
     print(f"    -> tool_call: {tool_call.name}" if tool_call else f"    -> {response.text[:60]}")
     return observed_tool_calls
