@@ -21,6 +21,27 @@ scenarios:
           attributes:
             gen_ai.operation.name: invoke_runner
           type: gen_ai.invoke_agent.internal
+        expect:
+          count: 2
+          attributes:
+            gen_ai.user.id: test_user
+      - match:
+          attributes:
+            gen_ai.operation.name: invoke_workflow
+          type: gen_ai.invoke_agent.internal
+        expect:
+          count: 1
+          attributes:
+            gen_ai.user.id: test_user
+      - match:
+          attributes:
+            gen_ai.operation.name: invoke_agent
+            gen_ai.agent.name: test_agent
+          type: gen_ai.invoke_agent.internal
+        expect:
+          count: 1
+          attributes:
+            gen_ai.user.id: test_user
       - match:
           attributes:
             gen_ai.operation.name: invoke_agent
@@ -29,3 +50,21 @@ scenarios:
           attributes:
             gen_ai.operation.name: execute_tool
           type: gen_ai.execute_tool
+      - match:
+          attributes:
+            gen_ai.operation.name: execute_tool
+            gen_ai.tool.name: get_weather_map
+          type: gen_ai.execute_tool
+        expect:
+          count: 1
+          attributes:
+            gen_ai.user.id: test_user
+      - match:
+          attributes:
+            gen_ai.operation.name: execute_tool
+            gen_ai.tool.name: weather_specialist
+          type: gen_ai.execute_tool
+        expect:
+          count: 1
+          attributes:
+            gen_ai.user.id: test_user

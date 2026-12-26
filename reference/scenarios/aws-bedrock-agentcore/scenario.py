@@ -1,15 +1,20 @@
-"""Reference implementation: AWS Bedrock AgentCore memory APIs."""
+"""Reference implementation: AWS Bedrock AgentCore runtime and memory APIs."""
 
 import argparse
 import json
 import os
+import time
 from datetime import UTC, datetime
+from io import BytesIO
 from pathlib import Path
 from tempfile import mkdtemp
+from unittest.mock import patch
 
 import boto3
-from opentelemetry.trace import SpanKind
-from reference_shared import flush_and_shutdown, mock_server_host_port, reference_tracer, setup_otel
+from botocore.awsrequest import AWSResponse
+from opentelemetry.trace import SpanKind, use_span
+from reference_shared import flush_and_shutdown, mock_server_host_port, reference_meter, reference_tracer, setup_otel
+from urllib3.response import HTTPResponse
 
 MOCK_BASE_URL = os.environ["MOCK_LLM_URL"]
 _UPLOAD_DIR = Path(os.environ.get("OTEL_INSTRUMENTATION_GENAI_UPLOAD_BASE_PATH") or mkdtemp())
@@ -22,6 +27,31 @@ def _upload_json(filename: str, payload: object) -> str:
 
 
 _reference_tracer = reference_tracer()
+_invoke_agent_duration = reference_meter().create_histogram(
+    "gen_ai.client.invoke_agent.duration",
+    unit="s",
+    description="GenAI client invoke agent operation duration.",
+    explicit_bucket_boundaries_advisory=[
+        0.1,
+        0.25,
+        0.5,
+        1,
+        2.5,
+        5,
+        10,
+        30,
+        60,
+        120,
+        300,
+        600,
+        1800,
+        3600,
+        7200,
+        21600,
+        43200,
+        86400,
+    ],
+)
 
 MEMORY_NAME = "customer-support-memory"
 MEMORY_STRATEGY_ID = "strategy-user-preferences"
@@ -70,6 +100,73 @@ def create_agentcore_data_client():
         aws_access_key_id="mock",
         aws_secret_access_key="mock",
     )
+
+
+def run_invoke_agent_reference(client, *, user_id=None):
+    """Invoke a remote agent using the SDK's distinct session and user parameters."""
+    request = {
+        "agentRuntimeArn": "arn:aws:bedrock-agentcore:us-east-1:123456789012:runtime/reference_agent-0123456789",
+        "runtimeSessionId": "reference-session-01234567890123456789",
+        "contentType": "application/json",
+        "accept": "application/json",
+        "payload": b'{"prompt":"Hello, agent!"}',
+    }
+    if user_id is not None:
+        request["runtimeUserId"] = user_id
+
+    # The pinned mock server has no Runtime endpoint. Mock only the HTTP response
+    # so boto3 still validates and serializes the real InvokeAgentRuntime parameters.
+    mock_response = AWSResponse(
+        url=client.meta.endpoint_url,
+        status_code=200,
+        headers={
+            "content-type": "application/json",
+            "x-amzn-bedrock-agentcore-runtime-session-id": request["runtimeSessionId"],
+        },
+        raw=HTTPResponse(body=BytesIO(b'{"reply":"Hello!"}'), preload_content=False),
+    )
+    host, port = mock_server_host_port(client.meta.endpoint_url)
+    metric_attributes = {
+        "gen_ai.operation.name": "invoke_agent",
+        "gen_ai.provider.name": "aws.bedrock",
+    }
+    if host:
+        metric_attributes["server.address"] = host
+    if port is not None:
+        metric_attributes["server.port"] = port
+    span_attributes = {
+        **metric_attributes,
+        "gen_ai.agent.id": request["agentRuntimeArn"],
+        "gen_ai.conversation.id": request["runtimeSessionId"],
+    }
+    if "runtimeUserId" in request:
+        span_attributes["gen_ai.user.id"] = request["runtimeUserId"]
+
+    with patch.object(client._endpoint.http_session, "send", return_value=mock_response) as send:
+        start_time = time.time_ns()
+        start = time.perf_counter_ns()
+        span = _reference_tracer.start_span(
+            "invoke_agent", kind=SpanKind.CLIENT, attributes=span_attributes, start_time=start_time
+        )
+        try:
+            with use_span(span, record_exception=False):
+                response = client.invoke_agent_runtime(**request)
+                with response["response"] as stream:
+                    stream.read()
+        except Exception as exc:
+            error_type = f"{type(exc).__module__}.{type(exc).__qualname__}"
+            metric_attributes["error.type"] = error_type
+            span.set_attribute("error.type", error_type)
+            raise
+        finally:
+            elapsed = time.perf_counter_ns() - start
+            span.end(end_time=start_time + elapsed)
+            _invoke_agent_duration.record(elapsed / 1_000_000_000, metric_attributes)
+
+    # Check the SDK actually sends the user parameter, independently of credentials.
+    headers = send.call_args.args[0].headers
+    expected_user = user_id.encode() if user_id is not None else None
+    assert headers.get("X-Amzn-Bedrock-AgentCore-Runtime-User-Id") == expected_user
 
 
 def run_create_memory_store_reference(client):
@@ -301,14 +398,21 @@ def run_delete_memory_store_reference(client, memory_id):
         )
 
 
-def main(*, upload_only: bool = False):
-    print("=== Reference Implementation: AWS Bedrock AgentCore Memory ===")
+def main(*, upload_only: bool = False, without_user: bool = False):
+    print("=== Reference Implementation: AWS Bedrock AgentCore ===")
     os.environ["OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT"] = "NO_CONTENT" if upload_only else "SPAN_ONLY"
     os.environ["OTEL_INSTRUMENTATION_GENAI_CONTENT_HOOK"] = "upload"
     tp, lp, mp = setup_otel()
 
-    control_client = create_agentcore_control_client()
     data_client = create_agentcore_data_client()
+    if without_user:
+        run_invoke_agent_reference(data_client)
+        flush_and_shutdown(tp, lp, mp)
+        return
+
+    if not upload_only:
+        run_invoke_agent_reference(data_client, user_id="usr_7f32a")
+    control_client = create_agentcore_control_client()
     memory_id = run_create_memory_store_reference(control_client)
     memory_record_id = run_create_and_update_memory_reference(data_client, memory_id)
     run_search_memory_reference(data_client, memory_id)
