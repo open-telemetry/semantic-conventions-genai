@@ -2,8 +2,11 @@
 
 import os
 import time
+from unittest.mock import patch
 
 from opentelemetry._logs import SeverityNumber
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import StatusCode
 from reference_shared import (
     flush_and_shutdown,
@@ -18,6 +21,12 @@ EMBEDDING_MODEL = "text-embedding-3-small"
 
 _reference_tracer = reference_tracer()
 _reference_meter = reference_meter()
+_tool_duration = _reference_meter.create_histogram(
+    name="gen_ai.execute_tool.duration",
+    unit="s",
+    description="The duration of a single tool execution.",
+    explicit_bucket_boundaries_advisory=[0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60],
+)
 _retrieval_duration = _reference_meter.create_histogram(
     name="gen_ai.retrieval.duration",
     unit="s",
@@ -43,62 +52,85 @@ def run_agent_reference(llm):
     """Scenario: agent with tool calling and reference implementation."""
     print("  [chat_tool_call] agent with tool calling (reference implementation)")
     import llama_index.core.tools.calling as tool_calling
+    from llama_index.core.llms.llm import ToolSelection
     from llama_index.core.tools import FunctionTool
 
     def get_weather(location: str) -> str:
         """Get the current weather for a location."""
+        if not location:
+            raise ValueError("Location is required")
         return "Sunny, 72°F"
 
     weather_tool = FunctionTool.from_defaults(fn=get_weather)
     original_call_tool_with_selection = tool_calling.call_tool_with_selection
 
     def _call_tool_with_span(tool_call, tools, verbose=False):
-        tool_span_attributes = {
-            "gen_ai.operation.name": "execute_tool",
-            "gen_ai.tool.name": tool_call.tool_name,
-            "gen_ai.tool.type": "function",
-        }
+        tool = next((t for t in reversed(tools) if t.metadata.name == tool_call.tool_name), None)
+        if tool is None:
+            # Let LlamaIndex report the lookup failure. No tool ran.
+            return original_call_tool_with_selection(tool_call, tools, verbose=verbose)
+
+        metric_attributes = {"gen_ai.tool.name": tool_call.tool_name, "gen_ai.tool.type": "function"}
+        start_time = time.time_ns()
+        start = time.perf_counter_ns()
         with _reference_tracer.start_as_current_span(
-            f"execute_tool {tool_call.tool_name}", attributes=tool_span_attributes, record_exception=False
+            f"execute_tool {tool_call.tool_name}",
+            attributes={"gen_ai.operation.name": "execute_tool", **metric_attributes},
+            start_time=start_time,
+            record_exception=False,
+            end_on_exit=False,
         ) as tool_span:
+            exception = None
             try:
                 if tool_call.tool_id:
                     tool_span.set_attribute("gen_ai.tool.call.id", tool_call.tool_id)
                 tool_span.set_attribute("gen_ai.tool.call.arguments", tool_call.tool_kwargs)
-                result = original_call_tool_with_selection(tool_call, tools, verbose=verbose)
-                tool = next(tool for tool in reversed(tools) if tool.metadata.name == tool_call.tool_name)
                 tool_span.set_attribute("gen_ai.tool.description", tool.metadata.description)
+                result = original_call_tool_with_selection(tool_call, tools, verbose=verbose)
                 tool_span.set_attribute("gen_ai.tool.call.result", {"value": result.raw_output})
-                if result.is_error and result.exception is not None:
-                    tool_span.set_status(StatusCode.ERROR, str(result.exception))
-                    tool_span.set_attribute(
-                        "error.type", f"{type(result.exception).__module__}.{type(result.exception).__qualname__}"
-                    )
+                if result.is_error:
+                    exception = result.exception
+                    if exception is None:
+                        metric_attributes["error.type"] = "_OTHER"
+                        tool_span.set_attribute("error.type", "_OTHER")
+                        tool_span.set_status(StatusCode.ERROR)
+                return result
+            except Exception as exc:
+                exception = exc
+                raise
+            finally:
+                if exception is not None:
+                    error_type = f"{type(exception).__module__}.{type(exception).__qualname__}"
+                    metric_attributes["error.type"] = error_type
+                    tool_span.set_attribute("error.type", error_type)
+                    tool_span.set_status(StatusCode.ERROR, str(exception))
                     reference_event_logger().emit(
                         event_name="gen_ai.execute_tool.exception",
                         severity_number=SeverityNumber.WARN,
-                        exception=result.exception,
+                        exception=exception,
                     )
-                return result
-            except Exception as e:
-                tool_span.set_status(StatusCode.ERROR, str(e))
-                tool_span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
-                reference_event_logger().emit(
-                    event_name="gen_ai.execute_tool.exception",
-                    severity_number=SeverityNumber.WARN,
-                    exception=e,
-                )
-                raise
+                elapsed = time.perf_counter_ns() - start
+                tool_span.end(end_time=start_time + elapsed)
+                _tool_duration.record(elapsed / 1_000_000_000, metric_attributes)
 
-    try:
-        tool_calling.call_tool_with_selection = _call_tool_with_span
+    with patch.object(tool_calling, "call_tool_with_selection", _call_tool_with_span):
         response = llm.predict_and_call(
             tools=[weather_tool],
             user_msg="What's the weather in Seattle?",
             verbose=False,
         )
-    finally:
-        tool_calling.call_tool_with_selection = original_call_tool_with_selection
+        # LlamaIndex returns tool exceptions in ToolOutput instead of raising them.
+        selection = ToolSelection(
+            tool_id="call_empty_location", tool_name=weather_tool.metadata.name, tool_kwargs={"location": ""}
+        )
+        result = tool_calling.call_tool_with_selection(selection, [weather_tool])
+        assert result.is_error and isinstance(result.exception, ValueError)
+        try:
+            tool_calling.call_tool_with_selection(selection, [])
+        except KeyError as exc:
+            assert exc.args == (selection.tool_name,)
+        else:
+            raise AssertionError("Expected LlamaIndex to reject the missing tool")
     print(f"    -> {str(response)[:60]}")
 
 
@@ -198,7 +230,28 @@ def main():
         api_key="mock-key",
     )
 
-    run_agent_reference(llm)
+    span_exporter = InMemorySpanExporter()
+    tp.add_span_processor(SimpleSpanProcessor(span_exporter))
+    with patch.object(_tool_duration, "record", wraps=_tool_duration.record) as durations:
+        run_agent_reference(llm)
+
+    tool_spans = [
+        span
+        for span in span_exporter.get_finished_spans()
+        if span.attributes.get("gen_ai.operation.name") == "execute_tool"
+    ]
+    success, failed = tool_spans
+    assert "error.type" not in success.attributes
+    assert failed.status.status_code == StatusCode.ERROR
+    assert failed.attributes["error.type"] == "builtins.ValueError"
+    for span, measurement in zip(tool_spans, durations.call_args_list, strict=True):
+        duration, attributes = measurement.args
+        assert duration == (span.end_time - span.start_time) / 1_000_000_000
+        expected = {key: span.attributes[key] for key in ("gen_ai.tool.name", "gen_ai.tool.type")}
+        if "error.type" in span.attributes:
+            expected["error.type"] = span.attributes["error.type"]
+        assert attributes == expected
+
     index = build_index()
     run_retrieval_reference(index)
     run_retrieval_error_reference(index)
