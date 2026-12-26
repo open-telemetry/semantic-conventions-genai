@@ -177,7 +177,7 @@ def _patch_automatic_function_calling(tool_definitions=None, observed_tool_calls
             if description:
                 attributes["gen_ai.tool.description"] = description[0]
             links = (
-                [Link(generation_context, {"gen_ai.attribution.link_type": "CAUSED_BY_GENERATION"})]
+                [Link(generation_context)]
                 if generation_context is not None and generation_context.is_valid
                 else []
             )
@@ -245,7 +245,6 @@ def _assert_real_tool_call_attribution(span_exporter, first_span, expected_tool_
         link = tool_span.links[0]
         assert link.context.trace_id == expected_context.trace_id
         assert link.context.span_id == expected_context.span_id
-        assert link.attributes["gen_ai.attribution.link_type"] == "CAUSED_BY_GENERATION"
         assert tool_span.parent.trace_id == parents[0].context.trace_id
         assert tool_span.parent.span_id == parents[0].context.span_id
 
