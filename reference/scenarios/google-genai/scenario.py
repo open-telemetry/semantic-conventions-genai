@@ -182,7 +182,16 @@ def _capture_generation_and_tool_spans(observed_tool_calls=None, tool_definition
             description = (getattr(function, "__doc__", "") or "").strip().splitlines()
             if description:
                 attributes["gen_ai.tool.description"] = description[0]
-            links = [Link(generation_context)] if generation_context is not None and generation_context.is_valid else []
+            links = (
+                [
+                    Link(
+                        generation_context,
+                        attributes={"gen_ai.attribution.link_type": "CAUSED_BY_GENERATION"},
+                    )
+                ]
+                if generation_context is not None and generation_context.is_valid
+                else []
+            )
 
             with _reference_tracer.start_as_current_span(
                 f"execute_tool {call.name}",
@@ -255,6 +264,7 @@ def _assert_real_tool_call_attribution(span_exporter, first_span, observed_tool_
         )
         assert len(tool_span.links) == 1
         link = tool_span.links[0]
+        assert link.attributes.get("gen_ai.attribution.link_type") == "CAUSED_BY_GENERATION"
         assert link.context.trace_id == expected_context.trace_id
         assert link.context.span_id == expected_context.span_id
         assert tool_span.parent.trace_id == parents[0].context.trace_id
@@ -818,7 +828,6 @@ def _run_scripted_tool_attribution_case(
     case_name,
     scripted_responses,
     tools,
-    expected_call_response_ids,
     expected_request_count,
     expected_function_response_counts,
 ):
@@ -835,6 +844,16 @@ def _run_scripted_tool_attribution_case(
     from google.genai import types
 
     responses = list(scripted_responses)
+    expected_call_response_ids = {}
+    for status_code, payload in scripted_responses:
+        if status_code != 200:
+            continue
+        response_id = payload.get("responseId")
+        for candidate in payload.get("candidates", []):
+            for part in candidate.get("content", {}).get("parts", []):
+                function_call = part.get("functionCall") or part.get("function_call")
+                if function_call and function_call.get("id") and response_id:
+                    expected_call_response_ids[function_call["id"]] = response_id
     request_bodies = []
 
     def handle_request(request):
@@ -933,7 +952,6 @@ def run_tool_attribution_conformance_checks(span_exporter):
             (200, final_response),
         ],
         tools,
-        {"call-weather-001": "resp-shared", "call-forecast-001": "resp-shared"},
         2,
         [2],
     )
@@ -948,7 +966,6 @@ def run_tool_attribution_conformance_checks(span_exporter):
             (200, final_response),
         ],
         tools,
-        {"call-weather-002": "resp-first", "call-forecast-002": "resp-second"},
         3,
         [1, 2],
     )
@@ -969,7 +986,6 @@ def run_tool_attribution_conformance_checks(span_exporter):
             (200, final_response),
         ],
         tools,
-        {"call-weather-003": "resp-before-retry", "call-forecast-003": "resp-after-retry"},
         4,
         [1, 1, 2],
     )
