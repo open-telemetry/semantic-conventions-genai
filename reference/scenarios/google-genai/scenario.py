@@ -176,11 +176,7 @@ def _patch_automatic_function_calling(tool_definitions=None, observed_tool_calls
             description = (getattr(function, "__doc__", "") or "").strip().splitlines()
             if description:
                 attributes["gen_ai.tool.description"] = description[0]
-            links = (
-                [Link(generation_context)]
-                if generation_context is not None and generation_context.is_valid
-                else []
-            )
+            links = [Link(generation_context)] if generation_context is not None and generation_context.is_valid else []
             with _reference_tracer.start_as_current_span(
                 f"execute_tool {call.name}", attributes=attributes, links=links, record_exception=False
             ) as tool_span:
