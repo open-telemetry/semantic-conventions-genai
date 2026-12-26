@@ -66,12 +66,12 @@
     },
     {
       "id": "genai_expected_attribute_missing",
-      "message": "Span 'embeddings embed-v4.0' (operation 'embeddings') is missing expected attribute 'gen_ai.response.model'",
+      "message": "Span 'embed embed-v4.0' (operation 'embed') is missing expected attribute 'gen_ai.response.model'",
       "signal_type": "span",
-      "signal_name": "embeddings embed-v4.0",
+      "signal_name": "embed embed-v4.0",
       "context": {
         "missing_attribute": "gen_ai.response.model",
-        "operation": "embeddings"
+        "operation": "embed"
       }
     }
   ]

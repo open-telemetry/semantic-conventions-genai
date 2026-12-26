@@ -49,12 +49,12 @@ def run_agent_reference():
 
     async def _run_tool_with_span(args, cancellation_token, call_id=None):
         tool_span_attributes = {
-            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.operation.name": "call_tool",
             "gen_ai.tool.name": weather_tool.name,
             "gen_ai.tool.type": "function",
         }
         with _reference_tracer.start_as_current_span(
-            f"execute_tool {weather_tool.name}", attributes=tool_span_attributes, record_exception=False
+            f"call_tool {weather_tool.name}", attributes=tool_span_attributes, record_exception=False
         ) as tool_span:
             try:
                 tool_span.set_attribute("gen_ai.tool.description", weather_tool.description)

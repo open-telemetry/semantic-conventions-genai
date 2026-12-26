@@ -177,10 +177,10 @@ def run_retrieval_reference():
     )
     retriever = vector_store.as_retriever(search_kwargs={"k": 2})
 
-    metric_attributes = {"gen_ai.operation.name": "retrieval"}
+    metric_attributes = {"gen_ai.operation.name": "retrieve"}
     start_time = time.perf_counter()
     with _reference_tracer.start_as_current_span(
-        "retrieval", attributes=metric_attributes, record_exception=False
+        "retrieve", attributes=metric_attributes, record_exception=False
     ) as span:
         try:
             span.set_attribute("gen_ai.retrieval.top_k", retriever.search_kwargs["k"])
@@ -261,8 +261,8 @@ def _tool_span(lc_tool, *, agent_name=None):
     start_time = time.time_ns()
     start = time.perf_counter_ns()
     with _reference_tracer.start_as_current_span(
-        f"execute_tool {lc_tool.name}",
-        attributes={"gen_ai.operation.name": "execute_tool", **metric_attributes},
+        f"call_tool {lc_tool.name}",
+        attributes={"gen_ai.operation.name": "call_tool", **metric_attributes},
         start_time=start_time,
         record_exception=False,
         end_on_exit=False,
@@ -470,7 +470,7 @@ def _run_and_check_tools(tp, lp):
     tool_spans = [
         span
         for span in span_exporter.get_finished_spans()
-        if span.attributes.get("gen_ai.operation.name") == "execute_tool"
+        if span.attributes.get("gen_ai.operation.name") == "call_tool"
     ]
     metric_keys = ("gen_ai.tool.name", "gen_ai.tool.type", "gen_ai.agent.name", "error.type")
     for span, measurement in zip(tool_spans, durations.call_args_list, strict=True):

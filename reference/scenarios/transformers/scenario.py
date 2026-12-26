@@ -166,7 +166,7 @@ class ReferenceCompletionHandler(CompletionHandler):
         started_at = perf_counter()
         timing = TokenTiming()
         attributes: dict[str, str | int] = {
-            "gen_ai.operation.name": "text_completion",
+            "gen_ai.operation.name": "complete_text",
             "gen_ai.provider.name": "transformers",
         }
         endpoint = _server_endpoint.get()
