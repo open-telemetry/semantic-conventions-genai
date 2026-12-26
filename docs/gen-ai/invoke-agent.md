@@ -73,7 +73,7 @@ segments of one execution together.
 | Event | Stability | Description |
 | --- | --- | --- |
 | [`gen_ai.agent.checkpointed`](/docs/gen-ai/registry/events/gen_ai.agent.checkpointed.md) | ![Development](https://img.shields.io/badge/-development-blue) | Agent state was persisted for durability or recovery. |
-| [`gen_ai.agent.paused`](/docs/gen-ai/registry/events/gen_ai.agent.paused.md) | ![Development](https://img.shields.io/badge/-development-blue) | Agent execution paused awaiting an external condition, such as human approval or an external system. |
+| [`gen_ai.agent.paused`](/docs/gen-ai/registry/events/gen_ai.agent.paused.md) | ![Development](https://img.shields.io/badge/-development-blue) | Agent execution paused until it is resumed from outside the run, such as by human approval, an external system, or a breakpoint. |
 | [`gen_ai.agent.resumed`](/docs/gen-ai/registry/events/gen_ai.agent.resumed.md) | ![Development](https://img.shields.io/badge/-development-blue) | Agent execution resumed after a suspended boundary. |
 | [`gen_ai.invoke_agent.exception`](/docs/gen-ai/registry/events/gen_ai.invoke_agent.exception.md) | ![Development](https://img.shields.io/badge/-development-blue) | This event represents an exception that caused a Generative AI internal agent invocation operation to fail. |
 

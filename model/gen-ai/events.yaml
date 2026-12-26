@@ -261,8 +261,8 @@ events:
   - name: gen_ai.agent.paused
     requirement_level: recommended
     brief: >
-      Agent execution paused awaiting an external condition, such as human
-      approval or an external system.
+      Agent execution paused until it is resumed from outside the run, such
+      as by human approval, an external system, or a breakpoint.
     note: >
       Records the suspension of a long-running or asynchronous agent
       execution. The pause id identifies this boundary for a later

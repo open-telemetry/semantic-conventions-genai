@@ -1480,7 +1480,7 @@ attributes:
     stability: development
   - key: gen_ai.agent.pause.id
     type: string
-    brief: Identifier of a suspension boundary where agent execution paused awaiting an external condition.
+    brief: Identifier of a suspension boundary where agent execution paused until resumed from outside the run.
     note: |
       Identifies one pause so that a later `gen_ai.agent.resumed` event may
       name it via `gen_ai.agent.resumed_from.id`. The id MUST be unique within

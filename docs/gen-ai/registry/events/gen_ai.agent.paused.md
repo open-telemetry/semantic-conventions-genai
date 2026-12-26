@@ -11,7 +11,7 @@ Part of [Invoke Agent](/docs/gen-ai/invoke-agent.md) operation.
 
 The event name MUST be `gen_ai.agent.paused`.
 
-Agent execution paused awaiting an external condition, such as human approval or an external system.
+Agent execution paused until it is resumed from outside the run, such as by human approval, an external system, or a breakpoint.
 
 Records the suspension of a long-running or asynchronous agent execution. The pause id identifies this boundary for a later `gen_ai.agent.resumed` record. When the pause is persisted in a checkpoint, recording the checkpoint id joins the pause to that checkpoint, so a consumer holding a `gen_ai.agent.resumed` record that names the checkpoint can identify the pause. A pause the library does not identify, such as a static breakpoint, is still recorded; it is reachable only through its checkpoint.
 
@@ -20,7 +20,7 @@ Records the suspension of a long-running or asynchronous agent execution. The pa
 | Key | Stability | [Requirement Level](https://opentelemetry.io/docs/specs/semconv/general/attribute-requirement-level/) | Value Type | Description | Example Values |
 | --- | --- | --- | --- | --- | --- |
 | [`gen_ai.agent.execution.id`](/docs/gen-ai/registry/README.md#gen-ai-agent-execution-id) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` [1] | string | Unique identifier for a single end-to-end execution run of an agent. [2] | `exec_01J9Z2K7Qn`; `run-2026-08-09-reconciliation` |
-| [`gen_ai.agent.pause.id`](/docs/gen-ai/registry/README.md#gen-ai-agent-pause-id) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` [3] | string | Identifier of a suspension boundary where agent execution paused awaiting an external condition. [4] | `pause_01J9Z3F`; `approval-7741` |
+| [`gen_ai.agent.pause.id`](/docs/gen-ai/registry/README.md#gen-ai-agent-pause-id) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` [3] | string | Identifier of a suspension boundary where agent execution paused until resumed from outside the run. [4] | `pause_01J9Z3F`; `approval-7741` |
 | [`gen_ai.agent.checkpoint.id`](/docs/gen-ai/registry/README.md#gen-ai-agent-checkpoint-id) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` [5] | string | Identifier of a persisted agent state checkpoint. [6] | `ck_001`; `chk_8f3a2d` |
 | [`gen_ai.agent.id`](/docs/gen-ai/registry/README.md#gen-ai-agent-id) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string | The unique and stable identifier of the GenAI hosted agent resource. [7] | `asst_5j66UpCpwteGg4YSxUnt7lPY`; `arn:aws:bedrock:us-east-1:123:agent/42`; `urn:agent:projects-123:projects:123:locations:us-east1:aiplatform:reasoningEngines:456` |
 | [`gen_ai.agent.name`](/docs/gen-ai/registry/README.md#gen-ai-agent-name) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string | Human-readable name of the GenAI agent or workflow provided by the application. [8] | `Math Tutor`; `Fiction Writer` |
