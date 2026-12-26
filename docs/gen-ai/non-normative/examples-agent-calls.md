@@ -1,6 +1,6 @@
 # Agent call examples
 
-These examples illustrate [agent and framework spans](../gen-ai-agent-spans.md).
+These examples illustrate [agent invocation spans](/docs/gen-ai/invoke-agent.md).
 
 <!-- toc -->
 
