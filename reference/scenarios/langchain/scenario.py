@@ -579,6 +579,8 @@ def run_lifecycle_reference():
         if event_name == "gen_ai.agent.checkpointed"
     )
     assert first_after_resume["gen_ai.agent.checkpoint.parent_id"] == resumed_event["gen_ai.agent.resumed_from.id"]
+
+
 def _run_and_check_tools(tp, lp):
     from langchain.agents.middleware import HostExecutionPolicy
 
