@@ -106,7 +106,9 @@ _reasoning_output_tokens = _reference_meter.create_counter(
 
 
 @contextmanager
-def _patch_automatic_function_calling(tool_definitions=None, emit_event=None, *, tracer=None, record_usage=True):
+def _patch_automatic_function_calling(
+    tool_definitions=None, emit_event=None, *, tracer=None, record_usage=True, observed_tool_calls=None
+):
     """Emit per-generation and execute_tool spans from automatic function calling.
 
     `_generate_content_with_continuation` is wrapped so each per-generation
@@ -180,8 +182,6 @@ def _patch_automatic_function_calling(tool_definitions=None, emit_event=None, *,
             }
             if call.id:
                 tool_span_attributes["gen_ai.tool.call.id"] = call.id
-            if getattr(response, "response_id", None):
-                tool_span_attributes["gen_ai.response.id"] = response.response_id
             description = (getattr(func, "__doc__", "") or "").strip().splitlines()
             if description:
                 tool_span_attributes["gen_ai.tool.description"] = description[0]
@@ -190,6 +190,8 @@ def _patch_automatic_function_calling(tool_definitions=None, emit_event=None, *,
                 if generation_context is not None and generation_context.is_valid
                 else []
             )
+            if observed_tool_calls is not None:
+                observed_tool_calls.append((call.id, generation_context))
             with span_tracer.start_as_current_span(
                 f"execute_tool {call.name}", attributes=tool_span_attributes, links=links, record_exception=False
             ) as tool_span:
@@ -363,8 +365,8 @@ def _check_tool_call_attribution():
     assert all(tool_span.parent.span_id == parent.context.span_id for tool_span in tool_spans)
 
 
-def _assert_real_tool_call_attribution(span_exporter, first_span, tool_name):
-    """Assert every real Google GenAI tool call is linked to its generation."""
+def _assert_real_tool_call_attribution(span_exporter, first_span, tool_name, expected_tool_calls):
+    """Assert every real Google GenAI tool call links to its originating generation."""
     spans = span_exporter.get_finished_spans()[first_span:]
     parents = [span for span in spans if span.name == "google_genai generate_content"]
     generations = [
@@ -383,16 +385,21 @@ def _assert_real_tool_call_attribution(span_exporter, first_span, tool_name):
     assert len(parents) == 1
     assert generations
     assert tools
-    generation_contexts = {
-        (span.context.trace_id, span.context.span_id) for span in generations
-    }
-    call_ids = [span.attributes.get("gen_ai.tool.call.id") for span in tools]
-    assert all(call_ids)
-    assert len(call_ids) == len(set(call_ids))
-    for tool in tools:
+    expected_by_call = dict(expected_tool_calls)
+    assert expected_by_call
+    assert None not in expected_by_call
+    assert len(expected_by_call) == len(expected_tool_calls)
+    actual_by_call = {span.attributes.get("gen_ai.tool.call.id"): span for span in tools}
+    assert None not in actual_by_call
+    assert len(actual_by_call) == len(tools)
+    assert set(actual_by_call) == set(expected_by_call)
+    for call_id, tool in actual_by_call.items():
+        expected_generation = expected_by_call[call_id]
+        assert expected_generation is not None and expected_generation.is_valid
         assert len(tool.links) == 1
         link = tool.links[0]
-        assert (link.context.trace_id, link.context.span_id) in generation_contexts
+        assert link.context.trace_id == expected_generation.trace_id
+        assert link.context.span_id == expected_generation.span_id
         assert link.attributes["gen_ai.attribution.link_type"] == "CAUSED_BY_GENERATION"
         assert tool.parent.trace_id == parents[0].context.trace_id
         assert tool.parent.span_id == parents[0].context.span_id
@@ -930,9 +937,14 @@ def run_chat_tool_call(fail=False):
         output_messages = _serialize_output_messages(resp)
         _emit_inference_event(model, input_messages, output_messages, resp, usage)
 
+    observed_tool_calls = []
     with (
         _reference_tracer.start_as_current_span("google_genai generate_content"),
-        _patch_automatic_function_calling(tool_definitions=tool_definitions, emit_event=_emit_generation_event),
+        _patch_automatic_function_calling(
+            tool_definitions=tool_definitions,
+            emit_event=_emit_generation_event,
+            observed_tool_calls=observed_tool_calls,
+        ),
     ):
         response = client.models.generate_content(
             model=request_model,
@@ -946,6 +958,7 @@ def run_chat_tool_call(fail=False):
         if hasattr(part, "function_call") and part.function_call:
             tool_call = part.function_call
     print(f"    -> tool_call: {tool_call.name}" if tool_call else f"    -> {response.text[:60]}")
+    return observed_tool_calls
 
 
 def run_chat_multimodal():
@@ -1244,11 +1257,11 @@ def main():
     run_interactions_continuation()
     run_agent_interaction(stream=True)
     first_span = len(span_exporter.get_finished_spans())
-    run_chat_tool_call()
-    _assert_real_tool_call_attribution(span_exporter, first_span, "get_weather")
+    observed_tool_calls = run_chat_tool_call()
+    _assert_real_tool_call_attribution(span_exporter, first_span, "get_weather", observed_tool_calls)
     first_span = len(span_exporter.get_finished_spans())
-    run_chat_tool_call(fail=True)
-    _assert_real_tool_call_attribution(span_exporter, first_span, "get_forecast")
+    observed_tool_calls = run_chat_tool_call(fail=True)
+    _assert_real_tool_call_attribution(span_exporter, first_span, "get_forecast", observed_tool_calls)
     _check_tool_call_attribution()
     run_chat_multimodal()
     run_generate_media()
