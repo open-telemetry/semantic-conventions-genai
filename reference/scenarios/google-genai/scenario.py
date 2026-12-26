@@ -159,6 +159,12 @@ def _patch_automatic_function_calling(
                     if record_usage:
                         _record_inference_usage(usage, _usage_metric_attributes(model, response))
                 generation_contexts[id(response)] = (response, gen_span.get_span_context())
+                if observed_tool_calls is not None and response.candidates:
+                    candidate = response.candidates[0]
+                    for part in (candidate.content.parts if candidate.content else None) or []:
+                        call = part.function_call
+                        if call and call.name:
+                            observed_tool_calls.append((call.id, gen_span.get_span_context()))
                 if emit_event is not None:
                     emit_event(model, request_contents, response, usage)
             return response
@@ -190,8 +196,6 @@ def _patch_automatic_function_calling(
                 if generation_context is not None and generation_context.is_valid
                 else []
             )
-            if observed_tool_calls is not None:
-                observed_tool_calls.append((call.id, generation_context))
             with span_tracer.start_as_current_span(
                 f"execute_tool {call.name}", attributes=tool_span_attributes, links=links, record_exception=False
             ) as tool_span:
