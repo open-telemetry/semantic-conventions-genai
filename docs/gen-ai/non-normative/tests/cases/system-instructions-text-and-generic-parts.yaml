@@ -1,12 +1,14 @@
 # yaml-language-server: $schema=../case.schema.json
 description: >
-  System instructions are a list of text parts, with generic parts for
-  anything else (including provider-specific parts and message part types
-  not defined for system instructions)
+  System instructions are a list of text parts, with `_OTHER` parts for
+  undocumented provider parts and generic parts for anything else (a
+  hypothetical custom part documented by provider semantic conventions and
+  message part types not defined for system instructions)
 schema: gen-ai-system-instructions.json
 document: [
   { "type": "text", "content": "You are a helpful bot" },
-  { "type": "anthropic.cache_control", "cache_control": { "type": "ephemeral" } },
+  { "type": "_OTHER", "type_original": "cache_control", "cache_control": { "type": "ephemeral" } },
+  { "type": "anthropic.search_result", "source": "https://example.com/docs/otel", "title": "OpenTelemetry overview" },
   { "type": "uri", "modality": "document", "mime_type": "application/pdf", "uri": "https://example.com/policy.pdf" }
 ]
 # Regenerate with `uv run pytest --update-snapshots`, do not edit by hand.

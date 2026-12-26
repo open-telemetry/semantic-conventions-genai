@@ -1,28 +1,33 @@
 # Client Inference Reasoning Output Tokens Metric
 
-> **[Semantic Convention](../../docs/gen-ai/gen-ai-token-metrics.md#metric-gen_aiclientinferenceusagereasoningoutput_tokens)**
+> **[Semantic Convention](../../docs/gen-ai/registry/metrics/gen_ai.client.inference.usage.reasoning.output_tokens.md)**
 
 ## Required
 
 | Attribute | Supporting Libraries |
 | --- | --- |
-| gen_ai.operation.name | [google-genai], [openai] |
-| gen_ai.provider.name | [google-genai], [openai] |
-| gen_ai.token.modality | [google-genai], [openai] |
+| gen_ai.operation.name | [anthropic], [google-genai], [groq], [litellm], [openai], [openai-agents] |
+| gen_ai.provider.name | [anthropic], [google-genai], [groq], [litellm], [openai], [openai-agents] |
 
 ## Conditionally Required
 
 | Attribute | Supporting Libraries |
 | --- | --- |
-| gen_ai.request.model | [google-genai], [openai] |
-| server.port | [openai] |
+| gen_ai.agent.name | [openai-agents] |
+| gen_ai.request.model | [anthropic], [google-genai], [groq], [litellm], [openai], [openai-agents] |
+| server.port | [anthropic], [groq], [litellm], [openai], [openai-agents] |
 
 ## Recommended
 
 | Attribute | Supporting Libraries |
 | --- | --- |
-| gen_ai.response.model | [google-genai], [openai] |
-| server.address | [openai] |
+| gen_ai.response.model | [anthropic], [google-genai], [groq], [litellm], [openai], [openai-agents] |
+| gen_ai.response.service_tier | [openai], [openai-agents] |
+| server.address | [anthropic], [groq], [litellm], [openai], [openai-agents] |
 
+[anthropic]: ../scenarios/anthropic/scenario.py
 [google-genai]: ../scenarios/google-genai/scenario.py
+[groq]: ../scenarios/groq/scenario.py
+[litellm]: ../scenarios/litellm/scenario.py
 [openai]: ../scenarios/openai/scenario.py
+[openai-agents]: ../scenarios/openai-agents/scenario.py

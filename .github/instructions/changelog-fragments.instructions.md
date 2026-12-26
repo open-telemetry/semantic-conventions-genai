@@ -4,16 +4,12 @@ applyTo: "changelog.d/*.*.md"
 
 # Changelog fragments
 
-Valid fragment types are:
-
-- `breaking` - breaking changes
-- `deprecation` - deprecations
-- `component` - new components
-- `enhancement` - enhancements
-- `bugfix` - bug fixes
-- `clarification` - clarifications
-
-Towncrier is configured with `wrap = true`, so generated `CHANGELOG.md` output
-is wrapped during release note generation. Changelog fragments should use one
-logical line per fragment entry; when reviewing, ask contributors to remove
-manual hard wrapping from fragment text.
+- Use the filenames and fragment types in the
+  [changelog guide](../../changelog.d/README.md).
+- Write each fragment entry on one logical line. Towncrier wraps the text when
+  it generates release notes.
+- Cover every signal affected by the change described in the fragment, including
+  signals that inherit a changed rule through a shared attribute group. Group
+  signals only when the same change applies under the same conditions.
+- Describe what actually changes, preserving the convention's requirement
+  strength. For example, don't summarize a `SHOULD` as "always".
