@@ -6,11 +6,13 @@
 import base64
 import json
 import os
+from contextlib import contextmanager
 from tempfile import mkdtemp
 from time import perf_counter
 
 import anthropic
 from anthropic.lib.tools import BetaToolRunner
+from opentelemetry.sdk.logs.export import InMemoryLogRecordExporter, SimpleLogRecordProcessor
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import SpanKind, StatusCode
@@ -1176,15 +1178,36 @@ def main(*, caller_close=False, without_user=False):
         flush_and_shutdown(tp, lp, mp)
         return
 
+    log_exporter = InMemoryLogRecordExporter()
+    lp.add_log_record_processor(SimpleLogRecordProcessor(log_exporter))
+
+    @contextmanager
+    def expect_event_user_id(expected):
+        log_exporter.clear()
+        yield
+        (event,) = (
+            entry.log_record
+            for entry in log_exporter.get_finished_logs()
+            if entry.log_record.event_name == "gen_ai.client.inference.operation.details"
+        )
+        if expected is None:
+            assert "gen_ai.user.id" not in event.attributes
+        else:
+            assert event.attributes["gen_ai.user.id"] == expected
+
     if without_user:
-        run_chat(handler, {})
+        with expect_event_user_id(None):
+            run_chat(handler, {})
         flush_and_shutdown(tp, lp, mp)
         return
 
-    run_chat(handler, {"user_id": "usr_7f32a"})
-    run_chat_with_thinking_tokens(handler)
+    with expect_event_user_id("usr_7f32a"):
+        run_chat(handler, {"user_id": "usr_7f32a"})
+    with expect_event_user_id("usr_7f32a"):
+        run_chat_with_thinking_tokens(handler)
     run_chat_with_tool_result(handler)
-    run_compaction(handler)
+    with expect_event_user_id("usr_7f32a"):
+        run_compaction(handler)
     run_chat_with_document_input(handler)
     run_chat_with_image_input(handler)
     run_chat_with_search_result_input(handler)

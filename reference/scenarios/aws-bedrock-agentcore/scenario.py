@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import time
 from datetime import UTC, datetime
 from io import BytesIO
 from pathlib import Path
@@ -11,8 +12,8 @@ from unittest.mock import patch
 
 import boto3
 from botocore.awsrequest import AWSResponse
-from opentelemetry.trace import SpanKind
-from reference_shared import flush_and_shutdown, mock_server_host_port, reference_tracer, setup_otel
+from opentelemetry.trace import SpanKind, use_span
+from reference_shared import flush_and_shutdown, mock_server_host_port, reference_meter, reference_tracer, setup_otel
 from urllib3.response import HTTPResponse
 
 MOCK_BASE_URL = os.environ["MOCK_LLM_URL"]
@@ -26,6 +27,31 @@ def _upload_json(filename: str, payload: object) -> str:
 
 
 _reference_tracer = reference_tracer()
+_invoke_agent_duration = reference_meter().create_histogram(
+    "gen_ai.client.invoke_agent.duration",
+    unit="s",
+    description="GenAI client invoke agent operation duration.",
+    explicit_bucket_boundaries_advisory=[
+        0.1,
+        0.25,
+        0.5,
+        1,
+        2.5,
+        5,
+        10,
+        30,
+        60,
+        120,
+        300,
+        600,
+        1800,
+        3600,
+        7200,
+        21600,
+        43200,
+        86400,
+    ],
+)
 
 MEMORY_NAME = "customer-support-memory"
 MEMORY_STRATEGY_ID = "strategy-user-preferences"
@@ -100,25 +126,42 @@ def run_invoke_agent_reference(client, *, user_id=None):
         raw=HTTPResponse(body=BytesIO(b'{"reply":"Hello!"}'), preload_content=False),
     )
     host, port = mock_server_host_port(client.meta.endpoint_url)
-    attributes = {
+    metric_attributes = {
         "gen_ai.operation.name": "invoke_agent",
         "gen_ai.provider.name": "aws.bedrock",
+    }
+    if host:
+        metric_attributes["server.address"] = host
+    if port is not None:
+        metric_attributes["server.port"] = port
+    span_attributes = {
+        **metric_attributes,
         "gen_ai.agent.id": request["agentRuntimeArn"],
         "gen_ai.conversation.id": request["runtimeSessionId"],
     }
-    if host:
-        attributes["server.address"] = host
-    if port is not None:
-        attributes["server.port"] = port
-    with (
-        patch.object(client._endpoint.http_session, "send", return_value=mock_response) as send,
-        _reference_tracer.start_as_current_span("invoke_agent", kind=SpanKind.CLIENT, attributes=attributes) as span,
-    ):
-        if "runtimeUserId" in request:
-            span.set_attribute("gen_ai.user.id", request["runtimeUserId"])
-        response = client.invoke_agent_runtime(**request)
-        with response["response"] as stream:
-            stream.read()
+    if "runtimeUserId" in request:
+        span_attributes["gen_ai.user.id"] = request["runtimeUserId"]
+
+    with patch.object(client._endpoint.http_session, "send", return_value=mock_response) as send:
+        start_time = time.time_ns()
+        start = time.perf_counter_ns()
+        span = _reference_tracer.start_span(
+            "invoke_agent", kind=SpanKind.CLIENT, attributes=span_attributes, start_time=start_time
+        )
+        try:
+            with use_span(span, record_exception=False):
+                response = client.invoke_agent_runtime(**request)
+                with response["response"] as stream:
+                    stream.read()
+        except Exception as exc:
+            error_type = f"{type(exc).__module__}.{type(exc).__qualname__}"
+            metric_attributes["error.type"] = error_type
+            span.set_attribute("error.type", error_type)
+            raise
+        finally:
+            elapsed = time.perf_counter_ns() - start
+            span.end(end_time=start_time + elapsed)
+            _invoke_agent_duration.record(elapsed / 1_000_000_000, metric_attributes)
 
     # Check the SDK actually sends the user parameter, independently of credentials.
     headers = send.call_args.args[0].headers

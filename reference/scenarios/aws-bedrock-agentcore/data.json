@@ -24,7 +24,14 @@
     ]
   },
   "events": {},
-  "metrics": {},
+  "metrics": {
+    "gen_ai.client.invoke_agent.duration": [
+      "gen_ai.operation.name",
+      "gen_ai.provider.name",
+      "server.address",
+      "server.port"
+    ]
+  },
   "entities": {},
   "findings": [
     {

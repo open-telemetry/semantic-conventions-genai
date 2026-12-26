@@ -11,6 +11,8 @@ env:
 scenarios:
   reference:
     run: uv run --frozen --python 3.12 --project . python scenario.py
+    metrics:
+      - gen_ai.client.invoke_agent.duration
     spans:
       - match:
           attributes:
@@ -76,6 +78,8 @@ scenarios:
         reason: The Runtime API does not define model token usage in its response.
   without_user:
     run: uv run --frozen --python 3.12 --project . python -c 'import scenario; scenario.main(without_user=True)'
+    metrics:
+      - gen_ai.client.invoke_agent.duration
     spans:
       - match:
           attributes:
