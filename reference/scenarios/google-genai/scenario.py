@@ -878,11 +878,15 @@ def _run_scripted_tool_attribution_case(
         ),
     )
     observed_tool_calls = []
+    observed_generations = []
     first_span = len(span_exporter.get_finished_spans())
     try:
         with (
             _reference_tracer.start_as_current_span("google_genai generate_content"),
-            _capture_generation_and_tool_spans(observed_tool_calls=observed_tool_calls),
+            _capture_generation_and_tool_spans(
+                observed_tool_calls=observed_tool_calls,
+                observed_generations=observed_generations,
+            ),
         ):
             response = client.models.generate_content(
                 model="gemini-2.0-flash",
