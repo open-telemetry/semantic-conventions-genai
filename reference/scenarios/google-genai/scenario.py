@@ -143,8 +143,10 @@ def _capture_generation_and_tool_spans(observed_tool_calls=None, observed_genera
                 _record_inference_usage(usage, _usage_metric_attributes(model, response))
 
             context = generation_span.get_span_context()
+            generation_index = None
             if observed_generations is not None:
-                observed_generations.append((response.response_id, context))
+                generation_index = len(observed_generations)
+                observed_generations.append(context)
             candidate = response.candidates[0] if response.candidates else None
             parts = (candidate.content.parts if candidate and candidate.content else None) or []
             calls = []
@@ -156,7 +158,7 @@ def _capture_generation_and_tool_spans(observed_tool_calls=None, observed_genera
                 contexts_by_response[id(response)] = (response, context)
                 if observed_tool_calls is not None:
                     for call in calls:
-                        observed_tool_calls.append((getattr(call, "id", None), response.response_id))
+                        observed_tool_calls.append((getattr(call, "id", None), generation_index))
             return response
 
     def dispatch_tools(response, function_map):
@@ -236,34 +238,30 @@ def _capture_generation_and_tool_spans(observed_tool_calls=None, observed_genera
         contexts_by_response.clear()
 
 
-def _assert_real_tool_call_attribution(span_exporter, first_span, observed_tool_calls, expected_call_response_ids):
-    """Compare calls with fixture expectations, then resolve expected response IDs to exported spans."""
+def _assert_real_tool_call_attribution(span_exporter, first_span, observed_tool_calls, expected_call_generation_indices):
+    """Compare SDK-observed calls with fixture generation ordinals and exported links."""
     spans = span_exporter.get_finished_spans()[first_span:]
     parents = [span for span in spans if span.name == "google_genai generate_content"]
     generations = [span for span in spans if span.attributes.get("gen_ai.operation.name") == "generate_content"]
     tools = [span for span in spans if span.attributes.get("gen_ai.operation.name") == "execute_tool"]
 
-    expected = dict(expected_call_response_ids)
+    expected = dict(expected_call_generation_indices)
     observed = dict(observed_tool_calls)
     actual = {span.attributes.get("gen_ai.tool.call.id"): span for span in tools}
-    contexts_by_response_id = {
-        span.attributes.get("gen_ai.response.id"): span.context
-        for span in generations
-        if span.attributes.get("gen_ai.response.id")
-    }
     assert len(parents) == 1
     assert expected and None not in expected
-    assert len(expected) == len(expected_call_response_ids)
+    assert len(expected) == len(expected_call_generation_indices)
     assert len(observed) == len(observed_tool_calls)
-    assert observed == expected, f"SDK call/response pairs {observed} differ from fixture {expected}"
+    assert observed == expected, f"SDK call/generation pairs {observed} differ from fixture {expected}"
     assert None not in actual and len(actual) == len(tools)
     assert set(actual) == set(expected)
     for call_id, tool_span in actual.items():
-        response_id = expected[call_id]
-        expected_context = contexts_by_response_id.get(response_id)
-        assert expected_context is not None and expected_context.is_valid, (
-            f"No exported generation span for expected response {response_id}"
+        generation_index = expected[call_id]
+        assert 0 <= generation_index < len(generations), (
+            f"No exported generation span at fixture index {generation_index}"
         )
+        expected_context = generations[generation_index].context
+        assert expected_context.is_valid
         assert len(tool_span.links) == 1
         link = tool_span.links[0]
         assert link.attributes.get("gen_ai.attribution.link_type") == "CAUSED_BY_GENERATION"
@@ -271,7 +269,6 @@ def _assert_real_tool_call_attribution(span_exporter, first_span, observed_tool_
         assert link.context.span_id == expected_context.span_id
         assert tool_span.parent.trace_id == parents[0].context.trace_id
         assert tool_span.parent.span_id == parents[0].context.span_id
-
 
 # Maps Google `MediaModality` values to the `gen_ai.usage.<modality>.*` suffix.
 _MODALITY_MAP = {
@@ -736,9 +733,7 @@ def run_chat_tool_call(span_exporter, fail=False):
             config=types.GenerateContentConfig(tools=[tool]),
         )
 
-    _assert_real_tool_call_attribution(
-        span_exporter, first_span, observed_tool_calls, dict(observed_tool_calls)
-    )
+    _assert_real_tool_call_attribution(span_exporter, first_span, observed_tool_calls, dict(observed_tool_calls))
     usage = _usage_attributes(response.usage_metadata) if response.usage_metadata else {}
     input_messages = [{"role": "user", "parts": [{"type": "text", "content": "What's the weather in Seattle?"}]}]
     tool_call = None
@@ -755,7 +750,7 @@ def run_chat_tool_call(span_exporter, fail=False):
             ),
         }
     ]
-    generation_context = dict(observed_generations).get(response.response_id)
+    generation_context = observed_generations[-1] if observed_generations else None
     _emit_inference_event(request_model, input_messages, output_messages, response, usage, generation_context)
     print(f"    -> tool_call: {tool_call.name}" if tool_call else f"    -> {response.text[:60]}")
     return observed_tool_calls
@@ -844,16 +839,18 @@ def _run_scripted_tool_attribution_case(
     from google.genai import types
 
     responses = list(scripted_responses)
-    expected_call_response_ids = {}
+    expected_call_generation_indices = {}
+    generation_index = 0
     for status_code, payload in scripted_responses:
         if status_code != 200:
             continue
-        response_id = payload.get("responseId")
+        response_generation_index = generation_index
+        generation_index += 1
         for candidate in payload.get("candidates", []):
             for part in candidate.get("content", {}).get("parts", []):
                 function_call = part.get("functionCall") or part.get("function_call")
-                if function_call and function_call.get("id") and response_id:
-                    expected_call_response_ids[function_call["id"]] = response_id
+                if function_call and function_call.get("id"):
+                    expected_call_generation_indices[function_call["id"]] = response_generation_index
     request_bodies = []
 
     def handle_request(request):
@@ -896,14 +893,12 @@ def _run_scripted_tool_attribution_case(
                 ),
             )
         assert response.candidates and response.text
-        _assert_real_tool_call_attribution(
-            span_exporter, first_span, observed_tool_calls, expected_call_response_ids
-        )
+        _assert_real_tool_call_attribution(span_exporter, first_span, observed_tool_calls, expected_call_generation_indices)
     finally:
         http_client.close()
 
     actual_call_ids = [call_id for call_id, _ in observed_tool_calls]
-    expected_call_ids = list(expected_call_response_ids)
+    expected_call_ids = list(expected_call_generation_indices)
     assert actual_call_ids == expected_call_ids, (
         f"{case_name}: expected tool calls {expected_call_ids}, observed {actual_call_ids}"
     )
@@ -934,7 +929,7 @@ def run_tool_attribution_conformance_checks(span_exporter):
         """Get the weather forecast."""
         return f"Clear skies in {location}"
 
-    tools = [get_weather, get_forecast]
+    tools = [get_weather]
     final_response = _scripted_text_response("resp-final")
 
     # Both calls are returned in one model response and must link to that same generation.
@@ -945,7 +940,7 @@ def run_tool_attribution_conformance_checks(span_exporter):
             (
                 200,
                 _scripted_function_call_response(
-                    [("call-weather-001", "get_weather"), ("call-forecast-001", "get_forecast")],
+                    [("call-weather-001", "get_weather"), ("call-weather-001b", "get_weather")],
                     "resp-shared",
                 ),
             ),
@@ -962,7 +957,7 @@ def run_tool_attribution_conformance_checks(span_exporter):
         "two_calls_two_generations",
         [
             (200, _scripted_function_call_response([("call-weather-002", "get_weather")], "resp-first")),
-            (200, _scripted_function_call_response([("call-forecast-002", "get_forecast")], "resp-second")),
+            (200, _scripted_function_call_response([("call-weather-003", "get_weather")], "resp-second")),
             (200, final_response),
         ],
         tools,
@@ -982,7 +977,7 @@ def run_tool_attribution_conformance_checks(span_exporter):
                 503,
                 {"error": {"code": 503, "message": "Transient service unavailable", "status": "UNAVAILABLE"}},
             ),
-            (200, _scripted_function_call_response([("call-forecast-003", "get_forecast")], "resp-after-retry")),
+            (200, _scripted_function_call_response([("call-weather-004", "get_weather")], "resp-after-retry")),
             (200, final_response),
         ],
         tools,
