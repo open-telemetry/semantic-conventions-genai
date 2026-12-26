@@ -15,6 +15,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from semconv_genai import SCENARIOS_DIR
 from semconv_genai.data_files import _normalize_scenario_data_entry, load_scenario_data_files
 from semconv_genai.report import _entities_of, _render_signal_section
 from semconv_genai.semconv_model import entity_specs, metric_specs, span_specs
@@ -37,6 +38,18 @@ def test_metric_specs_expose_conditionally_required_agent_name():
 def test_metric_specs_are_named_as_the_registry_names_them():
     for name, spec in metric_specs().items():
         assert spec.registry_id == name, name
+
+
+def test_committed_metrics_survive_into_the_reports():
+    """A metric the report tables do not name is dropped without a warning."""
+    reported = set(metric_specs())
+    dropped = {}
+    for data_file in sorted(SCENARIOS_DIR.glob("*/data.json")):
+        recorded = json.loads(data_file.read_text(encoding="utf-8")).get("metrics", {})
+        unreported = sorted(set(recorded) - reported)
+        if unreported:
+            dropped[data_file.parent.name] = unreported
+    assert not dropped, dropped
 
 
 def test_entity_specs_expose_required_id():
@@ -170,6 +183,7 @@ def test_span_specs_are_named_in_recognized_registry_namespaces():
 if __name__ == "__main__":
     test_metric_specs_expose_conditionally_required_agent_name()
     test_metric_specs_are_named_as_the_registry_names_them()
+    test_committed_metrics_survive_into_the_reports()
     test_entity_specs_expose_required_id()
     test_entities_keep_their_registry_names()
     test_entities_with_sections_round_trip()

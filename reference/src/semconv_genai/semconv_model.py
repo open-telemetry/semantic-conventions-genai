@@ -86,6 +86,7 @@ _METRICS = {
     "gen_ai.execute_tool.duration": "Execute Tool Duration",
     "gen_ai.retrieval.duration": "Retrieval Duration",
     "gen_ai.client.invoke_agent.duration": "Client Invoke Agent Duration",
+    "gen_ai.invoke_agent.duration": "Invoke Agent Duration",
     "gen_ai.invoke_agent.inference_calls": "Invoke Agent Inference Calls",
     "gen_ai.invoke_agent.tool_calls": "Invoke Agent Tool Calls",
     "mcp.client.operation.duration": "MCP Client Operation Duration",

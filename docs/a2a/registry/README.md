@@ -15,6 +15,13 @@
 | [`a2a.client`](/docs/a2a/registry/spans/a2a.client.md) | ![Development](https://img.shields.io/badge/-development-blue) | This span describes an A2A call from the client side. |
 | [`a2a.server`](/docs/a2a/registry/spans/a2a.server.md) | ![Development](https://img.shields.io/badge/-development-blue) | This span describes processing of an A2A request by the server. |
 
+### Refinements
+
+| Refinement | Base span | Stability |
+| --- | --- | --- |
+| [A2A HTTP server](/docs/a2a/registry/spans/refinement.a2a.http.server.md) | `http.server.request` | ![Development](https://img.shields.io/badge/-development-blue) |
+| [A2A gRPC server](/docs/a2a/registry/spans/refinement.a2a.grpc.server.md) | `rpc.server.call` | ![Development](https://img.shields.io/badge/-development-blue) |
+
 ## Attributes
 
 Attributes defined in the `a2a` namespace. Application developers are encouraged to reuse existing attributes; see these [naming recommendations](https://opentelemetry.io/docs/specs/semconv/general/naming/#recommendations-for-application-developers) regarding attribute selection and naming for custom use cases.

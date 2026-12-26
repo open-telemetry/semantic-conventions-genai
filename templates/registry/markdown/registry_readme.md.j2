@@ -17,9 +17,9 @@
 {%- set has_deprecated = sections | map(attribute="all") | flatten | selectattr("deprecated") | list -%}
 {#- `intro` is the lead-in paragraph of the Attributes section; the deprecated
    half of that section repeats the heading, not the prose. -#}
-{%- macro body(section, signals, intro=false) -%}
+{%- macro body(section, signals, level, intro=false) -%}
 {%- if section.signal %}
-{{ st.render(signals, section.signal) | trim }}
+{{ st.render(signals, section.signal, level + 1) | trim }}
 {% else %}
 {% if intro %}Attributes defined in the `{{ ns }}` namespace. Application developers are encouraged to reuse existing attributes; see these [naming recommendations]({{ params.otel_naming_recommendations_url }}) regarding attribute selection and naming for custom use cases.
 
@@ -41,10 +41,10 @@
 {% endif %}{% endfor -%}
 {% for section in sections %}{% set current = section.all | rejectattr("deprecated") | list %}{% if current %}
 ## {{ section.title }}
-{{ body(section, current, intro=true) }}{% endif %}{% endfor -%}
+{{ body(section, current, 2, intro=true) }}{% endif %}{% endfor -%}
 {%- if has_deprecated %}
 ## Deprecated
 {% for section in sections %}{% set deprecated = section.all | selectattr("deprecated") | list %}{% if deprecated %}
 ### {{ section.title }}
-{{ body(section, deprecated) }}{% endif %}{% endfor -%}
+{{ body(section, deprecated, 3) }}{% endif %}{% endfor -%}
 {% endif -%}

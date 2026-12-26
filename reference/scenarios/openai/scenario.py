@@ -36,6 +36,13 @@ _reference_meter = reference_meter()
 
 _CLIENT_DURATION_BUCKETS = [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]
 
+_inference_duration = _reference_meter.create_histogram(
+    "gen_ai.client.inference.duration",
+    unit="s",
+    description="GenAI client inference operation duration.",
+    explicit_bucket_boundaries_advisory=_CLIENT_DURATION_BUCKETS,
+)
+
 _fetch_response_duration = _reference_meter.create_histogram(
     "gen_ai.client.operation.duration",
     unit="s",
@@ -2026,6 +2033,7 @@ def _create_and_poll_response(client, request_model, user_input):
     ) as span:
         span.set_attribute("gen_ai.input.messages", input_messages)
         pending_attributes = {}
+        start_time = perf_counter()
         try:
             response = client.responses.create(model=request_model, input=user_input, background=True, store=True)
             span.set_attribute("gen_ai.response.id", response.id)
@@ -2036,12 +2044,15 @@ def _create_and_poll_response(client, request_model, user_input):
                     pending_attributes["gen_ai.response.service_tier"] = response.service_tier
                 response = _emit_fetch_response_span(client, response.id)
         except Exception as e:
+            duration = perf_counter() - start_time
             error_type = f"{type(e).__module__}.{type(e).__qualname__}"
             span.set_status(StatusCode.ERROR, str(e))
             span.set_attribute("error.type", error_type)
             span.set_attributes(pending_attributes)
             metric_attributes = usage_metric_attributes(request_model, None, host, port)
             metric_attributes.update(pending_attributes)
+            metric_attributes["error.type"] = error_type
+            _inference_duration.record(duration, metric_attributes)
             record_inference_usage({}, metric_attributes, record_missing=True, error_type=error_type)
             reference_event_logger().emit(
                 event_name="gen_ai.client.inference.exception",
@@ -2050,6 +2061,7 @@ def _create_and_poll_response(client, request_model, user_input):
             )
             raise
 
+        duration = perf_counter() - start_time
         error_type = None
         if response.status in ("failed", "cancelled"):
             error_type = getattr(response.error, "code", None) or response.status
@@ -2069,6 +2081,9 @@ def _create_and_poll_response(client, request_model, user_input):
         if response.service_tier is not None:
             span.set_attribute("gen_ai.response.service_tier", response.service_tier)
             metric_attributes["gen_ai.response.service_tier"] = response.service_tier
+        if error_type is not None:
+            metric_attributes["error.type"] = error_type
+        _inference_duration.record(duration, metric_attributes)
         record_inference_usage(usage, metric_attributes, record_missing=True, error_type=error_type)
 
         event_attrs = {
@@ -2304,7 +2319,7 @@ def run_fetch_response_checks():
 
 
 def run_background_inference_checks():
-    """Check that the create-and-poll helper owns its polls and records usage once."""
+    """Check that the create-and-poll helper records duration and usage once across its polls."""
     from unittest.mock import patch
 
     import httpx2
@@ -2317,7 +2332,11 @@ def run_background_inference_checks():
     tracer_provider = TracerProvider()
     tracer_provider.add_span_processor(SimpleSpanProcessor(exporter))
 
+    now = 10.0
+
     def respond(request):
+        nonlocal now
+        now += 1.0 if request.method == "POST" else 0.25
         status = next(response_statuses)
         if status == 429:
             return httpx2.Response(429, json={"error": {"message": "Rate limit exceeded"}})
@@ -2339,6 +2358,8 @@ def run_background_inference_checks():
         with (
             patch(f"{__name__}._reference_tracer", tracer_provider.get_tracer("gen_ai.reference")),
             patch(f"{__name__}.record_inference_usage") as record_usage,
+            patch(f"{__name__}._inference_duration") as duration_metric,
+            patch(f"{__name__}.perf_counter", side_effect=lambda: now),
             openai.OpenAI(
                 base_url=MOCK_BASE_URL,
                 api_key="mock-key",
@@ -2376,11 +2397,16 @@ def run_background_inference_checks():
                 record_usage.assert_called_once()
                 assert record_usage.call_args.args[0] == {}
                 assert record_usage.call_args.kwargs == {"record_missing": True, "error_type": error_type}
-                for attrs in (chat.attributes, record_usage.call_args.args[1]):
+                duration_metric.record.assert_called_once()
+                elapsed, duration_attrs = duration_metric.record.call_args.args
+                assert elapsed == 1.0 + 0.25 * len(polls)
+                assert duration_attrs["error.type"] == error_type
+                for attrs in (chat.attributes, record_usage.call_args.args[1], duration_attrs):
                     assert attrs.get("gen_ai.response.model") == expected_model
                     assert attrs.get("gen_ai.response.service_tier") == expected_tier
                 exporter.clear()
                 record_usage.reset_mock()
+                duration_metric.record.reset_mock()
 
             response_statuses = iter(("queued", "in_progress", "completed", "completed"))
             run_background_inference_reference(client)
@@ -2402,6 +2428,9 @@ def run_background_inference_checks():
     assert usages == [expected_usage, {}, expected_usage, expected_usage]
     record_usage.assert_called_once()
     assert record_usage.call_args.args[0] == expected_usage
+    # One create and two polls. The later read belongs only to its own fetch.
+    duration_metric.record.assert_called_once_with(1.5, record_usage.call_args.args[1])
+    assert "error.type" not in record_usage.call_args.args[1]
     print("    -> background inference checks passed")
 
 
