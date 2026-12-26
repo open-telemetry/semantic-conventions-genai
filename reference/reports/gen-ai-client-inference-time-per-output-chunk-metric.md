@@ -21,6 +21,7 @@
 
 | Attribute | Supporting Libraries |
 | --- | --- |
+| gen_ai.request.service_tier | [openai] |
 | gen_ai.response.model | [litellm], [openai], [openai-agents] |
 | gen_ai.response.service_tier | [openai], [openai-agents] |
 | server.address | [litellm], [openai], [openai-agents] |

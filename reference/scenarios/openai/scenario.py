@@ -376,6 +376,7 @@ def run_chat_reference(client):
             for attr, value in usage.items():
                 span.set_attribute(attr, value)
             metric_attributes = usage_metric_attributes(request_model, resp.model, host, port)
+            metric_attributes["gen_ai.request.service_tier"] = request_service_tier
             if resp.service_tier is not None:
                 span.set_attribute("gen_ai.response.service_tier", resp.service_tier)
                 metric_attributes["gen_ai.response.service_tier"] = resp.service_tier
@@ -412,6 +413,7 @@ def run_chat_reference(client):
             span.set_status(StatusCode.ERROR, str(e))
             span.set_attribute("error.type", error_type)
             metric_attributes = usage_metric_attributes(request_model, None, host, port)
+            metric_attributes["gen_ai.request.service_tier"] = request_service_tier
             metric_attributes["error.type"] = error_type
             _operation_input_tokens.record(0, metric_attributes)
             _operation_output_tokens.record(0, metric_attributes)
@@ -425,6 +427,8 @@ def run_chat_reference(client):
 
 def run_chat_error_reference():
     """Exercise an inference exception raised by the SDK for a rate-limit response."""
+    from unittest.mock import patch
+
     import httpx2
     import openai
 
@@ -436,18 +440,27 @@ def run_chat_error_reference():
             },
         )
     )
-    with openai.OpenAI(
-        base_url=MOCK_BASE_URL,
-        api_key="mock-key",
-        max_retries=0,
-        http_client=httpx2.Client(transport=transport),
-    ) as client:
+    with (
+        patch(f"{__name__}._operation_input_tokens", wraps=_operation_input_tokens) as input_histogram,
+        patch(f"{__name__}._operation_output_tokens", wraps=_operation_output_tokens) as output_histogram,
+        openai.OpenAI(
+            base_url=MOCK_BASE_URL,
+            api_key="mock-key",
+            max_retries=0,
+            http_client=httpx2.Client(transport=transport),
+        ) as client,
+    ):
         try:
             run_chat_reference(client)
         except openai.RateLimitError:
             pass
         else:
             raise AssertionError("Expected the SDK to reject the inference request")
+    for instrument in (input_histogram, output_histogram):
+        instrument.record.assert_called_once()
+        value, attrs = instrument.record.call_args.args
+        assert value == 0
+        assert attrs["gen_ai.request.service_tier"] == "auto"
 
 
 def run_chat_parse_error_reference():
@@ -827,12 +840,14 @@ def run_chat_streaming_reference(client, *, close_early=False):
     """Scenario: streaming chat completion with reference implementation."""
     print("  [chat_streaming] streaming chat completion (reference implementation)")
     request_model = "gpt-4o-mini"
+    request_service_tier = "auto"
     request_messages = [{"role": "user", "content": "Tell me a joke."}]
     host, port = mock_server_host_port(MOCK_BASE_URL)
     span_attributes_2 = {
         "gen_ai.operation.name": "chat",
         "gen_ai.provider.name": "openai",
         "gen_ai.request.model": request_model,
+        "gen_ai.request.service_tier": request_service_tier,
         "openai.api.type": "chat_completions",
         "gen_ai.request.stream": True,
     }
@@ -852,6 +867,7 @@ def run_chat_streaming_reference(client, *, close_early=False):
             client.chat.completions.create(
                 model=request_model,
                 messages=request_messages,
+                service_tier=request_service_tier,
                 stream=True,
                 stream_options={"include_usage": True},
             )
@@ -890,6 +906,7 @@ def run_chat_streaming_reference(client, *, close_early=False):
                     if has_output:
                         if chunk_attributes is None:
                             chunk_attributes = usage_metric_attributes(request_model, model, host, port)
+                            chunk_attributes["gen_ai.request.service_tier"] = request_service_tier
                             if service_tier is not None:
                                 chunk_attributes["gen_ai.response.service_tier"] = service_tier
                             ttfc = received_at - request_started_at
@@ -944,6 +961,7 @@ def run_chat_streaming_reference(client, *, close_early=False):
                     exception=error,
                 )
             metric_attributes = usage_metric_attributes(request_model, model, host, port)
+            metric_attributes["gen_ai.request.service_tier"] = request_service_tier
             if service_tier is not None:
                 span.set_attribute("gen_ai.response.service_tier", service_tier)
                 metric_attributes["gen_ai.response.service_tier"] = service_tier
@@ -1135,6 +1153,7 @@ def run_chat_streaming_timing_checks():
             assert record_usage.call_args.args[0] == expected_usage
             for key, value in expected_usage.items():
                 assert spans[0].attributes[key] == value
+            assert spans[0].attributes["gen_ai.request.service_tier"] == "auto"
             logs = log_exporter.get_finished_logs()
             assert len(logs) == (1 if stream_error else 0)
             if stream_error:
@@ -1153,6 +1172,7 @@ def run_chat_streaming_timing_checks():
             elif stream_deltas:
                 assert spans[0].attributes["gen_ai.response.finish_reasons"] == (end_reason or "error",)
             metric_attributes = dict(record_usage.call_args.args[1])
+            assert metric_attributes["gen_ai.request.service_tier"] == "auto"
             assert "error.type" not in metric_attributes
             if stream_error:
                 metric_attributes["error.type"] = spans[0].attributes["error.type"]
@@ -1191,6 +1211,7 @@ def run_chat_streaming_timing_checks():
                 assert ttfc_points[0].count == 1
                 assert ttfc_points[0].sum == ttfc
                 assert ttfc_points[0].attributes["gen_ai.response.model"] == "gpt-4o-mini"
+                assert ttfc_points[0].attributes["gen_ai.request.service_tier"] == "auto"
                 expected_tier = "priority" if service_tier_at in ("start", "first_chunk") else None
                 assert ttfc_points[0].attributes.get("gen_ai.response.service_tier") == expected_tier
                 if service_tier_at is not None:
@@ -1205,6 +1226,7 @@ def run_chat_streaming_timing_checks():
                 assert isclose(point.max, max(expected_intervals), abs_tol=1e-9)
                 assert point.attributes == ttfc_points[0].attributes
                 assert point.attributes.get("gen_ai.response.service_tier") == expected_tier
+                assert point.attributes["gen_ai.request.service_tier"] == "auto"
             else:
                 assert output_chunk_points == []
             assert points == {}
