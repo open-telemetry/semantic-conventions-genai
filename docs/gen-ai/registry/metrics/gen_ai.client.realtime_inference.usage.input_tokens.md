@@ -12,7 +12,7 @@ Part of [Client Realtime Inference](/docs/gen-ai/client-realtime-inference.md) o
 | `gen_ai.client.realtime_inference.usage.input_tokens` | Counter | `{token}` | The number of input (prompt) tokens used, including cached tokens. [1] | ![Development](https://img.shields.io/badge/-development-blue) | |
 
 **[1]:** When a generation completes, is interrupted, or fails, instrumentations SHOULD record the token usage the provider reported for it. Usage that arrives later SHOULD be recorded with the attributes of that generation. Usage from long-running or non-conversational generations SHOULD NOT be recorded by default, as described for the [`gen_ai.realtime_inference.client`](/docs/gen-ai/registry/spans/gen_ai.realtime_inference.client.md) span.
-When each generation's input count includes earlier turns, as in OpenAI Realtime and Gemini Live, instrumentations SHOULD record it in full. When the provider reports a running total for the session, such as `details.total` in Amazon Nova Sonic, instrumentations SHOULD record only the tokens not recorded yet.
+When each generation's input count includes earlier turns, as in OpenAI Realtime and Gemini Live, instrumentations SHOULD record it in full.
 See `gen_ai.token.modality` attribute for how to split tokens by modality.
 Tokens used by a separate transcription model SHOULD NOT be recorded on this metric.
 

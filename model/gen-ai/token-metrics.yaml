@@ -260,10 +260,7 @@ metrics:
       span.
 
       When each generation's input count includes earlier turns, as in OpenAI
-      Realtime and Gemini Live, instrumentations SHOULD record it in full. When the
-      provider reports a running total for the session, such as `details.total` in
-      Amazon Nova Sonic, instrumentations SHOULD record only the tokens not
-      recorded yet.
+      Realtime and Gemini Live, instrumentations SHOULD record it in full.
 
       See `gen_ai.token.modality` attribute for how to split tokens by modality.
 

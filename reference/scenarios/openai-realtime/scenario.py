@@ -242,16 +242,18 @@ class _RealtimeDriver:
 
     def _end_active_spans(self, error):
         error_type = type(error).__qualname__
-        end_time = time.time_ns()
-        generation_span = self._gen["span"] if self._gen is not None else None
-        for span in (self._speech_span, generation_span):
+        failure_time = time.time_ns()
+        generation = self._gen or {}
+        generation_span = generation.get("span")
+        generation_end = generation.get("end_time", failure_time)
+        for span, end_time in ((self._speech_span, failure_time), (generation_span, generation_end)):
             if span is not None:
                 span.set_attribute("error.type", error_type)
                 span.set_status(Status(StatusCode.ERROR, str(error)))
                 span.end(end_time=end_time)
         if generation_span is not None:
             _duration.record(
-                (end_time - self._gen["start_time"]) / 1e9, {**self._metric_attributes, "error.type": error_type}
+                (generation_end - generation["start_time"]) / 1e9, {**self._metric_attributes, "error.type": error_type}
             )
         self._speech_span = None
         self._gen = None
@@ -382,6 +384,7 @@ class _RealtimeDriver:
             }
 
     def _on_response_done(self, event):
+        self._gen["end_time"] = time.time_ns()
         span = self._gen["span"]
         if span is None:
             raise RuntimeError("Received response.done before response.created")
@@ -483,7 +486,7 @@ class _RealtimeDriver:
                     input_details.cached_tokens,
                     input_details.cached_tokens_details,
                 )
-        end_time = time.time_ns()
+        end_time = self._gen["end_time"]
         span.end(end_time=end_time)
         _duration.record((end_time - self._gen["start_time"]) / 1e9, self._metric_attributes)
         self._gen = None
