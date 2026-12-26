@@ -153,9 +153,8 @@ def _capture_generation_and_tool_spans(observed_tool_calls=None, tool_definition
                 context = generation_span.get_span_context()
                 contexts_by_response[id(response)] = (response, context)
                 if observed_tool_calls is not None:
-                    observed_tool_calls.extend(
-                        (getattr(call, "id", None), context) for call in calls
-                    )
+                    for call in calls:
+                        observed_tool_calls.append((getattr(call, "id", None), context))
             return response
 
     def dispatch_tools(response, function_map):
