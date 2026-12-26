@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from urllib.parse import urlparse
 
 from opentelemetry._logs import SeverityNumber
-from opentelemetry.trace import Link, SpanKind, StatusCode
+from opentelemetry.trace import Link, NonRecordingSpan, SpanKind, StatusCode, set_span_in_context
 from reference_shared import (
     flush_and_shutdown,
     reference_event_logger,
@@ -154,7 +154,7 @@ def _capture_generation_and_tool_spans(observed_tool_calls=None, tool_definition
                 contexts_by_response[id(response)] = (response, context)
                 if observed_tool_calls is not None:
                     for call in calls:
-                        observed_tool_calls.append((getattr(call, "id", None), context))
+                        observed_tool_calls.append((getattr(call, "id", None), response.response_id))
             return response
 
     def dispatch_tools(response, function_map):
@@ -229,27 +229,33 @@ def _capture_generation_and_tool_spans(observed_tool_calls=None, tool_definition
         contexts_by_response.clear()
 
 
-def _assert_real_tool_call_attribution(span_exporter, first_span, expected_tool_calls):
-    """Require an exact call-ID-to-generation match for every emitted execute_tool span."""
+def _assert_real_tool_call_attribution(span_exporter, first_span, observed_tool_calls, expected_call_response_ids):
+    """Compare calls with fixture expectations, then resolve expected response IDs to exported spans."""
     spans = span_exporter.get_finished_spans()[first_span:]
     parents = [span for span in spans if span.name == "google_genai generate_content"]
     generations = [span for span in spans if span.attributes.get("gen_ai.operation.name") == "generate_content"]
     tools = [span for span in spans if span.attributes.get("gen_ai.operation.name") == "execute_tool"]
 
-    expected = dict(expected_tool_calls)
+    expected = dict(expected_call_response_ids)
+    observed = dict(observed_tool_calls)
     actual = {span.attributes.get("gen_ai.tool.call.id"): span for span in tools}
+    contexts_by_response_id = {
+        span.attributes.get("gen_ai.response.id"): span.context
+        for span in generations
+        if span.attributes.get("gen_ai.response.id")
+    }
     assert len(parents) == 1
     assert expected and None not in expected
-    assert len(expected) == len(expected_tool_calls)
+    assert len(expected) == len(expected_call_response_ids)
+    assert len(observed) == len(observed_tool_calls)
+    assert observed == expected, f"SDK call/response pairs {observed} differ from fixture {expected}"
     assert None not in actual and len(actual) == len(tools)
     assert set(actual) == set(expected)
     for call_id, tool_span in actual.items():
-        expected_context = expected[call_id]
-        assert expected_context is not None and expected_context.is_valid
-        assert any(
-            generation.context.trace_id == expected_context.trace_id
-            and generation.context.span_id == expected_context.span_id
-            for generation in generations
+        response_id = expected[call_id]
+        expected_context = contexts_by_response_id.get(response_id)
+        assert expected_context is not None and expected_context.is_valid, (
+            f"No exported generation span for expected response {response_id}"
         )
         assert len(tool_span.links) == 1
         link = tool_span.links[0]
@@ -366,7 +372,7 @@ def _record_inference_usage(usage, metric_attributes):
         _reasoning_output_tokens.add(reasoning_tokens, metric_attributes)
 
 
-def _emit_inference_event(request_model, input_messages, output_messages, response, usage):
+def _emit_inference_event(request_model, input_messages, output_messages, response, usage, span_context=None):
     """Emit an inference-details event carrying the same usage attributes as the span."""
     event_attrs = {
         "gen_ai.operation.name": "generate_content",
@@ -380,10 +386,12 @@ def _emit_inference_event(request_model, input_messages, output_messages, respon
     if response.candidates and response.candidates[0].finish_reason:
         event_attrs["gen_ai.response.finish_reasons"] = [str(response.candidates[0].finish_reason)]
     event_attrs.update(usage)
+    event_context = set_span_in_context(NonRecordingSpan(span_context)) if span_context is not None else None
     reference_event_logger().emit(
         event_name="gen_ai.client.inference.operation.details",
         body="Inference operation details",
         attributes=event_attrs,
+        context=event_context,
     )
 
 
@@ -735,7 +743,12 @@ def run_chat_tool_call(span_exporter, fail=False):
             ),
         }
     ]
-    _emit_inference_event(request_model, input_messages, output_messages, response, usage)
+    event_span_context = observed_tool_calls[0][1] if observed_tool_calls else None
+    generation_context = next(
+        (span.context for span in span_exporter.get_finished_spans()[first_span:] if span.attributes.get("gen_ai.response.id") == event_span_context),
+        None,
+    ) if event_span_context else None
+    _emit_inference_event(request_model, input_messages, output_messages, response, usage, generation_context)
     print(f"    -> tool_call: {tool_call.name}" if tool_call else f"    -> {response.text[:60]}")
     return observed_tool_calls
 
@@ -809,6 +822,7 @@ def _run_scripted_tool_attribution_case(
     tools,
     expected_call_ids,
     expected_request_count,
+    expected_call_response_ids,
     expected_function_response_counts,
 ):
     """Exercise real Google GenAI automatic function calling over a scripted HTTP transport.
@@ -838,6 +852,7 @@ def _run_scripted_tool_attribution_case(
         api_key="mock-key",
         http_options=types.HttpOptions(
             api_version="v1beta",
+            base_url=MOCK_BASE_URL,
             httpx_client=http_client,
             retry_options=types.HttpRetryOptions(
                 attempts=2,
@@ -865,11 +880,14 @@ def _run_scripted_tool_attribution_case(
                 ),
             )
         assert response.candidates and response.text
-        _assert_real_tool_call_attribution(span_exporter, first_span, observed_tool_calls)
+        _assert_real_tool_call_attribution(
+            span_exporter, first_span, observed_tool_calls, expected_call_response_ids
+        )
     finally:
         http_client.close()
 
     actual_call_ids = [call_id for call_id, _ in observed_tool_calls]
+    expected_call_ids = list(expected_call_response_ids)
     assert actual_call_ids == expected_call_ids, (
         f"{case_name}: expected tool calls {expected_call_ids}, observed {actual_call_ids}"
     )
@@ -918,7 +936,7 @@ def run_tool_attribution_conformance_checks(span_exporter):
             (200, final_response),
         ],
         tools,
-        ["call-weather-001", "call-forecast-001"],
+        {"call-weather-001": "resp-shared", "call-forecast-001": "resp-shared"},
         2,
         [2],
     )
@@ -933,7 +951,7 @@ def run_tool_attribution_conformance_checks(span_exporter):
             (200, final_response),
         ],
         tools,
-        ["call-weather-002", "call-forecast-002"],
+        {"call-weather-002": "resp-first", "call-forecast-002": "resp-second"},
         3,
         [1, 2],
     )
@@ -954,7 +972,7 @@ def run_tool_attribution_conformance_checks(span_exporter):
             (200, final_response),
         ],
         tools,
-        ["call-weather-003", "call-forecast-003"],
+        {"call-weather-003": "resp-before-retry", "call-forecast-003": "resp-after-retry"},
         4,
         [1, 1, 2],
     )
