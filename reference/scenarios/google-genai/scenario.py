@@ -954,10 +954,6 @@ def run_tool_attribution_conformance_checks(span_exporter):
         """Get the current weather."""
         return f"Sunny in {location}"
 
-    def get_forecast(location: str) -> str:
-        """Get the weather forecast."""
-        return f"Clear skies in {location}"
-
     tools = [get_weather]
     final_response = _scripted_text_response("resp-final")
 
