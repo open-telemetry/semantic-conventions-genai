@@ -34,18 +34,18 @@ SHOULD enrich the transport server span instead - see A2A
 | --- | --- | --- | --- | --- | --- |
 | [`a2a.method.name`](/docs/a2a/registry/README.md#a2a-method-name) | ![Development](https://img.shields.io/badge/-development-blue) | `Required` | string | The name of the A2A request method. [1] | `SendMessage`; `SendStreamingMessage`; `GetTask` |
 | [`a2a.message.id`](/docs/a2a/registry/README.md#a2a-message-id) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` When the A2A request contains a message. | string | The unique identifier of the A2A message. [2] | `msg-user-1234` |
-| [`a2a.task.id`](/docs/a2a/registry/README.md#a2a-task-id) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` [3] | string | The unique identifier of an A2A task. [4] | `task-5f2a7c7d9f8e4d2a` |
-| [`a2a.task.state`](/docs/a2a/registry/README.md#a2a-task-state) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` [5] | string | The state of an A2A task. [6] | `TASK_STATE_SUBMITTED`; `TASK_STATE_WORKING`; `TASK_STATE_INPUT_REQUIRED` |
+| [`a2a.task.state`](/docs/a2a/registry/README.md#a2a-task-state) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` [3] | string | The state of an A2A task. [4] | `TASK_STATE_SUBMITTED`; `TASK_STATE_WORKING`; `TASK_STATE_INPUT_REQUIRED` |
 | [`a2a.tenant`](/docs/a2a/registry/README.md#a2a-tenant) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` When the A2A request `tenant` field is set. | string | The opaque routing identifier of the target [A2A tenant](https://github.com/a2aproject/A2A/blob/main/docs/topics/multi-tenancy.md). | `billing` |
-| [`error.type`](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/registry/attributes/error.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Conditionally Required` If and only if the operation fails. | string | Describes a class of error the operation ended with. [7] | `timeout`; `java.net.UnknownHostException`; `server_certificate_invalid`; `500` |
+| [`error.type`](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/registry/attributes/error.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Conditionally Required` If and only if the operation fails. | string | Describes a class of error the operation ended with. [5] | `timeout`; `java.net.UnknownHostException`; `server_certificate_invalid`; `500` |
 | [`gen_ai.agent.description`](/docs/gen-ai/registry/README.md#gen-ai-agent-description) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` When available from the Agent Card. | string | Free-form description of the GenAI agent provided by the application. | `Helps with math problems`; `Generates fiction stories` |
 | [`gen_ai.agent.name`](/docs/gen-ai/registry/README.md#gen-ai-agent-name) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` When available from the Agent Card. | string | Human-readable name of the A2A agent, as declared in its Agent Card. | `Math Tutor`; `Fiction Writer` |
 | [`gen_ai.agent.version`](/docs/gen-ai/registry/README.md#gen-ai-agent-version) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` When available from the Agent Card. | string | The version of the GenAI agent. | `1.0.0`; `2025-05-01` |
-| [`gen_ai.conversation.id`](/docs/gen-ai/registry/README.md#gen-ai-conversation-id) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` [8] | string | Identifies the A2A [context identifier](https://a2a-protocol.org/latest/specification/#341-context-identifier-semantics). [9] | `conv_5j66UpCpwteGg4YSxUnt7lPY` |
-| [`a2a.message.reference_task_ids`](/docs/a2a/registry/README.md#a2a-message-reference-task-ids) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` When the request message references task IDs. | string[] | Task IDs referenced by the A2A request message. [10] | `["task-abc-5678"]` |
-| [`a2a.protocol.version`](/docs/a2a/registry/README.md#a2a-protocol-version) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string | The version of the A2A protocol used. [11] | `1.0` |
-| [`client.address`](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/registry/attributes/client.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Recommended` If applicable. | string | Client address - domain name if available without reverse DNS lookup; otherwise, IP address or UNIX domain socket name. [12] | `client.example.com`; `10.1.2.80`; `/tmp/my.sock` |
-| [`client.port`](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/registry/attributes/client.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Recommended` When `client.address` is set. | int | Client port number. [13] | `65123` |
+| [`gen_ai.conversation.id`](/docs/gen-ai/registry/README.md#gen-ai-conversation-id) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` [6] | string | Identifies the A2A [context identifier](https://a2a-protocol.org/latest/specification/#341-context-identifier-semantics). [7] | `conv_5j66UpCpwteGg4YSxUnt7lPY` |
+| [`gen_ai.task.id`](/docs/gen-ai/registry/README.md#gen-ai-task-id) | ![Development](https://img.shields.io/badge/-development-blue) | `Conditionally Required` [8] | string | The unique identifier of the [A2A task](https://a2a-protocol.org/latest/specification/#411-task). [9] | `task-5f2a7c7d9f8e4d2a` |
+| [`a2a.protocol.version`](/docs/a2a/registry/README.md#a2a-protocol-version) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` | string | The version of the A2A protocol used. [10] | `1.0` |
+| [`client.address`](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/registry/attributes/client.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Recommended` If applicable. | string | Client address - domain name if available without reverse DNS lookup; otherwise, IP address or UNIX domain socket name. [11] | `client.example.com`; `10.1.2.80`; `/tmp/my.sock` |
+| [`client.port`](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/registry/attributes/client.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Recommended` When `client.address` is set. | int | Client port number. [12] | `65123` |
+| [`gen_ai.request.reference_task_ids`](/docs/gen-ai/registry/README.md#gen-ai-request-reference-task-ids) | ![Development](https://img.shields.io/badge/-development-blue) | `Recommended` When the request message references task IDs. | string[] | Identifiers of tasks explicitly referenced by the request for additional context. [13] | `["task-research", "task-analysis"]` |
 | [`server.address`](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/registry/attributes/server.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Recommended` If applicable. | string | Server domain name if available without reverse DNS lookup; otherwise, IP address or UNIX domain socket name. [14] | `example.com`; `10.1.2.80`; `/tmp/my.sock` |
 | [`server.port`](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/registry/attributes/server.md) | ![Stable](https://img.shields.io/badge/-stable-lightgreen) | `Recommended` When `server.address` is set. | int | Server port number. [15] | `80`; `8080`; `443` |
 
@@ -53,15 +53,11 @@ SHOULD enrich the transport server span instead - see A2A
 
 **[2] `a2a.message.id`:** See the A2A specification for the [Message](https://a2a-protocol.org/latest/specification/#414-message) object.
 
-**[3] `a2a.task.id`:** When the A2A request or response contains a single task ID.
+**[3] `a2a.task.state`:** When the A2A response or event contains a single task state.
 
-**[4] `a2a.task.id`:** Omit when the operation contains multiple distinct task IDs, for example in a `ListTasks` response.
+**[4] `a2a.task.state`:** Omit when the operation contains multiple distinct task states, including across streaming events.
 
-**[5] `a2a.task.state`:** When the A2A response or event contains a single task state.
-
-**[6] `a2a.task.state`:** Omit when the operation contains multiple distinct task states, including across streaming events.
-
-**[7] `error.type`:** This attribute SHOULD be set to the protocol-provided A2A error reason
+**[5] `error.type`:** This attribute SHOULD be set to the protocol-provided A2A error reason
 when available. Use `google.rpc.ErrorInfo.reason` with domain
 `a2a-protocol.org`, for example `TASK_NOT_FOUND`, consistently across
 JSON-RPC, HTTP+JSON, and gRPC bindings.
@@ -78,17 +74,21 @@ See the A2A specification for
 and
 [error code mappings](https://a2a-protocol.org/latest/specification/#54-error-code-mappings).
 
-**[8] `gen_ai.conversation.id`:** When the A2A request or response contains a single context ID.
+**[6] `gen_ai.conversation.id`:** When the A2A request or response contains a single context ID.
 
-**[9] `gen_ai.conversation.id`:** Set from the A2A `contextId` field. Omit when the operation contains multiple distinct context IDs, for example in a `ListTasks` response.
+**[7] `gen_ai.conversation.id`:** Set from the A2A `contextId` field. Omit when the operation contains multiple distinct context IDs, for example in a `ListTasks` response.
 
-**[10] `a2a.message.reference_task_ids`:** See the A2A specification for the [Message](https://a2a-protocol.org/latest/specification/#414-message) object.
+**[8] `gen_ai.task.id`:** When the A2A request or response contains a single task ID.
 
-**[11] `a2a.protocol.version`:** See the A2A specification for [versioning](https://a2a-protocol.org/latest/specification/#36-versioning).
+**[9] `gen_ai.task.id`:** Use the A2A task ID from the request or response, including streaming events. Exclude IDs in `referenceTaskIds`. Omit when the operation contains multiple distinct task IDs, for example in a `ListTasks` response.
 
-**[12] `client.address`:** When observed from the server side, and when communicating through an intermediary, `client.address` SHOULD represent the client address behind any intermediaries, for example proxies, if it's available.
+**[10] `a2a.protocol.version`:** See the A2A specification for [versioning](https://a2a-protocol.org/latest/specification/#36-versioning).
 
-**[13] `client.port`:** When observed from the server side, and when communicating through an intermediary, `client.port` SHOULD represent the client port behind any intermediaries, for example proxies, if it's available.
+**[11] `client.address`:** When observed from the server side, and when communicating through an intermediary, `client.address` SHOULD represent the client address behind any intermediaries, for example proxies, if it's available.
+
+**[12] `client.port`:** When observed from the server side, and when communicating through an intermediary, `client.port` SHOULD represent the client port behind any intermediaries, for example proxies, if it's available.
+
+**[13] `gen_ai.request.reference_task_ids`:** Set from `referenceTaskIds` on the request [Message](https://a2a-protocol.org/latest/specification/#414-message), even when `gen_ai.task.id` is absent.
 
 **[14] `server.address`:** When observed from the client side, and when communicating through an intermediary, `server.address` SHOULD represent the server address behind any intermediaries, for example proxies, if it's available.
 

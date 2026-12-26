@@ -27,6 +27,15 @@ tenant routing, A2A
 [`contextId`](https://a2a-protocol.org/latest/specification/#341-context-identifier-semantics)
 correlation, and streaming response behavior.
 
+The span conventions on this page apply only to A2A requests. Instrumentations
+SHOULD NOT emit A2A spans or `a2a.*` attributes solely because multiple agents
+collaborate.
+
+Agent frameworks can record `gen_ai.task.id` and
+`gen_ai.request.reference_task_ids` on internal `invoke_agent` spans even
+when they do not use A2A. See
+[Task correlation in multi-agent systems](/docs/gen-ai/invoke-agent.md#task-correlation-in-multi-agent-systems).
+
 ## Spans
 
 ### Client
@@ -113,8 +122,12 @@ invoke_agent weather-agent         (GenAI agent)
 ```
 
 If polling occurs later or in a different process without the original parent
-context, the polling operations are separate traces. `a2a.task.id` provides
-the operational correlation between the operations.
+context, the polling operations are separate traces. Use `gen_ai.task.id`
+to correlate `SendMessage` and `GetTask` within the same A2A service and tenant.
+
+If the calling agent is working on a separate task, its internal
+`invoke_agent` span can carry that task's ID in `gen_ai.task.id`.
+The A2A spans use the ID of the A2A task they operate on.
 
 ### Server processing
 
