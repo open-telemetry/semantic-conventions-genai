@@ -15,8 +15,10 @@ linkTitle: GenAI semantic conventions
 Semantic conventions for generative AI operations and related protocols, split out from the main
 [open-telemetry/semantic-conventions](https://github.com/open-telemetry/semantic-conventions)
 repository. Shared attributes and conventions not specific to GenAI live in the upstream repository;
-docs generated here link to it at a pinned upstream version. Attributes defined here are listed in
-the [registry](/docs/registry/README.md).
+docs generated here link to it at a pinned upstream version. Auto-generated signal and attribute
+references live in per-namespace registries: [GenAI](/docs/gen-ai/registry/README.md),
+[MCP](/docs/mcp/registry/README.md), [A2A](/docs/a2a/registry/README.md),
+[OpenAI](/docs/openai/registry/README.md), [AWS](/docs/aws/registry/README.md).
 
 <details>
 <summary>Table of contents</summary>
@@ -41,10 +43,10 @@ the [registry](/docs/registry/README.md).
 Operations:
 
 * [Client inference](/docs/gen-ai/client-inference.md)
-* [Client realtime inference](/docs/gen-ai/gen-ai-realtime.md)
+* [Client realtime inference](/docs/gen-ai/client-realtime-inference.md)
 * [Client embeddings](/docs/gen-ai/client-embeddings.md)
-* [Client fetch response](/docs/gen-ai/gen-ai-spans.md#fetch-response)
-* [Server inference](/docs/gen-ai/gen-ai-metrics.md#generative-ai-model-server-metrics)
+* [Client fetch response](/docs/gen-ai/client-fetch-response.md)
+* [Server inference](/docs/gen-ai/server-inference.md)
 * [Execute tool](/docs/gen-ai/execute-tool.md)
 
 Check out [LLM call examples](/docs/gen-ai/non-normative/examples-llm-calls.md).
@@ -53,31 +55,31 @@ Check out [LLM call examples](/docs/gen-ai/non-normative/examples-llm-calls.md).
 
 Operations:
 
-* [Client create agent](/docs/gen-ai/gen-ai-agent-spans.md#create-agent-span)
+* [Client create agent](/docs/gen-ai/client-create-agent.md)
 * [Client invoke agent](/docs/gen-ai/client-invoke-agent.md)
-* [Invoke agent](/docs/gen-ai/gen-ai-agent-spans.md#invoke-agent-internal-span)
-* [Plan](/docs/gen-ai/gen-ai-agent-spans.md#plan-span)
+* [Invoke agent](/docs/gen-ai/invoke-agent.md)
+* [Plan](/docs/gen-ai/plan.md)
 * [Execute tool](/docs/gen-ai/execute-tool.md)
 * [Retrieval](/docs/gen-ai/retrieval.md)
-* [Client memory](/docs/gen-ai/gen-ai-spans.md#memory)
+* [Client memory](/docs/gen-ai/client-memory.md)
 
 Check out [agent call examples](/docs/gen-ai/non-normative/examples-agent-calls.md).
 
 ## Protocols
 
-* [Model Context Protocol (MCP)](/docs/gen-ai/mcp.md)
-* [Agent2Agent Protocol (A2A)](/docs/gen-ai/a2a.md)
+* [Model Context Protocol (MCP)](/docs/mcp/README.md)
+* [Agent2Agent Protocol (A2A)](/docs/a2a/README.md)
 
 ## Evaluation
 
-See [Evaluation](/docs/gen-ai/gen-ai-events.md) for Generative AI evaluation result events.
+See [Evaluation](/docs/gen-ai/evaluation.md) for Generative AI evaluation result events.
 
 ## Technology-specific conventions
 
-* [Anthropic](/docs/gen-ai/anthropic.md)
-* [Azure AI Inference](/docs/gen-ai/azure-ai-inference.md)
-* [AWS Bedrock](/docs/gen-ai/aws-bedrock.md)
-* [OpenAI](/docs/gen-ai/openai.md)
+* [Anthropic](/docs/anthropic/README.md)
+* [Azure AI Inference](/docs/azure/README.md)
+* [AWS Bedrock](/docs/aws/README.md)
+* [OpenAI](/docs/openai/README.md)
 
 ## Attributes shared across operations
 
@@ -107,8 +109,8 @@ Instrumentations SHOULD NOT propagate attributes not listed here.
 Instrumentations SHOULD NOT use these attributes on signals that don't reference them
 explicitly.
 
-* [`gen_ai.agent.name`](/docs/registry/attributes/gen-ai.md#gen-ai-agent-name)
-* [`gen_ai.conversation.id`](/docs/registry/attributes/gen-ai.md#gen-ai-conversation-id)
+* [`gen_ai.agent.name`](/docs/gen-ai/registry/README.md#gen-ai-agent-name)
+* [`gen_ai.conversation.id`](/docs/gen-ai/registry/README.md#gen-ai-conversation-id)
 
 ## Capturing instructions, inputs, and outputs
 
@@ -215,20 +217,20 @@ whether content is captured and which telemetry signals receive it.
 
 The content capture configuration governs the following attributes and their representation on spans and events:
 
-- [`gen_ai.input.messages`](/docs/registry/attributes/gen-ai.md#gen-ai-input-messages)
-- [`gen_ai.output.messages`](/docs/registry/attributes/gen-ai.md#gen-ai-output-messages)
-- [`gen_ai.system_instructions`](/docs/registry/attributes/gen-ai.md#gen-ai-system-instructions)
-- [`gen_ai.tool.definitions`](/docs/registry/attributes/gen-ai.md#gen-ai-tool-definitions)
-- [`gen_ai.tool.call.arguments`](/docs/registry/attributes/gen-ai.md#gen-ai-tool-call-arguments)
-- [`gen_ai.tool.call.result`](/docs/registry/attributes/gen-ai.md#gen-ai-tool-call-result)
-- [`gen_ai.retrieval.query.text`](/docs/registry/attributes/gen-ai.md#gen-ai-retrieval-query-text)
-- [`gen_ai.prompt.variables`](/docs/registry/attributes/gen-ai.md#gen-ai-prompt-variables)
-- [`gen_ai.memory.query.text`](/docs/registry/attributes/gen-ai.md#gen-ai-memory-query-text)
-- [`gen_ai.memory.records`](/docs/registry/attributes/gen-ai.md#gen-ai-memory-records)
+- [`gen_ai.input.messages`](/docs/gen-ai/registry/README.md#gen-ai-input-messages)
+- [`gen_ai.output.messages`](/docs/gen-ai/registry/README.md#gen-ai-output-messages)
+- [`gen_ai.system_instructions`](/docs/gen-ai/registry/README.md#gen-ai-system-instructions)
+- [`gen_ai.tool.definitions`](/docs/gen-ai/registry/README.md#gen-ai-tool-definitions)
+- [`gen_ai.tool.call.arguments`](/docs/gen-ai/registry/README.md#gen-ai-tool-call-arguments)
+- [`gen_ai.tool.call.result`](/docs/gen-ai/registry/README.md#gen-ai-tool-call-result)
+- [`gen_ai.retrieval.query.text`](/docs/gen-ai/registry/README.md#gen-ai-retrieval-query-text)
+- [`gen_ai.prompt.variables`](/docs/gen-ai/registry/README.md#gen-ai-prompt-variables)
+- [`gen_ai.memory.query.text`](/docs/gen-ai/registry/README.md#gen-ai-memory-query-text)
+- [`gen_ai.memory.records`](/docs/gen-ai/registry/README.md#gen-ai-memory-records)
 
 A content attribute MUST NOT be reported on a signal unless that signal's conventions
 reference the attribute or explicitly permit copying it from another signal.
-For example, [GenAI client operation exception events](/docs/gen-ai/gen-ai-exceptions.md#generative-ai-client-operation-exception)
+For example, [GenAI client operation exception events](/docs/gen-ai/registry/events/gen_ai.client.operation.exception.md)
 MAY include attributes captured on the corresponding span when configured to do so.
 In either case, the content capture configuration MUST enable content on the destination signal.
 
@@ -252,30 +254,40 @@ If an unrecognized or invalid value is provided, instrumentations SHOULD default
 
 Instrumentations MAY support user-defined in-process hooks to handle content upload.
 Uploading content and emitting external references SHOULD be explicitly enabled
-independently of the opt-in flags that control recording
-`gen_ai.system_instructions`, `gen_ai.input.messages`, `gen_ai.output.messages`,
-and `gen_ai.tool.definitions` directly on telemetry signals.
+independently of the opt-in flags that control recording unbounded content attributes
+(`gen_ai.system_instructions`, `gen_ai.input.messages`, `gen_ai.output.messages`,
+`gen_ai.tool.definitions`, `gen_ai.tool.call.arguments`, `gen_ai.tool.call.result`,
+`gen_ai.retrieval.query.text`, `gen_ai.retrieval.documents`, `gen_ai.memory.query.text`,
+`gen_ai.memory.records`, and `gen_ai.prompt.variables`) directly on telemetry signals.
 
 If such a hook is supported and explicitly configured, instrumentations SHOULD
 invoke it regardless of the span sampling decision with:
 
-- the [instructions](/model/gen-ai/gen-ai-system-instructions.json), [inputs](/model/gen-ai/gen-ai-input-messages.json),
-  [outputs](/model/gen-ai/gen-ai-output-messages.json), and
-  [tool definitions](/model/gen-ai/gen-ai-tool-definitions.json) objects using the
+- the applicable content payloads for the operation — [instructions](/model/gen-ai/gen-ai-system-instructions.json),
+  [inputs](/model/gen-ai/gen-ai-input-messages.json), [outputs](/model/gen-ai/gen-ai-output-messages.json),
+  [tool definitions](/model/gen-ai/gen-ai-tool-definitions.json),
+  [tool call arguments](/model/gen-ai/gen-ai-tool-call-arguments.json),
+  [tool call results](/model/gen-ai/gen-ai-tool-call-result.json),
+  retrieval query text (`gen_ai.retrieval.query.text`),
+  [retrieved documents](/model/gen-ai/gen-ai-retrieval-documents.json),
+  memory query text (`gen_ai.memory.query.text`),
+  [memory records](/model/gen-ai/gen-ai-memory-records.json), and
+  [prompt variables](/model/gen-ai/gen-ai-prompt-variables.json) — using the
   structures defined in this convention;
 - the span instance
 
-The hook SHOULD receive the same instructions, inputs, outputs, and tool definitions that the
-instrumentation would record in these attributes.
+The hook SHOULD receive the same content payloads that the instrumentation would record in the
+corresponding inline attributes.
 
-The hook implementation SHOULD be able to enrich and modify provided span, instructions,
-message, and tool definition objects.
+The hook implementation SHOULD be able to enrich and modify the provided span and content
+payloads.
 
-If instrumentation is configured to also record `gen_ai.system_instructions`,
-`gen_ai.input.messages`, `gen_ai.output.messages`, and
-`gen_ai.tool.definitions` attributes, it SHOULD do it after calling the hook and
-SHOULD record values that were potentially modified within the hook
-implementation.
+If instrumentation is configured to also record the corresponding inline content attributes
+(`gen_ai.system_instructions`, `gen_ai.input.messages`, `gen_ai.output.messages`,
+`gen_ai.tool.definitions`, `gen_ai.tool.call.arguments`, `gen_ai.tool.call.result`,
+`gen_ai.retrieval.query.text`, `gen_ai.retrieval.documents`, `gen_ai.memory.query.text`,
+`gen_ai.memory.records`, and `gen_ai.prompt.variables`), it SHOULD do so after calling the hook
+and SHOULD record values that were potentially modified within the hook implementation.
 
 The hook API SHOULD be generic. The application or distro is responsible for the hook
 implementation including
@@ -284,10 +296,12 @@ implementation including
 - recording references to the uploaded content on the span,
 - handling content in a different way.
 
-When a hook handles content externally, it SHOULD use
-`gen_ai.system_instructions_ref`, `gen_ai.input.messages_ref`,
-`gen_ai.output.messages_ref`, or `gen_ai.tool.definitions_ref`. This convention
-does not prescribe the URI scheme, object layout, serialization format,
+When a hook handles content externally, it SHOULD use the corresponding reference attribute:
+`gen_ai.system_instructions_ref`, `gen_ai.input.messages_ref`, `gen_ai.output.messages_ref`,
+`gen_ai.tool.definitions_ref`, `gen_ai.tool.call.arguments_ref`, `gen_ai.tool.call.result_ref`,
+`gen_ai.retrieval.query.text_ref`, `gen_ai.retrieval.documents_ref`,
+`gen_ai.memory.query.text_ref`, `gen_ai.memory.records_ref`, or `gen_ai.prompt.variables_ref`.
+This convention does not prescribe the URI scheme, object layout, serialization format,
 retention policy, or access mechanism.
 
 Implementations MAY use content-derived identifiers to deduplicate repeated
@@ -295,10 +309,12 @@ content, such as system instructions or tool definitions.
 
 Application or OpenTelemetry distributions MAY also implement content uploading
 in the telemetry processing pipeline (in-process or via a collector), based on the
-`gen_ai.system_instructions`, `gen_ai.input.messages`, `gen_ai.output.messages`,
-and `gen_ai.tool.definitions` attributes. Given the potential data volume, it is
-RECOMMENDED to tune batching and export settings accordingly in the OpenTelemetry
-SDK pipeline.
+inline content attributes (`gen_ai.system_instructions`, `gen_ai.input.messages`,
+`gen_ai.output.messages`, `gen_ai.tool.definitions`, `gen_ai.tool.call.arguments`,
+`gen_ai.tool.call.result`, `gen_ai.retrieval.query.text`, `gen_ai.retrieval.documents`,
+`gen_ai.memory.query.text`, `gen_ai.memory.records`, and `gen_ai.prompt.variables`).
+Given the potential data volume, it is RECOMMENDED to tune batching and export settings
+accordingly in the OpenTelemetry SDK pipeline.
 
 ##### Content upload configuration
 
@@ -348,9 +364,22 @@ sum(gen_ai.usage.input_tokens)
 > A `fetch_response` span can report the same usage as another fetch of that
 > response or as the original inference span.
 
+For example, in a trace where a coordinator delegates to a specialist:
+
+```text
+invoke_agent coordinator      (150 input tokens, own calls only)
+├── chat                      (70 input tokens)
+├── invoke_agent specialist   (50 input tokens)
+│   └── chat                  (50 input tokens)
+└── chat                      (80 input tokens)
+```
+
+Sum `chat` spans for the trace total (200), or use `invoke_agent` spans for a
+per-agent breakdown (150 and 50). Summing all spans double-counts them (400).
+
 ## Inference token metrics
 
-The [inference token metrics](/docs/gen-ai/gen-ai-token-metrics.md) are specific to Generative AI client
+The [inference token metrics](/docs/gen-ai/client-inference.md#metrics) are specific to Generative AI client
 applications. This section describes how they are reported.
 
 Individual systems may include additional system-specific attributes.
@@ -361,7 +390,7 @@ Two families of token instruments are defined:
 - **Usage** (`gen_ai.client.inference.usage.*` counters) are the primary instruments
   for measuring token consumption. They track how many tokens were spent over time, spending rate,
   and serve as a proxy for cost approximation. Each token category is a separate
-  monotonic counter broken down by [`gen_ai.token.modality`](/docs/registry/attributes/gen-ai.md),
+  monotonic counter broken down by [`gen_ai.token.modality`](/docs/gen-ai/registry/README.md#gen-ai-token-modality),
   except `gen_ai.client.inference.usage.reasoning.output_tokens`.
   The `cache_read`,
   `cache_write`, and `reasoning` counters report subsets of the `input_tokens`
@@ -373,7 +402,7 @@ Two families of token instruments are defined:
   usage percentiles (e.g. p95/p99) and detect outliers.
 
 Embeddings operations only report the
-[`gen_ai.client.embeddings.operation.input_tokens`](/docs/gen-ai/client-embeddings.md#metric-gen_aiclientembeddingsoperationinput_tokens)
+[`gen_ai.client.embeddings.operation.input_tokens`](/docs/gen-ai/registry/metrics/gen_ai.client.embeddings.operation.input_tokens.md)
 histogram, and total token usage can be computed from it.
 
 > [!NOTE]

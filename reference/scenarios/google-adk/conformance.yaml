@@ -16,29 +16,6 @@ scenarios:
       - gen_ai.invoke_agent.duration
       - gen_ai.invoke_agent.inference_calls
       - gen_ai.invoke_agent.tool_calls
-    expected_violations:
-      - id: missing_attribute
-        context:
-          attribute_key: process.exit.code
-        reason: Registry validation does not recognize this process attribute referenced by the command-tool refinement.
-      - id: genai_span_name_format
-        context:
-          expected_form: execute_tool load_skill
-          keyed_attr: gen_ai.tool.name
-          operation: execute_tool
-        reason: The runner does not recognize the span-name refinements for skill and command tools.
-      - id: genai_span_name_format
-        context:
-          expected_form: execute_tool load_skill_resource
-          keyed_attr: gen_ai.tool.name
-          operation: execute_tool
-        reason: The runner does not recognize the span-name refinements for skill and command tools.
-      - id: genai_span_name_format
-        context:
-          expected_form: execute_tool run_skill_script
-          keyed_attr: gen_ai.tool.name
-          operation: execute_tool
-        reason: The runner does not recognize the span-name refinements for skill and command tools.
     spans:
       - match:
           attributes:
@@ -73,6 +50,15 @@ scenarios:
           attributes:
             gen_ai.operation.name: execute_tool
           type: gen_ai.execute_tool
+      - match:
+          attributes:
+            gen_ai.operation.name: execute_tool
+            gen_ai.tool.name: get_weather_map
+          type: gen_ai.execute_tool
+        expect:
+          count: 1
+          attributes:
+            gen_ai.user.id: test_user
       - match:
           attributes:
             gen_ai.operation.name: execute_tool

@@ -17,13 +17,13 @@ scenarios:
           attributes:
             gen_ai.operation.name: chat
           type: gen_ai.client.inference
-      # Both ordinary and compaction requests carry the supplied SDK user identifier.
+      # Both chat variants and the compaction request carry the supplied SDK user identifier.
       - match:
           attributes:
             gen_ai.operation.name: chat
             gen_ai.request.reasoning.level: medium
         expect:
-          count: 1
+          count: 2
           attributes:
             gen_ai.user.id: usr_7f32a
       - match:
@@ -46,6 +46,10 @@ scenarios:
           attributes:
             gen_ai.operation.name: create_agent
           type: gen_ai.create_agent.client
+      - match:
+          attributes:
+            gen_ai.operation.name: execute_tool
+          type: gen_ai.execute_tool
   without_user:
     run: uv run --frozen --python 3.12 --project . python -c 'import scenario; scenario.main(without_user=True)'
     spans:
