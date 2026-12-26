@@ -182,11 +182,7 @@ def _capture_generation_and_tool_spans(observed_tool_calls=None, tool_definition
             description = (getattr(function, "__doc__", "") or "").strip().splitlines()
             if description:
                 attributes["gen_ai.tool.description"] = description[0]
-            links = (
-                [Link(generation_context)]
-                if generation_context is not None and generation_context.is_valid
-                else []
-            )
+            links = [Link(generation_context)] if generation_context is not None and generation_context.is_valid else []
 
             with _reference_tracer.start_as_current_span(
                 f"execute_tool {call.name}",
@@ -726,7 +722,9 @@ def run_chat_tool_call(span_exporter, fail=False):
             config=types.GenerateContentConfig(tools=[tool]),
         )
 
-    _assert_real_tool_call_attribution(span_exporter, first_span, observed_tool_calls)
+    _assert_real_tool_call_attribution(
+        span_exporter, first_span, observed_tool_calls, dict(observed_tool_calls)
+    )
     usage = _usage_attributes(response.usage_metadata) if response.usage_metadata else {}
     input_messages = [{"role": "user", "parts": [{"type": "text", "content": "What's the weather in Seattle?"}]}]
     tool_call = None
@@ -820,9 +818,8 @@ def _run_scripted_tool_attribution_case(
     case_name,
     scripted_responses,
     tools,
-    expected_call_ids,
-    expected_request_count,
     expected_call_response_ids,
+    expected_request_count,
     expected_function_response_counts,
 ):
     """Exercise real Google GenAI automatic function calling over a scripted HTTP transport.
