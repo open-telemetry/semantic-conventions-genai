@@ -12,14 +12,6 @@ scenarios:
   reference:
     run: uv run --frozen --python 3.12 --project . python scenario.py
     expected_violations:
-      - id: missing_attribute
-        context:
-          attribute_key: gen_ai.attribution.link_type
-        reason: The attribute is proposed in semantic-conventions-genai PR #370 and is not in the registry yet.
-      - id: missing_attribute
-        context:
-          attribute_key: gen_ai.attribution.link_type
-        reason: The attribute is proposed in semantic-conventions-genai PR #370 and is not in the registry yet.
       - id: genai_expected_attribute_missing
         context:
           missing_attribute: gen_ai.response.finish_reasons
