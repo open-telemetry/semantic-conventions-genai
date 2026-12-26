@@ -272,6 +272,7 @@ def _assert_real_tool_call_attribution(
         assert tool_span.parent.trace_id == parents[0].context.trace_id
         assert tool_span.parent.span_id == parents[0].context.span_id
 
+
 # Maps Google `MediaModality` values to the `gen_ai.usage.<modality>.*` suffix.
 _MODALITY_MAP = {
     "TEXT": "text",
@@ -992,7 +993,6 @@ def run_tool_attribution_conformance_checks(span_exporter):
         4,
         [1, 1, 2],
     )
-
 
 
 def run_chat_multimodal():
