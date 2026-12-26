@@ -256,6 +256,9 @@ its `gen_ai.agent.execution.id`. When `gen_ai.agent.execution.id` is not
 recorded, the id MUST be unique among the pauses of the producing
 application.
 
+Instrumentations MUST NOT synthesize this id. When the library exposes
+no identifier for the pause, it is omitted.
+
 **[8] `gen_ai.agent.resumed_from.id`:** Carries the prior `gen_ai.agent.checkpoint.id` or `gen_ai.agent.pause.id`,
 as indicated by `gen_ai.agent.resumed_from.type`. Together with a shared
 `gen_ai.agent.execution.id`, this lets a backend reconstruct the

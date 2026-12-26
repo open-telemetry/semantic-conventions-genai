@@ -266,11 +266,12 @@ events:
     note: >
       Records the suspension of a long-running or asynchronous agent
       execution. The pause id identifies this boundary for a later
-      `gen_ai.agent.resumed` record; it is required so that a later
-      `gen_ai.agent.resumed` record can name this pause. When the pause is
-      persisted in a checkpoint, recording the checkpoint id joins the pause
-      to that checkpoint, so a consumer holding a `gen_ai.agent.resumed`
-      record that names the checkpoint can identify the pause.
+      `gen_ai.agent.resumed` record. When the pause is persisted in a
+      checkpoint, recording the checkpoint id joins the pause to that
+      checkpoint, so a consumer holding a `gen_ai.agent.resumed` record that
+      names the checkpoint can identify the pause. A pause the library does
+      not identify, such as a static breakpoint, is still recorded; it is
+      reachable only through its checkpoint.
     stability: development
     annotations:
       markdown:
@@ -282,7 +283,8 @@ events:
       - ref: gen_ai.agent.pause.reason
         requirement_level: recommended
       - ref: gen_ai.agent.pause.id
-        requirement_level: required
+        requirement_level:
+          conditionally_required: This attribute is conditionally required when the library exposes an identifier for the pause.
       - ref: gen_ai.agent.checkpoint.id
         requirement_level:
           recommended: This attribute is recommended when the pause is persisted in a checkpoint.

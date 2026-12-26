@@ -71,4 +71,7 @@ its `gen_ai.agent.execution.id`. When `gen_ai.agent.execution.id` is not
 recorded, the id MUST be unique among the pauses of the producing
 application.
 
+Instrumentations MUST NOT synthesize this id. When the library exposes
+no identifier for the pause, it is omitted.
+
 <!-- prettier-ignore-end -->

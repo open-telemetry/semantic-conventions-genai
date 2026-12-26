@@ -46,6 +46,9 @@ LangGraph resumes from the update's checkpoint instead.
 `gen_ai.agent.checkpointed` is recorded for every checkpoint LangGraph persists, which
 is one per step. `gen_ai.agent.checkpoint.parent_id` is the checkpoint `put` was given
 to extend, so a replay or a second resume from the same checkpoint shows as a branch.
+A static breakpoint (`interrupt_before`/`interrupt_after`) fires `on_interrupt` with no
+`Interrupt`, so its `gen_ai.agent.paused` carries only the checkpoint id, and the resume
+is joined to it through that checkpoint.
 
 Not captured:
 
@@ -55,5 +58,5 @@ Not captured:
 - `gen_ai.agent.pause.reason`: the `interrupt()` payload is application-defined.
 - `gen_ai.agent.pause.id` on `gen_ai.agent.checkpointed` and `gen_ai.agent.resumed`:
   the checkpointer and the resume callback do not carry the interrupt.
-- Static breakpoints (`interrupt_before`/`interrupt_after`) fire `on_interrupt` with no
-  `Interrupt`, so there is no pause id to report.
+- `gen_ai.agent.pause.id` on a static breakpoint: LangGraph does not identify that
+  pause.

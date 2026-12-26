@@ -53,6 +53,16 @@ scenarios:
           count: 2
           attributes:
             gen_ai.agent.invocation.root: true
+      # The same for the graph that stops at a static breakpoint.
+      - match:
+          attributes:
+            gen_ai.operation.name: invoke_workflow
+            gen_ai.agent.name: Breakpoint graph
+          type: gen_ai.invoke_agent.internal
+        expect:
+          count: 2
+          attributes:
+            gen_ai.agent.invocation.root: true
       - match:
           attributes:
             gen_ai.operation.name: invoke_agent
