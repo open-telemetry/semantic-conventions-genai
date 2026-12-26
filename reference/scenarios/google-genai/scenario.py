@@ -395,6 +395,11 @@ def _assert_real_tool_call_attribution(span_exporter, first_span, tool_name, exp
     for call_id, tool in actual_by_call.items():
         expected_generation = expected_by_call[call_id]
         assert expected_generation is not None and expected_generation.is_valid
+        assert any(
+            generation.context.trace_id == expected_generation.trace_id
+            and generation.context.span_id == expected_generation.span_id
+            for generation in generations
+        )
         assert len(tool.links) == 1
         link = tool.links[0]
         assert link.context.trace_id == expected_generation.trace_id
