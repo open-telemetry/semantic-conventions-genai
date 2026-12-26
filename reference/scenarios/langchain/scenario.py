@@ -626,6 +626,43 @@ def run_static_breakpoint_reference():
     assert resumed_event["gen_ai.agent.resumed_from.id"] == paused_event["gen_ai.agent.checkpoint.id"]
 
 
+def run_repeated_interrupt_reference():
+    """Scenario: a LangGraph node that pauses twice before it returns, resumed by two calls."""
+    print("  [lifecycle] LangGraph node with two interrupt() calls (reference implementation)")
+    from langgraph.checkpoint.memory import InMemorySaver
+    from langgraph.graph import END, START, StateGraph
+
+    def two_step_approval_node(state: ApprovalState) -> ApprovalState:
+        interrupt({"question": f"Approve {state['request']}?"})
+        decision = interrupt({"question": f"Confirm {state['request']}?"})
+        return {"decision": decision}
+
+    emitted = []
+    builder = StateGraph(ApprovalState)
+    builder.add_node("approval", two_step_approval_node)
+    builder.add_edge(START, "approval")
+    builder.add_edge("approval", END)
+    graph = builder.compile(checkpointer=report_checkpoints(InMemorySaver(), emitted), name="Two-step approval graph")
+    config = {"configurable": {"thread_id": "deploy-two-step"}, "callbacks": [LifecycleEventHandler(emitted)]}
+
+    (first,) = _invoke_workflow(graph, {"request": "deploy"}, config)["__interrupt__"]
+    (second,) = _invoke_workflow(graph, Command(resume="approved"), config)["__interrupt__"]
+    resumed = _invoke_workflow(graph, Command(resume="confirmed"), config)
+    print(f"    -> resumed twice: {resumed['decision']}")
+
+    def of(name):
+        return [attributes for event_name, attributes in emitted if event_name == name]
+
+    paused_events = of("gen_ai.agent.paused")
+    resumed_events = of("gen_ai.agent.resumed")
+    # The second interrupt is raised before LangGraph writes a new checkpoint, so
+    # both pauses are recorded on the same checkpoint and both resumes name it.
+    assert [e["gen_ai.agent.pause.id"] for e in paused_events] == [first.id, second.id]
+    assert first.id != second.id
+    (shared_checkpoint,) = {e["gen_ai.agent.checkpoint.id"] for e in paused_events}
+    assert [e["gen_ai.agent.resumed_from.id"] for e in resumed_events] == [shared_checkpoint] * 2
+
+
 def _run_and_check_tools(tp, lp):
     from langchain.agents.middleware import HostExecutionPolicy
 
@@ -684,6 +721,7 @@ def main():
     asyncio.run(run_workflow_reference())
     run_lifecycle_reference()
     run_static_breakpoint_reference()
+    run_repeated_interrupt_reference()
 
     flush_and_shutdown(tp, lp, mp)
 

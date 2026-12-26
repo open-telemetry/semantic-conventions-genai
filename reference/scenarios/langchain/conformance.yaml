@@ -63,6 +63,16 @@ scenarios:
           count: 2
           attributes:
             gen_ai.agent.invocation.root: true
+      # A node that pauses twice: the first call and one call per resume.
+      - match:
+          attributes:
+            gen_ai.operation.name: invoke_workflow
+            gen_ai.agent.name: Two-step approval graph
+          type: gen_ai.invoke_agent.internal
+        expect:
+          count: 3
+          attributes:
+            gen_ai.agent.invocation.root: true
       - match:
           attributes:
             gen_ai.operation.name: invoke_agent

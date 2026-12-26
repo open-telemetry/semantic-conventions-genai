@@ -49,6 +49,11 @@ to extend, so a replay or a second resume from the same checkpoint shows as a br
 A static breakpoint (`interrupt_before`/`interrupt_after`) fires `on_interrupt` with no
 `Interrupt`, so its `gen_ai.agent.paused` carries only the checkpoint id, and the resume
 is joined to it through that checkpoint.
+A node that calls `interrupt()` twice pauses twice on the same checkpoint, because the
+second interrupt is raised before a new checkpoint is written. The two
+`gen_ai.agent.paused` events have different pause ids and the same checkpoint id, and
+both resumes name that checkpoint, so the checkpoint alone does not tell the two
+pauses apart.
 
 Not captured:
 

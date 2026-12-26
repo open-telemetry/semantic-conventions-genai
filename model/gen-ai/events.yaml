@@ -268,8 +268,10 @@ events:
       execution. The pause id identifies this boundary for a later
       `gen_ai.agent.resumed` record. When the pause is persisted in a
       checkpoint, recording the checkpoint id joins the pause to that
-      checkpoint, so a consumer holding a `gen_ai.agent.resumed` record that
-      names the checkpoint can identify the pause. A pause the library does
+      checkpoint. Several pauses MAY share one checkpoint, for example when a
+      step pauses again before a new checkpoint is written. A
+      `gen_ai.agent.resumed` record that names the checkpoint then identifies
+      the pauses recorded on it, not a single pause. A pause the library does
       not identify, such as a static breakpoint, is still recorded; it is
       reachable only through its checkpoint.
     stability: development
@@ -344,7 +346,8 @@ events:
       recorded together or not at all. When the segment continues from a
       checkpoint taken at a pause boundary, recording the pause id lets a
       consumer identify the pause without retrieving the
-      `gen_ai.agent.checkpointed` record.
+      `gen_ai.agent.checkpointed` record. When several pauses share that
+      checkpoint, the pause id is the only way to tell which one was resumed.
     stability: development
     annotations:
       markdown:

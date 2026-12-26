@@ -13,7 +13,7 @@ The event name MUST be `gen_ai.agent.paused`.
 
 Agent execution paused until it is resumed from outside the run, such as by human approval, an external system, or a breakpoint.
 
-Records the suspension of a long-running or asynchronous agent execution. The pause id identifies this boundary for a later `gen_ai.agent.resumed` record. When the pause is persisted in a checkpoint, recording the checkpoint id joins the pause to that checkpoint, so a consumer holding a `gen_ai.agent.resumed` record that names the checkpoint can identify the pause. A pause the library does not identify, such as a static breakpoint, is still recorded; it is reachable only through its checkpoint.
+Records the suspension of a long-running or asynchronous agent execution. The pause id identifies this boundary for a later `gen_ai.agent.resumed` record. When the pause is persisted in a checkpoint, recording the checkpoint id joins the pause to that checkpoint. Several pauses MAY share one checkpoint, for example when a step pauses again before a new checkpoint is written. A `gen_ai.agent.resumed` record that names the checkpoint then identifies the pauses recorded on it, not a single pause. A pause the library does not identify, such as a static breakpoint, is still recorded; it is reachable only through its checkpoint.
 
 **Attributes:**
 
