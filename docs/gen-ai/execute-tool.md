@@ -93,15 +93,17 @@ the parent-child tree alone cannot distinguish whether a tool was triggered by
 the first or the third generation in a ReAct loop.
 
 OTel [span links](https://opentelemetry.io/docs/concepts/signals/traces/#span-links)
-fill this gap. An `execute_tool` span SHOULD carry a link to the chat span
-whose completion contained the tool-call invocation, annotated with the
-`gen_ai.attribution.link_type` attribute set to `CAUSED_BY_GENERATION`.
+fill this gap. When a structured tool call has a stable identifier and the
+originating generation is observable, an `execute_tool` span SHOULD carry a
+link to that chat span, annotated with the `gen_ai.attribution.link_type`
+attribute set to `CAUSED_BY_GENERATION`. Instrumentations SHOULD omit the
+link when the originating generation cannot be identified reliably.
 
 ### Attribute on span links
 
 | Attribute | Type | Description | Requirement Level |
 | --- | --- | --- | --- |
-| [`gen_ai.attribution.link_type`](/docs/gen-ai/registry/README.md#gen-ai-attribution-link-type) | string enum | Semantic type of the span link. | `Recommended` when a structured `tool_call_id` is available. |
+| [`gen_ai.attribution.link_type`](/docs/gen-ai/registry/README.md#gen-ai-attribution-link-type) | string enum | Semantic type of the span link. | `Recommended` when a structured `tool_call_id` is available and the originating generation is observable. |
 
 `gen_ai.attribution.link_type` has the following list of well-known values:
 

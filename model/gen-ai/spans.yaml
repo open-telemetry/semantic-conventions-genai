@@ -1022,6 +1022,16 @@ spans:
         operation: gen_ai.execute_tool
     entity_associations:
       - "gen_ai.main_agent"
+    links:
+      - ref: gen_ai.client.inference
+        brief: The generation that requested this tool call.
+        note: |
+          The link SHOULD be recorded when the tool call has a stable identifier
+          and the originating generation is observable.
+        attributes:
+          - ref: gen_ai.attribution.link_type
+            requirement_level:
+              recommended: When the tool call has a stable identifier and the originating generation is observable.
     attributes:
       - ref_group: attributes.gen_ai.execute_tool.error
       - ref_group: attributes.gen_ai.execute_tool.common

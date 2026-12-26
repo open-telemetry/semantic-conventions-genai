@@ -222,11 +222,12 @@ how `gen_ai.agent.name` is recorded in the context of that framework.
 It classifies the relationship between the span that carries the link and
 the linked span.
 
-Instrumentations that support structured tool calls (i.e., the LLM returns
-tool invocations with stable `tool_call_id` values) SHOULD use
-`CAUSED_BY_GENERATION` links on `execute_tool` spans to enable backends to
-reconstruct which generation triggered each tool invocation without
-relying on parent-child hierarchy alone.
+When a tool call has a stable identifier and the originating generation is
+observable, instrumentations SHOULD use `CAUSED_BY_GENERATION` links on
+`execute_tool` spans to enable backends to reconstruct which generation
+triggered each tool invocation without relying on parent-child hierarchy
+alone. Instrumentations SHOULD omit the link when the originating
+generation cannot be identified reliably.
 
 See [Attribution via span links](/docs/gen-ai/execute-tool.md#attribution-via-span-links)
 for guidance and examples.

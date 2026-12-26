@@ -7,6 +7,8 @@ against a mock Google GenAI server, with manual OTel spans.
 import os
 import time
 from contextlib import contextmanager
+from types import SimpleNamespace
+from unittest.mock import patch
 from urllib.parse import urlparse
 
 from opentelemetry._logs import SeverityNumber
@@ -221,6 +223,157 @@ def _patch_automatic_function_calling(tool_definitions=None, emit_event=None):
         models.Models._generate_content_with_continuation = original_generate
         _extra_utils.get_function_response_parts = original_dispatch
         generation_contexts.clear()
+
+
+def _check_tool_call_attribution(span_exporter):
+    """Check shared-response and separate-generation attribution targets."""
+    from google.genai import _extra_utils, models
+
+    class FakeResponse:
+        def __init__(self, response_id, parts, prompt_tokens, candidate_tokens, text=None):
+            self.response_id = response_id
+            self.model_version = "gemini-2.0-flash-001"
+            self.text = text
+            self.candidates = [
+                SimpleNamespace(
+                    finish_reason="STOP",
+                    content=SimpleNamespace(role="model", parts=list(parts)),
+                )
+            ]
+            self.usage_metadata = SimpleNamespace(
+                prompt_token_count=prompt_tokens,
+                candidates_token_count=candidate_tokens,
+                thoughts_token_count=0,
+                cached_content_token_count=0,
+                tool_use_prompt_token_count=0,
+                prompt_tokens_details=[],
+                candidates_tokens_details=[],
+                cache_tokens_details=[],
+            )
+
+        def model_copy(self, deep=False):
+            return FakeResponse(
+                self.response_id,
+                list(self.candidates[0].content.parts),
+                self.usage_metadata.prompt_token_count,
+                self.usage_metadata.candidates_token_count,
+                text=self.text,
+            )
+
+    responses = []
+    turn = [0]
+
+    def fake_generate(self, *, model, contents, config=None):
+        response = responses[turn[0]]
+        turn[0] += 1
+        return response
+
+    def fake_dispatch(response, function_map):
+        result_parts = []
+        for part in response.candidates[0].content.parts:
+            call = part.function_call
+            result = function_map[call.name](**dict(call.args))
+            result_parts.append(
+                SimpleNamespace(
+                    function_response=SimpleNamespace(
+                        id=call.id,
+                        name=call.name,
+                        response={"result": result},
+                    )
+                )
+            )
+        return result_parts
+
+    call_seattle = SimpleNamespace(
+        function_call=SimpleNamespace(id="call-1", name="get_weather", args={"location": "Seattle"})
+    )
+    call_boston = SimpleNamespace(
+        function_call=SimpleNamespace(id="call-2", name="get_weather", args={"location": "Boston"})
+    )
+    call_denver = SimpleNamespace(
+        function_call=SimpleNamespace(id="call-3", name="get_weather", args={"location": "Denver"})
+    )
+    responses.extend(
+        [
+            FakeResponse("resp-1", [call_seattle, call_boston], prompt_tokens=10, candidate_tokens=2),
+            FakeResponse("resp-2", [call_denver], prompt_tokens=20, candidate_tokens=2),
+        ]
+    )
+
+    def get_weather(location: str) -> str:
+        """Get the current weather."""
+        return f"Sunny in {location}"
+
+    function_map = {"get_weather": get_weather}
+    first_span = len(span_exporter.get_finished_spans())
+
+    with (
+        patch.object(models.Models, "_generate_content_with_continuation", fake_generate),
+        patch.object(_extra_utils, "get_function_response_parts", fake_dispatch),
+        _patch_automatic_function_calling(),
+        _reference_tracer.start_as_current_span("google_genai attribution check") as parent,
+    ):
+        response_1 = models.Models._generate_content_with_continuation(
+            None, model="gemini-2.0-flash", contents="Weather in Seattle and Boston?"
+        )
+        _extra_utils.get_function_response_parts(response_1, function_map)
+        response_2 = models.Models._generate_content_with_continuation(
+            None, model="gemini-2.0-flash", contents="Weather in Denver?"
+        )
+        _extra_utils.get_function_response_parts(response_2, function_map)
+
+    spans = span_exporter.get_finished_spans()[first_span:]
+    generation_spans = [
+        span
+        for span in spans
+        if span.name.startswith("generate_content ")
+        and span.attributes.get("gen_ai.operation.name") == "generate_content"
+    ]
+    tool_spans = [
+        span
+        for span in spans
+        if span.name.startswith("execute_tool ") and span.attributes.get("gen_ai.operation.name") == "execute_tool"
+    ]
+
+    assert len(generation_spans) == 2
+    assert len(tool_spans) == 3
+    assert tool_spans[0].links[0].context.trace_id == generation_spans[0].context.trace_id
+    assert tool_spans[0].links[0].context.span_id == generation_spans[0].context.span_id
+    assert tool_spans[1].links[0].context.trace_id == generation_spans[0].context.trace_id
+    assert tool_spans[1].links[0].context.span_id == generation_spans[0].context.span_id
+    assert tool_spans[2].links[0].context.trace_id == generation_spans[1].context.trace_id
+    assert tool_spans[2].links[0].context.span_id == generation_spans[1].context.span_id
+    assert all(
+        tool_span.links[0].attributes["gen_ai.attribution.link_type"] == "CAUSED_BY_GENERATION"
+        for tool_span in tool_spans
+    )
+    assert all(tool_span.parent.trace_id == parent.context.trace_id for tool_span in tool_spans)
+    assert all(tool_span.parent.span_id == parent.context.span_id for tool_span in tool_spans)
+
+
+def _assert_real_tool_call_attribution(span_exporter, first_span, tool_name):
+    """Assert the real Google GenAI tool call is linked to its generation."""
+    spans = span_exporter.get_finished_spans()[first_span:]
+    parent = next(span for span in spans if span.name == "google_genai generate_content")
+    generation = next(
+        span
+        for span in spans
+        if span.name.startswith("generate_content ")
+        and span.attributes.get("gen_ai.operation.name") == "generate_content"
+    )
+    tool = next(
+        span
+        for span in spans
+        if span.attributes.get("gen_ai.operation.name") == "execute_tool"
+        and span.attributes.get("gen_ai.tool.name") == tool_name
+    )
+
+    assert len(tool.links) == 1
+    assert tool.links[0].context.trace_id == generation.context.trace_id
+    assert tool.links[0].context.span_id == generation.context.span_id
+    assert tool.links[0].attributes["gen_ai.attribution.link_type"] == "CAUSED_BY_GENERATION"
+    assert tool.parent.trace_id == parent.context.trace_id
+    assert tool.parent.span_id == parent.context.span_id
 
 
 # Maps Google `MediaModality` values to the `gen_ai.usage.<modality>.*` suffix.
@@ -755,7 +908,10 @@ def run_chat_tool_call(fail=False):
         output_messages = _serialize_output_messages(resp)
         _emit_inference_event(model, input_messages, output_messages, resp, usage)
 
-    with _patch_automatic_function_calling(tool_definitions=tool_definitions, emit_event=_emit_generation_event):
+    with (
+        _reference_tracer.start_as_current_span("google_genai generate_content"),
+        _patch_automatic_function_calling(tool_definitions=tool_definitions, emit_event=_emit_generation_event),
+    ):
         response = client.models.generate_content(
             model=request_model,
             contents="What's the weather in Seattle?",
@@ -1053,15 +1209,25 @@ def run_create_agent():
 def main():
     print("=== Reference Implementation: Google GenAI ===")
 
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
     tp, lp, mp = setup_otel()
+    span_exporter = InMemorySpanExporter()
+    tp.add_span_processor(SimpleSpanProcessor(span_exporter))
     # NO instrument() call - reference implementation only
 
     run_chat()
     run_chat_system_instruction_parts()
     run_interactions_continuation()
     run_agent_interaction(stream=True)
+    first_span = len(span_exporter.get_finished_spans())
     run_chat_tool_call()
+    _assert_real_tool_call_attribution(span_exporter, first_span, "get_weather")
+    first_span = len(span_exporter.get_finished_spans())
     run_chat_tool_call(fail=True)
+    _assert_real_tool_call_attribution(span_exporter, first_span, "get_forecast")
+    _check_tool_call_attribution(span_exporter)
     run_chat_multimodal()
     run_generate_media()
     run_chat_streaming()
