@@ -251,7 +251,7 @@ def _assert_real_tool_call_attribution(
         assert len(observed_generations) == len(generations), (
             f"Captured {len(observed_generations)} generations but exported {len(generations)}"
         )
-        for index, (observed_context, generation_span) in enumerate(zip(observed_generations, generations)):
+        for index, (observed_context, generation_span) in enumerate(zip(observed_generations, generations, strict=True)):
             assert observed_context.trace_id == generation_span.context.trace_id, (
                 f"Generation {index} trace ID differs from the exported span"
             )
