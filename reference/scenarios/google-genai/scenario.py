@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from urllib.parse import urlparse
 
 from opentelemetry._logs import SeverityNumber
-from opentelemetry.trace import SpanKind, StatusCode
+from opentelemetry.trace import Link, SpanKind, StatusCode
 from reference_shared import (
     flush_and_shutdown,
     reference_event_logger,
@@ -104,72 +104,145 @@ _reasoning_output_tokens = _reference_meter.create_counter(
 
 
 @contextmanager
-def _patch_automatic_function_calling():
-    """Emit execute_tool spans from the SDK's automatic-function-calling dispatch.
+def _patch_automatic_function_calling(tool_definitions=None, observed_tool_calls=None):
+    """Create one generation span per SDK round trip and link each dispatched tool to it.
 
-    `_extra_utils.get_function_response_parts` is where the SDK invokes the
-    application's callable: the `FunctionCall` (id, name, args) and the callable
-    itself are both in scope, so this is the hook generic instrumentation would
-    patch. Wrapping the callable instead would lose the tool call id.
+    The response object is the association key: the SDK passes the same response
+    instance from generation into automatic function dispatch. This avoids
+    guessing from the current or most recent generation when multiple rounds
+    occur under one parent operation.
     """
-    from google.genai import _extra_utils
+    from google.genai import _extra_utils, models
 
-    original = _extra_utils.get_function_response_parts
+    original_dispatch = _extra_utils.get_function_response_parts
+    original_generate = models.Models._generate_content_with_continuation
+    generation_contexts = {}
 
-    def instrumented(response, function_map):
+    def instrumented_generate(self, *, model, contents, config=None):
+        attributes = {
+            "gen_ai.operation.name": "generate_content",
+            "gen_ai.provider.name": "gcp.gemini",
+            "gen_ai.request.model": model,
+            "server.address": _SERVER_ADDRESS,
+        }
+        with _reference_tracer.start_as_current_span(
+            f"generate_content {model}", kind=SpanKind.CLIENT, attributes=attributes
+        ) as generation_span:
+            if tool_definitions:
+                generation_span.set_attribute("gen_ai.tool.definitions", tool_definitions)
+            response = original_generate(self, model=model, contents=contents, config=config)
+            if response is not None:
+                if response.response_id:
+                    generation_span.set_attribute("gen_ai.response.id", response.response_id)
+                if response.model_version:
+                    generation_span.set_attribute("gen_ai.response.model", response.model_version)
+                if response.candidates and response.candidates[0].finish_reason:
+                    generation_span.set_attribute(
+                        "gen_ai.response.finish_reasons", [str(response.candidates[0].finish_reason)]
+                    )
+                if response.usage_metadata:
+                    for key, value in _usage_attributes(response.usage_metadata).items():
+                        generation_span.set_attribute(key, value)
+
+                context = generation_span.get_span_context()
+                generation_contexts[id(response)] = (response, context)
+                if observed_tool_calls is not None and response.candidates:
+                    candidate = response.candidates[0]
+                    for part in (candidate.content.parts if candidate.content else None) or []:
+                        call = getattr(part, "function_call", None)
+                        if call and call.name:
+                            observed_tool_calls.append((getattr(call, "id", None), context))
+            return response
+
+    def instrumented_dispatch(response, function_map):
         parts = []
+        entry = generation_contexts.pop(id(response), None)
+        generation_context = entry[1] if entry is not None and entry[0] is response else None
         candidate = response.candidates[0] if response.candidates else None
         for part in (candidate.content.parts if candidate and candidate.content else None) or []:
-            call = part.function_call
+            call = getattr(part, "function_call", None)
             if not call or not call.name:
                 continue
-            func = function_map.get(call.name)
-            if func is None:
+            function = function_map.get(call.name)
+            if function is None:
                 continue
-            tool_span_attributes = {
+            attributes = {
                 "gen_ai.operation.name": "execute_tool",
                 "gen_ai.tool.name": call.name,
                 "gen_ai.tool.type": "function",
             }
-            description = (getattr(func, "__doc__", "") or "").strip().splitlines()
+            if call.id:
+                attributes["gen_ai.tool.call.id"] = call.id
+            description = (getattr(function, "__doc__", "") or "").strip().splitlines()
             if description:
-                tool_span_attributes["gen_ai.tool.description"] = description[0]
+                attributes["gen_ai.tool.description"] = description[0]
+            links = [Link(generation_context)] if generation_context is not None and generation_context.is_valid else []
             with _reference_tracer.start_as_current_span(
-                f"execute_tool {call.name}", attributes=tool_span_attributes, record_exception=False
+                f"execute_tool {call.name}", attributes=attributes, links=links, record_exception=False
             ) as tool_span:
                 try:
-                    if call.id:
-                        tool_span.set_attribute("gen_ai.tool.call.id", call.id)
                     tool_span.set_attribute("gen_ai.tool.call.arguments", dict(call.args or {}))
-                    single = response.model_copy(deep=True)
-                    single.candidates[0].content.parts = [part]
-                    result_parts = original(single, function_map)
+                    single_call_response = response.model_copy(deep=True)
+                    single_call_response.candidates[0].content.parts = [part]
+                    result_parts = original_dispatch(single_call_response, function_map)
                     for result_part in result_parts:
-                        # The SDK wraps what the tool returns in {"result": ...}, or {"error": str(e)} when it raises.
-                        func_response = result_part.function_response.response
-                        if "result" in func_response:
-                            tool_span.set_attribute("gen_ai.tool.call.result", {"value": func_response["result"]})
+                        result = result_part.function_response.response
+                        if "result" in result:
+                            tool_span.set_attribute("gen_ai.tool.call.result", {"value": result["result"]})
                         else:
-                            tool_span.set_attribute("gen_ai.tool.call.result", {"value": func_response})
+                            tool_span.set_attribute("gen_ai.tool.call.result", {"value": result})
                             tool_span.set_attribute("error.type", "_OTHER")
                             tool_span.set_status(StatusCode.ERROR)
                     parts.extend(result_parts)
-                except Exception as e:
-                    tool_span.set_status(StatusCode.ERROR, str(e))
-                    tool_span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
+                except Exception as exc:
+                    tool_span.set_status(StatusCode.ERROR, str(exc))
+                    tool_span.set_attribute("error.type", f"{type(exc).__module__}.{type(exc).__qualname__}")
                     reference_event_logger().emit(
                         event_name="gen_ai.execute_tool.exception",
                         severity_number=SeverityNumber.WARN,
-                        exception=e,
+                        exception=exc,
                     )
                     raise
         return parts
 
-    _extra_utils.get_function_response_parts = instrumented
+    models.Models._generate_content_with_continuation = instrumented_generate
+    _extra_utils.get_function_response_parts = instrumented_dispatch
     try:
         yield
     finally:
-        _extra_utils.get_function_response_parts = original
+        models.Models._generate_content_with_continuation = original_generate
+        _extra_utils.get_function_response_parts = original_dispatch
+        generation_contexts.clear()
+
+
+def _assert_real_tool_call_attribution(span_exporter, first_span, expected_tool_calls):
+    """Require an exact call-ID-to-generation match for every emitted execute_tool span."""
+    spans = span_exporter.get_finished_spans()[first_span:]
+    parents = [span for span in spans if span.name == "google_genai generate_content"]
+    generations = [span for span in spans if span.attributes.get("gen_ai.operation.name") == "generate_content"]
+    tools = [span for span in spans if span.attributes.get("gen_ai.operation.name") == "execute_tool"]
+
+    expected = dict(expected_tool_calls)
+    actual = {span.attributes.get("gen_ai.tool.call.id"): span for span in tools}
+    assert len(parents) == 1
+    assert expected and None not in expected
+    assert len(expected) == len(expected_tool_calls)
+    assert None not in actual and len(actual) == len(tools)
+    assert set(actual) == set(expected)
+    for call_id, tool_span in actual.items():
+        expected_context = expected[call_id]
+        assert expected_context is not None and expected_context.is_valid
+        assert any(
+            generation.context.trace_id == expected_context.trace_id
+            and generation.context.span_id == expected_context.span_id
+            for generation in generations
+        )
+        assert len(tool_span.links) == 1
+        link = tool_span.links[0]
+        assert link.context.trace_id == expected_context.trace_id
+        assert link.context.span_id == expected_context.span_id
+        assert tool_span.parent.trace_id == parents[0].context.trace_id
+        assert tool_span.parent.span_id == parents[0].context.span_id
 
 
 # Maps Google `MediaModality` values to the `gen_ai.usage.<modality>.*` suffix.
@@ -584,11 +657,7 @@ def run_agent_interaction(stream=False):
 
 
 def run_chat_tool_call(fail=False):
-    """Scenario: chat with tool calling with reference implementation.
-
-    With `fail=True` the tool raises; automatic function calling catches the
-    exception and returns it as `{"error": ...}` in the function response.
-    """
+    """Scenario: chat with tool calling and exact generation attribution."""
     from google import genai
     from google.genai import types
 
@@ -620,55 +689,40 @@ def run_chat_tool_call(fail=False):
 
     tool = get_forecast if fail else get_weather
     tools = [tool]
-    span_attributes_2 = {
-        "gen_ai.operation.name": "generate_content",
-        "gen_ai.provider.name": "gcp.gemini",
-        "gen_ai.request.model": request_model,
-        "server.address": _SERVER_ADDRESS,
-    }
+    tool_definitions = [
+        {
+            "type": "function",
+            "name": tool.__name__,
+            "description": tool.__doc__.strip().splitlines()[0].rstrip("."),
+            "parameters": {
+                "type": "object",
+                "properties": {"location": {"type": "string", "description": "City name"}},
+                "required": ["location"],
+            },
+        }
+    ]
+    observed_tool_calls = []
     with (
-        _patch_automatic_function_calling(),
-        _reference_tracer.start_as_current_span(
-            "generate_content gemini-2.0-flash", kind=SpanKind.CLIENT, attributes=span_attributes_2
-        ) as span,
+        _reference_tracer.start_as_current_span("google_genai generate_content"),
+        _patch_automatic_function_calling(
+            tool_definitions=tool_definitions,
+            observed_tool_calls=observed_tool_calls,
+        ),
     ):
-        span.set_attribute(
-            "gen_ai.tool.definitions",
-            [
-                {
-                    "type": "function",
-                    "name": tool.__name__,
-                    "description": tool.__doc__.strip().splitlines()[0].rstrip("."),
-                    "parameters": {
-                        "type": "object",
-                        "properties": {"location": {"type": "string", "description": "City name"}},
-                        "required": ["location"],
-                    },
-                }
-            ],
-        )
         response = client.models.generate_content(
             model=request_model,
             contents="What's the weather in Seattle?",
             config=types.GenerateContentConfig(tools=tools),
         )
-        if response.response_id:
-            span.set_attribute("gen_ai.response.id", response.response_id)
-        if response.model_version:
-            span.set_attribute("gen_ai.response.model", response.model_version)
-        if response.candidates and response.candidates[0].finish_reason:
-            span.set_attribute("gen_ai.response.finish_reasons", [str(response.candidates[0].finish_reason)])
         usage = {}
-        if hasattr(response, "usage_metadata") and response.usage_metadata:
+        if response.usage_metadata:
             usage = _usage_attributes(response.usage_metadata)
-            for attr, value in usage.items():
-                span.set_attribute(attr, value)
             _record_inference_usage(usage, _usage_metric_attributes(request_model, response))
 
         tool_call = None
         if response.candidates and response.candidates[0].content.parts:
             part = response.candidates[0].content.parts[0]
-            if hasattr(part, "function_call") and part.function_call:
+            if getattr(part, "function_call", None):
                 tool_call = part.function_call
         input_messages = [{"role": "user", "parts": [{"type": "text", "content": "What's the weather in Seattle?"}]}]
         output_messages = [
@@ -683,6 +737,227 @@ def run_chat_tool_call(fail=False):
         ]
         _emit_inference_event(request_model, input_messages, output_messages, response, usage)
         print(f"    -> tool_call: {tool_call.name}" if tool_call else f"    -> {response.text[:60]}")
+    return observed_tool_calls
+
+
+def _scripted_function_call_response(calls, response_id):
+    """Build a deterministic Gemini HTTP response containing the supplied function calls."""
+    return {
+        "candidates": [
+            {
+                "content": {
+                    "role": "model",
+                    "parts": [
+                        {
+                            "functionCall": {
+                                "id": call_id,
+                                "name": function_name,
+                                "args": {"location": "Seattle"},
+                            }
+                        }
+                        for call_id, function_name in calls
+                    ],
+                },
+                "finishReason": "STOP",
+                "index": 0,
+            }
+        ],
+        "modelVersion": "gemini-2.0-flash",
+        "responseId": response_id,
+        "usageMetadata": {
+            "promptTokenCount": 10,
+            "candidatesTokenCount": 5,
+            "totalTokenCount": 15,
+        },
+    }
+
+
+def _scripted_text_response(response_id):
+    """Build the final text response after the SDK has submitted tool results."""
+    return {
+        "candidates": [
+            {
+                "content": {"role": "model", "parts": [{"text": "The requested tools completed."}]},
+                "finishReason": "STOP",
+                "index": 0,
+            }
+        ],
+        "modelVersion": "gemini-2.0-flash",
+        "responseId": response_id,
+        "usageMetadata": {
+            "promptTokenCount": 10,
+            "candidatesTokenCount": 5,
+            "totalTokenCount": 15,
+        },
+    }
+
+
+def _function_response_count(request_body):
+    """Count function responses the SDK sends back in a subsequent generation request."""
+    return sum(
+        1
+        for content in request_body.get("contents", [])
+        for part in content.get("parts", [])
+        if "functionResponse" in part or "function_response" in part
+    )
+
+
+def _run_scripted_tool_attribution_case(
+    span_exporter,
+    case_name,
+    scripted_responses,
+    tools,
+    expected_call_ids,
+    expected_request_count,
+    expected_function_response_counts,
+):
+    """Exercise real Google GenAI automatic function calling over a scripted HTTP transport.
+
+    The SDK performs the requests, retry handling, tool dispatch, and follow-up
+    generations. Only the HTTP responses are scripted, making multi-call,
+    multi-generation, and transient-retry behavior deterministic and offline.
+    """
+    import json
+
+    import httpx
+    from google import genai
+    from google.genai import types
+
+    responses = list(scripted_responses)
+    request_bodies = []
+
+    def handle_request(request):
+        request_bodies.append(json.loads(request.content))
+        if not responses:
+            raise AssertionError(f"{case_name}: SDK made more HTTP requests than the fixture provides")
+        status_code, payload = responses.pop(0)
+        return httpx.Response(status_code, json=payload, request=request)
+
+    http_client = httpx.Client(transport=httpx.MockTransport(handle_request))
+    client = genai.Client(
+        api_key="mock-key",
+        http_options=types.HttpOptions(
+            api_version="v1beta",
+            httpx_client=http_client,
+            retry_options=types.HttpRetryOptions(
+                attempts=2,
+                initial_delay=0,
+                max_delay=0,
+                exp_base=1,
+                jitter=0,
+                http_status_codes=[503],
+            ),
+        ),
+    )
+    observed_tool_calls = []
+    first_span = len(span_exporter.get_finished_spans())
+    try:
+        with (
+            _reference_tracer.start_as_current_span("google_genai generate_content"),
+            _patch_automatic_function_calling(observed_tool_calls=observed_tool_calls),
+        ):
+            response = client.models.generate_content(
+                model="gemini-2.0-flash",
+                contents=f"Run the {case_name} attribution scenario.",
+                config=types.GenerateContentConfig(
+                    tools=tools,
+                    automatic_function_calling=types.AutomaticFunctionCallingConfig(maximum_remote_calls=5),
+                ),
+            )
+        assert response.candidates and response.text
+        _assert_real_tool_call_attribution(span_exporter, first_span, observed_tool_calls)
+    finally:
+        http_client.close()
+
+    actual_call_ids = [call_id for call_id, _ in observed_tool_calls]
+    assert actual_call_ids == expected_call_ids, (
+        f"{case_name}: expected tool calls {expected_call_ids}, observed {actual_call_ids}"
+    )
+    assert not responses, f"{case_name}: SDK did not consume every scripted HTTP response"
+    assert len(request_bodies) == expected_request_count, (
+        f"{case_name}: expected {expected_request_count} HTTP requests, observed {len(request_bodies)}"
+    )
+    actual_function_response_counts = [_function_response_count(body) for body in request_bodies[1:]]
+    if case_name == "two_generations_with_503_retry":
+        assert request_bodies[1] == request_bodies[2], (
+            "the retried generation must replay the same request, including prior tool results"
+        )
+    assert actual_function_response_counts == expected_function_response_counts, (
+        f"{case_name}: expected function-response history {expected_function_response_counts}, "
+        f"observed {actual_function_response_counts}"
+    )
+    print(f"    -> {case_name}: exact tool-call attribution validated")
+
+
+def run_tool_attribution_conformance_checks(span_exporter):
+    """Cover shared-generation, split-generation, and retry attribution using the real SDK."""
+
+    def get_weather(location: str) -> str:
+        """Get the current weather."""
+        return f"Sunny in {location}"
+
+    def get_forecast(location: str) -> str:
+        """Get the weather forecast."""
+        return f"Clear skies in {location}"
+
+    tools = [get_weather, get_forecast]
+    final_response = _scripted_text_response("resp-final")
+
+    # Both calls are returned in one model response and must link to that same generation.
+    _run_scripted_tool_attribution_case(
+        span_exporter,
+        "two_calls_one_generation",
+        [
+            (
+                200,
+                _scripted_function_call_response(
+                    [("call-weather-001", "get_weather"), ("call-forecast-001", "get_forecast")],
+                    "resp-shared",
+                ),
+            ),
+            (200, final_response),
+        ],
+        tools,
+        ["call-weather-001", "call-forecast-001"],
+        2,
+        [2],
+    )
+
+    # Calls returned by separate model responses must retain their distinct targets.
+    _run_scripted_tool_attribution_case(
+        span_exporter,
+        "two_calls_two_generations",
+        [
+            (200, _scripted_function_call_response([("call-weather-002", "get_weather")], "resp-first")),
+            (200, _scripted_function_call_response([("call-forecast-002", "get_forecast")], "resp-second")),
+            (200, final_response),
+        ],
+        tools,
+        ["call-weather-002", "call-forecast-002"],
+        3,
+        [1, 2],
+    )
+
+    # The second generation is retried after a transient 503. Its request must
+    # retain the first tool result, and its tool call must link to the retry's
+    # successful generation rather than the preceding generation.
+    _run_scripted_tool_attribution_case(
+        span_exporter,
+        "two_generations_with_503_retry",
+        [
+            (200, _scripted_function_call_response([("call-weather-003", "get_weather")], "resp-before-retry")),
+            (
+                503,
+                {"error": {"code": 503, "message": "Transient service unavailable", "status": "UNAVAILABLE"}},
+            ),
+            (200, _scripted_function_call_response([("call-forecast-003", "get_forecast")], "resp-after-retry")),
+            (200, final_response),
+        ],
+        tools,
+        ["call-weather-003", "call-forecast-003"],
+        4,
+        [1, 1, 2],
+    )
 
 
 def run_chat_multimodal():
@@ -968,15 +1243,25 @@ def run_create_agent():
 def main():
     print("=== Reference Implementation: Google GenAI ===")
 
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
     tp, lp, mp = setup_otel()
+    span_exporter = InMemorySpanExporter()
+    tp.add_span_processor(SimpleSpanProcessor(span_exporter))
     # NO instrument() call - reference implementation only
 
     run_chat()
     run_chat_system_instruction_parts()
     run_interactions_continuation()
     run_agent_interaction(stream=True)
-    run_chat_tool_call()
-    run_chat_tool_call(fail=True)
+    first_span = len(span_exporter.get_finished_spans())
+    expected_calls = run_chat_tool_call()
+    _assert_real_tool_call_attribution(span_exporter, first_span, expected_calls)
+    first_span = len(span_exporter.get_finished_spans())
+    expected_calls = run_chat_tool_call(fail=True)
+    _assert_real_tool_call_attribution(span_exporter, first_span, expected_calls)
+    run_tool_attribution_conformance_checks(span_exporter)
     run_chat_multimodal()
     run_generate_media()
     run_chat_streaming()
