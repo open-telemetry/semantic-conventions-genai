@@ -52,9 +52,9 @@
 
 **Links:**
 {% for link in span.links %}
-- **{{ link.ref }}:** {{ link.brief | trim }}
+- **[\`{{ link.ref }}\`](/docs/gen-ai/registry/spans/{{ link.ref }}.md):** {{ link.brief | trim }}
   {%- if link.attributes %}
-  - **Link attributes:** {% for attr in link.attributes %}{{ attr.ref }}{% if not loop.last %}, {% endif %}{% endfor %}
+  - **Link attributes:** {% for attr in link.attributes %}[\`{{ attr.ref }}\`](/docs/gen-ai/registry/README.md#{{ attr.ref | replace('.', '-') }}){% if not loop.last %}, {% endif %}{% endfor %}
   {%- endif %}
 {% endfor %}
 {%- endif %}
