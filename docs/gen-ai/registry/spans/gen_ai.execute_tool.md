@@ -46,11 +46,6 @@ Semantic conventions for individual frameworks MAY specify different span name f
 
 - [`gen_ai.main_agent`](/docs/gen-ai/registry/entities/gen_ai.main_agent.md)
 
-**Links:**
-
-- **[`gen_ai.client.inference`](/docs/gen-ai/registry/spans/gen_ai.client.inference.md):** The generation whose response contained the tool call that initiated this execution.
-  - **Link attributes:** [`gen_ai.attribution.link_type`](/docs/gen-ai/registry/README.md#gen-ai-attribution-link-type)
-
 **Requirement level:** [Recommended](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/general/signal-requirement-level.md).
 
 **Attributes:**
