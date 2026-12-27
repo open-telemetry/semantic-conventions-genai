@@ -1325,3 +1325,5 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+# Keep the reference scenario entry point explicit for CI execution.
