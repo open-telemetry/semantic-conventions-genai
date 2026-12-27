@@ -723,17 +723,21 @@ def _google_contents_to_input_messages(contents):
             if text is not None:
                 message_parts.append({"type": "text", "content": text})
             elif function_call is not None:
-                message_parts.append({
-                    "type": "tool_call",
-                    "name": function_call.name,
-                    "arguments": dict(function_call.args or {}),
-                })
+                message_parts.append(
+                    {
+                        "type": "tool_call",
+                        "name": function_call.name,
+                        "arguments": dict(function_call.args or {}),
+                    }
+                )
             elif function_response is not None:
-                message_parts.append({
-                    "type": "tool_result",
-                    "name": function_response.name,
-                    "result": function_response.response,
-                })
+                message_parts.append(
+                    {
+                        "type": "tool_result",
+                        "name": function_response.name,
+                        "result": function_response.response,
+                    }
+                )
         messages.append({"role": role, "parts": message_parts})
     return messages
 
