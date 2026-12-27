@@ -48,6 +48,11 @@ Semantic conventions for individual frameworks MAY specify different span name f
 
 **Requirement level:** [Recommended](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/general/signal-requirement-level.md).
 
+**Links:**
+
+- **[`gen_ai.client.inference`](/docs/gen-ai/registry/spans/gen_ai.client.inference.md):** The generation whose response contained the tool call that initiated this execution.
+  - **Link attributes:** [`gen_ai.attribution.link_type`](/docs/gen-ai/registry/README.md#gen-ai-attribution-link-type)
+
 **Attributes:**
 
 | Key | Stability | [Requirement Level](https://opentelemetry.io/docs/specs/semconv/general/attribute-requirement-level/) | Value Type | Description | Example Values |
