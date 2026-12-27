@@ -12,6 +12,11 @@ scenarios:
   reference:
     run: uv run --frozen --python 3.12 --project . python scenario.py
     expected_violations:
+      - id: missing_attribute
+        reason: >-
+          The span-link attribute gen_ai.attribution.link_type is defined by the
+          companion semantic-convention change in PR #370; this scenario validates
+          its emitted value before that registry change is merged.
       - id: genai_expected_attribute_missing
         context:
           missing_attribute: gen_ai.response.finish_reasons
