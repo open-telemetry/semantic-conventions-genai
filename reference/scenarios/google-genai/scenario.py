@@ -755,11 +755,11 @@ def run_chat_tool_call(span_exporter, fail=False):
     request_model = "gemini-2.0-flash"
 
     def get_weather(location: str) -> str:
-        """Get the current weather.\n\n        Args:\n            location: City name.\n        """
+        """Get the current weather.\n\n        Args:\n            location: City name.\n"""
         return f"Sunny in {location}"
 
     def get_forecast(location: str) -> str:
-        """Get the weather forecast.\n\n        Args:\n            location: City name.\n        """
+        """Get the weather forecast.\n\n        Args:\n            location: City name.\n"""
         raise ValueError(f"Forecast is not available for {location}")
 
     tool = get_forecast if fail else get_weather
