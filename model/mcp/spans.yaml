@@ -55,7 +55,9 @@ spans:
 
       **Span status**: refer to the [Recording Errors](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/general/recording-errors.md)
       document for details on how to record span status. See also `rpc.status_code` attribute
-      for the details on which values classify as errors.
+      for the details on which values classify as errors. When a `tools/call` response returns a
+      [`CallToolResult`](https://modelcontextprotocol.io/specification/2025-11-25/server/tools#error-handling)
+      with `isError` set to `true`, the span status SHOULD be set to `ERROR`.
 
       If the span status is set to `ERROR`, the status description SHOULD match the `JSONRPCError.message` if the message is available.
 
@@ -97,7 +99,9 @@ spans:
 
       **Span status**: refer to the [Recording Errors](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/general/recording-errors.md)
       document for details on how to record span status. See also `rpc.status_code` attribute
-      for the details on which values classify as errors.
+      for the details on which values classify as errors. When a `tools/call` response returns a
+      [`CallToolResult`](https://modelcontextprotocol.io/specification/2025-11-25/server/tools#error-handling)
+      with `isError` set to `true`, the span status SHOULD be set to `ERROR`.
 
       If the span status is set to `ERROR`, the status description SHOULD match the `JSONRPCError.message` if the message is available.
 

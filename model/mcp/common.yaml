@@ -36,7 +36,7 @@ attribute_groups:
           When JSON-RPC call is successful, but an error is returned within the
           result payload, this attribute SHOULD be set to the low-cardinality
           string representation of the error. When
-          [CallToolResult](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/9c8a44e47e16b789a1f9d47c89ea23ed13a37cf9/schema/2025-06-18/schema.ts#L715)
+          [`CallToolResult`](https://modelcontextprotocol.io/specification/2025-11-25/server/tools#error-handling)
           is returned with `isError` set to `true`, this attribute SHOULD be set to
           `_OTHER`.
 

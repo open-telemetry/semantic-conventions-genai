@@ -17,7 +17,9 @@ It covers the time to receive the response or ack from the peer.
 
 **Span status**: refer to the [Recording Errors](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/general/recording-errors.md)
 document for details on how to record span status. See also `rpc.status_code` attribute
-for the details on which values classify as errors.
+for the details on which values classify as errors. When a `tools/call` response returns a
+[`CallToolResult`](https://modelcontextprotocol.io/specification/2025-11-25/server/tools#error-handling)
+with `isError` set to `true`, the span status SHOULD be set to `ERROR`.
 
 If the span status is set to `ERROR`, the status description SHOULD match the `JSONRPCError.message` if the message is available.
 
@@ -83,7 +85,7 @@ set to the canonical name of the exception or error that occurred.
 When JSON-RPC call is successful, but an error is returned within the
 result payload, this attribute SHOULD be set to the low-cardinality
 string representation of the error. When
-[CallToolResult](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/9c8a44e47e16b789a1f9d47c89ea23ed13a37cf9/schema/2025-06-18/schema.ts#L715)
+[`CallToolResult`](https://modelcontextprotocol.io/specification/2025-11-25/server/tools#error-handling)
 is returned with `isError` set to `true`, this attribute SHOULD be set to
 `_OTHER`.
 
