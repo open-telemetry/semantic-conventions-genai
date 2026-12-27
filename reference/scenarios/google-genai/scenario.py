@@ -726,6 +726,7 @@ def _google_contents_to_input_messages(contents):
                 message_parts.append(
                     {
                         "type": "tool_call",
+                        "id": getattr(function_call, "id", None),
                         "name": function_call.name,
                         "arguments": dict(function_call.args or {}),
                     }
@@ -733,9 +734,10 @@ def _google_contents_to_input_messages(contents):
             elif function_response is not None:
                 message_parts.append(
                     {
-                        "type": "tool_result",
+                        "type": "tool_call_response",
+                        "id": getattr(function_response, "id", None),
                         "name": function_response.name,
-                        "result": function_response.response,
+                        "response": function_response.response,
                     }
                 )
         messages.append({"role": role, "parts": message_parts})
