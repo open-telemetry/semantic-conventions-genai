@@ -48,6 +48,16 @@
 {%- endif %}
 {%- endfor %}
 {%- endif %}
+{%- if span.links %}
+
+**Links:**
+{% for link in span.links %}
+- **[\`{{ link.ref }}\`]({{ entities.registry_url(link.ref, entity_registry) if entity_registry else link.ref }}):** {{ link.brief | trim }}
+  {%- if link.attributes %}
+  - **Link attributes:** {% for attr in link.attributes %}[\`{{ attr.ref }}\`]({{ entities.registry_url(attr.ref, entity_registry) if entity_registry else attr.ref }}){% if not loop.last %}, {% endif %}{% endfor %}
+  {%- endif %}
+{% endfor %}
+{%- endif %}
 
 {{ sr.render(span) }}
 
