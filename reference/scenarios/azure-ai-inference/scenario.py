@@ -17,6 +17,8 @@ from reference_shared import (
 
 MOCK_BASE_URL = os.environ["MOCK_LLM_URL"]
 
+_AZURE_NAMESPACE = "Microsoft.CognitiveServices"
+
 _reference_tracer = reference_tracer()
 _reference_meter = reference_meter()
 
@@ -100,7 +102,10 @@ def run_chat_reference(client):
         span_attributes["server.port"] = port
     with (
         _reference_tracer.start_as_current_span(
-            "chat gpt-4o-mini", kind=SpanKind.CLIENT, attributes=span_attributes, record_exception=False
+            "chat gpt-4o-mini",
+            kind=SpanKind.CLIENT,
+            attributes={**span_attributes, "azure.resource_provider.namespace": _AZURE_NAMESPACE},
+            record_exception=False,
         ) as span,
         _inference_token_metrics(span, span_attributes) as metric,
     ):
@@ -188,7 +193,10 @@ def run_chat_tool_call_reference(client):
         span_attributes_2["server.port"] = port
     with (
         _reference_tracer.start_as_current_span(
-            "chat gpt-4o-mini", kind=SpanKind.CLIENT, attributes=span_attributes_2, record_exception=False
+            "chat gpt-4o-mini",
+            kind=SpanKind.CLIENT,
+            attributes={**span_attributes_2, "azure.resource_provider.namespace": _AZURE_NAMESPACE},
+            record_exception=False,
         ) as span,
         _inference_token_metrics(span, span_attributes_2) as metric,
     ):
@@ -244,7 +252,11 @@ def run_chat_streaming_reference(client):
         _reference_tracer.start_as_current_span(
             "chat gpt-4o-mini",
             kind=SpanKind.CLIENT,
-            attributes={**span_attributes_3, "gen_ai.request.stream": True},
+            attributes={
+                **span_attributes_3,
+                "gen_ai.request.stream": True,
+                "azure.resource_provider.namespace": _AZURE_NAMESPACE,
+            },
             record_exception=False,
         ) as span,
         _inference_token_metrics(span, span_attributes_3) as metric,

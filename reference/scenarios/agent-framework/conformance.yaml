@@ -17,24 +17,6 @@ scenarios:
           missing_attribute: gen_ai.authorization.decision.id
           operation: execute_tool
         reason: The reference scenario performs no authorization step for tool calls, so no authorization decision id is recorded.
-      - id: genai_span_name_format
-        context:
-          expected_form: execute_tool load_skill
-          keyed_attr: gen_ai.tool.name
-          operation: execute_tool
-        reason: The runner does not recognize the span-name refinement for load-skill tools.
-      - id: genai_span_name_format
-        context:
-          expected_form: execute_tool read_skill_resource
-          keyed_attr: gen_ai.tool.name
-          operation: execute_tool
-        reason: The runner does not recognize the span-name refinement for skill-resource tools.
-      - id: genai_span_name_format
-        context:
-          expected_form: execute_tool run_skill_script
-          keyed_attr: gen_ai.tool.name
-          operation: execute_tool
-        reason: The runner does not recognize the span-name refinement for command tools.
     spans:
       - match:
           type: gen_ai.invoke_agent.internal

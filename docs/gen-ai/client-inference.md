@@ -8,6 +8,7 @@ linkTitle: Client Inference
 
 <!-- toc -->
 
+- [Background inference](#background-inference)
 - [Spans](#spans)
 - [Metrics](#metrics)
 - [Events](#events)
@@ -26,6 +27,27 @@ Examples of inference operations include:
 - [Google Gemini Generate Content](https://ai.google.dev/api/generate-content)
 
 including their streaming and non-streaming variants.
+
+## Background inference
+
+Some providers let callers start a generation and fetch the result later, for example
+[OpenAI background mode](https://platform.openai.com/docs/guides/background) or
+[Google Gemini Interactions](https://ai.google.dev/gemini-api/docs/interactions).
+
+Instrumentations SHOULD NOT record inference spans, metrics, or events for calls that
+only start a background generation. Each later read is a
+[fetch response](/docs/gen-ai/client-fetch-response.md) operation.
+
+When a client library offers a helper that starts a generation and polls until it
+completes, or an agent framework implements that loop on top of the client library,
+the instrumentation of that library or framework SHOULD record the inference span,
+metrics, and events for the whole operation, with the final response attributes and
+token usage.
+
+Application authors who start and poll a background generation themselves can
+record the inference span, metrics, and events the same way.
+
+See the [background inference example](/docs/gen-ai/non-normative/examples-llm-calls.md#background-inference).
 
 ## Spans
 

@@ -11,6 +11,7 @@
       "server.port"
     ],
     "gen_ai.client.inference": [
+      "aws.bedrock.guardrail.id",
       "gen_ai.input.messages",
       "gen_ai.operation.name",
       "gen_ai.output.messages",

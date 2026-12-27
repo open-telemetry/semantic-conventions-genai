@@ -11,35 +11,17 @@ env:
 scenarios:
   reference:
     run: uv run --frozen --python 3.12 --project . python scenario.py
-    metrics:
-      - gen_ai.execute_tool.duration
-      - gen_ai.invoke_agent.duration
-      - gen_ai.invoke_agent.inference_calls
-      - gen_ai.invoke_agent.tool_calls
     expected_violations:
       - id: genai_expected_attribute_missing
         context:
           missing_attribute: gen_ai.authorization.decision.id
           operation: execute_tool
         reason: The reference scenario performs no authorization step for tool calls, so no authorization decision id is recorded.
-      - id: genai_span_name_format
-        context:
-          expected_form: execute_tool load_skill
-          keyed_attr: gen_ai.tool.name
-          operation: execute_tool
-        reason: The runner does not recognize the span-name refinements for skill and command tools.
-      - id: genai_span_name_format
-        context:
-          expected_form: execute_tool load_skill_resource
-          keyed_attr: gen_ai.tool.name
-          operation: execute_tool
-        reason: The runner does not recognize the span-name refinements for skill and command tools.
-      - id: genai_span_name_format
-        context:
-          expected_form: execute_tool run_skill_script
-          keyed_attr: gen_ai.tool.name
-          operation: execute_tool
-        reason: The runner does not recognize the span-name refinements for skill and command tools.
+    metrics:
+      - gen_ai.execute_tool.duration
+      - gen_ai.invoke_agent.duration
+      - gen_ai.invoke_agent.inference_calls
+      - gen_ai.invoke_agent.tool_calls
     spans:
       - match:
           attributes:

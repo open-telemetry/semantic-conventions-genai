@@ -14,6 +14,7 @@ scenarios:
     metrics:
       - gen_ai.client.embeddings.duration
       - gen_ai.client.embeddings.operation.input_tokens
+      - gen_ai.client.inference.duration
       - gen_ai.client.inference.operation.input_tokens
       - gen_ai.client.inference.operation.output_tokens
       - gen_ai.client.inference.time_per_output_chunk
@@ -120,6 +121,7 @@ scenarios:
       - match:
           attributes:
             gen_ai.operation.name: fetch_response
+            gen_ai.response.id: resp-mock-6a65787bea8b814c
             gen_ai.response.status: in_progress
           kind: client
           type: gen_ai.fetch_response.client
@@ -133,7 +135,7 @@ scenarios:
       - match:
           attributes:
             gen_ai.operation.name: fetch_response
-            gen_ai.response.id: resp-mock-782423c55233622f
+            gen_ai.response.id: resp-mock-6a65787bea8b814c
             gen_ai.response.status: completed
           kind: client
           type: gen_ai.fetch_response.client

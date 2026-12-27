@@ -36,6 +36,13 @@ _reference_meter = reference_meter()
 
 _CLIENT_DURATION_BUCKETS = [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]
 
+_inference_duration = _reference_meter.create_histogram(
+    "gen_ai.client.inference.duration",
+    unit="s",
+    description="GenAI client inference operation duration.",
+    explicit_bucket_boundaries_advisory=_CLIENT_DURATION_BUCKETS,
+)
+
 _fetch_response_duration = _reference_meter.create_histogram(
     "gen_ai.client.operation.duration",
     unit="s",
@@ -304,6 +311,7 @@ def run_chat_reference(client):
         "gen_ai.operation.name": "chat",
         "gen_ai.provider.name": "openai",
         "gen_ai.request.model": request_model,
+        "openai.api.type": "chat_completions",
     }
     if host:
         span_attributes["server.address"] = host
@@ -485,7 +493,10 @@ def run_chat_parse_error_reference():
         )
     )
     host, port = mock_server_host_port(MOCK_BASE_URL)
-    span_attributes = usage_metric_attributes(request_model, None, host, port)
+    span_attributes = {
+        **usage_metric_attributes(request_model, None, host, port),
+        "openai.api.type": "chat_completions",
+    }
     with (
         openai.OpenAI(
             base_url=MOCK_BASE_URL,
@@ -822,6 +833,7 @@ def run_chat_streaming_reference(client, *, close_early=False):
         "gen_ai.operation.name": "chat",
         "gen_ai.provider.name": "openai",
         "gen_ai.request.model": request_model,
+        "openai.api.type": "chat_completions",
         "gen_ai.request.stream": True,
     }
     if host:
@@ -1271,6 +1283,7 @@ def run_chat_tool_call_reference(client):
         "gen_ai.operation.name": "chat",
         "gen_ai.provider.name": "openai",
         "gen_ai.request.model": request_model,
+        "openai.api.type": "chat_completions",
     }
     if host:
         span_attributes_3["server.address"] = host
@@ -1363,6 +1376,7 @@ def run_chat_with_document_input_reference(client):
         "gen_ai.operation.name": "chat",
         "gen_ai.provider.name": "openai",
         "gen_ai.request.model": request_model,
+        "openai.api.type": "chat_completions",
     }
     if host:
         span_attributes_doc["server.address"] = host
@@ -1439,12 +1453,15 @@ def run_chat_image_reference(client):
         "gen_ai.operation.name": "chat",
         "gen_ai.provider.name": "openai",
         "gen_ai.request.model": request_model,
+        "openai.api.type": "chat_completions",
     }
     if host:
         span_attributes_img["server.address"] = host
     if port is not None:
         span_attributes_img["server.port"] = port
-    with _reference_tracer.start_as_current_span("chat gpt-4o-mini", attributes=span_attributes_img) as span:
+    with _reference_tracer.start_as_current_span(
+        "chat gpt-4o-mini", kind=SpanKind.CLIENT, attributes=span_attributes_img
+    ) as span:
         span.set_attribute("gen_ai.input.messages", input_messages)
         resp = client.chat.completions.create(
             model=request_model,
@@ -1503,6 +1520,7 @@ def run_chat_audio_reference(client):
         "gen_ai.operation.name": "chat",
         "gen_ai.provider.name": "openai",
         "gen_ai.request.model": request_model,
+        "openai.api.type": "chat_completions",
     }
     if host:
         span_attributes["server.address"] = host
@@ -1517,7 +1535,9 @@ def run_chat_audio_reference(client):
             ],
         }
     ]
-    with _reference_tracer.start_as_current_span("chat gpt-4o-audio-preview", attributes=span_attributes) as span:
+    with _reference_tracer.start_as_current_span(
+        "chat gpt-4o-audio-preview", kind=SpanKind.CLIENT, attributes=span_attributes
+    ) as span:
         resp = client.chat.completions.create(
             model=request_model,
             modalities=["text", "audio"],
@@ -1684,6 +1704,7 @@ def run_responses_with_prompt_template_reference(client):
         "gen_ai.request.model": request_model,
         "gen_ai.prompt.name": prompt_id,
         "gen_ai.prompt.version": prompt_version,
+        "openai.api.type": "responses",
     }
     if host:
         span_attributes["server.address"] = host
@@ -1772,7 +1793,7 @@ def run_responses_with_prompt_template_reference(client):
 
 
 def _emit_fetch_response_span(client, response_id, starting_after=None, stream=False, *, close_early=False):
-    """Fetch a response by id and record its span and duration.
+    """Fetch a response by id, record its span and duration, and return it.
 
     Owns its own span boundary, so all attributes are set inline here. Every
     value is derived from the retrieve-call boundary:
@@ -1900,6 +1921,7 @@ def _emit_fetch_response_span(client, response_id, starting_after=None, stream=F
                     )
             span.set_attributes(responses_usage_attributes(fetched))
             print(f"    -> fetched {fetched.id} (status={getattr(fetched, 'status', None)})")
+            return fetched
         except Exception as e:
             if duration is None:
                 duration = perf_counter() - start_time
@@ -1943,11 +1965,9 @@ def run_fetch_response_reference(client):
     print("  [fetch_response] fetch a stored Responses API result by id (reference implementation)")
     request_model = "gpt-4o-mini"
 
-    # Create a background response first so there is a real id to poll. This
-    # create call is a separate inference operation and not part of the
-    # fetch_response spans below. The first fetch finds the response
-    # `in_progress`, without usage; the second finds it `completed`, and the
-    # third gets the same response and usage again.
+    # The SDK exposes separate create and retrieve calls. This scenario
+    # instruments the reads only. The first returns no usage, and the next
+    # two return the same usage for the original generation.
     created = client.responses.create(
         model=request_model,
         instructions="You are a helpful assistant.",
@@ -1985,6 +2005,127 @@ def run_fetch_response_reference(client):
     # Fetch a response whose original generation failed. The fetch succeeds; the
     # failure surfaces only via gen_ai.response.finish_reasons.
     _emit_fetch_response_span(client, "resp-failed-001")
+
+
+def _create_and_poll_response(client, request_model, user_input):
+    """Start a background response and poll it until it finishes, as a library helper would.
+
+    The helper sees where the inference starts and ends, so one inference span
+    covers the start call and the polls. Each poll is a fetch span inside it.
+    The final response supplies the response attributes and usage. If a poll
+    raises, keep the last known model and service tier. Record usage only once.
+    """
+    host, port = mock_server_host_port(str(client.base_url))
+    span_attributes = {
+        "gen_ai.operation.name": "chat",
+        "gen_ai.provider.name": "openai",
+        "gen_ai.request.model": request_model,
+        "openai.api.type": "responses",
+    }
+    if host:
+        span_attributes["server.address"] = host
+    if port is not None:
+        span_attributes["server.port"] = port
+    input_messages = [{"role": "user", "parts": [{"type": "text", "content": user_input}]}]
+
+    with _reference_tracer.start_as_current_span(
+        f"chat {request_model}", kind=SpanKind.CLIENT, attributes=span_attributes, record_exception=False
+    ) as span:
+        span.set_attribute("gen_ai.input.messages", input_messages)
+        pending_attributes = {}
+        start_time = perf_counter()
+        try:
+            response = client.responses.create(model=request_model, input=user_input, background=True, store=True)
+            span.set_attribute("gen_ai.response.id", response.id)
+            while response.status in ("queued", "in_progress"):
+                if response.model:
+                    pending_attributes["gen_ai.response.model"] = response.model
+                if response.service_tier is not None:
+                    pending_attributes["gen_ai.response.service_tier"] = response.service_tier
+                response = _emit_fetch_response_span(client, response.id)
+        except Exception as e:
+            duration = perf_counter() - start_time
+            error_type = f"{type(e).__module__}.{type(e).__qualname__}"
+            span.set_status(StatusCode.ERROR, str(e))
+            span.set_attribute("error.type", error_type)
+            span.set_attributes(pending_attributes)
+            metric_attributes = usage_metric_attributes(request_model, None, host, port)
+            metric_attributes.update(pending_attributes)
+            metric_attributes["error.type"] = error_type
+            _inference_duration.record(duration, metric_attributes)
+            record_inference_usage({}, metric_attributes, record_missing=True, error_type=error_type)
+            reference_event_logger().emit(
+                event_name="gen_ai.client.inference.exception",
+                severity_number=SeverityNumber.WARN,
+                exception=e,
+            )
+            raise
+
+        duration = perf_counter() - start_time
+        error_type = None
+        if response.status in ("failed", "cancelled"):
+            error_type = getattr(response.error, "code", None) or response.status
+            span.set_status(StatusCode.ERROR)
+            span.set_attribute("error.type", error_type)
+        span.set_attribute("gen_ai.response.model", response.model)
+        finish_reason = responses_finish_reason(response)
+        if finish_reason is not None:
+            span.set_attribute("gen_ai.response.finish_reasons", [finish_reason])
+        output_messages = responses_output_messages(response)
+        if output_messages:
+            span.set_attribute("gen_ai.output.messages", output_messages)
+        usage = responses_usage_attributes(response)
+        for attr, value in usage.items():
+            span.set_attribute(attr, value)
+        metric_attributes = usage_metric_attributes(request_model, response.model, host, port)
+        if response.service_tier is not None:
+            span.set_attribute("gen_ai.response.service_tier", response.service_tier)
+            metric_attributes["gen_ai.response.service_tier"] = response.service_tier
+        if error_type is not None:
+            metric_attributes["error.type"] = error_type
+        _inference_duration.record(duration, metric_attributes)
+        record_inference_usage(usage, metric_attributes, record_missing=True, error_type=error_type)
+
+        event_attrs = {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.provider.name": "openai",
+            "gen_ai.request.model": request_model,
+            "gen_ai.response.id": response.id,
+            "gen_ai.response.model": response.model,
+            "gen_ai.input.messages": input_messages,
+        }
+        if error_type is not None:
+            event_attrs["error.type"] = error_type
+        if finish_reason is not None:
+            event_attrs["gen_ai.response.finish_reasons"] = [finish_reason]
+        if output_messages:
+            event_attrs["gen_ai.output.messages"] = output_messages
+        if response.service_tier is not None:
+            event_attrs["gen_ai.response.service_tier"] = response.service_tier
+        event_attrs.update(usage)
+        if host:
+            event_attrs["server.address"] = host
+        if port is not None:
+            event_attrs["server.port"] = port
+        reference_event_logger().emit(
+            event_name="gen_ai.client.inference.operation.details",
+            severity_number=SeverityNumber.DEBUG,
+            body="Inference operation details",
+            attributes=event_attrs,
+        )
+    return response
+
+
+def run_background_inference_reference(client):
+    """Scenario: a create-and-poll helper owns a background inference.
+
+    The helper records one `chat` span around `client.responses.create(background=True)`
+    and the `client.responses.retrieve` polls. A later read after the helper returns
+    is a separate fetch outside that span, and records no token metrics.
+    """
+    print("  [background_inference] create and poll a background response (reference implementation)")
+    response = _create_and_poll_response(client, "gpt-4o-mini", "Summarize OpenTelemetry in one sentence.")
+    _emit_fetch_response_span(client, response.id)
 
 
 def run_fetch_response_with_tools_reference():
@@ -2081,7 +2222,7 @@ def run_fetch_response_checks():
     tracer_provider = TracerProvider()
     tracer_provider.add_span_processor(SimpleSpanProcessor(exporter))
 
-    def check_fetch(status, expected, *, stream=True, stream_error=False, close_early=False):
+    def check_fetch(status, expected, *, stream=True, stream_error=False, close_early=False, has_usage=True):
         response = {
             "id": "resp-check",
             "object": "response",
@@ -2092,6 +2233,8 @@ def run_fetch_response_checks():
             "usage": {"input_tokens": 1, "output_tokens": 0, "total_tokens": 1},
             "incomplete_details": {"reason": "max_output_tokens"} if status == "incomplete" else None,
         }
+        if not has_usage:
+            response["usage"] = None
         payloads = []
         if status:
             payloads.append({"type": f"response.{status}", "response": response, "sequence_number": 0})
@@ -2118,6 +2261,7 @@ def run_fetch_response_checks():
         exporter.clear()
         with (
             patch(f"{__name__}._fetch_response_duration") as duration_metric,
+            patch(f"{__name__}.record_inference_usage") as record_usage,
             openai.OpenAI(
                 base_url=MOCK_BASE_URL,
                 api_key="mock-key",
@@ -2145,7 +2289,8 @@ def run_fetch_response_checks():
         # Usage mirrors the last fetched response received, even if the stream fails afterwards.
         usage = {key: value for key, value in span.attributes.items() if key.startswith("gen_ai.usage.")}
         expected_usage = {"gen_ai.usage.input_tokens": 1, "gen_ai.usage.output_tokens": 0}
-        assert usage == (expected_usage if status is not None else {})
+        assert usage == (expected_usage if status is not None and has_usage else {})
+        record_usage.assert_not_called()
         # The duration metric keeps the fetched model even when the stream fails afterwards.
         duration_metric.record.assert_called_once()
         metric_attributes = duration_metric.record.call_args.args[1]
@@ -2165,10 +2310,128 @@ def run_fetch_response_checks():
             check_fetch(None, "error", stream_error=True)
             check_fetch("completed", "stop", stream_error=True)
             check_fetch("in_progress", "interrupted", close_early=True)
+            check_fetch("in_progress", None, stream=False, has_usage=False)
+            check_fetch("completed", "stop", stream=False)
             check_fetch("cancelled", "interrupted", stream=False)
     finally:
         tracer_provider.shutdown()
     print("    -> fetch response checks passed")
+
+
+def run_background_inference_checks():
+    """Check that the create-and-poll helper records duration and usage once across its polls."""
+    from unittest.mock import patch
+
+    import httpx2
+    import openai
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+    exporter = InMemorySpanExporter()
+    tracer_provider = TracerProvider()
+    tracer_provider.add_span_processor(SimpleSpanProcessor(exporter))
+
+    now = 10.0
+
+    def respond(request):
+        nonlocal now
+        now += 1.0 if request.method == "POST" else 0.25
+        status = next(response_statuses)
+        if status == 429:
+            return httpx2.Response(429, json={"error": {"message": "Rate limit exceeded"}})
+        usage = {"input_tokens": 25, "output_tokens": 12, "total_tokens": 37} if status == "completed" else None
+        response = {
+            "id": "resp-background-check",
+            "object": "response",
+            "created_at": 0,
+            "model": "gpt-4o-mini-2024-07-18" if status == "queued" else "gpt-4o-mini",
+            "service_tier": "default" if status == "queued" else None,
+            "status": status,
+            "error": {"code": "server_error", "message": "Generation failed"} if status == "failed" else None,
+            "output": [],
+            "usage": usage,
+        }
+        return httpx2.Response(200, json=response)
+
+    try:
+        with (
+            patch(f"{__name__}._reference_tracer", tracer_provider.get_tracer("gen_ai.reference")),
+            patch(f"{__name__}.record_inference_usage") as record_usage,
+            patch(f"{__name__}._inference_duration") as duration_metric,
+            patch(f"{__name__}.perf_counter", side_effect=lambda: now),
+            openai.OpenAI(
+                base_url=MOCK_BASE_URL,
+                api_key="mock-key",
+                max_retries=0,
+                http_client=httpx2.Client(transport=httpx2.MockTransport(respond)),
+            ) as client,
+        ):
+            rate_limit = f"{openai.RateLimitError.__module__}.{openai.RateLimitError.__qualname__}"
+            for statuses, error_type, expected_model, expected_tier in (
+                (("queued", "failed"), "server_error", "gpt-4o-mini", None),
+                (("queued", "cancelled"), "cancelled", "gpt-4o-mini", None),
+                ((429,), rate_limit, None, None),
+                (("queued", 429), rate_limit, "gpt-4o-mini-2024-07-18", "default"),
+                (("queued", "in_progress", 429), rate_limit, "gpt-4o-mini", "default"),
+            ):
+                response_statuses = iter(statuses)
+                try:
+                    _create_and_poll_response(client, "gpt-4o-mini", "Say hello.")
+                except openai.RateLimitError:
+                    assert statuses[-1] == 429
+                else:
+                    assert statuses[-1] != 429, "expected the SDK error to propagate"
+                *polls, chat = exporter.get_finished_spans()
+                assert chat.name == "chat gpt-4o-mini"
+                assert chat.status.status_code == StatusCode.ERROR
+                assert chat.attributes["error.type"] == error_type
+                assert len(polls) == len(statuses) - 1
+                for poll, status in zip(polls, statuses[1:], strict=True):
+                    assert poll.parent.span_id == chat.context.span_id
+                    assert chat.attributes["gen_ai.response.id"] == poll.attributes["gen_ai.response.id"]
+                    # A failed generation can still be fetched successfully.
+                    assert poll.status.status_code == (StatusCode.ERROR if status == 429 else StatusCode.UNSET)
+                if not polls:
+                    assert "gen_ai.response.id" not in chat.attributes
+                record_usage.assert_called_once()
+                assert record_usage.call_args.args[0] == {}
+                assert record_usage.call_args.kwargs == {"record_missing": True, "error_type": error_type}
+                duration_metric.record.assert_called_once()
+                elapsed, duration_attrs = duration_metric.record.call_args.args
+                assert elapsed == 1.0 + 0.25 * len(polls)
+                assert duration_attrs["error.type"] == error_type
+                for attrs in (chat.attributes, record_usage.call_args.args[1], duration_attrs):
+                    assert attrs.get("gen_ai.response.model") == expected_model
+                    assert attrs.get("gen_ai.response.service_tier") == expected_tier
+                exporter.clear()
+                record_usage.reset_mock()
+                duration_metric.record.reset_mock()
+
+            response_statuses = iter(("queued", "in_progress", "completed", "completed"))
+            run_background_inference_reference(client)
+    finally:
+        tracer_provider.shutdown()
+
+    first_poll, completed_poll, chat, later_read = exporter.get_finished_spans()
+    assert chat.name == "chat gpt-4o-mini"
+    assert chat.status.status_code == StatusCode.UNSET
+    assert first_poll.parent.span_id == completed_poll.parent.span_id == chat.context.span_id
+    assert later_read.parent is None
+    fetch_statuses = [span.attributes["gen_ai.response.status"] for span in (first_poll, completed_poll, later_read)]
+    assert fetch_statuses == ["in_progress", "completed", "completed"]
+    usages = [
+        {key: value for key, value in span.attributes.items() if key.startswith("gen_ai.usage.")}
+        for span in (chat, first_poll, completed_poll, later_read)
+    ]
+    expected_usage = {"gen_ai.usage.input_tokens": 25, "gen_ai.usage.output_tokens": 12}
+    assert usages == [expected_usage, {}, expected_usage, expected_usage]
+    record_usage.assert_called_once()
+    assert record_usage.call_args.args[0] == expected_usage
+    # One create and two polls. The later read belongs only to its own fetch.
+    duration_metric.record.assert_called_once_with(1.5, record_usage.call_args.args[1])
+    assert "error.type" not in record_usage.call_args.args[1]
+    print("    -> background inference checks passed")
 
 
 def main(*, caller_close=False):
@@ -2177,6 +2440,7 @@ def main(*, caller_close=False):
     # Keep controlled-clock checks separate from the OTLP-exported reference run.
     run_chat_streaming_timing_checks()
     run_fetch_response_checks()
+    run_background_inference_checks()
 
     tp, lp, mp = setup_otel()
 
@@ -2202,6 +2466,7 @@ def main(*, caller_close=False):
     run_chat_audio_reference(client)
     run_responses_with_prompt_template_reference(client)
     run_fetch_response_reference(client)
+    run_background_inference_reference(client)
     run_fetch_response_with_tools_reference()
     run_fetch_response_error_reference()
     run_embeddings_reference(client)

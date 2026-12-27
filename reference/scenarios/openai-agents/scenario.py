@@ -12,7 +12,7 @@ import os
 import posixpath
 from contextlib import contextmanager
 from contextvars import ContextVar
-from time import perf_counter
+from time import perf_counter, perf_counter_ns, time_ns
 from unittest.mock import patch
 
 import openai
@@ -25,6 +25,8 @@ from agents.tool import FunctionTool, ToolContext
 from opentelemetry import context as otel_context
 from opentelemetry import trace
 from opentelemetry._logs import SeverityNumber
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import StatusCode
 from reference_shared import (
     deserialize_tool_result,
@@ -46,7 +48,7 @@ _reference_tracer = reference_tracer()
 _reference_meter = reference_meter()
 
 _AGENT_NAME_KEY = otel_context.create_key("gen_ai.agent.name")
-_CLIENT_DURATION_BUCKETS = [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]
+_DURATION_BUCKETS = [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]
 _TOKEN_USAGE_BUCKETS = [
     1,
     4,
@@ -64,23 +66,29 @@ _TOKEN_USAGE_BUCKETS = [
     67108864,
 ]
 
+_tool_execution_duration = _reference_meter.create_histogram(
+    "gen_ai.execute_tool.duration",
+    unit="s",
+    description="The duration of a single tool execution.",
+    explicit_bucket_boundaries_advisory=_DURATION_BUCKETS,
+)
 _inference_duration = _reference_meter.create_histogram(
     "gen_ai.client.inference.duration",
     unit="s",
     description="GenAI client inference operation duration.",
-    explicit_bucket_boundaries_advisory=_CLIENT_DURATION_BUCKETS,
+    explicit_bucket_boundaries_advisory=_DURATION_BUCKETS,
 )
 _time_to_first_chunk = _reference_meter.create_histogram(
     "gen_ai.client.inference.time_to_first_chunk",
     unit="s",
     description="Time to receive the first output chunk of a streaming inference operation.",
-    explicit_bucket_boundaries_advisory=_CLIENT_DURATION_BUCKETS,
+    explicit_bucket_boundaries_advisory=_DURATION_BUCKETS,
 )
 _time_per_output_chunk = _reference_meter.create_histogram(
     "gen_ai.client.inference.time_per_output_chunk",
     unit="s",
     description="Time between successive output chunks of a streaming inference operation.",
-    explicit_bucket_boundaries_advisory=_CLIENT_DURATION_BUCKETS,
+    explicit_bucket_boundaries_advisory=_DURATION_BUCKETS,
 )
 _operation_input_tokens = _reference_meter.create_histogram(
     "gen_ai.client.inference.operation.input_tokens",
@@ -367,6 +375,36 @@ def _instrument_openai_client(client: openai.AsyncOpenAI) -> list[str | None]:
     return recorded_agents
 
 
+_TOOL_METRIC_KEYS = ("gen_ai.tool.name", "gen_ai.tool.type", "gen_ai.agent.name")
+
+
+@contextmanager
+def _tool_span(name: str, attributes: dict):
+    metric_attributes = {key: attributes[key] for key in _TOOL_METRIC_KEYS if key in attributes}
+    start_time = time_ns()
+    start = perf_counter_ns()
+    with _reference_tracer.start_as_current_span(
+        name, attributes=attributes, start_time=start_time, record_exception=False, end_on_exit=False
+    ) as span:
+        try:
+            yield span
+        except Exception as exc:
+            error_type = f"{type(exc).__module__}.{type(exc).__qualname__}"
+            metric_attributes["error.type"] = error_type
+            span.set_attribute("error.type", error_type)
+            span.set_status(StatusCode.ERROR, str(exc))
+            reference_event_logger().emit(
+                event_name="gen_ai.execute_tool.exception",
+                severity_number=SeverityNumber.WARN,
+                exception=exc,
+            )
+            raise
+        finally:
+            elapsed = perf_counter_ns() - start
+            span.end(end_time=start_time + elapsed)
+            _tool_execution_duration.record(elapsed / 1_000_000_000, metric_attributes)
+
+
 def instrument_function_tool(tool: FunctionTool) -> FunctionTool:
     original_on_invoke_tool = tool.on_invoke_tool
 
@@ -378,26 +416,14 @@ def instrument_function_tool(tool: FunctionTool) -> FunctionTool:
         }
         if ctx.agent is not None and ctx.agent.name:
             tool_span_attributes["gen_ai.agent.name"] = ctx.agent.name
-        with _reference_tracer.start_as_current_span(
-            f"execute_tool {tool.name}", attributes=tool_span_attributes, record_exception=False
-        ) as tool_span:
-            try:
-                tool_span.set_attribute("gen_ai.tool.description", tool.description)
-                if ctx.tool_call_id:
-                    tool_span.set_attribute("gen_ai.tool.call.id", ctx.tool_call_id)
-                tool_span.set_attribute("gen_ai.tool.call.arguments", json.loads(input_json or "{}"))
-                result = await original_on_invoke_tool(ctx, input_json)
-                tool_span.set_attribute("gen_ai.tool.call.result", {"value": result})
-                return result
-            except Exception as e:
-                tool_span.set_status(StatusCode.ERROR, str(e))
-                tool_span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
-                reference_event_logger().emit(
-                    event_name="gen_ai.execute_tool.exception",
-                    severity_number=SeverityNumber.WARN,
-                    exception=e,
-                )
-                raise
+        with _tool_span(f"execute_tool {tool.name}", tool_span_attributes) as tool_span:
+            tool_span.set_attribute("gen_ai.tool.description", tool.description)
+            if ctx.tool_call_id:
+                tool_span.set_attribute("gen_ai.tool.call.id", ctx.tool_call_id)
+            tool_span.set_attribute("gen_ai.tool.call.arguments", json.loads(input_json or "{}"))
+            result = await original_on_invoke_tool(ctx, input_json)
+            tool_span.set_attribute("gen_ai.tool.call.result", {"value": result})
+            return result
 
     tool.on_invoke_tool = traced_on_invoke_tool
     return tool
@@ -661,23 +687,11 @@ async def run_agent_as_tool_delegation():
             "gen_ai.tool.type": "function",
             **transfer_attributes,
         }
-        with _reference_tracer.start_as_current_span(
-            f"execute_tool {weather_tool.name}", attributes=tool_span_attributes, record_exception=False
-        ) as tool_span:
-            try:
-                tool_span.set_attribute("gen_ai.tool.call.id", tool_context.tool_call_id)
-                tool_span.set_attribute("gen_ai.tool.call.arguments", json.loads(input_json or "{}"))
-                result = await original_on_invoke_tool(tool_context, input_json)
-                tool_span.set_attribute("gen_ai.tool.call.result", {"value": result})
-            except Exception as e:
-                tool_span.set_status(StatusCode.ERROR, str(e))
-                tool_span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
-                reference_event_logger().emit(
-                    event_name="gen_ai.execute_tool.exception",
-                    severity_number=SeverityNumber.WARN,
-                    exception=e,
-                )
-                raise
+        with _tool_span(f"execute_tool {weather_tool.name}", tool_span_attributes) as tool_span:
+            tool_span.set_attribute("gen_ai.tool.call.id", tool_context.tool_call_id)
+            tool_span.set_attribute("gen_ai.tool.call.arguments", json.loads(input_json or "{}"))
+            result = await original_on_invoke_tool(tool_context, input_json)
+            tool_span.set_attribute("gen_ai.tool.call.result", {"value": result})
         return result
 
     model_responses = ContextVar("delegation_model_responses", default=None)
@@ -809,27 +823,15 @@ async def run_command_execution():
             if executable_name:
                 attributes["process.executable.name"] = executable_name
                 span_name = f"{span_name} {executable_name}"
-            with _reference_tracer.start_as_current_span(
-                span_name, attributes=attributes, record_exception=False
-            ) as span:
-                try:
-                    span.set_attribute("gen_ai.tool.description", self.description)
-                    span.set_attribute("gen_ai.tool.call.id", ctx.tool_call_id)
-                    span.set_attribute("gen_ai.tool.call.arguments", json.loads(raw_input))
-                    if executable_name and posixpath.isabs(executable):
-                        span.set_attribute("process.executable.path", executable)
-                    result = await self.run(args)
-                    span.set_attribute("gen_ai.tool.call.result", {"value": result})
-                    return result
-                except Exception as exc:
-                    span.set_attribute("error.type", f"{type(exc).__module__}.{type(exc).__qualname__}")
-                    span.set_status(StatusCode.ERROR, str(exc))
-                    reference_event_logger().emit(
-                        event_name="gen_ai.execute_tool.exception",
-                        severity_number=SeverityNumber.WARN,
-                        exception=exc,
-                    )
-                    raise
+            with _tool_span(span_name, attributes) as span:
+                span.set_attribute("gen_ai.tool.description", self.description)
+                span.set_attribute("gen_ai.tool.call.id", ctx.tool_call_id)
+                span.set_attribute("gen_ai.tool.call.arguments", json.loads(raw_input))
+                if executable_name and posixpath.isabs(executable):
+                    span.set_attribute("process.executable.path", executable)
+                result = await self.run(args)
+                span.set_attribute("gen_ai.tool.call.result", {"value": result})
+                return result
 
     sandbox_client = UnixLocalSandboxClient()
     session = await sandbox_client.create()
@@ -924,29 +926,17 @@ async def run_runner():
                 "gen_ai.tool.type": "function",
                 "gen_ai.agent.name": public_agent.name,
             }
-            with _reference_tracer.start_as_current_span(
-                f"execute_tool {selected.tool_call.name}", attributes=attributes, record_exception=False
-            ) as span:
-                try:
-                    span.set_attribute("gen_ai.tool.call.id", selected.tool_call.call_id)
-                    span.set_attribute("gen_ai.tool.call.arguments", json.loads(arguments or "{}"))
-                    target = await original_invoke(context, arguments)
-                    span.set_attribute("gen_ai.transfer.mode", "pass_control")
-                    span.set_attribute("gen_ai.transfer.target.name", target.name)
-                    span.set_attribute(
-                        "gen_ai.tool.call.result",
-                        {"value": deserialize_tool_result(selected.handoff.get_transfer_message(target))},
-                    )
-                    return target
-                except Exception as e:
-                    span.set_status(StatusCode.ERROR, str(e))
-                    span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
-                    reference_event_logger().emit(
-                        event_name="gen_ai.execute_tool.exception",
-                        severity_number=SeverityNumber.WARN,
-                        exception=e,
-                    )
-                    raise
+            with _tool_span(f"execute_tool {selected.tool_call.name}", attributes) as span:
+                span.set_attribute("gen_ai.tool.call.id", selected.tool_call.call_id)
+                span.set_attribute("gen_ai.tool.call.arguments", json.loads(arguments or "{}"))
+                target = await original_invoke(context, arguments)
+                span.set_attribute("gen_ai.transfer.mode", "pass_control")
+                span.set_attribute("gen_ai.transfer.target.name", target.name)
+                span.set_attribute(
+                    "gen_ai.tool.call.result",
+                    {"value": deserialize_tool_result(selected.handoff.get_transfer_message(target))},
+                )
+                return target
 
         with patch.object(selected.handoff, "on_invoke_handoff", traced_invoke):
             return await original_execute_handoffs(public_agent=public_agent, run_handoffs=run_handoffs, **kwargs)
@@ -1071,13 +1061,32 @@ def main():
 
     tp, lp, mp = setup_otel()
 
-    asyncio.run(run_agent())
-    asyncio.run(run_tool_error_reference())
-    asyncio.run(run_agent_error_reference())
-    asyncio.run(run_agent_as_tool_delegation())
-    asyncio.run(run_command_execution())
-    asyncio.run(run_runner())
-    asyncio.run(run_agent_responses_and_streaming())
+    span_exporter = InMemorySpanExporter()
+    tp.add_span_processor(SimpleSpanProcessor(span_exporter))
+
+    with patch.object(_tool_execution_duration, "record", wraps=_tool_execution_duration.record) as durations:
+        asyncio.run(run_agent())
+        asyncio.run(run_tool_error_reference())
+        asyncio.run(run_agent_error_reference())
+        asyncio.run(run_agent_as_tool_delegation())
+        asyncio.run(run_command_execution())
+        asyncio.run(run_runner())
+        asyncio.run(run_agent_responses_and_streaming())
+
+    tool_spans = [
+        span
+        for span in span_exporter.get_finished_spans()
+        if span.attributes.get("gen_ai.operation.name") == "execute_tool"
+    ]
+    metric_keys = (*_TOOL_METRIC_KEYS, "error.type")
+    for span, measurement in zip(tool_spans, durations.call_args_list, strict=True):
+        duration, attributes = measurement.args
+        assert duration == (span.end_time - span.start_time) / 1_000_000_000
+        assert attributes == {key: span.attributes[key] for key in metric_keys if key in span.attributes}
+    assert any(
+        span.attributes.get("error.type") == f"{ModelBehaviorError.__module__}.{ModelBehaviorError.__qualname__}"
+        for span in tool_spans
+    )
 
     flush_and_shutdown(tp, lp, mp)
 

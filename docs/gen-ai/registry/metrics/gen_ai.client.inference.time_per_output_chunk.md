@@ -17,6 +17,8 @@ The chunk definition is the same as for [`gen_ai.response.time_to_first_chunk`](
 
 Chunk timestamps SHOULD be taken when each chunk is fully received by the client, before application processing.
 
+Instrumentations SHOULD NOT record this metric when the entire response is served from a response cache (`gen_ai.response.cached` is `true`).
+
 This metric SHOULD be specified with [ExplicitBucketBoundaries](https://github.com/open-telemetry/opentelemetry-specification/blob/v1.55.0/specification/metrics/api.md#instrument-advisory-parameters) of `[0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]`.
 
 **Requirement level:** [Recommended](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/general/signal-requirement-level.md).
@@ -130,6 +132,7 @@ reported following their own conventions.
 | `moonshot_ai` | [Moonshot AI](https://www.moonshot.ai/) | ![Development](https://img.shields.io/badge/-development-blue) |
 | `ollama` | [Ollama](https://ollama.com/) | ![Development](https://img.shields.io/badge/-development-blue) |
 | `openai` | [OpenAI](https://openai.com/) | ![Development](https://img.shields.io/badge/-development-blue) |
+| `oracle_cloud.generative_ai` | [OCI Generative AI](https://docs.oracle.com/en-us/iaas/Content/generative-ai/home.htm) | ![Development](https://img.shields.io/badge/-development-blue) |
 | `perplexity` | [Perplexity](https://www.perplexity.ai/) | ![Development](https://img.shields.io/badge/-development-blue) |
 | `x_ai` | [xAI](https://x.ai/) | ![Development](https://img.shields.io/badge/-development-blue) |
 

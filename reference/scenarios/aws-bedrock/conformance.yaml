@@ -31,7 +31,10 @@ scenarios:
       - match:
           attributes:
             gen_ai.operation.name: chat
+          kind: client
           type: gen_ai.client.inference
+        expect:
+          count: 4
       - match:
           attributes:
             gen_ai.operation.name: generate_content
@@ -47,3 +50,29 @@ scenarios:
     metrics:
       - gen_ai.client.embeddings.duration
       - gen_ai.client.embeddings.operation.input_tokens
+
+  guardrail:
+    run: uv run --frozen --python 3.12 --project . python -c 'import scenario; scenario.main(guardrail=True)'
+    expected_violations:
+      - id: genai_expected_attribute_missing
+        context:
+          missing_attribute: gen_ai.response.id
+          operation: chat
+        reason: The Bedrock Converse response does not include a response id.
+      - id: genai_expected_attribute_missing
+        context:
+          missing_attribute: gen_ai.response.model
+          operation: chat
+        reason: The Bedrock Converse response does not include a model.
+    spans:
+      - match:
+          attributes:
+            gen_ai.operation.name: chat
+            gen_ai.provider.name: aws.bedrock
+          kind: client
+          type: gen_ai.client.inference
+        expect:
+          count: 1
+          attributes:
+            aws.bedrock.guardrail.id:
+              present: true

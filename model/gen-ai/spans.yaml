@@ -188,6 +188,9 @@ attribute_groups:
       - ref: gen_ai.response.time_to_first_chunk
         requirement_level:
           recommended: If the request was a streaming request.
+      - ref: gen_ai.response.cached
+        requirement_level:
+          recommended: When the response was served from a response cache.
       - ref: gen_ai.usage.reasoning.output_tokens
         brief: >
           The number of output tokens used for reasoning (e.g. chain-of-thought, extended thinking),
@@ -236,9 +239,20 @@ spans:
       after the last output chunk. If the stream ends early, these counts can be lower
       than the tokens actually used.
 
+      For background generations, instrumentations SHOULD NOT record this span for the call
+      that only starts the generation, and SHOULD, when possible, record it for the full
+      start-and-poll loop. See [Background inference](/docs/gen-ai/client-inference.md#background-inference) for details.
+
       One client call may involve multiple inference operations. The model provider,
       when instrumented, may record them as nested client inference spans or other
       spans describing its internal processing.
+
+      When a client-side, framework, or remote gateway cache serves the entire
+      response without invoking the model, instrumentations that emit this span
+      SHOULD set `gen_ai.response.cached` to `true` and omit `gen_ai.usage.*` token
+      attributes. For client-side or framework caches, instrumentations MAY skip
+      emitting the span instead when they can reliably avoid starting it on cache
+      hits.
 
       Telemetry consumers should group inference spans by [`service.name`](https://opentelemetry.io/docs/specs/semconv/registry/entities/service/)
       when counting operations or tokens.
@@ -445,6 +459,13 @@ spans:
       The span SHOULD cover the logical operation as observed by the caller, including
       automatic retries, until the response is fully received or the operation fails
       or is cancelled.
+
+      When a client-side, framework, or remote gateway cache serves the entire
+      response without invoking the model, instrumentations that emit this span
+      SHOULD set `gen_ai.response.cached` to `true` and omit `gen_ai.usage.*` token
+      attributes. For client-side or framework caches, instrumentations MAY skip
+      emitting the span instead when they can reliably avoid starting it on cache
+      hits.
     stability: development
     annotations:
       markdown:
@@ -465,6 +486,9 @@ spans:
         sampling_relevant: true
       - ref: gen_ai.request.encoding_formats
         requirement_level: recommended
+      - ref: gen_ai.response.cached
+        requirement_level:
+          recommended: When the response was served from a response cache.
       - ref: gen_ai.usage.input_tokens
         requirement_level: recommended
         note: |
@@ -911,7 +935,6 @@ spans:
     attributes:
       - ref_group: attributes.gen_ai.invoke_agent.common
       - ref_group: attributes.gen_ai.invoked_agent
-      - ref_group: attributes.gen_ai.request.params
       - ref_group: attributes.gen_ai.usage
       - ref_group: attributes.gen_ai.content
       - ref_group: attributes.gen_ai.error
@@ -945,40 +968,19 @@ spans:
         requirement_level:
           conditionally_required: If and only if the invocation is not nested.
         sampling_relevant: true
-      - ref: gen_ai.request.max_tokens
-        requirement_level:
-          recommended: When `gen_ai.operation.name` is `invoke_agent`.
-      - ref: gen_ai.request.choice.count
-        requirement_level:
-          conditionally_required: When `gen_ai.operation.name` is `invoke_agent`, if available, in the request, and !=1.
-      - ref: gen_ai.request.temperature
-        requirement_level:
-          recommended: When `gen_ai.operation.name` is `invoke_agent`.
-      - ref: gen_ai.request.top_p
-        requirement_level:
-          recommended: When `gen_ai.operation.name` is `invoke_agent`.
-      - ref: gen_ai.request.stop_sequences
-        requirement_level:
-          recommended: When `gen_ai.operation.name` is `invoke_agent`.
-      - ref: gen_ai.request.frequency_penalty
-        requirement_level:
-          recommended: When `gen_ai.operation.name` is `invoke_agent`.
-      - ref: gen_ai.request.presence_penalty
-        requirement_level:
-          recommended: When `gen_ai.operation.name` is `invoke_agent`.
-      - ref: gen_ai.request.seed
-        requirement_level:
-          conditionally_required: When `gen_ai.operation.name` is `invoke_agent`, if applicable and if the request includes a seed.
-      - ref: gen_ai.output.type
-        requirement_level:
-          conditionally_required: When `gen_ai.operation.name` is `invoke_agent`, when applicable and if the request includes an output format.
       - ref: gen_ai.response.finish_reasons
         requirement_level:
           recommended: When `gen_ai.operation.name` is `invoke_agent`.
       - ref: gen_ai.usage.input_tokens
+        brief: >
+          The sum of `gen_ai.usage.input_tokens` across the inference calls the
+          invocation itself issued, excluding sub-agents.
         requirement_level:
           recommended: When `gen_ai.operation.name` is `invoke_agent`.
       - ref: gen_ai.usage.output_tokens
+        brief: >
+          The sum of `gen_ai.usage.output_tokens` across the inference calls the
+          invocation itself issued, excluding sub-agents.
         requirement_level:
           recommended: When `gen_ai.operation.name` is `invoke_agent`.
 
@@ -1009,11 +1011,11 @@ spans:
 
       When the library API or state identifies a specialized tool call,
       instrumentation SHOULD apply the corresponding
-      [refinement](/docs/gen-ai/execute-tool.md#specialized-tool-call-spans) to the execute-tool
+      [refinement](/docs/gen-ai/execute-tool.md#spans) to the execute-tool
       span. Available refinements include
-      [agents exposed as tools](/docs/gen-ai/execute-tool.md#agent-as-a-tool),
-      [Agent Skills](/docs/gen-ai/execute-tool.md#agent-skills), and
-      [command execution](/docs/gen-ai/execute-tool.md#command-execution-span).
+      [agents exposed as tools](/docs/gen-ai/registry/spans/refinement.gen_ai.execute_tool.transfer.md),
+      Agent Skills ([load](/docs/gen-ai/registry/spans/refinement.gen_ai.execute_tool.load_skill.md), [read resource](/docs/gen-ai/registry/spans/refinement.gen_ai.execute_tool.read_skill_resource.md)), and
+      [command execution](/docs/gen-ai/registry/spans/refinement.gen_ai.execute_tool.command.md).
     stability: development
     annotations:
       markdown:
@@ -1103,14 +1105,12 @@ spans:
 span_refinements:
   - id: openai.gen_ai.client.inference
     ref: gen_ai.client.inference
-    brief: >
-      Semantic Conventions for [OpenAI](https://openai.com/) client spans extend
-      and override the semantic conventions for [Client Inference](/docs/gen-ai/client-inference.md).
-    note: |
-      `gen_ai.provider.name` MUST be set to `"openai"` and SHOULD be provided **at span creation time**.
+    brief: Describes an inference call to [OpenAI](https://openai.com/).
     stability: development
     attributes:
       - ref: gen_ai.provider.name
+        note: MUST be set to `openai`.
+        examples: ["openai"]
         annotations:
           markdown:
             omit_enum_table: true
@@ -1140,17 +1140,13 @@ span_refinements:
   - id: openai.fetch_response.client
     ref: gen_ai.fetch_response.client
     brief: >
-      Semantic Conventions for the [OpenAI](https://openai.com/) [Get a model response](https://platform.openai.com/docs/api-reference/responses/get)
-      operation extend and override the semantic conventions for [Client Fetch Response](/docs/gen-ai/client-fetch-response.md).
-    note: |
-      Describes the [OpenAI Get a model response](https://platform.openai.com/docs/api-reference/responses/get)
-      operation, which fetches a stored response from the Responses API by its identifier. No
-      inference is performed and no tokens are consumed by this operation.
-
-      `gen_ai.provider.name` MUST be set to `"openai"` and SHOULD be provided **at span creation time**.
+      Describes an [OpenAI Get a model response](https://platform.openai.com/docs/api-reference/responses/get)
+      call, which fetches a stored response from the Responses API by its identifier.
     stability: development
     attributes:
       - ref: gen_ai.provider.name
+        note: MUST be set to `openai`.
+        examples: ["openai"]
         annotations:
           markdown:
             omit_enum_table: true
@@ -1194,13 +1190,13 @@ span_refinements:
   - id: azure.ai.gen_ai.client.inference
     ref: gen_ai.client.inference
     brief: >
-      Semantic Conventions for [Azure AI Inference](https://learn.microsoft.com/rest/api/microsoft-foundry/modelinference/)
-      client spans extend and override the semantic conventions for [Client Inference](/docs/gen-ai/client-inference.md).
-    note: |
-      `gen_ai.provider.name` MUST be set to `"azure.ai.inference"` and SHOULD be provided **at span creation time**.
+      Describes an inference call to
+      [Azure AI Inference](https://learn.microsoft.com/rest/api/microsoft-foundry/modelinference/).
     stability: development
     attributes:
       - ref: gen_ai.provider.name
+        note: MUST be set to `azure.ai.inference`.
+        examples: ["azure.ai.inference"]
         annotations:
           markdown:
             omit_enum_table: true
@@ -1222,14 +1218,12 @@ span_refinements:
 
   - id: anthropic.gen_ai.client.inference
     ref: gen_ai.client.inference
-    brief: >
-      Semantic Conventions for [Anthropic](https://www.anthropic.com/) client spans extend
-      and override the semantic conventions for [Client Inference](/docs/gen-ai/client-inference.md).
-    note: |
-      `gen_ai.provider.name` MUST be set to `"anthropic"` and SHOULD be provided **at span creation time**.
+    brief: Describes an inference call to [Anthropic](https://www.anthropic.com/).
     stability: development
     attributes:
       - ref: gen_ai.provider.name
+        note: MUST be set to `anthropic`.
+        examples: ["anthropic"]
         annotations:
           markdown:
             omit_enum_table: true
@@ -1261,21 +1255,20 @@ span_refinements:
 
   - id: aws.bedrock.gen_ai.client.inference
     ref: gen_ai.client.inference
-    brief: >
-      Semantic Conventions for [AWS Bedrock](https://aws.amazon.com/bedrock/) client spans extend
-      and override the semantic conventions for [Client Inference](/docs/gen-ai/client-inference.md).
-    note: |
-      `gen_ai.provider.name` MUST be set to `"aws.bedrock"` and SHOULD be provided **at span creation time**.
+    brief: Describes an inference call to [AWS Bedrock](https://aws.amazon.com/bedrock/).
     stability: development
     attributes:
       - ref: gen_ai.provider.name
+        note: MUST be set to `aws.bedrock`.
+        examples: ["aws.bedrock"]
         annotations:
           markdown:
             omit_enum_table: true
       - ref: gen_ai.request.top_k
         requirement_level: recommended
       - ref: aws.bedrock.guardrail.id
-        requirement_level: required
+        requirement_level:
+          conditionally_required: If and only if provided in the request.
       - ref: aws.bedrock.knowledge_base.id
         requirement_level: recommended
 
