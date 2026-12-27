@@ -1022,6 +1022,11 @@ spans:
         operation: gen_ai.execute_tool
     entity_associations:
       - "gen_ai.main_agent"
+    links:
+      - ref: gen_ai.client.inference
+        brief: The generation whose response contained the tool call that initiated this execution.
+        attributes:
+          - ref: gen_ai.attribution.link_type
     attributes:
       - ref_group: attributes.gen_ai.execute_tool.error
       - ref_group: attributes.gen_ai.execute_tool.common
