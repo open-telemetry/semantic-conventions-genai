@@ -104,7 +104,9 @@ _reasoning_output_tokens = _reference_meter.create_counter(
 
 
 @contextmanager
-def _capture_generation_and_tool_spans(observed_tool_calls=None, observed_generations=None, tool_definitions=None):
+def _capture_generation_and_tool_spans(
+    observed_tool_calls=None, observed_generations=None, observed_generation_inputs=None, tool_definitions=None
+):
     """Capture each SDK generation and link its dispatched tools to that exact response."""
     from google.genai import _extra_utils, models
 
@@ -119,6 +121,8 @@ def _capture_generation_and_tool_spans(observed_tool_calls=None, observed_genera
             "gen_ai.request.model": model,
             "server.address": _SERVER_ADDRESS,
         }
+        if observed_generation_inputs is not None:
+            observed_generation_inputs.append(contents)
         with _reference_tracer.start_as_current_span(
             f"generate_content {model}", kind=SpanKind.CLIENT, attributes=attributes
         ) as generation_span:
@@ -700,6 +704,42 @@ def run_agent_interaction(stream=False):
             _invoke_agent_duration.record(time.perf_counter() - start_time, metric_attributes)
 
 
+def _google_contents_to_input_messages(contents):
+    """Convert the SDK request history into GenAI input-message event attributes."""
+    if isinstance(contents, str):
+        contents = [contents]
+    elif not isinstance(contents, (list, tuple)):
+        contents = [contents]
+
+    messages = []
+    for content in contents:
+        if isinstance(content, str):
+            messages.append({"role": "user", "parts": [{"type": "text", "content": content}]})
+            continue
+        role = getattr(content, "role", None) or "user"
+        message_parts = []
+        for part in getattr(content, "parts", None) or []:
+            text = getattr(part, "text", None)
+            function_call = getattr(part, "function_call", None)
+            function_response = getattr(part, "function_response", None)
+            if text is not None:
+                message_parts.append({"type": "text", "content": text})
+            elif function_call is not None:
+                message_parts.append({
+                    "type": "tool_call",
+                    "name": function_call.name,
+                    "arguments": dict(function_call.args or {}),
+                })
+            elif function_response is not None:
+                message_parts.append({
+                    "type": "tool_result",
+                    "name": function_response.name,
+                    "result": function_response.response,
+                })
+        messages.append({"role": role, "parts": message_parts})
+    return messages
+
+
 def run_chat_tool_call(span_exporter, fail=False):
     """Exercise automatic tool dispatch and assert exact generation attribution."""
     from google import genai
@@ -713,11 +753,11 @@ def run_chat_tool_call(span_exporter, fail=False):
     request_model = "gemini-2.0-flash"
 
     def get_weather(location: str) -> str:
-        """Get the current weather."""
+        """Get the current weather.\n\n        Args:\n            location: City name.\n        """
         return f"Sunny in {location}"
 
     def get_forecast(location: str) -> str:
-        """Get the weather forecast."""
+        """Get the weather forecast.\n\n        Args:\n            location: City name.\n        """
         raise ValueError(f"Forecast is not available for {location}")
 
     tool = get_forecast if fail else get_weather
@@ -735,12 +775,14 @@ def run_chat_tool_call(span_exporter, fail=False):
     ]
     observed_tool_calls = []
     observed_generations = []
+    observed_generation_inputs = []
     first_span = len(span_exporter.get_finished_spans())
     with (
         _reference_tracer.start_as_current_span("google_genai generate_content"),
         _capture_generation_and_tool_spans(
             observed_tool_calls=observed_tool_calls,
             observed_generations=observed_generations,
+            observed_generation_inputs=observed_generation_inputs,
             tool_definitions=tool_definitions,
         ),
     ):
@@ -760,7 +802,9 @@ def run_chat_tool_call(span_exporter, fail=False):
         span_exporter, first_span, observed_tool_calls, expected_call_generation_indices, observed_generations
     )
     usage = _usage_attributes(response.usage_metadata) if response.usage_metadata else {}
-    input_messages = [{"role": "user", "parts": [{"type": "text", "content": "What's the weather in Seattle?"}]}]
+    # The event describes the final generation, so its input must include the
+    # complete request history (including prior function calls and results).
+    input_messages = _google_contents_to_input_messages(observed_generation_inputs[-1])
     tool_call = None
     if response.candidates and response.candidates[0].content.parts:
         part = response.candidates[0].content.parts[0]
