@@ -187,6 +187,24 @@
       }
     },
     {
+      "id": "missing_attribute",
+      "message": "Attribute 'gen_ai.attribution.link_type' does not exist in the registry.",
+      "signal_type": "span",
+      "signal_name": "execute_tool get_forecast",
+      "context": {
+        "attribute_key": "gen_ai.attribution.link_type"
+      }
+    },
+    {
+      "id": "missing_attribute",
+      "message": "Attribute 'gen_ai.attribution.link_type' does not exist in the registry.",
+      "signal_type": "span",
+      "signal_name": "execute_tool get_weather",
+      "context": {
+        "attribute_key": "gen_ai.attribution.link_type"
+      }
+    },
+    {
       "id": "genai_expected_attribute_missing",
       "message": "Span 'invoke_agent deep-research-pro-preview-12-2025' (operation 'invoke_agent') is missing expected attribute 'gen_ai.response.finish_reasons'",
       "signal_type": "span",
