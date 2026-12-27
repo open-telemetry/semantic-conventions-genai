@@ -706,9 +706,7 @@ def run_agent_interaction(stream=False):
 
 def _google_contents_to_input_messages(contents):
     """Convert the SDK request history into GenAI input-message event attributes."""
-    if isinstance(contents, str):
-        contents = [contents]
-    elif not isinstance(contents, (list, tuple)):
+    if isinstance(contents, str) or not isinstance(contents, (list, tuple)):
         contents = [contents]
 
     messages = []
