@@ -12,16 +12,7 @@
 <!-- prettier-ignore-start -->
 
 {% if signal == "spans" -%}
-{{ sp.header(item, entity_registry_base_url) }}{% if signal == "spans" and item.links %}
-
-**Links:**
-{% for link in item.links %}
-- **{{ link.ref }}:** {{ link.brief | trim }}
-  {% if link.attributes %}
-  {{ at.generate(link.attributes, attribute_registry_base_url, upstream_docs_base, "Link attributes") | indent(2, true) }}
-  {% endif %}
-{% endfor %}
-{% endif %}{{ at.generate(item.attributes | default([]), attribute_registry_base_url, upstream_docs_base, "Attributes") }}
+{{ sp.header(item, entity_registry_base_url) }}{{ at.generate(item.attributes | default([]), attribute_registry_base_url, upstream_docs_base, "Attributes") }}
 {%- elif signal == "metrics" -%}
 {{ mt.generate(item) }}
 {{ at.generate(item.attributes | default([]), attribute_registry_base_url, upstream_docs_base, "Attributes") }}
