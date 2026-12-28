@@ -12,8 +12,8 @@ dependencies = []
 [project.optional-dependencies]
 dev = [
     "pytest",
-    "ruff==0.17.6",
-    "mypy==2.4.1",
+    "ruff==0.17.8",
+    "mypy==2.5.0",
 ]
 
 [project.scripts]
@@ -25,7 +25,6 @@ genai-run-scenario = "semconv_genai.run_scenario:main"
 line-length = 120
 target-version = "py312"
 extend-exclude = [
-    ".cache",
     ".ruff_cache",
     "scenarios/*/results",
 ]

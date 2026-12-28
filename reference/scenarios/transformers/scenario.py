@@ -18,16 +18,15 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from tokenizers import Tokenizer
 from tokenizers.models import WordLevel
 from tokenizers.pre_tokenizers import Whitespace
-from transformers import GPT2Config, GPT2LMHeadModel, PreTrainedModel, PreTrainedTokenizerFast, ProcessorMixin
-from transformers.cli.serving import server
-from transformers.cli.serving import utils as serving_utils
+from transformers import GPT2Config, GPT2LMHeadModel, PreTrainedTokenizerFast
+from transformers.cli.serving import model_manager, server
 from transformers.cli.serving.chat_completion import ChatCompletionHandler
 from transformers.cli.serving.completion import CompletionHandler
-from transformers.cli.serving.model_manager import ModelManager
+from transformers.cli.serving.model_manager import EngineClient, ModelLoader, ModelManager
 from transformers.cli.serving.response import ResponseHandler
 from transformers.cli.serving.systemone import SystemOneHandler
 from transformers.cli.serving.transcription import TranscriptionHandler
-from transformers.cli.serving.utils import DirectStreamer, GenerationState
+from transformers.cli.serving.utils import Detokenizer, EventStream, GenerationState
 
 _reference_meter = reference_meter()
 _request_duration = _reference_meter.create_histogram(
@@ -78,27 +77,26 @@ class CaptureServerEndpoint:
             _server_endpoint.reset(context)
 
 
-class ReferenceStreamer(DirectStreamer):
-    def __init__(self, tokenizer, loop, queue, response_parser=None):
-        super().__init__(tokenizer, loop, queue, response_parser=response_parser)
-        # The server creates the streamer on the request thread and calls put on the inference thread.
+class ReferenceDetokenizer(Detokenizer):
+    def __init__(self, tokenizer, queue, response_parser=None):
+        super().__init__(tokenizer, queue, response_parser=response_parser)
         self._timing = _token_timing.get()
 
-    def put(self, value: torch.Tensor) -> None:
-        generated_at = perf_counter()
-        super().put(value)
-        if self._timing is not None and self.total_tokens > 0:
+    def put_token(self, token_id: int) -> None:
+        received_at = perf_counter()
+        super().put_token(token_id)
+        if self._timing is not None:
             if self._timing.first_token_at is None:
-                self._timing.first_token_at = generated_at
+                self._timing.first_token_at = received_at
             self._timing.output_tokens = self.total_tokens
 
     def end(self) -> None:
+        super().end()
         if self._timing is not None:
             self._timing.completed = True
-        super().end()
 
 
-class ReferenceStreamingResponse(StreamingResponse):
+class ReferenceStreamingResponse(EventStream):
     def __init__(
         self, response: StreamingResponse, started_at: float, timing: TokenTiming, attributes: dict[str, str | int]
     ) -> None:
@@ -150,12 +148,19 @@ class ReferenceStreamingResponse(StreamingResponse):
 
 
 class ReferenceCompletionHandler(CompletionHandler):
-    def _resolve_model(self, body: dict) -> tuple[str, PreTrainedModel, ProcessorMixin | PreTrainedTokenizerFast]:
-        model_id, model, processor = super()._resolve_model(body)
+    def _streaming(
+        self,
+        request_id: str,
+        engine: EngineClient,
+        inputs: dict,
+        generation_kwargs: dict,
+        suffix: str | None = None,
+        stream_options: dict | None = None,
+    ) -> StreamingResponse:
         timing = _token_timing.get()
         if timing is not None:
-            timing.response_model = model_id
-        return model_id, model, processor
+            timing.response_model = engine.model_id
+        return super()._streaming(request_id, engine, inputs, generation_kwargs, suffix, stream_options)
 
     async def handle_request(self, body: dict, request_id: str) -> StreamingResponse | JSONResponse:
         started_at = perf_counter()
@@ -208,24 +213,23 @@ def save_tiny_model(path: Path) -> None:
 
 
 async def run_completion(model_path: Path) -> None:
-    model_manager = ModelManager(device="cpu")
     generation_state = GenerationState()
+    models = ModelManager(loader=ModelLoader(device="cpu"), generation_state=generation_state)
     fastapi_without_telemetry = partial(
         server.FastAPI,
         telemetry={"tracing": False, "metrics": False, "logs": False},
     )
     with patch.object(server, "FastAPI", fastapi_without_telemetry):
         app = server.build_server(
-            model_manager,
-            ChatCompletionHandler(model_manager, generation_state),
-            ReferenceCompletionHandler(model_manager, generation_state),
-            ResponseHandler(model_manager, generation_state),
-            TranscriptionHandler(model_manager, generation_state),
-            SystemOneHandler(model_manager, generation_state),
-            generation_state,
+            models,
+            ChatCompletionHandler(models, generation_state),
+            ReferenceCompletionHandler(models, generation_state),
+            ResponseHandler(models, generation_state),
+            TranscriptionHandler(models),
+            SystemOneHandler(models, generation_state),
         )
     app.add_middleware(CaptureServerEndpoint)
-    with patch.object(serving_utils, "DirectStreamer", ReferenceStreamer):
+    with patch.object(model_manager, "Detokenizer", ReferenceDetokenizer):
         async with (
             app.router.lifespan_context(app),
             httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost:8000") as client,
@@ -238,6 +242,7 @@ async def run_completion(model_path: Path) -> None:
                     "max_tokens": 4,
                     "temperature": 0,
                     "stream": True,
+                    "stream_options": {"include_usage": True},
                 },
             )
             invalid_response = await client.post(

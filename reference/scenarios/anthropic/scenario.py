@@ -10,6 +10,9 @@ from tempfile import mkdtemp
 from time import perf_counter
 
 import anthropic
+from anthropic.lib.tools import BetaToolRunner
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import SpanKind, StatusCode
 from opentelemetry.util.genai.completion_hook import load_completion_hook
 from opentelemetry.util.genai.handler import get_telemetry_handler
@@ -24,12 +27,14 @@ from opentelemetry.util.genai.types import (
 )
 from reference_shared import (
     ObservedStream,
+    deserialize_tool_result,
     flush_and_shutdown,
     inference_duration_view,
     mock_server_host_port,
     reference_meter,
     reference_tracer,
     setup_otel,
+    to_plain,
 )
 
 MOCK_BASE_URL = os.environ["MOCK_LLM_URL"]
@@ -72,6 +77,11 @@ _cache_write_input_tokens = _reference_meter.create_counter(
     unit="{token}",
     description="The number of input tokens written to a provider-managed cache.",
 )
+_reasoning_output_tokens = _reference_meter.create_counter(
+    "gen_ai.client.inference.usage.reasoning.output_tokens",
+    unit="{token}",
+    description="The number of output tokens used for reasoning.",
+)
 
 
 def usage_metric_attributes(inv, request_model, server_address, server_port):
@@ -101,9 +111,10 @@ def record_inference_usage(inv, request_model, server_address, server_port, *, e
     """Record the usage instruments from the same values the span carries.
 
     The Messages API reports no per-modality token breakdown - not even for the
-    document and image scenarios - so every counter point goes to the `unknown`
-    modality. Anthropic folds thinking tokens into `output_tokens` without a
-    separate count, so there is no reasoning counter to record.
+    document and image scenarios - so the modality counters record `unknown`.
+    The spec defines the reasoning counter without a modality attribute, so it
+    records none. Thinking tokens are part of `output_tokens`, and
+    `usage.output_tokens_details.thinking_tokens` breaks them out.
     """
     metric_attributes = usage_metric_attributes(inv, request_model, server_address, server_port)
     if error is not None:
@@ -122,9 +133,12 @@ def record_inference_usage(inv, request_model, server_address, server_port, *, e
     cache_write = inv.attributes.get("gen_ai.usage.cache_write.input_tokens")
     if cache_write is not None and cache_write > 0:
         _cache_write_input_tokens.add(cache_write, modality_attributes)
+    reasoning = inv.attributes.get("gen_ai.usage.reasoning.output_tokens")
+    if reasoning is not None and reasoning > 0:
+        _reasoning_output_tokens.add(reasoning, metric_attributes)
 
 
-def run_chat(handler):
+def run_chat(handler, client=None):
     """Scenario: basic chat completion with reasoning.level."""
     print("  [chat] basic chat completion (util-genai handler)")
     request_model = "claude-sonnet-4-20250514"
@@ -142,7 +156,7 @@ def run_chat(handler):
             "required": ["location"],
         },
     }
-    client = anthropic.Anthropic(base_url=MOCK_BASE_URL, api_key="mock-key")
+    client = client or anthropic.Anthropic(base_url=MOCK_BASE_URL, api_key="mock-key")
 
     host, port = mock_server_host_port(MOCK_BASE_URL)
     with handler.inference(
@@ -195,6 +209,11 @@ def run_chat(handler):
                 )
             if cache_read:
                 inv.cache_read_input_tokens = cache_read  # -> gen_ai.usage.cache_read.input_tokens
+            details = resp.usage.output_tokens_details
+            if details is not None and details.thinking_tokens:
+                inv.attributes["gen_ai.usage.reasoning.output_tokens"] = (
+                    details.thinking_tokens  # -> gen_ai.usage.reasoning.output_tokens
+                )
 
         output_parts = []
         for block in resp.content:
@@ -281,8 +300,16 @@ def run_chat_with_tool_result(handler):
         inv.finish_reasons = [resp.stop_reason]  # -> gen_ai.response.finish_reasons
 
         if resp.usage:
-            inv.input_tokens = resp.usage.input_tokens  # -> gen_ai.usage.input_tokens
+            cache_creation = getattr(resp.usage, "cache_creation_input_tokens", None) or 0
+            cache_read = getattr(resp.usage, "cache_read_input_tokens", None) or 0
+            inv.input_tokens = resp.usage.input_tokens + cache_creation + cache_read  # -> gen_ai.usage.input_tokens
             inv.output_tokens = resp.usage.output_tokens  # -> gen_ai.usage.output_tokens
+            if cache_creation:
+                inv.attributes["gen_ai.usage.cache_write.input_tokens"] = (
+                    cache_creation  # -> gen_ai.usage.cache_write.input_tokens
+                )
+            if cache_read:
+                inv.cache_read_input_tokens = cache_read  # -> gen_ai.usage.cache_read.input_tokens
 
         output_parts = [Text(content=block.text) for block in resp.content if hasattr(block, "text")]
         if output_parts:
@@ -292,6 +319,38 @@ def run_chat_with_tool_result(handler):
         record_inference_usage(inv, request_model, host, port)
 
     print(f"    -> {resp.content[0].type}")
+
+
+def run_chat_with_thinking_tokens(handler):
+    """Scenario: basic chat whose response reports thinking tokens.
+
+    The shared mock server returns no `output_tokens_details`, so a local
+    transport answers with a Messages response that carries it.
+    """
+    import httpx2
+
+    def respond(request):
+        assert request.url.path == "/v1/messages"
+        return httpx2.Response(
+            200,
+            json={
+                "id": "msg-thinking",
+                "type": "message",
+                "role": "assistant",
+                "model": "claude-sonnet-4-20250514",
+                "content": [{"type": "text", "text": "Hello!"}],
+                "stop_reason": "end_turn",
+                "usage": {"input_tokens": 10, "output_tokens": 12, "output_tokens_details": {"thinking_tokens": 7}},
+            },
+        )
+
+    with anthropic.Anthropic(
+        api_key="mock-key",
+        base_url=MOCK_BASE_URL,
+        max_retries=0,
+        http_client=httpx2.Client(transport=httpx2.MockTransport(respond)),
+    ) as client:
+        run_chat(handler, client)
 
 
 def run_chat_streaming_close(handler, client, *, close_early=True):
@@ -334,6 +393,9 @@ def run_chat_streaming_close(handler, client, *, close_early=True):
                         if event.delta.stop_reason:
                             inv.finish_reasons = [event.delta.stop_reason]
                         inv.output_tokens = event.usage.output_tokens
+                        details = event.usage.output_tokens_details
+                        if details is not None and details.thinking_tokens:
+                            inv.attributes["gen_ai.usage.reasoning.output_tokens"] = details.thinking_tokens
                     elif event.type == "content_block_delta" and event.delta.type == "text_delta" and event.delta.text:
                         if not text:
                             ttfc = received_at - started_at
@@ -400,7 +462,11 @@ def run_chat_streaming_checks():
             payloads.extend(
                 (
                     {"type": "content_block_stop", "index": 0},
-                    {"type": "message_delta", "delta": {"stop_reason": stop_reason}, "usage": {"output_tokens": 3}},
+                    {
+                        "type": "message_delta",
+                        "delta": {"stop_reason": stop_reason},
+                        "usage": {"output_tokens": 3, "output_tokens_details": {"thinking_tokens": 2}},
+                    },
                 )
             )
             if stream_error:
@@ -439,6 +505,7 @@ def run_chat_streaming_checks():
                 patch(f"{__name__}._operation_output_tokens") as output_histogram,
                 patch(f"{__name__}._input_tokens") as input_counter,
                 patch(f"{__name__}._output_tokens") as output_counter,
+                patch(f"{__name__}._reasoning_output_tokens") as reasoning_counter,
                 anthropic.Anthropic(
                     api_key="mock-key",
                     base_url=MOCK_BASE_URL,
@@ -500,6 +567,12 @@ def run_chat_streaming_checks():
             output_histogram.record.assert_called_once_with(1 if close_early else 3, attributes)
             input_counter.add.assert_called_once_with(12, counter_attributes)
             output_counter.add.assert_called_once_with(1 if close_early else 3, counter_attributes)
+            if close_early:
+                assert "gen_ai.usage.reasoning.output_tokens" not in span.attributes
+                reasoning_counter.add.assert_not_called()
+            else:
+                assert span.attributes["gen_ai.usage.reasoning.output_tokens"] == 2
+                reasoning_counter.add.assert_called_once_with(2, attributes)
         finally:
             tracer_provider.shutdown()
             meter_provider.shutdown()
@@ -611,8 +684,16 @@ def run_compaction(handler):
         inv.finish_reasons = [resp.stop_reason]  # -> gen_ai.response.finish_reasons
 
         if resp.usage:
-            inv.input_tokens = resp.usage.input_tokens  # -> gen_ai.usage.input_tokens
+            cache_creation = getattr(resp.usage, "cache_creation_input_tokens", None) or 0
+            cache_read = getattr(resp.usage, "cache_read_input_tokens", None) or 0
+            inv.input_tokens = resp.usage.input_tokens + cache_creation + cache_read  # -> gen_ai.usage.input_tokens
             inv.output_tokens = resp.usage.output_tokens  # -> gen_ai.usage.output_tokens
+            if cache_creation:
+                inv.attributes["gen_ai.usage.cache_write.input_tokens"] = (
+                    cache_creation  # -> gen_ai.usage.cache_write.input_tokens
+                )
+            if cache_read:
+                inv.cache_read_input_tokens = cache_read  # -> gen_ai.usage.cache_read.input_tokens
 
         output_parts = []
         for block in getattr(resp, "content", []) or []:
@@ -854,8 +935,16 @@ def run_chat_with_search_result_input(handler):
         inv.finish_reasons = [resp.stop_reason]  # -> gen_ai.response.finish_reasons
 
         if resp.usage:
-            inv.input_tokens = resp.usage.input_tokens  # -> gen_ai.usage.input_tokens
+            cache_creation = getattr(resp.usage, "cache_creation_input_tokens", None) or 0
+            cache_read = getattr(resp.usage, "cache_read_input_tokens", None) or 0
+            inv.input_tokens = resp.usage.input_tokens + cache_creation + cache_read  # -> gen_ai.usage.input_tokens
             inv.output_tokens = resp.usage.output_tokens  # -> gen_ai.usage.output_tokens
+            if cache_creation:
+                inv.attributes["gen_ai.usage.cache_write.input_tokens"] = (
+                    cache_creation  # -> gen_ai.usage.cache_write.input_tokens
+                )
+            if cache_read:
+                inv.cache_read_input_tokens = cache_read  # -> gen_ai.usage.cache_read.input_tokens
 
         output_parts = []
         for block in resp.content:
@@ -887,7 +976,7 @@ def run_chat_with_search_result_input(handler):
     print(f"    -> {resp.content[0].type}")
 
 
-def run_create_agent():
+def run_create_agent(completion_hook):
     """Scenario: create a remote agent via the Managed Agents API (`beta.agents.create`).
 
     The agent runs server-side, so only the client operation is instrumentable here.
@@ -924,10 +1013,133 @@ def run_create_agent():
             )
             span.set_attribute("gen_ai.agent.id", agent.id)
             span.set_attribute("gen_ai.agent.version", str(agent.version))
+            completion_hook.on_completion(
+                inputs=[],
+                outputs=[],
+                system_instruction=[Text(content=agent_system)],
+                span=span,
+            )
             print(f"    -> {agent.id}")
         except Exception as e:
             span.set_status(StatusCode.ERROR, str(e))
             raise
+
+
+def _tool_result_block_to_part(block):
+    if block["type"] == "text":
+        return {"type": "text", "content": block["text"]}
+    if block["type"] in ("image", "document"):
+        modality, source = block["type"], block["source"]
+        if source["type"] == "url":
+            return {"type": "uri", "modality": modality, "uri": source["url"]}
+        if source["type"] == "file":
+            return {"type": "file", "modality": modality, "file_id": source["file_id"]}
+        if source["type"] == "base64":
+            return {
+                "type": "blob",
+                "modality": modality,
+                "mime_type": source["media_type"],
+                "content": base64.b64decode(source["data"]),
+            }
+    # Blocks that semantic conventions don't document keep their original fields.
+    return {**block, "type": "_OTHER", "type_original": block["type"]}
+
+
+def run_tool_runner(tracer_provider):
+    """Scenario: the SDK tool runner executes tools that return serialized JSON and content blocks."""
+    print("  [execute_tool] Anthropic tool runner: tools returning serialized JSON and content blocks")
+
+    # Tool results are strings or content blocks, so structured data is returned serialized.
+    @anthropic.beta_tool
+    def get_weather(location: str):
+        """Get the current weather for a location."""
+        return json.dumps({"location": location, "temperature": 57, "conditions": "rainy"})
+
+    @anthropic.beta_tool
+    def get_weather_map(location: str):
+        """Get a weather summary and map for a location."""
+        return [
+            {"type": "text", "text": "Weather map for " + location},
+            {"type": "image", "source": {"type": "url", "url": "https://example.com/weather-map.png"}},
+        ]
+
+    png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+    search_result = {
+        "type": "search_result",
+        "source": "https://example.com/weather",
+        "title": "Weather report",
+        "content": [{"type": "text", "text": "57 degrees and rainy"}],
+    }
+
+    @anthropic.beta_tool
+    def get_weather_report(location: str):
+        """Get a weather chart and search result for a location."""
+        return [
+            {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": png}},
+            search_result,
+        ]
+
+    span_exporter = InMemorySpanExporter()
+    tracer_provider.add_span_processor(SimpleSpanProcessor(span_exporter))
+    original_run_tool = BetaToolRunner._run_tool
+
+    def traced_run_tool(runner, tool, tool_use):
+        with reference_tracer().start_as_current_span(
+            f"execute_tool {tool.name}",
+            attributes={
+                "gen_ai.operation.name": "execute_tool",
+                "gen_ai.tool.name": tool.name,
+                "gen_ai.tool.type": "function",
+                "gen_ai.tool.call.id": tool_use.id,
+            },
+        ) as tool_span:
+            tool_span.set_attribute("gen_ai.tool.description", tool.description)
+            tool_span.set_attribute("gen_ai.tool.call.arguments", tool_use.input)
+            tool_result = original_run_tool(runner, tool, tool_use)
+            if tool_result.get("is_error"):
+                tool_span.set_status(StatusCode.ERROR)
+                tool_span.set_attribute("error.type", "_OTHER")
+            content = tool_result["content"]
+            if isinstance(content, str):
+                tool_span.set_attribute("gen_ai.tool.call.result", {"value": deserialize_tool_result(content)})
+            elif content:
+                parts = [_tool_result_block_to_part(block) for block in content]
+                tool_span.set_attribute("gen_ai.tool.call.result", {"parts": parts})
+            else:
+                tool_span.set_attribute("gen_ai.tool.call.result", {"value": None})
+            return tool_result
+
+    BetaToolRunner._run_tool = traced_run_tool
+    try:
+        client = anthropic.Anthropic(base_url=MOCK_BASE_URL, api_key="mock-key")
+        for tool, prompt in (
+            (get_weather, "What is the weather in Seattle?"),
+            (get_weather_map, "Show me the weather map for Seattle."),
+            (get_weather_report, "Show me the weather report for Seattle."),
+        ):
+            runner = client.beta.messages.tool_runner(
+                model="claude-sonnet-5",
+                max_tokens=100,
+                tools=[tool],
+                messages=[{"role": "user", "content": prompt}],
+            )
+            print(f"    -> {runner.until_done().content[0].text[:60]}")
+    finally:
+        BetaToolRunner._run_tool = original_run_tool
+
+    results = {
+        span.attributes["gen_ai.tool.name"]: to_plain(span.attributes["gen_ai.tool.call.result"])
+        for span in span_exporter.get_finished_spans()
+        if "gen_ai.tool.call.result" in span.attributes
+    }
+    assert results["get_weather"]["value"]["temperature"] == 57, results
+    assert [part["type"] for part in results["get_weather_map"]["parts"]] == ["text", "uri"], results
+    assert results["get_weather_report"] == {
+        "parts": [
+            {"type": "blob", "modality": "image", "mime_type": "image/png", "content": base64.b64decode(png)},
+            {**search_result, "type": "_OTHER", "type_original": "search_result"},
+        ]
+    }, results
 
 
 def main(*, caller_close=False):
@@ -943,11 +1155,12 @@ def main(*, caller_close=False):
     tp, lp, mp = setup_otel(metric_views=(inference_duration_view(),))
     os.environ["OTEL_INSTRUMENTATION_GENAI_COMPLETION_HOOK"] = "upload"
     os.environ["OTEL_INSTRUMENTATION_GENAI_UPLOAD_BASE_PATH"] = mkdtemp()
+    completion_hook = load_completion_hook()
     handler = get_telemetry_handler(
         tracer_provider=tp,
         meter_provider=mp,
         logger_provider=lp,
-        completion_hook=load_completion_hook(),
+        completion_hook=completion_hook,
     )
 
     if caller_close:
@@ -957,12 +1170,14 @@ def main(*, caller_close=False):
         return
 
     run_chat(handler)
+    run_chat_with_thinking_tokens(handler)
     run_chat_with_tool_result(handler)
     run_compaction(handler)
     run_chat_with_document_input(handler)
     run_chat_with_image_input(handler)
     run_chat_with_search_result_input(handler)
-    run_create_agent()
+    run_create_agent(completion_hook)
+    run_tool_runner(tp)
 
     flush_and_shutdown(tp, lp, mp)
 

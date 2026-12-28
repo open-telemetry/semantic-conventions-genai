@@ -197,10 +197,10 @@ def _fail_active_speech_span(speech_state, error):
 async def _run_generation(
     session,
     request_model,
+    config,
     host,
     port,
     input_messages,
-    output_type,
     break_on_tool_call,
     speech_state,
 ):
@@ -210,6 +210,7 @@ async def _run_generation(
     """
     from google.genai import types
 
+    output_type = _output_type(config.response_modalities)
     attributes = _live_attributes(request_model, host, port, "realtime_inference", output_type=output_type)
     span = None
     generation_end_time = None
@@ -228,6 +229,25 @@ async def _run_generation(
                 f"realtime_inference {request_model}", kind=SpanKind.CLIENT, attributes=attributes
             )
             span.set_attribute("gen_ai.input.messages", input_messages)
+            if config.temperature is not None:
+                span.set_attribute("gen_ai.request.temperature", config.temperature)
+            if config.top_p is not None:
+                span.set_attribute("gen_ai.request.top_p", config.top_p)
+            if config.top_k is not None:
+                span.set_attribute("gen_ai.request.top_k", int(config.top_k))
+            if config.seed is not None:
+                span.set_attribute("gen_ai.request.seed", config.seed)
+            if config.generation_config is not None:
+                if config.generation_config.frequency_penalty is not None:
+                    span.set_attribute(
+                        "gen_ai.request.frequency_penalty",
+                        config.generation_config.frequency_penalty,
+                    )
+                if config.generation_config.presence_penalty is not None:
+                    span.set_attribute(
+                        "gen_ai.request.presence_penalty",
+                        config.generation_config.presence_penalty,
+                    )
 
     try:
         async for message in session.receive():
@@ -384,7 +404,6 @@ async def _run_failed_realtime_session(
     session_attributes,
     host,
     port,
-    output_type,
 ):
     """Exercise an SDK failure while speech and generation spans are active."""
     session_started = False
@@ -403,10 +422,10 @@ async def _run_failed_realtime_session(
             await _run_generation(
                 session,
                 request_model,
+                config,
                 host,
                 port,
                 _user_audio_message(),
-                output_type,
                 break_on_tool_call=False,
                 speech_state=speech_state,
             )
@@ -447,8 +466,15 @@ async def run_gemini_live_reference():
         response_modalities=["AUDIO"],
         input_audio_transcription=types.AudioTranscriptionConfig(),
         output_audio_transcription=types.AudioTranscriptionConfig(),
+        temperature=0.7,
+        top_p=0.9,
+        top_k=40,
+        seed=42,
+        generation_config=types.GenerationConfig(
+            frequency_penalty=0.2,
+            presence_penalty=0.3,
+        ),
     )
-    output_type = _output_type(config.response_modalities)
     session_attributes = {
         "gen_ai.provider.name": "gcp.gemini",
         "gen_ai.request.model": request_model,
@@ -476,10 +502,10 @@ async def run_gemini_live_reference():
             await _run_generation(
                 session,
                 request_model,
+                config,
                 host,
                 live_port,
                 _user_audio_message(),
-                output_type,
                 break_on_tool_call=False,
                 speech_state=speech_state,
             )
@@ -491,10 +517,10 @@ async def run_gemini_live_reference():
             await _run_generation(
                 session,
                 request_model,
+                config,
                 host,
                 live_port,
                 _user_audio_message(),
-                output_type,
                 break_on_tool_call=False,
                 speech_state=speech_state,
             )
@@ -507,10 +533,10 @@ async def run_gemini_live_reference():
             function_call = await _run_generation(
                 session,
                 request_model,
+                config,
                 host,
                 live_port,
                 _user_audio_message(),
-                output_type,
                 break_on_tool_call=True,
                 speech_state=speech_state,
             )
@@ -523,10 +549,10 @@ async def run_gemini_live_reference():
             await _run_generation(
                 session,
                 request_model,
+                config,
                 host,
                 live_port,
                 _tool_result_message(function_call, result),
-                output_type,
                 break_on_tool_call=False,
                 speech_state=speech_state,
             )
@@ -548,7 +574,6 @@ async def run_gemini_live_reference():
             session_attributes,
             host,
             live_port,
-            output_type,
         )
 
 

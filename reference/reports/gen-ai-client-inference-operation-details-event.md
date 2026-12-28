@@ -1,13 +1,13 @@
 # Inference Operation Details Event
 
-> **[Semantic Convention](../../docs/gen-ai/client-inference.md#event-gen_aiclientinferenceoperationdetails)**
+> **[Semantic Convention](../../docs/gen-ai/registry/events/gen_ai.client.inference.operation.details.md)**
 
 ## Required
 
 | Attribute | Supporting Libraries |
 | --- | --- |
-| gen_ai.operation.name | [anthropic], [aws-bedrock], [azure-ai-inference], [cohere], [google-genai], [groq], [litellm], [mistralai], [openai], [vertexai] |
-| gen_ai.provider.name | [anthropic], [aws-bedrock], [azure-ai-inference], [cohere], [google-genai], [groq], [litellm], [mistralai], [openai], [vertexai] |
+| gen_ai.operation.name | [anthropic], [aws-bedrock], [azure-ai-inference], [cohere], [dspy], [google-genai], [groq], [litellm], [mistralai], [openai], [vertexai] |
+| gen_ai.provider.name | [anthropic], [aws-bedrock], [azure-ai-inference], [cohere], [dspy], [google-genai], [groq], [litellm], [mistralai], [openai], [vertexai] |
 
 ## Conditionally Required
 
@@ -18,7 +18,7 @@
 | gen_ai.prompt.name | [aws-bedrock], [openai] |
 | gen_ai.prompt.version | [aws-bedrock], [openai] |
 | gen_ai.request.choice.count | (none) |
-| gen_ai.request.model | [anthropic], [aws-bedrock], [azure-ai-inference], [cohere], [google-genai], [groq], [litellm], [mistralai], [openai], [vertexai] |
+| gen_ai.request.model | [anthropic], [aws-bedrock], [azure-ai-inference], [cohere], [dspy], [google-genai], [groq], [litellm], [mistralai], [openai], [vertexai] |
 | gen_ai.request.seed | (none) |
 | gen_ai.request.service_tier | [anthropic], [groq], [openai] |
 | gen_ai.request.stream | [anthropic] |
@@ -39,21 +39,22 @@
 | gen_ai.request.stop_sequences | (none) |
 | gen_ai.request.temperature | (none) |
 | gen_ai.request.top_p | (none) |
-| gen_ai.response.finish_reasons | [anthropic], [aws-bedrock], [azure-ai-inference], [cohere], [google-genai], [groq], [litellm], [mistralai], [openai], [vertexai] |
-| gen_ai.response.id | [anthropic], [azure-ai-inference], [cohere], [google-genai], [groq], [litellm], [mistralai], [openai], [vertexai] |
-| gen_ai.response.model | [anthropic], [azure-ai-inference], [google-genai], [groq], [litellm], [mistralai], [openai], [vertexai] |
+| gen_ai.response.cached | [dspy], [litellm] |
+| gen_ai.response.finish_reasons | [anthropic], [aws-bedrock], [azure-ai-inference], [cohere], [dspy], [google-genai], [groq], [litellm], [mistralai], [openai], [vertexai] |
+| gen_ai.response.id | [anthropic], [azure-ai-inference], [cohere], [dspy], [google-genai], [groq], [litellm], [mistralai], [openai], [vertexai] |
+| gen_ai.response.model | [anthropic], [azure-ai-inference], [dspy], [google-genai], [groq], [litellm], [mistralai], [openai], [vertexai] |
 | gen_ai.response.time_to_first_chunk | [anthropic] |
 | gen_ai.usage.audio.cache_read.input_tokens | [google-genai], [vertexai] |
 | gen_ai.usage.audio.input_tokens | [google-genai], [openai], [vertexai] |
 | gen_ai.usage.audio.output_tokens | [google-genai], [openai] |
-| gen_ai.usage.cache_read.input_tokens | [anthropic], [google-genai], [openai], [vertexai] |
-| gen_ai.usage.cache_write.input_tokens | [anthropic], [openai] |
+| gen_ai.usage.cache_read.input_tokens | [anthropic], [google-genai], [litellm], [openai], [vertexai] |
+| gen_ai.usage.cache_write.input_tokens | [anthropic], [litellm], [openai] |
 | gen_ai.usage.image.cache_read.input_tokens | [google-genai], [vertexai] |
 | gen_ai.usage.image.input_tokens | [google-genai], [vertexai] |
 | gen_ai.usage.image.output_tokens | [google-genai] |
-| gen_ai.usage.input_tokens | [anthropic], [aws-bedrock], [azure-ai-inference], [cohere], [google-genai], [groq], [litellm], [mistralai], [openai], [vertexai] |
-| gen_ai.usage.output_tokens | [anthropic], [aws-bedrock], [azure-ai-inference], [cohere], [google-genai], [groq], [litellm], [mistralai], [openai], [vertexai] |
-| gen_ai.usage.reasoning.output_tokens | [google-genai], [openai], [vertexai] |
+| gen_ai.usage.input_tokens | [anthropic], [aws-bedrock], [azure-ai-inference], [cohere], [dspy], [google-genai], [groq], [litellm], [mistralai], [openai], [vertexai] |
+| gen_ai.usage.output_tokens | [anthropic], [aws-bedrock], [azure-ai-inference], [cohere], [dspy], [google-genai], [groq], [litellm], [mistralai], [openai], [vertexai] |
+| gen_ai.usage.reasoning.output_tokens | [anthropic], [google-genai], [litellm], [openai], [vertexai] |
 | gen_ai.usage.text.cache_read.input_tokens | [google-genai], [vertexai] |
 | gen_ai.usage.text.input_tokens | [google-genai], [vertexai] |
 | gen_ai.usage.text.output_tokens | [google-genai], [vertexai] |
@@ -63,11 +64,12 @@
 
 | Attribute | Supporting Libraries |
 | --- | --- |
-| gen_ai.input.messages | [anthropic], [aws-bedrock], [azure-ai-inference], [cohere], [google-genai], [groq], [litellm], [mistralai], [openai], [vertexai] |
+| gen_ai.input.messages | [anthropic], [aws-bedrock], [azure-ai-inference], [cohere], [dspy], [google-genai], [groq], [litellm], [mistralai], [openai], [vertexai] |
 | gen_ai.input.messages_ref | [anthropic] |
-| gen_ai.output.messages | [anthropic], [aws-bedrock], [azure-ai-inference], [cohere], [google-genai], [groq], [litellm], [mistralai], [openai], [vertexai] |
+| gen_ai.output.messages | [anthropic], [aws-bedrock], [azure-ai-inference], [cohere], [dspy], [google-genai], [groq], [litellm], [mistralai], [openai], [vertexai] |
 | gen_ai.output.messages_ref | [anthropic] |
 | gen_ai.prompt.variables | [aws-bedrock], [openai] |
+| gen_ai.prompt.variables_ref | [openai] |
 | gen_ai.system_instructions | [anthropic], [aws-bedrock] |
 | gen_ai.system_instructions_ref | [anthropic] |
 | gen_ai.tool.definitions | [anthropic] |
@@ -77,6 +79,7 @@
 [aws-bedrock]: ../scenarios/aws-bedrock/scenario.py
 [azure-ai-inference]: ../scenarios/azure-ai-inference/scenario.py
 [cohere]: ../scenarios/cohere/scenario.py
+[dspy]: ../scenarios/dspy/scenario.py
 [google-genai]: ../scenarios/google-genai/scenario.py
 [groq]: ../scenarios/groq/scenario.py
 [litellm]: ../scenarios/litellm/scenario.py

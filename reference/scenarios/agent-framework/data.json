@@ -21,14 +21,7 @@
       "gen_ai.input.messages",
       "gen_ai.operation.name",
       "gen_ai.output.messages",
-      "gen_ai.request.frequency_penalty",
-      "gen_ai.request.max_tokens",
       "gen_ai.request.model",
-      "gen_ai.request.presence_penalty",
-      "gen_ai.request.seed",
-      "gen_ai.request.stop_sequences",
-      "gen_ai.request.temperature",
-      "gen_ai.request.top_p",
       "gen_ai.response.finish_reasons",
       "gen_ai.system_instructions",
       "gen_ai.tool.definitions",
@@ -39,39 +32,5 @@
   "events": {},
   "metrics": {},
   "entities": {},
-  "findings": [
-    {
-      "id": "genai_span_name_format",
-      "message": "execute_tool span name should be 'execute_tool load_skill', got 'execute_tool load_skill code-review'",
-      "signal_type": "span",
-      "signal_name": "execute_tool load_skill code-review",
-      "context": {
-        "expected_form": "execute_tool load_skill",
-        "keyed_attr": "gen_ai.tool.name",
-        "operation": "execute_tool"
-      }
-    },
-    {
-      "id": "genai_span_name_format",
-      "message": "execute_tool span name should be 'execute_tool read_skill_resource', got 'execute_tool read_skill_resource code-review references/review_policy.md'",
-      "signal_type": "span",
-      "signal_name": "execute_tool read_skill_resource code-review references/review_policy.md",
-      "context": {
-        "expected_form": "execute_tool read_skill_resource",
-        "keyed_attr": "gen_ai.tool.name",
-        "operation": "execute_tool"
-      }
-    },
-    {
-      "id": "genai_span_name_format",
-      "message": "execute_tool span name should be 'execute_tool run_skill_script', got 'execute_tool run_skill_script code-review scripts/run_checks.py'",
-      "signal_type": "span",
-      "signal_name": "execute_tool run_skill_script code-review scripts/run_checks.py",
-      "context": {
-        "expected_form": "execute_tool run_skill_script",
-        "keyed_attr": "gen_ai.tool.name",
-        "operation": "execute_tool"
-      }
-    }
-  ]
+  "findings": []
 }

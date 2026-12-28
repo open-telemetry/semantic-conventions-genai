@@ -16,12 +16,17 @@ where the content schemas are read from, and the pin is never fetched.
 
 from __future__ import annotations
 
+import http.client
+import json
 import logging
 import os
 import shutil
+import socket
+import ssl
 import subprocess
 import tarfile
 import tempfile
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -33,10 +38,7 @@ from semconv_genai.weaver import ensure_weaver, path_from_env
 logger = logging.getLogger(__name__)
 
 FETCH_TIMEOUT_SECONDS = 120
-
-# What the registry declares, per span type, event and metric, as weaver
-# resolves it. A build artifact: derived from model/, cached, never committed.
-COVERAGE_MODEL = REFERENCE_ROOT / ".cache" / "coverage-model.json"
+FETCH_ATTEMPTS = 3
 
 
 def cache_root() -> Path:
@@ -45,6 +47,36 @@ def cache_root() -> Path:
 
 def _repo_slug(url: str) -> str:
     return url.removeprefix("https://github.com/").removesuffix(".git")
+
+
+def _is_retryable_fetch_error(exc: OSError | http.client.HTTPException) -> bool:
+    if isinstance(exc, urllib.error.HTTPError):
+        return 500 <= exc.code < 600
+    cause = exc.reason if isinstance(exc, urllib.error.URLError) else exc
+    if isinstance(cause, socket.gaierror):
+        return cause.errno == socket.EAI_AGAIN
+    return isinstance(cause, (TimeoutError, ConnectionError, ssl.SSLEOFError, http.client.HTTPException))
+
+
+def _download_runner(url: str, archive: Path) -> None:
+    """Restart the transfer on transient network failures and HTTP 5xx responses."""
+    for attempt in range(1, FETCH_ATTEMPTS + 1):
+        try:
+            with urllib.request.urlopen(url, timeout=FETCH_TIMEOUT_SECONDS) as response, archive.open("wb") as out:
+                shutil.copyfileobj(response, out)
+                # HTTPResponse.read(size) can hit EOF with bytes still outstanding from Content-Length.
+                if isinstance(response, http.client.HTTPResponse) and response.length:
+                    raise http.client.HTTPException(f"Incomplete response ({response.length} bytes missing)")
+            return
+        except (OSError, http.client.HTTPException) as exc:
+            if isinstance(exc, urllib.error.HTTPError):
+                exc.close()
+            if attempt == FETCH_ATTEMPTS or not _is_retryable_fetch_error(exc):
+                raise RuntimeError(f"Failed to fetch the conformance runner from {url}: {exc}") from exc
+            logger.warning(
+                "Conformance runner download failed (attempt %d/%d), retrying: %s", attempt, FETCH_ATTEMPTS, exc
+            )
+            time.sleep(attempt)
 
 
 def checkout() -> Path:
@@ -62,14 +94,7 @@ def checkout() -> Path:
         archive = Path(tmp) / "src.tar.gz"
         extracted = Path(tmp) / "extract"
         extracted.mkdir()
-        try:
-            with (
-                urllib.request.urlopen(url, timeout=FETCH_TIMEOUT_SECONDS) as response,
-                archive.open("wb") as out,
-            ):
-                shutil.copyfileobj(response, out)
-        except (TimeoutError, urllib.error.URLError) as e:
-            raise RuntimeError(f"Failed to fetch the conformance runner from {url}: {e}") from e
+        _download_runner(url, archive)
         with tarfile.open(archive, "r:gz") as tar:
             tar.extractall(extracted, filter="data")
         roots = [entry for entry in extracted.iterdir() if entry.is_dir()]
@@ -107,47 +132,30 @@ def _environment() -> dict[str, str]:
     return env
 
 
-def _is_stale(model: Path) -> bool:
-    """True unless ``model`` is there and newer than all source dependencies."""
-    if not model.is_file():
-        return True
-    resolved_at = model.stat().st_mtime
-    versions_env = SEMCONV_ROOT / "versions.env"
-    if versions_env.is_file() and versions_env.stat().st_mtime > resolved_at:
-        return True
-    return any(source.stat().st_mtime > resolved_at for source in MODEL_ROOT.rglob("*") if source.is_file())
+def coverage_model() -> dict[str, dict]:
+    """Read the runner's resolved model for the reference reports.
 
-
-def coverage_model(output: Path = COVERAGE_MODEL) -> Path:
-    """The coverage model for ``model/``, resolved if the cache is stale.
-
-    The runner resolves the same thing for itself to reduce a run into
-    ``data.json``; the reports read this one, so both are the registry's own
-    resolution rather than two readings of it.
+    The runner removes its process-local file at exit, so the child
+    reads it and sends the JSON to the parent on stdout.
     """
-    if not _is_stale(output):
-        return output
-    # Clear the stale model so the runner's resolver re-runs Weaver rather
-    # than returning the existing file early.
-    output.unlink(missing_ok=True)
-    output.parent.mkdir(parents=True, exist_ok=True)
-    logger.info("Resolving %s into %s", MODEL_ROOT, output)
     command = [
         _uv(),
         "run",
         "--project",
         str(runner_project()),
+        "--locked",
         "python",
         "-c",
-        "import pathlib, sys; from opentelemetry.conformance import resolve_coverage_model; resolve_coverage_model(pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]))",
+        "import sys; from pathlib import Path; "
+        "from opentelemetry.conformance import coverage_model_for; "
+        "sys.stdout.buffer.write(coverage_model_for(Path(sys.argv[1])).read_bytes())",
         str(MODEL_ROOT),
-        str(output),
     ]
-    subprocess.run(command, cwd=SEMCONV_ROOT, env=_environment(), check=True)
-    return output
+    completed = subprocess.run(command, cwd=SEMCONV_ROOT, env=_environment(), check=True, stdout=subprocess.PIPE)
+    return json.loads(completed.stdout)
 
 
-def run(directory: Path, *, report_only: bool, extra_args: list[str] | None = None) -> int:
+def run(directory: Path, *, extra_args: list[str] | None = None) -> int:
     """Run one conformance directory's scenarios; return the runner's exit code."""
     command = [
         _uv(),
@@ -159,8 +167,8 @@ def run(directory: Path, *, report_only: bool, extra_args: list[str] | None = No
         str(directory),
         "--registry",
         str(MODEL_ROOT),
+        "--weaver-config",
+        str(REFERENCE_ROOT / "weaver.toml"),
     ]
-    if report_only:
-        command.append("--report-only")
     command.extend(extra_args or [])
     return subprocess.run(command, cwd=SEMCONV_ROOT, env=_environment(), check=False).returncode

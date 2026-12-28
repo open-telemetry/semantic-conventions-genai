@@ -90,18 +90,6 @@ async def trace_agent_run(context: AgentContext, call_next):
         model = agent.default_options.get("model")
     if request_model := model or agent.client.model:
         attributes["gen_ai.request.model"] = request_model
-    for option, attribute in (
-        ("frequency_penalty", "gen_ai.request.frequency_penalty"),
-        ("max_tokens", "gen_ai.request.max_tokens"),
-        ("presence_penalty", "gen_ai.request.presence_penalty"),
-        ("seed", "gen_ai.request.seed"),
-        ("stop", "gen_ai.request.stop_sequences"),
-        ("temperature", "gen_ai.request.temperature"),
-        ("top_p", "gen_ai.request.top_p"),
-    ):
-        value = options.get(option)
-        if value is not None:
-            attributes[attribute] = value
     if instructions := options.get("instructions"):
         attributes["gen_ai.system_instructions"] = [{"type": "text", "content": instructions}]
     if tools := context.tools or options.get("tools"):
@@ -174,15 +162,9 @@ def instrument_tool(function, *, find_skill=None):
 
         with TRACER.start_as_current_span(span_name, attributes=attributes) as span:
             result = await invoke(arguments=arguments, tool_call_id=tool_call_id, **kwargs)
-            if len(result) == 1 and result[0].type == "text" and (text := result[0].text):
-                # The SDK serializes structured tool results into a text item.
-                try:
-                    decoded = json.loads(text)
-                except json.JSONDecodeError:
-                    pass
-                else:
-                    if isinstance(decoded, dict):
-                        span.set_attribute("gen_ai.tool.call.result", decoded)
+            # The SDK returns tool results as a list of content items.
+            parts = message_parts(result)
+            span.set_attribute("gen_ai.tool.call.result", {"parts": parts} if parts else {"value": None})
             return result
 
     function.invoke = invoke_with_span

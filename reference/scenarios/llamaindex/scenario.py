@@ -45,26 +45,40 @@ def run_agent_reference(llm):
     import llama_index.core.tools.calling as tool_calling
     from llama_index.core.tools import FunctionTool
 
-    current_tool_call_id = None
-
     def get_weather(location: str) -> str:
         """Get the current weather for a location."""
+        return "Sunny, 72°F"
+
+    weather_tool = FunctionTool.from_defaults(fn=get_weather)
+    original_call_tool_with_selection = tool_calling.call_tool_with_selection
+
+    def _call_tool_with_span(tool_call, tools, verbose=False):
         tool_span_attributes = {
             "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": tool_call.tool_name,
+            "gen_ai.tool.type": "function",
         }
         with _reference_tracer.start_as_current_span(
-            "execute_tool get_weather", attributes=tool_span_attributes, record_exception=False
+            f"execute_tool {tool_call.tool_name}", attributes=tool_span_attributes, record_exception=False
         ) as tool_span:
             try:
-                tool_span.set_attribute("gen_ai.tool.name", "get_weather")
-                tool_span.set_attribute("gen_ai.tool.description", get_weather.__doc__ or "")
-                tool_span.set_attribute("gen_ai.tool.type", "function")
-                if current_tool_call_id:
-                    tool_span.set_attribute("gen_ai.tool.call.id", current_tool_call_id)
-                tool_span.set_attribute("gen_ai.tool.call.arguments", {"location": location})
-                result = "Sunny, 72°F"
-                # TODO: Determine how to represent this string result in the object-only schema.
-                tool_span.set_attribute("gen_ai.tool.call.result", result)
+                if tool_call.tool_id:
+                    tool_span.set_attribute("gen_ai.tool.call.id", tool_call.tool_id)
+                tool_span.set_attribute("gen_ai.tool.call.arguments", tool_call.tool_kwargs)
+                result = original_call_tool_with_selection(tool_call, tools, verbose=verbose)
+                tool = next(tool for tool in reversed(tools) if tool.metadata.name == tool_call.tool_name)
+                tool_span.set_attribute("gen_ai.tool.description", tool.metadata.description)
+                tool_span.set_attribute("gen_ai.tool.call.result", {"value": result.raw_output})
+                if result.is_error and result.exception is not None:
+                    tool_span.set_status(StatusCode.ERROR, str(result.exception))
+                    tool_span.set_attribute(
+                        "error.type", f"{type(result.exception).__module__}.{type(result.exception).__qualname__}"
+                    )
+                    reference_event_logger().emit(
+                        event_name="gen_ai.execute_tool.exception",
+                        severity_number=SeverityNumber.WARN,
+                        exception=result.exception,
+                    )
                 return result
             except Exception as e:
                 tool_span.set_status(StatusCode.ERROR, str(e))
@@ -76,16 +90,8 @@ def run_agent_reference(llm):
                 )
                 raise
 
-    weather_tool = FunctionTool.from_defaults(fn=get_weather)
-    original_call_tool_with_selection = tool_calling.call_tool_with_selection
-
-    def _capture_call_tool_with_selection(tool_call, tools, verbose=False):
-        nonlocal current_tool_call_id
-        current_tool_call_id = tool_call.tool_id or None
-        return original_call_tool_with_selection(tool_call, tools, verbose=verbose)
-
     try:
-        tool_calling.call_tool_with_selection = _capture_call_tool_with_selection
+        tool_calling.call_tool_with_selection = _call_tool_with_span
         response = llm.predict_and_call(
             tools=[weather_tool],
             user_msg="What's the weather in Seattle?",

@@ -73,6 +73,14 @@ INPUT_TRANSCRIPT_DELTAS = ["What is the ", "weather in Seattle?"]
 # The tool the model asks the client to run on the tool-calling turn.
 FUNCTION_CALL = {"id": "fc_mock_gemini_001", "name": "get_weather", "args": {"location": "Seattle"}}
 
+# Penalty values passed via the deprecated LiveConnectConfig.generation_config
+# path in scenario.py; google-genai forwards them under setup.generationConfig
+# using their snake_case field names.
+EXPECTED_SETUP_PENALTIES = {
+    "frequency_penalty": 0.2,
+    "presence_penalty": 0.3,
+}
+
 
 async def _send(ws, obj):
     await ws.send(json.dumps(obj))
@@ -168,6 +176,13 @@ async def _handler(ws):
     async for raw in ws:
         message = json.loads(raw)
         if "setup" in message:
+            generation_config = (message["setup"] or {}).get("generationConfig") or {}
+            for field, expected in EXPECTED_SETUP_PENALTIES.items():
+                actual = generation_config.get(field)
+                if actual != expected:
+                    reason = f"expected setup.generationConfig.{field}={expected!r}, got {actual!r}"
+                    await ws.close(code=1008, reason=reason[:123])
+                    raise AssertionError(reason)
             await _send(ws, {"setupComplete": {}})
         elif connection_number == 2:
             realtime_input = message.get("realtime_input") or {}

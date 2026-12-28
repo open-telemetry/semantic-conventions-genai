@@ -11,10 +11,10 @@ execution.
 | inference (`chat`) | No — delegates to the LLM client (`openai`) | ✅ Correctly not emitted |
 | invoke_workflow | Yes — chain/graph execution | ✅ Implemented |
 | invoke_agent (internal) | Yes — `create_agent` agent run | ✅ Implemented |
-| retrieval | Yes — retriever runs the retrieval | ✅ Implemented with a [duration histogram](../../../docs/gen-ai/retrieval.md#metric-gen_airetrievalduration) |
+| retrieval | Yes — retriever runs the retrieval | ✅ Implemented with a [duration histogram](../../../docs/gen-ai/registry/metrics/gen_ai.retrieval.duration.md) |
 | plan | Yes — Plan-and-Execute planning phase | ✅ Implemented |
-| execute_tool | Yes — `BaseTool.invoke()` runs the tool | ✅ Implemented |
-| execute_tool (command) | Yes — `ShellToolMiddleware`'s `shell` tool runs a general command | ✅ Implemented |
+| execute_tool | Yes — `BaseTool.invoke()` runs the tool | ✅ Implemented with a [duration histogram](../../../docs/gen-ai/registry/metrics/gen_ai.execute_tool.duration.md) |
+| execute_tool (command) | Yes — `ShellToolMiddleware`'s `shell` tool runs a general command | ✅ Implemented with the same duration histogram |
 
 The `invoke_agent` example assumes content capture is enabled.
 
@@ -22,8 +22,15 @@ The `invoke_agent` example assumes content capture is enabled.
 Other retrievers have no common limit setting, and LangChain tracing metadata
 doesn't include it, so callback-based instrumentation can't capture it.
 
-The tool execution error handlers record a correlated
-`gen_ai.execute_tool.exception` WARN log. This scenario does not exercise those paths.
+Each tool call records `gen_ai.execute_tool.duration` in seconds using the
+same elapsed time as its span. The shell tool also records the agent name
+from LangChain's `lc_agent_name` metadata.
+
+The scenario runs `get_forecast` twice. With `handle_tool_error=True`,
+LangChain returns a `ToolMessage` with `status="error"` and no error code,
+so the span and metric use `error.type="_OTHER"`. With error handling
+disabled, both use the fully qualified `ToolException` type. Only the
+raised exception produces a correlated `gen_ai.execute_tool.exception` WARN log.
 
 The internal agent invocation error handler records a correlated
 `gen_ai.invoke_agent.exception` WARN log. This scenario does not exercise that path.
