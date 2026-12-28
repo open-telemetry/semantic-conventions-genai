@@ -127,6 +127,7 @@ SEMCONV_DOC_LINKS: dict[str, str] = {
     "mcp.server.operation.duration": "../../docs/mcp/registry/metrics/mcp.server.operation.duration.md",
     "mcp.client.session.duration": "../../docs/mcp/registry/metrics/mcp.client.session.duration.md",
     "mcp.server.session.duration": "../../docs/mcp/registry/metrics/mcp.server.session.duration.md",
+    "ollama.client.model.load.duration": "../../docs/ollama/registry/metrics/ollama.client.model.load.duration.md",
 }
 
 
