@@ -2,6 +2,7 @@
 
 import os
 import time
+from contextlib import contextmanager
 
 from opentelemetry._logs import SeverityNumber
 from opentelemetry.trace import SpanKind, StatusCode
@@ -19,6 +20,12 @@ MOCK_BASE_URL = os.environ["MOCK_LLM_URL"]
 _reference_tracer = reference_tracer()
 _reference_meter = reference_meter()
 
+_inference_duration = _reference_meter.create_histogram(
+    "gen_ai.client.inference.duration",
+    unit="s",
+    description="GenAI client inference operation duration.",
+    explicit_bucket_boundaries_advisory=[0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60],
+)
 _embeddings_duration = _reference_meter.create_histogram(
     "gen_ai.client.embeddings.duration",
     unit="s",
@@ -74,6 +81,18 @@ def create_bedrock_client():
     )
 
 
+@contextmanager
+def _record_inference_duration(attributes):
+    start_time = time.perf_counter()
+    try:
+        yield
+    except Exception as exc:
+        attributes["error.type"] = f"{type(exc).__module__}.{type(exc).__qualname__}"
+        raise
+    finally:
+        _inference_duration.record(time.perf_counter() - start_time, attributes)
+
+
 def run_converse_reference(client, guardrail_config=None):
     """Scenario: Bedrock Converse API with reference implementation.
 
@@ -118,12 +137,13 @@ def run_converse_reference(client, guardrail_config=None):
             "gen_ai.input.messages",
             [{"role": m["role"], "parts": [{"type": "text", "content": m["content"][0]["text"]}]} for m in messages],
         )
-        response = client.converse(
-            modelId=request_model,
-            system=system,
-            messages=messages,
-            **request_options,
-        )
+        with _record_inference_duration(dict(span_attributes)):
+            response = client.converse(
+                modelId=request_model,
+                system=system,
+                messages=messages,
+                **request_options,
+            )
         stop_reason = response.get("stopReason")
         if stop_reason:
             span.set_attribute("gen_ai.response.finish_reasons", [stop_reason])
@@ -225,11 +245,12 @@ def run_converse_tool_call_reference(client):
                 "content": [{"text": "What's the weather in Seattle?"}],
             }
         ]
-        response = client.converse(
-            modelId=request_model,
-            messages=messages,
-            toolConfig=tool_config,
-        )
+        with _record_inference_duration(dict(span_attributes_2)):
+            response = client.converse(
+                modelId=request_model,
+                messages=messages,
+                toolConfig=tool_config,
+            )
         stop_reason = response.get("stopReason")
         if stop_reason:
             span.set_attribute("gen_ai.response.finish_reasons", [stop_reason])
@@ -313,10 +334,11 @@ def run_converse_with_document_input_reference(client):
         "chat anthropic.claude-3-haiku-20240307-v1:0", kind=SpanKind.CLIENT, attributes=span_attributes_doc
     ) as span:
         span.set_attribute("gen_ai.input.messages", input_messages)
-        response = client.converse(
-            modelId=request_model,
-            messages=messages,
-        )
+        with _record_inference_duration(dict(span_attributes_doc)):
+            response = client.converse(
+                modelId=request_model,
+                messages=messages,
+            )
         stop_reason = response.get("stopReason")
         if stop_reason:
             span.set_attribute("gen_ai.response.finish_reasons", [stop_reason])
@@ -360,22 +382,24 @@ def run_converse_with_prompt_template_reference(client):
     span_attributes = {
         "gen_ai.operation.name": "chat",
         "gen_ai.provider.name": "aws.bedrock",
-        "gen_ai.prompt.name": prompt_name,
-        "gen_ai.prompt.version": prompt_version,
     }
     if host:
         span_attributes["server.address"] = host
     if port is not None:
         span_attributes["server.port"] = port
+    metric_attributes = dict(span_attributes)
+    span_attributes["gen_ai.prompt.name"] = prompt_name
+    span_attributes["gen_ai.prompt.version"] = prompt_version
     with _reference_tracer.start_as_current_span("chat", kind=SpanKind.CLIENT, attributes=span_attributes) as span:
         span.set_attribute(
             "gen_ai.prompt.variables",
             {name: value["text"] for name, value in bedrock_prompt_variables.items()},
         )
-        response = client.converse(
-            modelId=prompt_arn,
-            promptVariables=bedrock_prompt_variables,
-        )
+        with _record_inference_duration(metric_attributes):
+            response = client.converse(
+                modelId=prompt_arn,
+                promptVariables=bedrock_prompt_variables,
+            )
         stop_reason = response.get("stopReason")
         if stop_reason:
             span.set_attribute("gen_ai.response.finish_reasons", [stop_reason])
