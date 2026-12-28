@@ -120,6 +120,7 @@ SEMCONV_DOC_LINKS: dict[str, str] = {
     "gen_ai.execute_tool.duration": "../../docs/gen-ai/registry/metrics/gen_ai.execute_tool.duration.md",
     "gen_ai.retrieval.duration": "../../docs/gen-ai/registry/metrics/gen_ai.retrieval.duration.md",
     "gen_ai.client.invoke_agent.duration": "../../docs/gen-ai/registry/metrics/gen_ai.client.invoke_agent.duration.md",
+    "gen_ai.invoke_agent.duration": "../../docs/gen-ai/registry/metrics/gen_ai.invoke_agent.duration.md",
     "gen_ai.invoke_agent.inference_calls": "../../docs/gen-ai/registry/metrics/gen_ai.invoke_agent.inference_calls.md",
     "gen_ai.invoke_agent.tool_calls": "../../docs/gen-ai/registry/metrics/gen_ai.invoke_agent.tool_calls.md",
     "mcp.client.operation.duration": "../../docs/mcp/registry/metrics/mcp.client.operation.duration.md",
