@@ -5,7 +5,7 @@ import time
 from contextlib import contextmanager
 
 from opentelemetry._logs import SeverityNumber
-from opentelemetry.trace import SpanKind, StatusCode
+from opentelemetry.trace import SpanKind, StatusCode, use_span
 from reference_shared import (
     flush_and_shutdown,
     mock_server_host_port,
@@ -82,15 +82,26 @@ def create_bedrock_client():
 
 
 @contextmanager
-def _record_inference_duration(attributes):
-    start_time = time.perf_counter()
+def _inference_span(name, attributes, metric_attributes=None):
+    if metric_attributes is None:
+        metric_attributes = dict(attributes)
+    # Anchor the span to Unix time, but measure both signals with the same monotonic clock.
+    start_time = time.time_ns()
+    start_tick = time.perf_counter_ns()
+    span = _reference_tracer.start_span(name, kind=SpanKind.CLIENT, attributes=attributes, start_time=start_time)
     try:
-        yield
+        with use_span(span, set_status_on_exception=False):
+            yield span
     except Exception as exc:
-        attributes["error.type"] = f"{type(exc).__module__}.{type(exc).__qualname__}"
+        error_type = f"{type(exc).__module__}.{type(exc).__qualname__}"
+        span.set_status(StatusCode.ERROR, str(exc))
+        span.set_attribute("error.type", error_type)
+        metric_attributes["error.type"] = error_type
         raise
     finally:
-        _inference_duration.record(time.perf_counter() - start_time, attributes)
+        elapsed_ns = time.perf_counter_ns() - start_tick
+        span.end(end_time=start_time + elapsed_ns)
+        _inference_duration.record(elapsed_ns / 1_000_000_000, metric_attributes)
 
 
 def run_converse_reference(client, guardrail_config=None):
@@ -127,9 +138,7 @@ def run_converse_reference(client, guardrail_config=None):
         span_attributes["server.address"] = host
     if port is not None:
         span_attributes["server.port"] = port
-    with _reference_tracer.start_as_current_span(
-        "chat anthropic.claude-3-haiku-20240307-v1:0", kind=SpanKind.CLIENT, attributes=span_attributes
-    ) as span:
+    with _inference_span(f"chat {request_model}", span_attributes) as span:
         if guardrail_config is not None:
             span.set_attribute("aws.bedrock.guardrail.id", guardrail_config["guardrailIdentifier"])
         span.set_attribute("gen_ai.system_instructions", system_instructions)
@@ -137,13 +146,12 @@ def run_converse_reference(client, guardrail_config=None):
             "gen_ai.input.messages",
             [{"role": m["role"], "parts": [{"type": "text", "content": m["content"][0]["text"]}]} for m in messages],
         )
-        with _record_inference_duration(dict(span_attributes)):
-            response = client.converse(
-                modelId=request_model,
-                system=system,
-                messages=messages,
-                **request_options,
-            )
+        response = client.converse(
+            modelId=request_model,
+            system=system,
+            messages=messages,
+            **request_options,
+        )
         stop_reason = response.get("stopReason")
         if stop_reason:
             span.set_attribute("gen_ai.response.finish_reasons", [stop_reason])
@@ -224,9 +232,7 @@ def run_converse_tool_call_reference(client):
         span_attributes_2["server.address"] = host
     if port is not None:
         span_attributes_2["server.port"] = port
-    with _reference_tracer.start_as_current_span(
-        "chat anthropic.claude-3-haiku-20240307-v1:0", kind=SpanKind.CLIENT, attributes=span_attributes_2
-    ) as span:
+    with _inference_span(f"chat {request_model}", span_attributes_2) as span:
         span.set_attribute(
             "gen_ai.tool.definitions",
             [
@@ -245,12 +251,11 @@ def run_converse_tool_call_reference(client):
                 "content": [{"text": "What's the weather in Seattle?"}],
             }
         ]
-        with _record_inference_duration(dict(span_attributes_2)):
-            response = client.converse(
-                modelId=request_model,
-                messages=messages,
-                toolConfig=tool_config,
-            )
+        response = client.converse(
+            modelId=request_model,
+            messages=messages,
+            toolConfig=tool_config,
+        )
         stop_reason = response.get("stopReason")
         if stop_reason:
             span.set_attribute("gen_ai.response.finish_reasons", [stop_reason])
@@ -330,15 +335,12 @@ def run_converse_with_document_input_reference(client):
         span_attributes_doc["server.address"] = host
     if port is not None:
         span_attributes_doc["server.port"] = port
-    with _reference_tracer.start_as_current_span(
-        "chat anthropic.claude-3-haiku-20240307-v1:0", kind=SpanKind.CLIENT, attributes=span_attributes_doc
-    ) as span:
+    with _inference_span(f"chat {request_model}", span_attributes_doc) as span:
         span.set_attribute("gen_ai.input.messages", input_messages)
-        with _record_inference_duration(dict(span_attributes_doc)):
-            response = client.converse(
-                modelId=request_model,
-                messages=messages,
-            )
+        response = client.converse(
+            modelId=request_model,
+            messages=messages,
+        )
         stop_reason = response.get("stopReason")
         if stop_reason:
             span.set_attribute("gen_ai.response.finish_reasons", [stop_reason])
@@ -390,16 +392,15 @@ def run_converse_with_prompt_template_reference(client):
     metric_attributes = dict(span_attributes)
     span_attributes["gen_ai.prompt.name"] = prompt_name
     span_attributes["gen_ai.prompt.version"] = prompt_version
-    with _reference_tracer.start_as_current_span("chat", kind=SpanKind.CLIENT, attributes=span_attributes) as span:
+    with _inference_span("chat", span_attributes, metric_attributes) as span:
         span.set_attribute(
             "gen_ai.prompt.variables",
             {name: value["text"] for name, value in bedrock_prompt_variables.items()},
         )
-        with _record_inference_duration(metric_attributes):
-            response = client.converse(
-                modelId=prompt_arn,
-                promptVariables=bedrock_prompt_variables,
-            )
+        response = client.converse(
+            modelId=prompt_arn,
+            promptVariables=bedrock_prompt_variables,
+        )
         stop_reason = response.get("stopReason")
         if stop_reason:
             span.set_attribute("gen_ai.response.finish_reasons", [stop_reason])
@@ -504,6 +505,88 @@ def run_embeddings_reference(client):
             _embeddings_input_tokens.record(input_token_count, metric_attributes)
 
 
+def _check_inference_duration():
+    """Exercise timing and failure paths without exporting synthetic telemetry."""
+    from io import BytesIO
+    from math import isclose
+    from unittest.mock import Mock, patch
+
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    client = Mock()
+    with (
+        patch(f"{__name__}._reference_tracer", provider.get_tracer(__name__)),
+        patch(f"{__name__}.reference_event_logger"),
+        patch(f"{__name__}.print", create=True),
+        patch(f"{__name__}.time") as clock,
+        patch(f"{__name__}._inference_duration") as duration,
+        patch(f"{__name__}._embeddings_duration") as embeddings,
+        patch(f"{__name__}._embeddings_input_tokens") as tokens,
+    ):
+
+        def converse(**request):
+            clock.time_ns.return_value = 1_000_000_000  # Wall clock rolls back during the request.
+            if error:
+                raise error
+            block = {"toolUse": {"name": "get_weather"}} if "toolConfig" in request else {"text": "ok"}
+            return {"output": {"message": {"content": [block]}}}
+
+        client.converse.side_effect = converse
+        for operation, error in (
+            (run_converse_reference, None),
+            (lambda c: run_converse_reference(c, {"guardrailIdentifier": "test", "guardrailVersion": "1"}), None),
+            (run_converse_tool_call_reference, None),
+            (run_converse_with_document_input_reference, None),
+            (run_converse_with_prompt_template_reference, None),
+            (run_converse_reference, TimeoutError("Converse timed out")),
+        ):
+            exporter.clear()
+            duration.reset_mock()
+            clock.time_ns.return_value = 2_000_000_000
+            clock.perf_counter_ns.side_effect = [100, 123_456_889]
+            try:
+                operation(client)
+            except TimeoutError as exc:
+                assert exc is error
+            else:
+                assert error is None
+            assert clock.time_ns.return_value == 1_000_000_000
+            (span,) = exporter.get_finished_spans()
+            duration.record.assert_called_once()
+            seconds, attributes = duration.record.call_args.args
+            assert span.start_time == 2_000_000_000
+            assert span.end_time - span.start_time == 123_456_789
+            assert seconds >= 0 and isclose(seconds, (span.end_time - span.start_time) / 1e9)
+            if error:
+                assert span.status.status_code == StatusCode.ERROR
+                assert span.attributes["error.type"] == attributes["error.type"] == "builtins.TimeoutError"
+            else:
+                assert span.status.status_code == StatusCode.UNSET
+                assert "error.type" not in span.attributes and "error.type" not in attributes
+
+        embeddings.record.assert_not_called()
+        tokens.record.assert_not_called()
+        duration.reset_mock()
+        exporter.clear()
+        clock.perf_counter.side_effect = [1.0, 1.25]
+        client.invoke_model.return_value = {"body": BytesIO(b'{"embedding":[0.5],"inputTextTokenCount":3}')}
+        run_embeddings_reference(client)
+        duration.record.assert_not_called()
+        (span,) = exporter.get_finished_spans()
+        assert span.attributes["gen_ai.operation.name"] == "embeddings"
+        assert span.attributes["gen_ai.usage.input_tokens"] == 3
+        embeddings.record.assert_called_once()
+        seconds, attributes = embeddings.record.call_args.args
+        assert seconds == 0.25 and attributes["gen_ai.operation.name"] == "embeddings"
+        tokens.record.assert_called_once_with(3, attributes)
+    provider.shutdown()
+
+
 def main(*, guardrail=False):
     print("=== Reference Implementation: AWS Bedrock ===")
 
@@ -519,6 +602,7 @@ def main(*, guardrail=False):
         run_converse_with_document_input_reference(client)
         run_converse_with_prompt_template_reference(client)
         run_embeddings_reference(client)
+        _check_inference_duration()
 
     flush_and_shutdown(tp, lp, mp)
 
