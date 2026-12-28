@@ -5,7 +5,7 @@
 
 {# v2 metric objects expose: name, instrument, unit, brief, note, stability, attributes, entity_associations. #}
 {% macro header(group) -%}
-{{ sr.render(group.requirement_level) }}
+{{ sr.render(group) }}
 {%- endmacro %}
 
 {#- `code_generation.explicit_bucket_boundaries` holds the histogram's advisory bucket

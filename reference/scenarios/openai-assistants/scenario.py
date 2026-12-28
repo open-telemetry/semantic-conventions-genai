@@ -58,9 +58,8 @@ _invoke_agent_duration = _reference_meter.create_histogram(
 def run_invoke_agent(client):
     """Exercise OpenAI Assistants API with manual OTel spans.
 
-    Creates a CLIENT span with gen_ai invoke_agent attributes to demonstrate
-    what an instrumentation library should capture for the Assistants API
-    (create assistant, create thread, add message, create run, poll, get messages).
+    Wraps the SDK call that starts the run and waits for its response.
+    Application tool execution, run resumption, and message retrieval are separate.
     """
     print("  [invoke_agent] OpenAI Assistants: create + run")
     request_model = "gpt-4o-mini"
@@ -125,8 +124,7 @@ def run_invoke_agent(client):
         content=user_message,
     )
 
-    # Create run and wrap in manual invoke_agent span
-    span_attributes_2 = {
+    run_attributes = {
         "gen_ai.operation.name": "invoke_agent",
         "gen_ai.provider.name": "openai",
         "gen_ai.request.model": request_model,
@@ -134,10 +132,10 @@ def run_invoke_agent(client):
         "server.address": _SERVER_ADDRESS,
         "server.port": _SERVER_PORT,
     }
-    metric_attributes = dict(span_attributes_2)
+    metric_attributes = dict(run_attributes)
     start_time = time.perf_counter()
     with tracer.start_as_current_span(
-        f"invoke_agent {assistant.name}", kind=SpanKind.CLIENT, attributes=span_attributes_2, record_exception=False
+        f"invoke_agent {assistant.name}", kind=SpanKind.CLIENT, attributes=run_attributes, record_exception=False
     ) as span:
         span.set_attribute("gen_ai.agent.id", assistant.id)
         span.set_attribute("gen_ai.request.temperature", request_temperature)
@@ -157,7 +155,7 @@ def run_invoke_agent(client):
                 [{"type": "text", "content": assistant.instructions}],
             )
         try:
-            run = client.beta.threads.runs.create(
+            run = client.beta.threads.runs.create_and_poll(
                 thread_id=thread.id,
                 assistant_id=assistant.id,
                 model=request_model,
@@ -165,88 +163,9 @@ def run_invoke_agent(client):
                 temperature=request_temperature,
                 top_p=request_top_p,
             )
-
-            if run.status == "requires_action":
-                tool_outputs = []
-                required_action = getattr(run, "required_action", None)
-                submit_tool_outputs = getattr(required_action, "submit_tool_outputs", None)
-                tool_calls = getattr(submit_tool_outputs, "tool_calls", []) or []
-
-                for tool_call in tool_calls:
-                    function_call = getattr(tool_call, "function", None)
-                    tool_call_id = getattr(tool_call, "id", None)
-                    tool_name = getattr(function_call, "name", "get_weather")
-                    arguments_json = getattr(function_call, "arguments", "{}") or "{}"
-                    arguments = json.loads(arguments_json)
-
-                    tool_span_attributes = {
-                        "gen_ai.operation.name": "execute_tool",
-                    }
-                    with tracer.start_as_current_span(
-                        f"execute_tool {tool_name}", kind=SpanKind.INTERNAL, attributes=tool_span_attributes
-                    ) as tool_span:
-                        tool_span.set_attribute("gen_ai.conversation.id", thread.id)
-                        tool_span.set_attribute("gen_ai.tool.name", tool_name)
-                        tool_span.set_attribute(
-                            "gen_ai.tool.description",
-                            next(
-                                (
-                                    d["function"].get("description", "")
-                                    for d in tool_defs
-                                    if d["function"]["name"] == tool_name
-                                ),
-                                "",
-                            ),
-                        )
-                        tool_span.set_attribute("gen_ai.tool.type", "function")
-                        if tool_call_id:
-                            tool_span.set_attribute("gen_ai.tool.call.id", tool_call_id)
-                        tool_span.set_attribute("gen_ai.tool.call.arguments", arguments)
-                        result = get_weather(arguments["location"])
-                        # TODO: Determine how to represent this string result in the object-only schema.
-                        tool_span.set_attribute("gen_ai.tool.call.result", result)
-
-                    tool_outputs.append(
-                        {
-                            "tool_call_id": tool_call_id,
-                            "output": result,
-                        }
-                    )
-
-                run = client.beta.threads.runs.submit_tool_outputs(
-                    thread_id=thread.id,
-                    run_id=run.id,
-                    tool_outputs=tool_outputs,
-                )
-
-            # Poll for completion (mock returns completed immediately)
-            if run.status != "completed":
-                run = client.beta.threads.runs.retrieve(
-                    thread_id=thread.id,
-                    run_id=run.id,
-                )
-
             if run.usage:
                 span.set_attribute("gen_ai.usage.input_tokens", run.usage.prompt_tokens)
                 span.set_attribute("gen_ai.usage.output_tokens", run.usage.completion_tokens)
-
-            # Get messages
-            messages = client.beta.threads.messages.list(thread_id=thread.id)
-            assistant_messages = [m for m in messages.data if m.role == "assistant"]
-            if assistant_messages:
-                text = assistant_messages[0].content[0].text.value
-                span.set_attribute(
-                    "gen_ai.output.messages",
-                    [
-                        {
-                            "role": "assistant",
-                            "parts": [{"type": "text", "content": text}],
-                        }
-                    ],
-                )
-                print(f"    -> {text[:60]}")
-            else:
-                print("    -> (no assistant response)")
         except Exception as e:
             span.set_status(StatusCode.ERROR, str(e))
             span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
@@ -259,6 +178,41 @@ def run_invoke_agent(client):
             raise
         finally:
             _invoke_agent_duration.record(time.perf_counter() - start_time, metric_attributes)
+
+    if run.status == "requires_action":
+        tool_outputs = []
+        required_action = getattr(run, "required_action", None)
+        submit_tool_outputs = getattr(required_action, "submit_tool_outputs", None)
+        tool_calls = getattr(submit_tool_outputs, "tool_calls", []) or []
+
+        for tool_call in tool_calls:
+            function_call = getattr(tool_call, "function", None)
+            tool_call_id = getattr(tool_call, "id", None)
+            arguments_json = getattr(function_call, "arguments", "{}") or "{}"
+            arguments = json.loads(arguments_json)
+            result = get_weather(arguments["location"])
+
+            tool_outputs.append(
+                {
+                    "tool_call_id": tool_call_id,
+                    "output": result,
+                }
+            )
+
+        # Submitting tool outputs resumes the same run, not a new invocation.
+        client.beta.threads.runs.submit_tool_outputs_and_poll(
+            thread_id=thread.id,
+            run_id=run.id,
+            tool_outputs=tool_outputs,
+        )
+
+    messages = client.beta.threads.messages.list(thread_id=thread.id)
+    assistant_messages = [m for m in messages.data if m.role == "assistant"]
+    if assistant_messages:
+        text = assistant_messages[0].content[0].text.value
+        print(f"    -> {text[:60]}")
+    else:
+        print("    -> (no assistant response)")
 
     # Clean up
     client.beta.assistants.delete(assistant.id)
@@ -327,7 +281,6 @@ def run_invoke_agent_streaming(client):
                         span.set_attribute("gen_ai.usage.output_tokens", event.data.usage.completion_tokens)
             if output_messages:
                 span.set_attribute("gen_ai.output.messages", output_messages)
-            print("    -> streaming run completed")
         except Exception as e:
             span.set_status(StatusCode.ERROR, str(e))
             span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
@@ -340,6 +293,8 @@ def run_invoke_agent_streaming(client):
             raise
         finally:
             _invoke_agent_duration.record(time.perf_counter() - start_time, metric_attributes)
+
+    print("    -> streaming run completed")
 
     # Clean up
     client.beta.assistants.delete(assistant.id)

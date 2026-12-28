@@ -18,6 +18,9 @@ the model directly, so it owns inference. It supports **automatic function
 calling** — when tools are Python callables, the SDK executes them — so tool
 execution is instrumentable here.
 
+Chat spans wrap `generate_content` or `send_message`, including stream
+consumption, but exclude model, responder, and chat-session construction.
+
 | Operation | Should be instrumented here | Status |
 | --- | --- | --- |
 | inference (`chat`) | Yes — calls the model directly | ✅ Implemented |

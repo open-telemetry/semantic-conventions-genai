@@ -1,0 +1,9 @@
+# yaml-language-server: $schema=../case.schema.json
+description: Null optional tool definition properties are accepted
+schema: gen-ai-tool-definitions.json
+document: [
+  { "type": "function", "name": "get_weather", "description": null, "parameters": null },
+  { "type": "web_search", "name": null }
+]
+# Regenerate with `uv run pytest --update-snapshots`, do not edit by hand.
+errors: []

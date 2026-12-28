@@ -11,6 +11,7 @@
       "server.port"
     ],
     "gen_ai.client.inference": [
+      "aws.bedrock.guardrail.id",
       "gen_ai.input.messages",
       "gen_ai.operation.name",
       "gen_ai.output.messages",
@@ -20,6 +21,7 @@
       "gen_ai.provider.name",
       "gen_ai.request.model",
       "gen_ai.response.finish_reasons",
+      "gen_ai.system_instructions",
       "gen_ai.tool.definitions",
       "gen_ai.usage.input_tokens",
       "gen_ai.usage.output_tokens",
@@ -38,6 +40,7 @@
       "gen_ai.provider.name",
       "gen_ai.request.model",
       "gen_ai.response.finish_reasons",
+      "gen_ai.system_instructions",
       "gen_ai.usage.input_tokens",
       "gen_ai.usage.output_tokens"
     ]

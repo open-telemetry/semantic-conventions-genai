@@ -11,11 +11,11 @@ env:
 scenarios:
   reference:
     run: uv run --frozen --python 3.12 --project . python scenario.py
-    expected_violations:
-      - id: missing_attribute
-        context:
-          attribute_key: process.exit.code
-        reason: Registry validation does not recognize this process attribute referenced by the command-tool refinement.
+    events:
+      - gen_ai.execute_tool.exception
+    metrics:
+      - gen_ai.execute_tool.duration
+      - gen_ai.retrieval.duration
     spans:
       - match:
           attributes:
@@ -29,6 +29,8 @@ scenarios:
           attributes:
             gen_ai.operation.name: execute_tool
           type: gen_ai.execute_tool
+        expect:
+          count: 5
       - match:
           attributes:
             gen_ai.operation.name: invoke_workflow

@@ -1,13 +1,25 @@
 """Reference implementation: AWS Bedrock AgentCore memory APIs."""
 
+import argparse
+import json
 import os
 from datetime import UTC, datetime
+from pathlib import Path
+from tempfile import mkdtemp
 
 import boto3
 from opentelemetry.trace import SpanKind
 from reference_shared import flush_and_shutdown, mock_server_host_port, reference_tracer, setup_otel
 
 MOCK_BASE_URL = os.environ["MOCK_LLM_URL"]
+_UPLOAD_DIR = Path(os.environ.get("OTEL_INSTRUMENTATION_GENAI_UPLOAD_BASE_PATH") or mkdtemp())
+
+
+def _upload_json(filename: str, payload: object) -> str:
+    path = _UPLOAD_DIR / filename
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    return path.as_uri()
+
 
 _reference_tracer = reference_tracer()
 
@@ -31,6 +43,11 @@ def should_capture_content_on_spans() -> bool:
         .upper()
     )
     return mode in ("SPAN_ONLY", "SPAN_AND_EVENT")
+
+
+def should_upload_content() -> bool:
+    hook = (os.environ.get("OTEL_INSTRUMENTATION_GENAI_CONTENT_HOOK") or "").strip().lower()
+    return hook == "upload"
 
 
 def create_agentcore_control_client():
@@ -113,17 +130,23 @@ def run_create_and_update_memory_reference(client, memory_id):
         )
         memory_record_id = response["successfulRecords"][0]["memoryRecordId"]
         span.set_attribute("gen_ai.memory.record.count", len(create_records))
-        if should_capture_content_on_spans():
-            span.set_attribute(
-                "gen_ai.memory.records",
-                [
-                    {
-                        "content": create_records[0]["content"]["text"],
-                        "id": memory_record_id,
-                        "metadata": {"author": create_records[0]["metadata"]["author"]["stringValue"]},
-                    }
-                ],
-            )
+        capture_content = should_capture_content_on_spans()
+        upload_content = should_upload_content()
+        if capture_content or upload_content:
+            created_records = [
+                {
+                    "content": create_records[0]["content"]["text"],
+                    "id": memory_record_id,
+                    "metadata": {"author": create_records[0]["metadata"]["author"]["stringValue"]},
+                }
+            ]
+            if capture_content:
+                span.set_attribute("gen_ai.memory.records", created_records)
+            if upload_content:
+                span.set_attribute(
+                    "gen_ai.memory.records_ref",
+                    _upload_json("create_memory.records.json", created_records),
+                )
 
     print("  [update_memory] Bedrock AgentCore BatchUpdateMemoryRecords")
     update_records = [
@@ -154,17 +177,23 @@ def run_create_and_update_memory_reference(client, memory_id):
             records=update_records,
         )
         span.set_attribute("gen_ai.memory.record.count", len(update_records))
-        if should_capture_content_on_spans():
-            span.set_attribute(
-                "gen_ai.memory.records",
-                [
-                    {
-                        "content": update_records[0]["content"]["text"],
-                        "id": update_records[0]["memoryRecordId"],
-                        "metadata": {"author": update_records[0]["metadata"]["author"]["stringValue"]},
-                    }
-                ],
-            )
+        capture_content = should_capture_content_on_spans()
+        upload_content = should_upload_content()
+        if capture_content or upload_content:
+            updated_records = [
+                {
+                    "content": update_records[0]["content"]["text"],
+                    "id": update_records[0]["memoryRecordId"],
+                    "metadata": {"author": update_records[0]["metadata"]["author"]["stringValue"]},
+                }
+            ]
+            if capture_content:
+                span.set_attribute("gen_ai.memory.records", updated_records)
+            if upload_content:
+                span.set_attribute(
+                    "gen_ai.memory.records_ref",
+                    _upload_json("update_memory.records.json", updated_records),
+                )
     return memory_record_id
 
 
@@ -192,6 +221,11 @@ def run_search_memory_reference(client, memory_id):
     ) as span:
         if should_capture_content_on_spans():
             span.set_attribute("gen_ai.memory.query.text", search_criteria["searchQuery"])
+        if should_upload_content():
+            span.set_attribute(
+                "gen_ai.memory.query.text_ref",
+                _upload_json("search_memory.query.text.json", search_criteria["searchQuery"]),
+            )
         response = client.retrieve_memory_records(
             memoryId=memory_id,
             namespace=NAMESPACE,
@@ -213,6 +247,11 @@ def run_search_memory_reference(client, memory_id):
         span.set_attribute("gen_ai.memory.record.count", len(memory_records))
         if should_capture_content_on_spans():
             span.set_attribute("gen_ai.memory.records", memory_records)
+        if should_upload_content():
+            span.set_attribute(
+                "gen_ai.memory.records_ref",
+                _upload_json("search_memory.records.json", memory_records),
+            )
 
 
 def run_delete_memory_reference(client, memory_id, memory_record_id):
@@ -262,9 +301,10 @@ def run_delete_memory_store_reference(client, memory_id):
         )
 
 
-def main():
+def main(*, upload_only: bool = False):
     print("=== Reference Implementation: AWS Bedrock AgentCore Memory ===")
-    os.environ["OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT"] = "SPAN_ONLY"
+    os.environ["OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT"] = "NO_CONTENT" if upload_only else "SPAN_ONLY"
+    os.environ["OTEL_INSTRUMENTATION_GENAI_CONTENT_HOOK"] = "upload"
     tp, lp, mp = setup_otel()
 
     control_client = create_agentcore_control_client()
@@ -279,4 +319,6 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--upload-only", action="store_true")
+    main(upload_only=parser.parse_args().upload_only)

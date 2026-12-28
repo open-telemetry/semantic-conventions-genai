@@ -34,13 +34,18 @@ vendored here: it is fetched at the `CONFORMANCE_REF` pinned in the
 repository-root [versions.env](../versions.env) and cached under
 `~/.cache/semconv-genai/conformance/`.
 
+For provider behavior other scenarios can reuse, extend the conformance
+runner's mock LLM server and bump `CONFORMANCE_REF` instead of adding a
+scenario-local transport. Keep local fixtures for cases that need
+scenario-specific control.
+
 Runs are checked against the working tree's `model/`, not the registry that
 package pins, so a change to the conventions takes effect immediately.
 
-Violations are reported as warnings, not failures — the scenarios are not yet
-clean against the conventions and their gaps are not yet declared under
-`expected_violations`. Pass `--strict` to fail on them. A scenario that crashes
-or misses what its `conformance.yaml` declares fails either way.
+Semantic-convention violations fail the run by default, just as they do in CI.
+Pass `--report-only` to report them as warnings while developing a scenario.
+A scenario that crashes or misses what its `conformance.yaml` declares fails
+either way.
 
 ## Prerequisites
 

@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=../case.schema.json
+description: >
+  An `_OTHER` tool definition without `type_original` is rejected
+schema: gen-ai-tool-definitions.json
+document: [
+  { "type": "_OTHER" }
+]
+# Regenerate with `uv run pytest --update-snapshots`, do not edit by hand.
+errors:
+  - path: $[0]
+    keyword: required
+    message: "'type_original' is a required property"

@@ -1,6 +1,6 @@
 # Invoke Agent Inference Calls Metric
 
-> **[Semantic Convention](../../docs/gen-ai/gen-ai-metrics.md#metric-gen_aiinvoke_agentinference_calls)**
+> **[Semantic Convention](../../docs/gen-ai/registry/metrics/gen_ai.invoke_agent.inference_calls.md)**
 
 ## Required
 
