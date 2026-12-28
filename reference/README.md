@@ -94,4 +94,5 @@ Run `uv run update-reports` to regenerate.
 | [MCP Server Operation Duration](reports/mcp-server-operation-duration-metric.md) | mcp |
 | [MCP Client Session Duration](reports/mcp-client-session-duration-metric.md) | mcp |
 | [MCP Server Session Duration](reports/mcp-server-session-duration-metric.md) | mcp |
+| [Ollama Client Model Load Duration](reports/ollama-client-model-load-duration-metric.md) | ollama |
 <!-- status:end -->
