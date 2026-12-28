@@ -40,8 +40,12 @@ import base64
 import itertools
 import json
 import os
+import select
+import socket
+import socketserver
+import threading
 from collections import deque
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from tempfile import mkdtemp
 
@@ -73,17 +77,6 @@ def _upload_json(name: str, payload: object) -> str:
 # decode it; it only needs to be a valid base64 audio payload.
 INPUT_AUDIO_B64 = "bW9jay11c2VyLWF1ZGlv"
 BARGE_IN_AUDIO_B64 = "bW9jay1iYXJnZS1pbi1hdWRpbw=="
-
-
-def _realtime_ws_url(http_base_url):
-    """Derive the realtime WebSocket base URL from the HTTP mock base URL.
-
-    The mock serves the realtime WebSocket on the next port up from its HTTP
-    endpoint (see the mock server), so ``http://host:8080/v1`` maps to
-    ``ws://host:8081/v1``.
-    """
-    host, port = mock_server_host_port(http_base_url)
-    return f"ws://{host}:{port + 1}/v1"
 
 
 def _user_audio_message(audio):
@@ -552,10 +545,7 @@ def run_realtime_reference(client):
     print("  [realtime] voice-native inference (reference implementation)")
     request_model = "gpt-realtime"
     provider = "openai"
-    host, http_port = mock_server_host_port(MOCK_BASE_URL)
-    # The realtime inference runs over the WebSocket endpoint (health port + 1),
-    # so server.port reflects the actual remote endpoint the requests reach.
-    port = http_port + 1
+    host, port = mock_server_host_port(str(client.websocket_base_url))
     session_attributes = {
         "gen_ai.provider.name": provider,
         "gen_ai.request.model": request_model,
@@ -615,19 +605,91 @@ def run_realtime_reference(client):
         _run_failed_realtime_session(client, provider, request_model, host, port)
 
 
+@contextmanager
+def _websocket_endpoint_forwarder(target_host, target_port):
+    """Forward WebSocket TCP traffic through a local endpoint to the mock."""
+
+    class ForwardHandler(socketserver.BaseRequestHandler):
+        def handle(self):
+            self.server.forwarded_connections += 1
+            with socket.create_connection((target_host, target_port)) as backend:
+                endpoints = (self.request, backend)
+                while True:
+                    readable, _, exceptional = select.select(endpoints, [], endpoints)
+                    if exceptional:
+                        return
+                    for source in readable:
+                        data = source.recv(65536)
+                        if not data:
+                            return
+                        destination = backend if source is self.request else self.request
+                        destination.sendall(data)
+
+    class ForwardServer(socketserver.ThreadingTCPServer):
+        allow_reuse_address = True
+        daemon_threads = True
+
+    server = ForwardServer(("127.0.0.1", 0), ForwardHandler)
+    server.forwarded_connections = 0
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield server
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
+
+
 def main():
     print("=== Reference Implementation: OpenAI Realtime (voice-native) Reference Implementation ===")
 
     import openai
+    from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter, SimpleLogRecordProcessor
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
     tp, lp, mp = setup_otel()
+    span_exporter = InMemorySpanExporter()
+    tp.add_span_processor(SimpleSpanProcessor(span_exporter))
+    log_exporter = InMemoryLogRecordExporter()
+    lp.add_log_record_processor(SimpleLogRecordProcessor(log_exporter))
+    backend_host, backend_http_port = mock_server_host_port(MOCK_BASE_URL)
+    backend_ws_port = backend_http_port + 1
 
-    client = openai.OpenAI(
-        base_url=MOCK_BASE_URL,
-        websocket_base_url=_realtime_ws_url(MOCK_BASE_URL),
-        api_key="mock-key",
-    )
-    run_realtime_reference(client)
+    with _websocket_endpoint_forwarder(backend_host, backend_ws_port) as gateway:
+        gateway_host = "localhost"
+        gateway_port = gateway.server_address[1]
+        assert gateway_port != backend_ws_port
+        websocket_base_url = f"ws://{gateway_host}:{gateway_port}/v1"
+        with openai.OpenAI(
+            base_url=MOCK_BASE_URL,
+            websocket_base_url=websocket_base_url,
+            api_key="mock-key",
+        ) as client:
+            run_realtime_reference(client)
+        assert gateway.forwarded_connections == 2
+
+    signal_spans = [
+        span
+        for span in span_exporter.get_finished_spans()
+        if span.kind == SpanKind.CLIENT and span.attributes.get("gen_ai.operation.name") == "realtime_inference"
+    ]
+    assert signal_spans
+    for span in signal_spans:
+        assert span.attributes["server.address"] == gateway_host
+        assert span.attributes["server.port"] == gateway_port
+
+    session_events = [
+        record.log_record
+        for record in log_exporter.get_finished_logs()
+        if record.log_record.event_name
+        in {"gen_ai.client.realtime_session.started", "gen_ai.client.realtime_session.ended"}
+    ]
+    assert len(session_events) == 4
+    for event in session_events:
+        assert event.attributes["server.address"] == gateway_host
+        assert event.attributes["server.port"] == gateway_port
 
     flush_and_shutdown(tp, lp, mp)
 

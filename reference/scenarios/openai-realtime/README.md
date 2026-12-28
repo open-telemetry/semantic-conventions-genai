@@ -11,6 +11,11 @@ through the `gen_ai.client.realtime_session.started` / `.ended` events. The
 scenario also records an SDK-visible connection failure on active speech,
 generation, and session signals.
 
+Endpoint coverage configures the OpenAI SDK with a WebSocket gateway at
+`localhost` that forwards to the mock server at `127.0.0.1`. The scenario
+asserts that the gateway host and port are retained on applicable realtime
+CLIENT spans and on both session lifecycle events.
+
 | Operation | Should be instrumented here | Status |
 | --- | --- | --- |
 | realtime_inference | Yes — server-side generation within the Realtime session | ✅ Implemented |

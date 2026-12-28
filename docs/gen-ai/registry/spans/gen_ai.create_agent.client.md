@@ -83,9 +83,9 @@ how `gen_ai.agent.name` is recorded in the context of that framework.
 
 **[6] `gen_ai.request.model`:** The name of the GenAI model a request is being made to. If the model is supplied by a vendor, then the value must be the exact name of the model requested. If the model is a fine-tuned custom model, the value should have a more specific name than the base model that's been fine-tuned.
 
-**[7] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
+**[7] `server.port`:** For client-side GenAI telemetry, `server.port` SHOULD be the port of the GenAI endpoint reported in `server.address`.
 
-**[8] `server.address`:** When observed from the client side, and when communicating through an intermediary, `server.address` SHOULD represent the server address behind any intermediaries, for example proxies, if it's available.
+**[8] `server.address`:** When observed from the client side, `server.address` SHOULD be the GenAI endpoint host specified in the client configuration, whether it's a model provider, a gateway, a proxy, or another intermediary.
 
 **[9] `gen_ai.system_instructions`:** This attribute MUST be recorded as an [AnyValue](https://opentelemetry.io/docs/specs/otel/common/#anyvalue) conforming to its [JSON schema](/model/gen-ai/gen-ai-system-instructions.json).
 

@@ -18,6 +18,14 @@ The Chat Completions scenario checks that both streaming timing measurements cou
 
 The scenario also checks metadata filtering, authentication, retry backoff, and streams with no output using the real SDK, mock HTTP responses, and a controlled clock. Service tiers reported before or in the first output chunk label every timing measurement; tiers reported later label none but remain available on the span. These assertions run through `run-scenario openai`.
 
+Configured endpoint coverage sends one OpenAI SDK call to a local gateway that
+forwards to the mock backend and also exercises streaming inference, embeddings,
+and fetching a stored response through that gateway. It asserts the gateway host
+and port on the applicable CLIENT spans and metrics, and the inference
+operation-details event. A separate call uses an HTTP transport proxy while the
+SDK base URL remains the backend; its span, metrics, and event retain the
+backend endpoint rather than the proxy.
+
 The scenario assumes content capture is enabled. Tool definitions include
 descriptions and parameter schemas from the SDK's `tools` argument.
 

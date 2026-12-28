@@ -3,7 +3,9 @@
 import itertools
 import json
 import os
+import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from tempfile import mkdtemp
 from time import perf_counter
@@ -287,10 +289,9 @@ def responses_output_messages(response):
     return [message]
 
 
-def run_chat_reference(client):
+def run_chat_reference(client, *, request_model="gpt-4o-mini"):
     """Scenario: basic chat completion with reference implementation."""
     print("  [chat] basic chat completion (reference implementation)")
-    request_model = "gpt-4o-mini"
     request_choice_count = 2
     request_max_tokens = 32
     request_temperature = 0.2
@@ -305,7 +306,7 @@ def run_chat_reference(client):
         {"role": "system", "content": "You are a helpful assistant."},
         {"role": "user", "content": "Say hello."},
     ]
-    host, port = mock_server_host_port(MOCK_BASE_URL)
+    host, port = mock_server_host_port(str(client.base_url))
     input_messages = [{"role": m["role"], "parts": [{"type": "text", "content": m["content"]}]} for m in messages]
     span_attributes = {
         "gen_ai.operation.name": "chat",
@@ -318,7 +319,7 @@ def run_chat_reference(client):
     if port is not None:
         span_attributes["server.port"] = port
     with _reference_tracer.start_as_current_span(
-        "chat gpt-4o-mini",
+        f"chat {request_model}",
         kind=SpanKind.CLIENT,
         attributes=span_attributes,
         record_exception=False,
@@ -421,6 +422,224 @@ def run_chat_reference(client):
                 exception=e,
             )
             raise
+
+
+@contextmanager
+def _endpoint_forwarder(target_base_url, *, proxy=False):
+    """Forward HTTP requests to the configured backend through a local endpoint."""
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from urllib.parse import urlsplit
+
+    import httpx2
+
+    target = urlsplit(target_base_url)
+    target_origin = f"{target.scheme}://{target.netloc}"
+
+    class ForwardHandler(BaseHTTPRequestHandler):
+        def _forward(self):
+            if proxy:
+                request = urlsplit(self.path)
+                request_origin = f"{request.scheme}://{request.netloc}"
+                if request_origin != target_origin:
+                    self.send_error(502, "proxy request did not target the configured backend")
+                    return
+                target_url = self.path
+            else:
+                target_url = f"{target_origin}{self.path}"
+
+            request_body = self.rfile.read(int(self.headers.get("content-length", "0")))
+            self.server.forwarded_requests.append(self.path)
+            headers = {
+                name: value
+                for name, value in self.headers.items()
+                if name.lower() not in {"connection", "content-length", "host", "proxy-connection"}
+            }
+            try:
+                with httpx2.Client(trust_env=False, timeout=30) as client:
+                    response = client.request(self.command, target_url, content=request_body, headers=headers)
+            except httpx2.HTTPError as error:
+                self.send_error(502, str(error))
+                return
+
+            self.send_response(response.status_code)
+            for name, value in response.headers.items():
+                if name.lower() not in {"connection", "content-encoding", "content-length", "transfer-encoding"}:
+                    self.send_header(name, value)
+            self.send_header("Content-Length", str(len(response.content)))
+            self.end_headers()
+            self.wfile.write(response.content)
+
+        do_DELETE = _forward
+        do_GET = _forward
+        do_PATCH = _forward
+        do_POST = _forward
+        do_PUT = _forward
+
+        def log_message(self, format, *args):
+            return
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), ForwardHandler)
+    server.forwarded_requests = []
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield server
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
+
+
+def run_configured_endpoint_reference(span_exporter, metric_reader, log_exporter):
+    """Check configured gateway and transport-proxy endpoints using the OpenAI SDK."""
+    from urllib.parse import urlsplit
+
+    import httpx2
+    import openai
+
+    gateway_model = "gpt-4o-mini-gateway-endpoint"
+    gateway_streaming_model = "gpt-4o-mini-gateway-streaming-endpoint"
+    gateway_embeddings_model = "text-embedding-3-small-gateway-endpoint"
+    proxied_model = "gpt-4o-mini-transport-proxy"
+    backend_host, backend_port = mock_server_host_port(MOCK_BASE_URL)
+    backend = urlsplit(MOCK_BASE_URL)
+    backend_origin = f"{backend.scheme}://{backend.netloc}"
+    backend_request_url = f"{backend_origin}/v1/chat/completions"
+
+    with (
+        _endpoint_forwarder(MOCK_BASE_URL) as gateway,
+        _endpoint_forwarder(MOCK_BASE_URL, proxy=True) as proxy,
+    ):
+        gateway_host, gateway_port = gateway.server_address[:2]
+        proxy_port = proxy.server_address[1]
+        assert gateway_port != backend_port
+        assert proxy_port != backend_port and proxy_port != gateway_port
+
+        gateway_host = "localhost"
+        gateway_url = f"http://{gateway_host}:{gateway_port}/v1"
+        proxy_url = f"http://localhost:{proxy_port}"
+        expected_endpoints = {
+            gateway_model: (gateway_host, gateway_port),
+            proxied_model: (backend_host, backend_port),
+        }
+
+        with openai.OpenAI(
+            base_url=gateway_url,
+            api_key="mock-key",
+            max_retries=0,
+            http_client=httpx2.Client(trust_env=False),
+        ) as client:
+            run_chat_reference(client, request_model=gateway_model)
+            run_chat_streaming_reference(client, request_model=gateway_streaming_model)
+            run_embeddings_reference(client, request_model=gateway_embeddings_model)
+            stored_response = client.responses.create(
+                model=gateway_model,
+                input="Fetch this gateway response.",
+                background=True,
+                store=True,
+            )
+            _emit_fetch_response_span(client, stored_response.id)
+
+        with openai.OpenAI(
+            base_url=MOCK_BASE_URL,
+            api_key="mock-key",
+            max_retries=0,
+            http_client=httpx2.Client(proxy=proxy_url, trust_env=False),
+        ) as client:
+            run_chat_reference(client, request_model=proxied_model)
+
+        assert gateway.forwarded_requests == [
+            "/v1/chat/completions",
+            "/v1/chat/completions",
+            "/v1/embeddings",
+            "/v1/responses",
+            f"/v1/responses/{stored_response.id}",
+        ]
+        assert proxy.forwarded_requests == [backend_request_url]
+
+    expected_endpoints.update(
+        {
+            gateway_streaming_model: (gateway_host, gateway_port),
+            gateway_embeddings_model: (gateway_host, gateway_port),
+        }
+    )
+    spans = [
+        span
+        for span in span_exporter.get_finished_spans()
+        if span.attributes.get("gen_ai.request.model") in expected_endpoints
+        or span.attributes.get("gen_ai.response.id") == stored_response.id
+    ]
+    assert len(spans) == len(expected_endpoints) + 1
+    for model, (expected_host, expected_port) in expected_endpoints.items():
+        (span,) = [item for item in spans if item.attributes.get("gen_ai.request.model") == model]
+        assert span.kind == SpanKind.CLIENT
+        assert span.attributes["server.address"] == expected_host
+        assert span.attributes["server.port"] == expected_port
+    (fetch_span,) = [span for span in spans if span.attributes.get("gen_ai.response.id") == stored_response.id]
+    assert fetch_span.attributes["server.address"] == gateway_host
+    assert fetch_span.attributes["server.port"] == gateway_port
+
+    metric_data = metric_reader.get_metrics_data()
+    assert metric_data is not None
+    metric_points = [
+        (metric.name, point)
+        for resource_metrics in metric_data.resource_metrics
+        for scope_metrics in resource_metrics.scope_metrics
+        for metric in scope_metrics.metrics
+        for point in metric.data.data_points
+        if point.attributes
+    ]
+    expected_metric_names = {
+        "gen_ai.client.inference.operation.input_tokens",
+        "gen_ai.client.inference.operation.output_tokens",
+        "gen_ai.client.inference.usage.input_tokens",
+        "gen_ai.client.inference.usage.output_tokens",
+    }
+    for model, (expected_host, expected_port) in expected_endpoints.items():
+        model_points = [
+            (name, point) for name, point in metric_points if point.attributes.get("gen_ai.request.model") == model
+        ]
+        model_metric_names = {name for name, _ in model_points}
+        if model == gateway_embeddings_model:
+            assert {
+                "gen_ai.client.embeddings.duration",
+                "gen_ai.client.embeddings.operation.input_tokens",
+            } <= model_metric_names
+        else:
+            assert expected_metric_names <= model_metric_names
+        if model == gateway_streaming_model:
+            assert {
+                "gen_ai.client.inference.time_per_output_chunk",
+                "gen_ai.client.inference.time_to_first_chunk",
+            } <= model_metric_names
+        for _, point in model_points:
+            assert point.attributes["server.address"] == expected_host
+            assert point.attributes["server.port"] == expected_port
+
+    fetch_points = [
+        (name, point)
+        for name, point in metric_points
+        if point.attributes.get("gen_ai.operation.name") == "fetch_response"
+        and point.attributes.get("server.address") == gateway_host
+    ]
+    assert any(name == "gen_ai.client.operation.duration" for name, _ in fetch_points)
+    for _, point in fetch_points:
+        assert point.attributes["server.port"] == gateway_port
+
+    detail_events = [
+        record.log_record
+        for record in log_exporter.get_finished_logs()
+        if record.log_record.event_name == "gen_ai.client.inference.operation.details"
+        and record.log_record.attributes.get("gen_ai.request.model") in expected_endpoints
+    ]
+    assert {event.attributes["gen_ai.request.model"] for event in detail_events} >= {
+        gateway_model,
+        proxied_model,
+    }
+    for event in detail_events:
+        expected_host, expected_port = expected_endpoints[event.attributes["gen_ai.request.model"]]
+        assert event.attributes["server.address"] == expected_host
+        assert event.attributes["server.port"] == expected_port
 
 
 def run_chat_error_reference():
@@ -823,12 +1042,11 @@ def run_responses_roleless_tool_items_reference(client):
         print(f"    -> {response.output_text[:60]}")
 
 
-def run_chat_streaming_reference(client, *, close_early=False):
+def run_chat_streaming_reference(client, *, close_early=False, request_model="gpt-4o-mini"):
     """Scenario: streaming chat completion with reference implementation."""
     print("  [chat_streaming] streaming chat completion (reference implementation)")
-    request_model = "gpt-4o-mini"
     request_messages = [{"role": "user", "content": "Tell me a joke."}]
-    host, port = mock_server_host_port(MOCK_BASE_URL)
+    host, port = mock_server_host_port(str(client.base_url))
     span_attributes_2 = {
         "gen_ai.operation.name": "chat",
         "gen_ai.provider.name": "openai",
@@ -841,7 +1059,7 @@ def run_chat_streaming_reference(client, *, close_early=False):
     if port is not None:
         span_attributes_2["server.port"] = port
     with _reference_tracer.start_as_current_span(
-        "chat gpt-4o-mini", kind=SpanKind.CLIENT, attributes=span_attributes_2
+        f"chat {request_model}", kind=SpanKind.CLIENT, attributes=span_attributes_2
     ) as span:
         request_started_at = perf_counter()
         span.set_attribute(
@@ -1604,12 +1822,11 @@ def run_chat_audio_reference(client):
         print("    -> audio usage captured")
 
 
-def run_embeddings_reference(client):
+def run_embeddings_reference(client, *, request_model="text-embedding-3-small"):
     """Scenario: embedding generation with reference implementation."""
     print("  [embeddings] embedding generation (reference implementation)")
-    request_model = "text-embedding-3-small"
     request_encoding_format = "base64"
-    host, port = mock_server_host_port(MOCK_BASE_URL)
+    host, port = mock_server_host_port(str(client.base_url))
     span_attributes_4 = {
         "gen_ai.operation.name": "embeddings",
         "gen_ai.provider.name": "openai",
@@ -1623,7 +1840,7 @@ def run_embeddings_reference(client):
     metric_attributes = dict(span_attributes_4)
     input_token_count = 0
     with _reference_tracer.start_as_current_span(
-        "embeddings text-embedding-3-small",
+        f"embeddings {request_model}",
         kind=SpanKind.CLIENT,
         attributes=span_attributes_4,
         record_exception=False,
@@ -2442,7 +2659,17 @@ def main(*, caller_close=False):
     run_fetch_response_checks()
     run_background_inference_checks()
 
-    tp, lp, mp = setup_otel()
+    from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter, SimpleLogRecordProcessor
+    from opentelemetry.sdk.metrics.export import InMemoryMetricReader
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+    metric_reader = InMemoryMetricReader()
+    tp, lp, mp = setup_otel(metric_readers=(metric_reader,))
+    span_exporter = InMemorySpanExporter()
+    tp.add_span_processor(SimpleSpanProcessor(span_exporter))
+    log_exporter = InMemoryLogRecordExporter()
+    lp.add_log_record_processor(SimpleLogRecordProcessor(log_exporter))
 
     import openai
 
@@ -2471,6 +2698,7 @@ def main(*, caller_close=False):
     run_fetch_response_error_reference()
     run_embeddings_reference(client)
     run_embeddings_error_reference()
+    run_configured_endpoint_reference(span_exporter, metric_reader, log_exporter)
 
     flush_and_shutdown(tp, lp, mp)
 

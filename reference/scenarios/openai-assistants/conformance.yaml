@@ -14,9 +14,33 @@ scenarios:
     spans:
       - match:
           attributes:
+            gen_ai.operation.name: create_agent
+            gen_ai.request.model: gpt-4o-mini-gateway-assistants
+          kind: client
+          type: gen_ai.create_agent.client
+        expect:
+          count: 1
+      - match:
+          attributes:
             gen_ai.operation.name: invoke_agent
           kind: client
           type: gen_ai.client.invoke_agent
+      - match:
+          attributes:
+            gen_ai.operation.name: invoke_agent
+            gen_ai.request.model: gpt-4o-mini-gateway-assistants
+          kind: client
+          type: gen_ai.client.invoke_agent
+        expect:
+          count: 1
+      - match:
+          attributes:
+            gen_ai.operation.name: invoke_agent
+            gen_ai.request.model: gpt-4o-mini-gateway-assistants-streaming
+          kind: client
+          type: gen_ai.client.invoke_agent
+        expect:
+          count: 1
     expected_violations:
       - id: genai_expected_attribute_missing
         context:

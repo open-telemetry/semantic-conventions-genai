@@ -64,10 +64,15 @@ attribute_groups:
       - ref: server.address
         brief: GenAI server address.
         requirement_level: recommended
+        note: >
+          When observed from the client side, `server.address` SHOULD be the GenAI endpoint host specified in the client configuration,
+          whether it's a model provider, a gateway, a proxy, or another intermediary.
       - ref: server.port
         brief: GenAI server port.
         requirement_level:
           conditionally_required: If `server.address` is set.
+        note: >
+          For client-side GenAI telemetry, `server.port` SHOULD be the port of the GenAI endpoint reported in `server.address`.
 
   - id: attributes.gen_ai.invoked_agent
     visibility: internal

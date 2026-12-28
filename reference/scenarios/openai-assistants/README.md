@@ -21,3 +21,8 @@ that span. The streaming span records output messages from the SDK stream.
 
 The client agent invocation error handler records a correlated
 `gen_ai.client.invoke_agent.exception` WARN log. This scenario does not exercise that path.
+
+Endpoint coverage routes OpenAI SDK calls through a local gateway at `localhost`
+to the mock backend at `127.0.0.1`. It verifies the configured gateway host and
+port on the `create_agent` and `invoke_agent` CLIENT spans and the
+`gen_ai.client.invoke_agent.duration` measurements.

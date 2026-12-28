@@ -11,6 +11,49 @@ env:
 scenarios:
   reference:
     run: uv run --frozen --python 3.12 --project . python scenario.py
+    spans:
+      - match:
+          attributes:
+            gen_ai.operation.name: create_memory_store
+          kind: client
+          type: gen_ai.memory.client
+        expect:
+          count: 1
+      - match:
+          attributes:
+            gen_ai.operation.name: create_memory
+          kind: client
+          type: gen_ai.memory.client
+        expect:
+          count: 1
+      - match:
+          attributes:
+            gen_ai.operation.name: update_memory
+          kind: client
+          type: gen_ai.memory.client
+        expect:
+          count: 1
+      - match:
+          attributes:
+            gen_ai.operation.name: search_memory
+          kind: client
+          type: gen_ai.memory.client
+        expect:
+          count: 1
+      - match:
+          attributes:
+            gen_ai.operation.name: delete_memory
+          kind: client
+          type: gen_ai.memory.client
+        expect:
+          count: 1
+      - match:
+          attributes:
+            gen_ai.operation.name: delete_memory_store
+          kind: client
+          type: gen_ai.memory.client
+        expect:
+          count: 1
 
   upload_only:
     run: uv run --frozen --python 3.12 --project . python scenario.py --upload-only
