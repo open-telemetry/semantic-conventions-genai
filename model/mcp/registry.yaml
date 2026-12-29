@@ -133,7 +133,7 @@ attributes:
     stability: development
   - key: mcp.session.id
     type: string
-    brief: Identifies [MCP session](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports#session-management).
+    brief: Identifies [MCP session](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports#session-management).
     examples: ["191c4850af6c49e08843a3f6c80e5046"]
     stability: development
   - key: mcp.resource.uri
