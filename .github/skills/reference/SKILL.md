@@ -10,11 +10,12 @@ Use this skill to add or update reference implementations under `reference/scena
 ## Workflow
 
 1. **Find libraries**: Check which scenarios under `reference/scenarios/` support the changed operation(s).
-2. **Update `scenario.py` and `README.md`**:
+2. **Update `scenario.py`**:
    - Wrap real library calls in spans. Call or patch private methods if needed to instrument the library only when it's not possible to do so through the public API.
    - Set attributes inline using only real values from SDK inputs, outputs, errors, or library state.
    - If the library cannot provide a value, do not fake it, leave it unset.
-   - Update `reference/scenarios/<library>/README.md` operation table and status.
+   - Update the scenario `README.md` only when an operation is added or its
+     status changes. See *Scenario README* below.
 3. **Run and test**:
    ```bash
    cd reference
@@ -31,10 +32,15 @@ Use this skill to add or update reference implementations under `reference/scena
 
 ## Scenario README (`reference/scenarios/<library>/README.md`)
 
-When adding or updating a reference scenario, update its `README.md`:
-- **Libraries only**: Scenarios are for libraries and SDKs only. Do NOT add application examples.
-- **Short description**: 1-2 sentences explaining what the library is (e.g. model-call boundary, agent framework) and what it owns vs delegates.
-- **Operations table**: List relevant operations and their status:
+Scenarios cover libraries and SDKs, not applications. The README describes the
+library, not how `scenario.py` instruments it. Edit it only when adding a
+scenario or operation, or when a status changes. It has two parts; add anything
+else (e.g. a deprecation notice) only with a good reason:
+
+- **Short description**: a few sentences on what the library is (e.g. model-call
+  boundary, agent framework) and what it owns vs delegates.
+- **Operations table**: relevant operations, whether they should be
+  instrumented here, and their status:
 
 ```markdown
 | Operation | Should be instrumented here | Status |

@@ -1,13 +1,9 @@
 # mistralai
 
 The `mistralai` client is a **model-call boundary**: it calls the model
-directly, so it owns inference and embeddings. Tool calling is supported, with
-the tool itself running in application code.
-
-The same client also drives Mistral's hosted **Agents** and **Workflows**
-services, which run server-side. The client owns the create-agent and
-invoke-agent client operations; the agent's reasoning, model calls, and tool
-execution happen across a process boundary it cannot observe.
+directly, so it owns inference and embeddings. Tools run in application code.
+The same client drives Mistral's hosted **Agents** and **Workflows** services,
+so it owns the create-agent and invoke-agent client operations.
 
 | Operation | Should be instrumented here | Status |
 | --- | --- | --- |
@@ -17,6 +13,3 @@ execution happen across a process boundary it cannot observe.
 | create_agent | Yes — hosted Agents API `beta.agents.create` | ✅ Implemented |
 | invoke_agent (client) | Yes — `beta.conversations.start` runs the remote agent | ❌ Not implemented |
 | invoke_workflow | Yes — hosted Workflows API | ❌ Not implemented |
-
-The embeddings error handler records a correlated
-`gen_ai.client.embeddings.exception` WARN log. This scenario does not exercise that path.

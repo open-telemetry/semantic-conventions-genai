@@ -1,8 +1,6 @@
 # a2a-python
 
 The A2A Python SDK sends requests to remote agents and serves agent requests.
-Client spans wrap the SDK operation and stream consumption, excluding client
-creation, context entry, and cleanup.
 
 | Operation | Should be instrumented here | Status |
 | --- | --- | --- |
