@@ -15,6 +15,7 @@ import traceback
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from time import perf_counter
+from typing import ClassVar
 from urllib.parse import urlsplit
 
 import httpx
@@ -327,9 +328,9 @@ def _require_failure(operation, client, base_url):
 class _JsonMockHandler(BaseHTTPRequestHandler):
     """Data-driven JSON mock handler. Subclasses configure mock_path, mock_status, mock_body."""
 
-    mock_path = None
-    mock_status = 200
-    mock_body = {}
+    mock_path: ClassVar[str | None] = None
+    mock_status: ClassVar[int] = 200
+    mock_body: ClassVar[dict] = {}
 
     def do_POST(self):
         if self.path != self.mock_path:
@@ -358,8 +359,8 @@ class _GenerateMockHandler(_JsonMockHandler):
     scenario-local mock technique of reference/scenarios/gemini-live.
     """
 
-    mock_path = "/api/generate"
-    mock_body = {
+    mock_path: ClassVar[str] = "/api/generate"
+    mock_body: ClassVar[dict] = {
         "model": "llama3.2",
         "created_at": "2026-01-01T00:00:00Z",
         "response": "Hello!",
@@ -521,9 +522,9 @@ class _ErrorResponseMockHandler(_JsonMockHandler):
     and premature-close runs fail inside an otherwise successful response.
     """
 
-    mock_path = "/api/chat"
-    mock_status = 500
-    mock_body = {"error": "internal server error"}
+    mock_path: ClassVar[str] = "/api/chat"
+    mock_status: ClassVar[int] = 500
+    mock_body: ClassVar[dict] = {"error": "internal server error"}
 
 
 class _CachedPromptChatMockHandler(_JsonMockHandler):
@@ -536,8 +537,8 @@ class _CachedPromptChatMockHandler(_JsonMockHandler):
     gen_ai.usage.cache_read.input_tokens mapping relies on.
     """
 
-    mock_path = "/api/chat"
-    mock_body = {
+    mock_path: ClassVar[str] = "/api/chat"
+    mock_body: ClassVar[dict] = {
         "model": "llama3.2",
         "created_at": "2026-01-01T00:00:00Z",
         "message": {"role": "assistant", "content": "Hello!"},
