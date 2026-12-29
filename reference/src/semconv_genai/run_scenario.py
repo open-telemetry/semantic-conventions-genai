@@ -56,6 +56,8 @@ def _parse_args(argv: list[str]) -> tuple[argparse.Namespace, list[str]]:
 
     if args.all and args.library:
         parser.error("library cannot be provided together with --all")
+    if args.keep_going and not args.all:
+        parser.error("--keep-going requires --all")
     if not args.all and not args.library:
         parser.error("library is required unless --all is provided")
 

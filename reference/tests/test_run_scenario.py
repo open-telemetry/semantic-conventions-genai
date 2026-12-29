@@ -5,6 +5,14 @@ import pytest
 from semconv_genai import REFERENCE_ROOT, conformance, run_scenario
 
 
+def test_keep_going_requires_all(capsys):
+    with pytest.raises(SystemExit) as exc:
+        run_scenario.main(["openai", "--keep-going"])
+
+    assert exc.value.code == 2
+    assert "--keep-going requires --all" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize("library", ["openai", "--all"])
 @pytest.mark.parametrize("flags", [[], ["--report-only"], ["--report-dir=--report-only", "--quiet"]])
 def test_run_scenario_passes_through_runner_policy(library, flags, tmp_path):
