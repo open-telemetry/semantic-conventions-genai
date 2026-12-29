@@ -16,7 +16,7 @@ from opentelemetry.logs import SeverityNumber
 from opentelemetry.sdk.logs.export import InMemoryLogRecordExporter, SimpleLogRecordProcessor
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
-from opentelemetry.trace import StatusCode
+from opentelemetry.trace import StatusCode, set_span_in_context, use_span
 from reference_shared import (
     deserialize_tool_result,
     flush_and_shutdown,
@@ -45,6 +45,31 @@ AGENT_SYSTEM_PROMPT = "You are a helpful weather assistant."
 
 _reference_tracer = reference_tracer()
 _reference_meter = reference_meter()
+_invoke_duration = _reference_meter.create_histogram(
+    name="gen_ai.invoke_agent.duration",
+    unit="s",
+    description="The end-to-end duration of a single in-process agent, workflow, or framework entrypoint invocation.",
+    explicit_bucket_boundaries_advisory=[
+        0.1,
+        0.25,
+        0.5,
+        1,
+        2.5,
+        5,
+        10,
+        30,
+        60,
+        120,
+        300,
+        600,
+        1800,
+        3600,
+        7200,
+        21600,
+        43200,
+        86400,
+    ],
+)
 _tool_duration = _reference_meter.create_histogram(
     name="gen_ai.execute_tool.duration",
     unit="s",
@@ -82,29 +107,48 @@ class GraphState(TypedDict):
     messages: list[str]
 
 
+@contextmanager
+def _invocation_span(name, metric_attributes, *, record_exception=True):
+    if is_root_invocation():
+        metric_attributes["gen_ai.agent.invocation.root"] = True
+    start_time = time.time_ns()
+    start = time.perf_counter_ns()
+    span = _reference_tracer.start_span(name, attributes=metric_attributes, start_time=start_time)
+    try:
+        with use_span(span, record_exception=record_exception), invocation_scope():
+            yield span
+    except Exception as exc:
+        error_type = f"{type(exc).__module__}.{type(exc).__qualname__}"
+        metric_attributes["error.type"] = error_type
+        span.set_attribute("error.type", error_type)
+        raise
+    finally:
+        elapsed = time.perf_counter_ns() - start
+        span.end(end_time=start_time + elapsed)
+        # use_span has restored the parent. Link exemplars to this invocation.
+        _invoke_duration.record(elapsed / 1_000_000_000, metric_attributes, context=set_span_in_context(span))
+
+
 async def agent_node(state: GraphState) -> GraphState:
     """Graph node that delegates to a LangGraph agent, reported as an invoke_agent span."""
     from langchain.agents import create_agent
     from langchain_openai import ChatOpenAI
 
+    model = ChatOpenAI(model=AGENT_MODEL, base_url=MOCK_BASE_URL, api_key="mock-key")
     agent = create_agent(
-        model=ChatOpenAI(model=AGENT_MODEL, base_url=MOCK_BASE_URL, api_key="mock-key"),
+        model=model,
         tools=[get_weather],
         system_prompt=AGENT_SYSTEM_PROMPT,
         name=AGENT_NAME,
     )
 
     input_text = state["messages"][-1]
-    agent_span_attributes = {
+    agent_attributes = {
         "gen_ai.operation.name": "invoke_agent",
-        "gen_ai.agent.name": AGENT_NAME,
-        "gen_ai.request.model": AGENT_MODEL,
+        "gen_ai.agent.name": agent.name,
+        "gen_ai.request.model": model.model_name,
     }
-    if is_root_invocation():
-        agent_span_attributes["gen_ai.agent.invocation.root"] = True
-    with _reference_tracer.start_as_current_span(
-        f"invoke_agent {AGENT_NAME}", attributes=agent_span_attributes, record_exception=False
-    ) as agent_span:
+    with _invocation_span(f"invoke_agent {agent.name}", agent_attributes, record_exception=False) as agent_span:
         try:
             agent_span.set_attribute("gen_ai.system_instructions", [{"type": "text", "content": AGENT_SYSTEM_PROMPT}])
             agent_span.set_attribute(
@@ -143,8 +187,6 @@ async def agent_node(state: GraphState) -> GraphState:
             )
             return {"messages": state["messages"] + [final_message.text()]}
         except Exception as e:
-            agent_span.set_status(StatusCode.ERROR, str(e))
-            agent_span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
             reference_event_logger().emit(
                 event_name="gen_ai.invoke_agent.exception",
                 severity_number=SeverityNumber.WARN,
@@ -410,18 +452,11 @@ async def run_workflow_reference():
 
     input_text = "What's the weather in Seattle?"
     workflow_name = graph.name
-    workflow_span_attributes = {
+    workflow_attributes = {
         "gen_ai.operation.name": "invoke_workflow",
+        "gen_ai.agent.name": workflow_name,
     }
-    if is_root_invocation():
-        workflow_span_attributes["gen_ai.agent.invocation.root"] = True
-    with (
-        _reference_tracer.start_as_current_span(
-            f"invoke_workflow {workflow_name}", attributes=workflow_span_attributes
-        ) as workflow_span,
-        invocation_scope(),
-    ):
-        workflow_span.set_attribute("gen_ai.agent.name", workflow_name)
+    with _invocation_span(f"invoke_workflow {workflow_name}", workflow_attributes) as workflow_span:
         workflow_span.set_attribute(
             "gen_ai.input.messages", [{"role": "user", "parts": [{"type": "text", "content": input_text}]}]
         )
@@ -494,6 +529,23 @@ def _run_and_check_tools(tp, lp):
     assert log.trace_id == raised.context.trace_id and log.span_id == raised.context.span_id
 
 
+def _run_and_check_workflow(tp):
+    span_exporter = InMemorySpanExporter()
+    tp.add_span_processor(SimpleSpanProcessor(span_exporter))
+    with patch.object(_invoke_duration, "record", wraps=_invoke_duration.record) as durations:
+        asyncio.run(run_workflow_reference())
+
+    agent, workflow = span_exporter.get_finished_spans()
+    assert agent.parent.span_id == workflow.context.span_id
+    assert agent.attributes["gen_ai.request.model"] == AGENT_MODEL
+    assert "gen_ai.request.model" not in workflow.attributes
+    metric_keys = ("gen_ai.operation.name", "gen_ai.agent.name", "gen_ai.agent.invocation.root", "gen_ai.request.model")
+    for span, measurement in zip((agent, workflow), durations.call_args_list, strict=True):
+        duration, attributes = measurement.args
+        assert duration == (span.end_time - span.start_time) / 1_000_000_000
+        assert attributes == {key: span.attributes[key] for key in metric_keys if key in span.attributes}
+
+
 def main():
     print("=== Reference Implementation: LangChain Reference ===")
 
@@ -501,7 +553,7 @@ def main():
     run_retrieval_reference()
     run_plan_and_execute_reference()
     _run_and_check_tools(tp, lp)
-    asyncio.run(run_workflow_reference())
+    _run_and_check_workflow(tp)
 
     flush_and_shutdown(tp, lp, mp)
 
