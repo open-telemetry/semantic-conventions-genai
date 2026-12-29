@@ -185,7 +185,9 @@ and `gen_ai.usage.cache_write.input_tokens` instead.
 
 When `gen_ai.response.cached` is `true`, instrumentations SHOULD NOT record
 `gen_ai.usage.*` token attributes on the span or event so cached responses do
-not double-count tokens from the original model call.
+not double-count tokens from the original model call. `gen_ai.response.model`
+SHOULD be the model that generated the cached response, which can differ
+from `gen_ai.request.model`.
 
 **[22] `gen_ai.response.finish_reasons`:** Values correspond to generations in the same order as the returned
 choices/candidates.

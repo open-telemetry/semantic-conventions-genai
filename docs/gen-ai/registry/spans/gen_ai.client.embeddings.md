@@ -22,6 +22,12 @@ attributes. For client-side or framework caches, instrumentations MAY skip
 emitting the span instead when they can reliably avoid starting it on cache
 hits.
 
+On a cached response, `gen_ai.response.model` SHOULD be the model that
+generated the cached response, as returned with it. It can differ from
+`gen_ai.request.model` when a cache is shared across models or model aliases.
+Instrumentations SHOULD NOT copy `gen_ai.request.model` into
+`gen_ai.response.model` for a cached response.
+
 **Span name:** MUST follow the overall [guidelines for span names](https://opentelemetry.io/docs/specs/otel/trace/api/#span). It SHOULD be the first of the following for which all attributes are available:
 
 1. `{gen_ai.operation.name} {gen_ai.request.model}`
@@ -95,7 +101,9 @@ and `gen_ai.usage.cache_write.input_tokens` instead.
 
 When `gen_ai.response.cached` is `true`, instrumentations SHOULD NOT record
 `gen_ai.usage.*` token attributes on the span or event so cached responses do
-not double-count tokens from the original model call.
+not double-count tokens from the original model call. `gen_ai.response.model`
+SHOULD be the model that generated the cached response, which can differ
+from `gen_ai.request.model`.
 
 **[9] `gen_ai.usage.input_tokens`:** The total number of input tokens across all inputs in the request,
 as reported by the provider.
