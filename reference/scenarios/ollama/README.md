@@ -8,8 +8,8 @@ Demonstrates the [Ollama technology-specific semantic conventions](../../../docs
 on the standard GenAI client spans, using the `ollama` SDK against the mock
 Ollama server. The scenarios cover a basic chat completion, a chat completion
 that offers a tool and receives a tool call, a formatted chat completion requesting
-JSON output, a streaming chat completion, a streaming tool call served by a
-scenario-local `/api/chat` mock, a cached prompt-token chat served by a scenario-local
+JSON output, a reasoning-effort chat completion, a streaming chat completion, a
+streaming tool call served by a scenario-local `/api/chat` mock, a cached prompt-token chat served by a scenario-local
 `/api/chat` mock with a raw-response capture workaround, a streaming cached-prompt-token
 chat captured via the transport's `iter_lines` wrapper, a streaming chat completion
 that fails mid-stream when a scenario-local mock drops the connection, a
@@ -45,6 +45,7 @@ rule.
     `OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT`, per the content capture
     configuration of the generic conventions
   - `gen_ai.output.type = "json"` when the request passes `format = "json"`
+  - `gen_ai.request.reasoning.level` when the SDK request uses a string `think` level
   - `gen_ai.request.stream` and `gen_ai.response.time_to_first_chunk` for streaming requests
     `options` object handed to the SDK call
   - `ollama.client.model.load.duration` histogram metric from the native Ollama load duration
@@ -59,7 +60,8 @@ rule.
 - `gen_ai.client.inference` span for a text completion
   (`gen_ai.operation.name = "text_completion"`) from the `client.generate` call,
   served by a scenario-local `/api/generate` HTTP mock because the shared
-  conformance mock server does not implement the endpoint
+  conformance mock server does not implement the endpoint. The successful run
+  passes `think="low"` and records `gen_ai.request.reasoning.level = "low"`.
 - `gen_ai.client.embeddings` span for an embedding generation
   (`gen_ai.operation.name = "embeddings"`) with the embedding dimension count, the
   input token usage, and the `num_ctx` in the `options` object. The native Ollama
@@ -148,7 +150,8 @@ are recorded. The span content capture modes are exercised with per-call
 overrides, so the runs with `SPAN_ONLY` and `SPAN_AND_EVENT` record the input and
 output messages on the span.
 The cached prompt-token chats (non-streaming and streaming) assert the cached,
-total input, and output token counts of their spans.
+total input, and output token counts of their spans. The reasoning-effort chat
+and text-completion runs assert `gen_ai.request.reasoning.level` on their spans.
 
 ## Running
 

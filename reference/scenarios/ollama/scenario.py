@@ -1,10 +1,10 @@
 """Reference implementation for Ollama.
 
-Exercises: chat (basic, tool call, formatted, streaming, and the span content
-capture modes), embeddings, and text completion (against a scenario-local
-/api/generate mock), plus a cached prompt-token chat, a streaming tool call,
-and a mid-stream failure against scenario-local /api/chat mocks, with manual
-OTel spans and metrics.
+Exercises: chat (basic, tool call, formatted, streaming, reasoning effort, and
+the span content capture modes), embeddings, and text completion (against a
+scenario-local /api/generate mock), plus a cached prompt-token chat, a streaming
+tool call, and a mid-stream failure against scenario-local /api/chat mocks, with
+manual OTel spans and metrics.
 """
 
 import json
@@ -657,7 +657,9 @@ class _CacheReadCaptureTransport(httpx.BaseTransport):
         return response
 
 
-def run_chat(client, base_url, *, expect_error=False, capture_mode=None, seed=42, num_predict=100, label=None):
+def run_chat(
+    client, base_url, *, expect_error=False, capture_mode=None, seed=42, num_predict=100, think=None, label=None
+):
     """Scenario: chat completion with reference implementation.
 
     When `expect_error` is set the client points at an unreachable server, so
@@ -671,7 +673,8 @@ def run_chat(client, base_url, *, expect_error=False, capture_mode=None, seed=42
     run for the conformance assertions and exercise the span content capture
     modes. The `num_predict` override exercises the sentinel rule: a negative
     value requests unlimited generation, so gen_ai.request.max_tokens stays
-    unset on the span and the operation details event.
+    unset on the span and the operation details event. The `think` override
+    exercises the string reasoning-level mapping on the SDK request.
     """
     if label is None:
         if expect_error:
@@ -715,6 +718,8 @@ def run_chat(client, base_url, *, expect_error=False, capture_mode=None, seed=42
     # when the option is a non-negative token limit.
     if request_options["num_predict"] >= 0:
         span_attributes["gen_ai.request.max_tokens"] = request_options["num_predict"]
+    if isinstance(think, str):
+        span_attributes["gen_ai.request.reasoning.level"] = think
     if host:
         span_attributes["server.address"] = host
     if port is not None:
@@ -744,6 +749,7 @@ def run_chat(client, base_url, *, expect_error=False, capture_mode=None, seed=42
                 model=request_model,
                 messages=messages,
                 stream=False,
+                think=think,
                 options=request_options,
             )
         except _SDK_FAILURES as exc:
@@ -825,6 +831,8 @@ def run_chat(client, base_url, *, expect_error=False, capture_mode=None, seed=42
                 "gen_ai.request.stop_sequences": request_options["stop"],
                 "gen_ai.request.seed": request_options["seed"],
             }
+            if isinstance(think, str):
+                event_attrs["gen_ai.request.reasoning.level"] = think
             if _record_event_messages(mode):
                 event_attrs["gen_ai.input.messages"] = [
                     {"role": m["role"], "parts": [{"type": "text", "content": m["content"]}]} for m in messages
@@ -1728,7 +1736,7 @@ def run_embed(client, base_url, *, expect_error=False):
     print(f"    -> embedding dim: {dimension}")
 
 
-def run_text_completion(client=None, base_url=None, *, expect_error=False):
+def run_text_completion(client=None, base_url=None, *, expect_error=False, think=None):
     """Scenario: text completion with reference implementation.
 
     The Ollama SDK exposes `client.generate` for the `/api/generate` endpoint,
@@ -1746,7 +1754,8 @@ def run_text_completion(client=None, base_url=None, *, expect_error=False):
     failed span also carries `gen_ai.response.finish_reasons = ["error"]`,
     per the finish-reason guidance for operations that fail before any
     generation exists. The exception is re-raised once the span has closed,
-    mirroring the chat failure path.
+    mirroring the chat failure path. A string `think` value is recorded as
+    `gen_ai.request.reasoning.level` on the span and operation details event.
     """
     print("  [generate] text completion (reference implementation, local /api/generate mock)")
     mode = _capture_mode()
@@ -1778,6 +1787,8 @@ def run_text_completion(client=None, base_url=None, *, expect_error=False):
             "server.address": server_host,
             "server.port": server_port,
         }
+        if isinstance(think, str):
+            span_attributes["gen_ai.request.reasoning.level"] = think
         # Message content is recorded on the span when the SPAN_ONLY or
         # SPAN_AND_EVENT capture mode is enabled, per the content capture
         # configuration section of docs/gen-ai/gen-ai-spans.md.
@@ -1797,7 +1808,7 @@ def run_text_completion(client=None, base_url=None, *, expect_error=False):
         ) as span:
             started_at = perf_counter()
             try:
-                resp = client.generate(model=request_model, prompt=prompt, options=request_options)
+                resp = client.generate(model=request_model, prompt=prompt, think=think, options=request_options)
             except _SDK_FAILURES as exc:
                 failure = exc
                 elapsed = perf_counter() - started_at
@@ -1863,6 +1874,8 @@ def run_text_completion(client=None, base_url=None, *, expect_error=False):
                     "gen_ai.request.model": request_model,
                     "gen_ai.response.finish_reasons": [resp.done_reason] if resp.done_reason else ["error"],
                 }
+                if isinstance(think, str):
+                    event_attrs["gen_ai.request.reasoning.level"] = think
                 if _record_event_messages(mode):
                     event_attrs["gen_ai.input.messages"] = [{"parts": [{"type": "text", "content": prompt}]}]
                     event_attrs["gen_ai.output.messages"] = [
@@ -2233,6 +2246,7 @@ def main():
     client = ollama.Client(host=MOCK_BASE_URL)
 
     run_chat(client, MOCK_BASE_URL)
+    run_chat(client, MOCK_BASE_URL, seed=58, think="high", label="chat completion with reasoning effort")
     # The tool-call scenarios run in both directions of the content capture
     # configuration: SPAN_AND_EVENT records the definitions on the span (and
     # on the event), while the default EVENT_ONLY runs prove the span stays
@@ -2249,7 +2263,7 @@ def main():
     run_chat(client, MOCK_BASE_URL, capture_mode="SPAN_ONLY", seed=46)
     run_chat(client, MOCK_BASE_URL, capture_mode="SPAN_AND_EVENT", seed=47)
     run_embed(client, MOCK_BASE_URL)
-    run_text_completion()
+    run_text_completion(think="low")
     run_chat_cached_prompt()
     run_chat_streaming_cached_prompt()
     run_chat_streaming_tools()

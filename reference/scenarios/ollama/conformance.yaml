@@ -74,14 +74,11 @@ scenarios:
           missing_attribute: gen_ai.usage.output_tokens
         reason: The failure-path text completion operation points the SDK at a server that accepts no connections, so no token usage is returned and the span cannot carry gen_ai.usage.output_tokens.
     spans:
-      # Every chat span that succeeds carries the same request options and the
-      # same mock response timings, so the Ollama refinement attributes are
-      # asserted once for all eleven scenarios (basic, tool call, formatted,
-      # streaming, streaming tool call, the two span content capture modes,
-      # the two default-EVENT_ONLY tool-call runs, the cached prompt-token
-      # chat, and the negative num_predict chat); the successful finish
-      # reason keeps the mid-stream failure span out, now that the stream
-      # identifies the model before the connection drops.
+      # Successful chat spans carry the same request options and mock response
+      # timings, so the Ollama refinement attributes are asserted once for the
+      # basic, tool-call, formatted, streaming, content-capture, cached-token,
+      # negative-num_predict, and reasoning-effort runs. The successful finish
+      # reason keeps failure spans out.
       - match:
           attributes:
             gen_ai.operation.name: chat
@@ -89,7 +86,7 @@ scenarios:
             gen_ai.response.finish_reasons: [stop]
           type: gen_ai.client.inference
         expect:
-          count: 12
+          count: 13
           attributes:
             ollama.request.num_ctx: 2048      # The tool-call scenario is singled out by its seed: the run uses the
       # SPAN_AND_EVENT capture mode, so the content capture configuration
@@ -338,6 +335,18 @@ scenarios:
             gen_ai.request.max_tokens:
               present: false
             gen_ai.response.finish_reasons: [stop]
+      # The reasoning-effort chat passes the string think="high" through the
+      # SDK and must preserve it as gen_ai.request.reasoning.level.
+      - match:
+          attributes:
+            gen_ai.operation.name: chat
+            gen_ai.request.seed: 58
+          type: gen_ai.client.inference
+        expect:
+          count: 1
+          attributes:
+            gen_ai.request.reasoning.level: high
+            gen_ai.response.finish_reasons: [stop]
       # The text completion scenario calls client.generate against a
       # scenario-local /api/generate mock (the shared mock server implements
       # /api/chat and /api/embed only), so its span carries the Ollama
@@ -353,6 +362,7 @@ scenarios:
           count: 1
           attributes:
             gen_ai.request.model: llama3.2
+            gen_ai.request.reasoning.level: low
             gen_ai.response.model: llama3.2
             gen_ai.response.finish_reasons: [stop]
             gen_ai.usage.input_tokens: 42

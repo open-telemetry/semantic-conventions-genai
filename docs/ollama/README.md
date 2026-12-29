@@ -63,6 +63,12 @@ fields. Instrumentations SHOULD map them to the generic GenAI request attributes
 | `stop` | `gen_ai.request.stop_sequences` |
 | `seed` | `gen_ai.request.seed` |
 
+The top-level `think` argument on `/api/chat` and `/api/generate` is separate from
+`options`. When it is a string reasoning level (`low`, `medium`, `high`, or `max`),
+instrumentations SHOULD record the exact value as `gen_ai.request.reasoning.level`.
+Boolean `think` values do not have a string reasoning-level equivalent and SHOULD
+leave that attribute unset.
+
 Ollama uses negative `num_predict` values as sentinels rather than token limits, for
 example `-1` to request unlimited generation. Instrumentations SHOULD omit
 `gen_ai.request.max_tokens` for negative `num_predict` values instead of reporting a

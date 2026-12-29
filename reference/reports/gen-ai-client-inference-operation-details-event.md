@@ -35,7 +35,7 @@
 | gen_ai.request.max_tokens | [anthropic], [ollama] |
 | gen_ai.request.presence_penalty | [ollama] |
 | gen_ai.request.previous_response.id | [google-genai], [openai] |
-| gen_ai.request.reasoning.level | [anthropic] |
+| gen_ai.request.reasoning.level | [anthropic], [ollama] |
 | gen_ai.request.stop_sequences | [ollama] |
 | gen_ai.request.temperature | [ollama] |
 | gen_ai.request.top_p | [ollama] |
