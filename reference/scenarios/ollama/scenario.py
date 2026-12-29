@@ -12,6 +12,7 @@ import math
 import os
 import threading
 import traceback
+from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from time import perf_counter
 from urllib.parse import urlsplit
@@ -1201,6 +1202,284 @@ def run_chat_formatted(client, base_url):
         print(f"    -> {content[:60]}")
 
 
+@dataclass
+class _StreamingChatRun:
+    """Mutable state for a single streaming chat scenario run."""
+
+    client: object
+    request_model: str
+    request_options: dict
+    host: str
+    port: int
+    tools: list
+    mode: str
+    messages: list
+    caller_close_after: int
+    span: object = None
+    started_at: float = 0.0
+    chunk_times: list = field(default_factory=list)
+    final_chunk: object = None
+    stream_model: str = None
+    content_parts: list = field(default_factory=list)
+    thinking_parts: list = field(default_factory=list)
+    output_tool_calls: list = field(default_factory=list)
+    caller_closed: bool = False
+    premature_end: bool = False
+    input_tokens: int = None
+    output_tokens: int = None
+    response_model: str = None
+
+
+def _build_streaming_span_attributes(request_model, request_options, host, port, tools, mode, messages):
+    """Build initial span attributes for a streaming chat request."""
+    span_attributes = {
+        "gen_ai.operation.name": "chat",
+        "gen_ai.provider.name": "ollama",
+        "gen_ai.request.model": request_model,
+        "gen_ai.request.stream": True,
+        "gen_ai.request.temperature": request_options["temperature"],
+        "gen_ai.request.top_p": request_options["top_p"],
+        "gen_ai.request.top_k": request_options["top_k"],
+        "gen_ai.request.frequency_penalty": request_options["frequency_penalty"],
+        "gen_ai.request.presence_penalty": request_options["presence_penalty"],
+        "gen_ai.request.stop_sequences": request_options["stop"],
+        "gen_ai.request.seed": request_options["seed"],
+        "ollama.request.num_ctx": request_options["num_ctx"],
+    }
+    if tools and _record_span_messages(mode):
+        span_attributes["gen_ai.tool.definitions"] = _WEATHER_TOOL_DEFINITIONS
+    if request_options["num_predict"] >= 0:
+        span_attributes["gen_ai.request.max_tokens"] = request_options["num_predict"]
+    if host:
+        span_attributes["server.address"] = host
+    if port is not None:
+        span_attributes["server.port"] = port
+    if _record_span_messages(mode):
+        span_attributes["gen_ai.input.messages"] = [
+            {"role": m["role"], "parts": [{"type": "text", "content": m["content"]}]} for m in messages
+        ]
+    return span_attributes
+
+
+def _consume_chat_stream(run):
+    """Consume the chat stream, mutating run state. Raises SDK failures."""
+    stream = run.client.chat(
+        model=run.request_model,
+        messages=run.messages,
+        tools=run.tools,
+        stream=True,
+        options=run.request_options,
+    )
+    for chunk in stream:
+        if getattr(chunk, "model", None):
+            run.stream_model = chunk.model
+        message = getattr(chunk, "message", None)
+        if _chunk_has_output(message):
+            run.chunk_times.append(perf_counter())
+            chunk_metric_attributes = {
+                "gen_ai.operation.name": "chat",
+                "gen_ai.provider.name": "ollama",
+                "gen_ai.request.model": run.request_model,
+            }
+            if run.host:
+                chunk_metric_attributes["server.address"] = run.host
+            if run.port is not None:
+                chunk_metric_attributes["server.port"] = run.port
+            if run.stream_model:
+                chunk_metric_attributes["gen_ai.response.model"] = run.stream_model
+            if len(run.chunk_times) == 1:
+                run.span.set_attribute("gen_ai.response.time_to_first_chunk", run.chunk_times[0] - run.started_at)
+                _time_to_first_chunk.record(run.chunk_times[0] - run.started_at, chunk_metric_attributes)
+            else:
+                _time_per_output_chunk.record(run.chunk_times[-1] - run.chunk_times[-2], chunk_metric_attributes)
+            if message.content:
+                run.content_parts.append(message.content)
+            thinking = getattr(message, "thinking", None)
+            if thinking:
+                run.thinking_parts.append(thinking)
+            for call in message.tool_calls or []:
+                run.output_tool_calls.append(
+                    {
+                        "type": "tool_call",
+                        "name": call.function.name,
+                        "arguments": call.function.arguments,
+                    }
+                )
+            if run.caller_close_after and len(run.chunk_times) >= run.caller_close_after:
+                run.caller_closed = True
+                stream.close()
+                break
+        if chunk.done:
+            run.final_chunk = chunk
+
+
+def _handle_streaming_error(run, exc):
+    """Record error telemetry for a failed stream."""
+    elapsed = perf_counter() - run.started_at
+    error_type = type(exc).__name__
+    exception_type = f"{type(exc).__module__}.{type(exc).__qualname__}"
+    run.span.set_attribute("error.type", error_type)
+    run.span.set_attribute("gen_ai.response.finish_reasons", ["error"])
+    if run.stream_model:
+        run.span.set_attribute("gen_ai.response.model", run.stream_model)
+    if run.chunk_times:
+        run.span.set_attribute("gen_ai.response.time_to_first_chunk", run.chunk_times[0] - run.started_at)
+    run.span.set_status(StatusCode.ERROR, str(exc))
+    metric_attributes = {
+        "gen_ai.operation.name": "chat",
+        "gen_ai.provider.name": "ollama",
+        "gen_ai.request.model": run.request_model,
+        "error.type": error_type,
+    }
+    if run.host:
+        metric_attributes["server.address"] = run.host
+    if run.port is not None:
+        metric_attributes["server.port"] = run.port
+    if run.stream_model:
+        metric_attributes["gen_ai.response.model"] = run.stream_model
+    _inference_duration.record(elapsed, metric_attributes)
+    if run.final_chunk is not None and run.final_chunk.load_duration is not None:
+        _load_duration.record(run.final_chunk.load_duration / 1e9, _load_duration_attributes(metric_attributes))
+    _operation_input_tokens.record(0, metric_attributes)
+    _operation_output_tokens.record(0, metric_attributes)
+    partial_parts = []
+    partial_content = "".join(run.content_parts)
+    if partial_content:
+        partial_parts.append({"type": "text", "content": partial_content})
+    partial_reasoning = "".join(run.thinking_parts)
+    if partial_reasoning:
+        partial_parts.append({"type": "reasoning", "content": partial_reasoning})
+    partial_parts.extend(run.output_tool_calls)
+    if _record_span_messages(run.mode) and partial_parts:
+        run.span.set_attribute("gen_ai.output.messages", [{"role": "assistant", "parts": partial_parts}])
+    exception_event_attributes = {
+        "exception.type": exception_type,
+        "exception.message": str(exc),
+        "exception.stacktrace": traceback.format_exc(),
+    }
+    if _record_span_messages(run.mode) and _record_event_messages(run.mode) and partial_parts:
+        exception_event_attributes["gen_ai.output.messages"] = [
+            {"role": "assistant", "parts": partial_parts}
+        ]
+    reference_event_logger().emit(
+        event_name="gen_ai.client.inference.exception",
+        severity_number=SeverityNumber.WARN,
+        body="Inference operation failed",
+        attributes=exception_event_attributes,
+    )
+
+
+def _finalize_streaming_success(run):
+    """Record success telemetry for a completed stream."""
+    elapsed = perf_counter() - run.started_at
+    first_chunk_at = run.chunk_times[0] if run.chunk_times else None
+    if first_chunk_at is not None:
+        run.span.set_attribute("gen_ai.response.time_to_first_chunk", first_chunk_at - run.started_at)
+    if run.final_chunk is not None:
+        if run.final_chunk.model:
+            run.span.set_attribute("gen_ai.response.model", run.final_chunk.model)
+            run.response_model = run.final_chunk.model
+        if run.final_chunk.prompt_eval_count is not None:
+            run.input_tokens = int(run.final_chunk.prompt_eval_count)
+            run.span.set_attribute("gen_ai.usage.input_tokens", run.input_tokens)
+        if run.final_chunk.eval_count is not None:
+            run.output_tokens = int(run.final_chunk.eval_count)
+            run.span.set_attribute("gen_ai.usage.output_tokens", run.output_tokens)
+    if run.response_model is None and run.stream_model:
+        run.response_model = run.stream_model
+        run.span.set_attribute("gen_ai.response.model", run.stream_model)
+    if run.caller_closed:
+        finish_reasons = ["interrupted"]
+    else:
+        run.premature_end = not (run.final_chunk is not None and run.final_chunk.done_reason)
+        if run.premature_end:
+            finish_reasons = ["error"]
+            run.span.set_status(StatusCode.ERROR, "stream ended without a finish reason")
+            run.span.set_attribute("error.type", _PREMATURE_STREAM_CLOSE)
+        else:
+            finish_reasons = [run.final_chunk.done_reason]
+    run.span.set_attribute("gen_ai.response.finish_reasons", finish_reasons)
+
+    metric_attributes = {
+        "gen_ai.operation.name": "chat",
+        "gen_ai.provider.name": "ollama",
+        "gen_ai.request.model": run.request_model,
+    }
+    if run.response_model:
+        metric_attributes["gen_ai.response.model"] = run.response_model
+    if run.premature_end:
+        metric_attributes["error.type"] = _PREMATURE_STREAM_CLOSE
+    if run.host:
+        metric_attributes["server.address"] = run.host
+    if run.port is not None:
+        metric_attributes["server.port"] = run.port
+    _inference_duration.record(elapsed, metric_attributes)
+    if run.final_chunk is not None and run.final_chunk.load_duration is not None:
+        _load_duration.record(run.final_chunk.load_duration / 1e9, _load_duration_attributes(metric_attributes))
+    _operation_input_tokens.record(run.input_tokens if run.input_tokens is not None else 0, metric_attributes)
+    _operation_output_tokens.record(run.output_tokens if run.output_tokens is not None else 0, metric_attributes)
+    if run.input_tokens:
+        _input_tokens.add(run.input_tokens, {**metric_attributes, "gen_ai.token.modality": "unknown"})
+    if run.output_tokens:
+        _output_tokens.add(run.output_tokens, {**metric_attributes, "gen_ai.token.modality": "unknown"})
+
+    content = "".join(run.content_parts)
+    output_parts = []
+    if content:
+        output_parts.append({"type": "text", "content": content})
+    reasoning = "".join(run.thinking_parts)
+    if reasoning:
+        output_parts.append({"type": "reasoning", "content": reasoning})
+    output_parts.extend(run.output_tool_calls)
+    if run.caller_close_after and not output_parts:
+        raise RuntimeError("run_chat_streaming caller-close buffered no output parts before closing the stream")
+    if _record_span_messages(run.mode):
+        run.span.set_attribute("gen_ai.output.messages", [{"role": "assistant", "parts": output_parts}])
+    event_attrs = {
+        "gen_ai.operation.name": "chat",
+        "gen_ai.provider.name": "ollama",
+        "gen_ai.request.model": run.request_model,
+        "gen_ai.request.stream": True,
+        "gen_ai.request.temperature": run.request_options["temperature"],
+        "gen_ai.request.top_p": run.request_options["top_p"],
+        "gen_ai.request.top_k": run.request_options["top_k"],
+        "gen_ai.request.frequency_penalty": run.request_options["frequency_penalty"],
+        "gen_ai.request.presence_penalty": run.request_options["presence_penalty"],
+        "gen_ai.request.stop_sequences": run.request_options["stop"],
+        "gen_ai.request.seed": run.request_options["seed"],
+    }
+    if run.tools and _record_event_messages(run.mode):
+        event_attrs["gen_ai.tool.definitions"] = _WEATHER_TOOL_DEFINITIONS
+    if _record_event_messages(run.mode):
+        event_attrs["gen_ai.input.messages"] = [
+            {"role": m["role"], "parts": [{"type": "text", "content": m["content"]}]} for m in run.messages
+        ]
+        event_attrs["gen_ai.output.messages"] = [{"role": "assistant", "parts": output_parts}]
+    if run.request_options["num_predict"] >= 0:
+        event_attrs["gen_ai.request.max_tokens"] = run.request_options["num_predict"]
+    if first_chunk_at is not None:
+        event_attrs["gen_ai.response.time_to_first_chunk"] = first_chunk_at - run.started_at
+    if run.response_model:
+        event_attrs["gen_ai.response.model"] = run.response_model
+    if run.premature_end:
+        event_attrs["error.type"] = _PREMATURE_STREAM_CLOSE
+    event_attrs["gen_ai.response.finish_reasons"] = finish_reasons
+    if run.input_tokens is not None:
+        event_attrs["gen_ai.usage.input_tokens"] = run.input_tokens
+    if run.output_tokens is not None:
+        event_attrs["gen_ai.usage.output_tokens"] = run.output_tokens
+    if run.host:
+        event_attrs["server.address"] = run.host
+    if run.port is not None:
+        event_attrs["server.port"] = run.port
+    reference_event_logger().emit(
+        event_name="gen_ai.client.inference.operation.details",
+        severity_number=SeverityNumber.DEBUG,
+        body="Inference operation details",
+        attributes=event_attrs,
+    )
+
+
 def run_chat_streaming(
     client,
     base_url,
@@ -1216,38 +1495,9 @@ def run_chat_streaming(
 ):
     """Scenario: streaming chat completion with reference implementation.
 
-    The request is made with `stream=True`, so the span carries
-    `gen_ai.request.stream` and, once the first chunk with output arrives,
-    `gen_ai.response.time_to_first_chunk`. A chunk is a decoded stream event
-    carrying new, non-empty output - text, reasoning, or tool-call names or
-    arguments - per the chunk definition of the generic attribute, so the
-    arrival times are taken from every such chunk, not only text. The
-    `time_to_first_chunk` and `time_per_output_chunk` histograms are recorded
-    as each chunk arrives, also on a failed stream, and the usage counts and
-    the native Ollama timings are read from
-    the final chunk, which carries them like a non-streaming response body.
-    When `tools` is passed the request offers the weather tool and the stream
-    answers with reasoning followed by a tool call, recorded as reasoning and
-    `tool_call` parts of the output message. The serving model is captured
-    from the first chunk that carries it, so a stream that fails mid-stream
-    still records gen_ai.response.model, and the output accumulated before
-    a mid-stream failure is recorded on the span when span capture is
-    enabled and copied to the exception event only when both span and event
-    capture are enabled, since the exception event may only copy attributes
-    captured on the span, before the exception is re-raised. When
-    `expect_premature_end` is set, the run asserts the stream ended without
-    its final frame: the generation then ends unexpectedly, so per the
-    finish-reason guidance the finish reason falls back to "error", the span
-    status is set to ERROR, and error.type carries the documented
-    premature-close identifier on the span, the duration and per-operation
-    token histograms, and the operation details event. When
-    `caller_close_after` is set, the caller breaks out of the iteration
-    after that many chunks with output: the chunk that triggers the close
-    is buffered first, so the recorded output includes everything received,
-    the SDK iterator is closed explicitly so the underlying HTTP stream is
-    released, and per the finish-reason guidance the caller-closed stream
-    records the "interrupted" finish reason, and the span is not marked as
-    a failure.
+    Delegates to `_consume_chat_stream`, `_handle_streaming_error`, and
+    `_finalize_streaming_success` via the `_StreamingChatRun` state object.
+    See those helpers for the telemetry recording details.
     """
     if expect_error:
         label = "streaming failure (connection dropped mid-stream)"
@@ -1267,8 +1517,6 @@ def run_chat_streaming(
         host = mock_host
     if mock_port is not None:
         port = mock_port
-    # One options object handed to the SDK call; the ollama.request.* and
-    # gen_ai.request.* span attributes read their values from it.
     request_options = {
         "num_predict": 100,
         "temperature": 0.5,
@@ -1280,358 +1528,50 @@ def run_chat_streaming(
         "seed": seed,
         "num_ctx": 2048,
     }
-    span_attributes = {
-        "gen_ai.operation.name": "chat",
-        "gen_ai.provider.name": "ollama",
-        "gen_ai.request.model": request_model,
-        "gen_ai.request.stream": True,
-        "gen_ai.request.temperature": request_options["temperature"],
-        "gen_ai.request.top_p": request_options["top_p"],
-        "gen_ai.request.top_k": request_options["top_k"],
-        "gen_ai.request.frequency_penalty": request_options["frequency_penalty"],
-        "gen_ai.request.presence_penalty": request_options["presence_penalty"],
-        "gen_ai.request.stop_sequences": request_options["stop"],
-        "gen_ai.request.seed": request_options["seed"],
-        "ollama.request.num_ctx": request_options["num_ctx"],
-    }
-    # Tool definitions are content: they are recorded on the span when the
-    # SPAN_ONLY or SPAN_AND_EVENT capture mode is enabled, per the content
-    # capture configuration section of docs/gen-ai/gen-ai-spans.md.
-    if tools and _record_span_messages(mode):
-        span_attributes["gen_ai.tool.definitions"] = _WEATHER_TOOL_DEFINITIONS
-    if request_options["num_predict"] >= 0:
-        span_attributes["gen_ai.request.max_tokens"] = request_options["num_predict"]
-    if host:
-        span_attributes["server.address"] = host
-    if port is not None:
-        span_attributes["server.port"] = port
     messages = [
         {"role": "system", "content": "You are a helpful assistant."},
         {"role": "user", "content": "Say hello."},
     ]
-    # Message content is recorded on the span when the SPAN_ONLY or
-    # SPAN_AND_EVENT capture mode is enabled, per the content capture
-    # configuration section of docs/gen-ai/gen-ai-spans.md.
-    if _record_span_messages(mode):
-        span_attributes["gen_ai.input.messages"] = [
-            {"role": m["role"], "parts": [{"type": "text", "content": m["content"]}]} for m in messages
-        ]
-    input_tokens = None
-    output_tokens = None
-    response_model = None
-    stream_model = None
-    content_parts = []
-    thinking_parts = []
-    output_tool_calls = []
+    span_attributes = _build_streaming_span_attributes(
+        request_model, request_options, host, port, tools, mode, messages
+    )
+    run = _StreamingChatRun(
+        client=client,
+        request_model=request_model,
+        request_options=request_options,
+        host=host,
+        port=port,
+        tools=tools,
+        mode=mode,
+        messages=messages,
+        caller_close_after=caller_close_after,
+    )
     failure = None
-    premature_end = False
-    caller_closed = False
     with _reference_tracer.start_as_current_span(
         "chat llama3.2", kind=SpanKind.CLIENT, attributes=span_attributes
     ) as span:
-        started_at = perf_counter()
-        chunk_times = []
-        final_chunk = None
+        run.span = span
+        run.started_at = perf_counter()
         try:
-            stream = client.chat(
-                model=request_model,
-                messages=messages,
-                tools=tools,
-                stream=True,
-                options=request_options,
-            )
-            for chunk in stream:
-                if getattr(chunk, "model", None):
-                    # The first chunk that identifies the serving model is
-                    # kept, so a stream that fails mid-stream still carries
-                    # gen_ai.response.model.
-                    stream_model = chunk.model
-                message = getattr(chunk, "message", None)
-                if _chunk_has_output(message):
-                    # A chunk is a decoded stream event carrying new,
-                    # non-empty output: text, reasoning, or tool-call names
-                    # or arguments, per the chunk definition.
-                    chunk_times.append(perf_counter())
-                    chunk_metric_attributes = {
-                        "gen_ai.operation.name": "chat",
-                        "gen_ai.provider.name": "ollama",
-                        "gen_ai.request.model": request_model,
-                    }
-                    if host:
-                        chunk_metric_attributes["server.address"] = host
-                    if port is not None:
-                        chunk_metric_attributes["server.port"] = port
-                    if stream_model:
-                        chunk_metric_attributes["gen_ai.response.model"] = stream_model
-                    if len(chunk_times) == 1:
-                        # The metrics note requires the first-chunk point to
-                        # be reported when that chunk is received, not when
-                        # the iteration ends, and the registry requires the
-                        # span attribute to be set when the first chunk is
-                        # received, so the active span carries the measured
-                        # latency for the rest of the stream.
-                        span.set_attribute("gen_ai.response.time_to_first_chunk", chunk_times[0] - started_at)
-                        _time_to_first_chunk.record(chunk_times[0] - started_at, chunk_metric_attributes)
-                    else:
-                        _time_per_output_chunk.record(chunk_times[-1] - chunk_times[-2], chunk_metric_attributes)
-                    if message.content:
-                        content_parts.append(message.content)
-                    thinking = getattr(message, "thinking", None)
-                    if thinking:
-                        thinking_parts.append(thinking)
-                    for call in message.tool_calls or []:
-                        output_tool_calls.append(
-                            {
-                                "type": "tool_call",
-                                "name": call.function.name,
-                                "arguments": call.function.arguments,
-                            }
-                        )
-                    if caller_close_after and len(chunk_times) >= caller_close_after:
-                        # The caller stops consuming the stream: the chunk
-                        # that triggered the close is buffered first, so the
-                        # recorded output includes everything received. Per
-                        # the finish-reason guidance a caller-closed stream
-                        # is recorded as "interrupted", not as an error.
-                        caller_closed = True
-                        # The SDK iterator is closed explicitly so the
-                        # underlying HTTP stream is released here instead of
-                        # waiting for garbage collection.
-                        stream.close()
-                        break
-                if chunk.done:
-                    final_chunk = chunk
+            _consume_chat_stream(run)
         except _SDK_FAILURES as exc:
             failure = exc
-            elapsed = perf_counter() - started_at
-            error_type = type(exc).__name__
-            exception_type = f"{type(exc).__module__}.{type(exc).__qualname__}"
-            span.set_attribute("error.type", error_type)
-            span.set_attribute("gen_ai.response.finish_reasons", ["error"])
-            if stream_model:
-                # The stream identified the serving model before it failed,
-                # so the model is preserved on the span and the metrics that
-                # carry it on the success path.
-                span.set_attribute("gen_ai.response.model", stream_model)
-            if chunk_times:
-                # A chunk arrived before the failure, so the measured latency
-                # to it is preserved on the failed span; it stays unset only
-                # when no chunk was received.
-                span.set_attribute("gen_ai.response.time_to_first_chunk", chunk_times[0] - started_at)
-                # The streaming chunk histograms were already recorded as
-                # each chunk arrived inside the loop, so nothing is recorded
-                # here: the chunk latency points carry no failure marking,
-                # and the error is carried by the span, the duration and
-                # per-operation token histograms, and the exception event.
-            span.set_status(StatusCode.ERROR, str(exc))
-            metric_attributes = {
-                "gen_ai.operation.name": "chat",
-                "gen_ai.provider.name": "ollama",
-                "gen_ai.request.model": request_model,
-                "error.type": error_type,
-            }
-            if host:
-                metric_attributes["server.address"] = host
-            if port is not None:
-                metric_attributes["server.port"] = port
-            if stream_model:
-                metric_attributes["gen_ai.response.model"] = stream_model
-            _inference_duration.record(elapsed, metric_attributes)
-            if "final_chunk" in locals() and final_chunk is not None and final_chunk.load_duration is not None:
-                _load_duration.record(final_chunk.load_duration / 1e9, _load_duration_attributes(metric_attributes))
-            # The per-operation histograms are recorded for every operation,
-            # so a failure records zero tokens; the streaming chunk
-            # histograms above are only recorded when a chunk arrived.
-            _operation_input_tokens.record(0, metric_attributes)
-            _operation_output_tokens.record(0, metric_attributes)
-            # The stream may have delivered output before it failed, so the
-            # partial output is recorded on the span when span capture is
-            # enabled and copied to the exception event when both span and
-            # event capture are enabled, before the exception is re-raised;
-            # a failure that produced no output leaves
-            # gen_ai.output.messages unset.
-            partial_parts = []
-            partial_content = "".join(content_parts)
-            if partial_content:
-                partial_parts.append({"type": "text", "content": partial_content})
-            partial_reasoning = "".join(thinking_parts)
-            if partial_reasoning:
-                partial_parts.append({"type": "reasoning", "content": partial_reasoning})
-            partial_parts.extend(output_tool_calls)
-            if _record_span_messages(mode) and partial_parts:
-                span.set_attribute("gen_ai.output.messages", [{"role": "assistant", "parts": partial_parts}])
-            exception_event_attributes = {
-                "exception.type": exception_type,
-                "exception.message": str(exc),
-                "exception.stacktrace": traceback.format_exc(),
-            }
-            if _record_span_messages(mode) and _record_event_messages(mode) and partial_parts:
-                # The exception event may only copy attributes captured on
-                # the corresponding inference span, so the partial output is
-                # included only when both span and event capture are enabled
-                # (the SPAN_AND_EVENT mode).
-                exception_event_attributes["gen_ai.output.messages"] = [
-                    {
-                        "role": "assistant",
-                        "parts": partial_parts,
-                    }
-                ]
-            reference_event_logger().emit(
-                event_name="gen_ai.client.inference.exception",
-                severity_number=SeverityNumber.WARN,
-                body="Inference operation failed",
-                attributes=exception_event_attributes,
-            )
+            _handle_streaming_error(run, exc)
         else:
-            elapsed = perf_counter() - started_at
-            first_chunk_at = chunk_times[0] if chunk_times else None
-            if first_chunk_at is not None:
-                # Time from the start of the logical operation, before the
-                # request is made, to the first chunk fully received by the
-                # client, before application processing.
-                span.set_attribute("gen_ai.response.time_to_first_chunk", first_chunk_at - started_at)
-            if final_chunk is not None:
-                if final_chunk.model:
-                    span.set_attribute("gen_ai.response.model", final_chunk.model)
-                    response_model = final_chunk.model
-                if final_chunk.prompt_eval_count is not None:
-                    input_tokens = int(final_chunk.prompt_eval_count)
-                    span.set_attribute("gen_ai.usage.input_tokens", input_tokens)
-                if final_chunk.eval_count is not None:
-                    output_tokens = int(final_chunk.eval_count)
-                    span.set_attribute("gen_ai.usage.output_tokens", output_tokens)
-            if response_model is None and stream_model:
-                # The final chunk omitted the model, so the one seen first
-                # on an intermediate chunk is kept.
-                response_model = stream_model
-                span.set_attribute("gen_ai.response.model", stream_model)
-            # A finish reason is expected for every generation; the registry
-            # fallback reports "error" when the stream ends without one. A
-            # stream that ends without its final frame ends unexpectedly, so
-            # the generation ends in "error" per the finish-reason guidance:
-            # the span status is set to ERROR per the recording-errors
-            # guidance, and error.type is recorded on the span and carried by
-            # the metrics, per its conditionally required condition when the
-            # operation ended in an error.
-            if caller_closed:
-                # The caller stopped consuming the stream, so the generation
-                # ends in the caller-closed state: per the finish-reason
-                # guidance the finish reason is "interrupted", and the span
-                # is not marked as a failure.
-                finish_reasons = ["interrupted"]
-            else:
-                premature_end = not (final_chunk is not None and final_chunk.done_reason)
-                if premature_end:
-                    finish_reasons = ["error"]
-                    span.set_status(StatusCode.ERROR, "stream ended without a finish reason")
-                    span.set_attribute("error.type", _PREMATURE_STREAM_CLOSE)
-                else:
-                    finish_reasons = [final_chunk.done_reason]
-            span.set_attribute("gen_ai.response.finish_reasons", finish_reasons)
+            _finalize_streaming_success(run)
 
-            metric_attributes = {
-                "gen_ai.operation.name": "chat",
-                "gen_ai.provider.name": "ollama",
-                "gen_ai.request.model": request_model,
-            }
-            if response_model:
-                metric_attributes["gen_ai.response.model"] = response_model
-            if premature_end:
-                metric_attributes["error.type"] = _PREMATURE_STREAM_CLOSE
-            if host:
-                metric_attributes["server.address"] = host
-            if port is not None:
-                metric_attributes["server.port"] = port
-            _inference_duration.record(elapsed, metric_attributes)
-            if "final_chunk" in locals() and final_chunk is not None and final_chunk.load_duration is not None:
-                _load_duration.record(final_chunk.load_duration / 1e9, _load_duration_attributes(metric_attributes))
-            _operation_input_tokens.record(input_tokens if input_tokens is not None else 0, metric_attributes)
-            _operation_output_tokens.record(output_tokens if output_tokens is not None else 0, metric_attributes)
-            if input_tokens:
-                _input_tokens.add(input_tokens, {**metric_attributes, "gen_ai.token.modality": "unknown"})
-            if output_tokens:
-                _output_tokens.add(output_tokens, {**metric_attributes, "gen_ai.token.modality": "unknown"})
-            # The streaming chunk histograms were recorded as each chunk
-            # arrived inside the loop, so nothing is recorded here; the
-            # premature-end error.type is carried by the duration and
-            # per-operation token histograms only.
-
-            content = "".join(content_parts)
-            output_parts = []
-            if content:
-                output_parts.append({"type": "text", "content": content})
-            reasoning = "".join(thinking_parts)
-            if reasoning:
-                # The reasoning accumulated across chunks is captured as an
-                # independent reasoning part of the output message, after the
-                # text and before the tool calls.
-                output_parts.append({"type": "reasoning", "content": reasoning})
-            # The accumulated tool calls are captured as independent parts
-            # of the output message, alongside any text of the response.
-            output_parts.extend(output_tool_calls)
-            if caller_close_after and not output_parts:
-                raise RuntimeError("run_chat_streaming caller-close buffered no output parts before closing the stream")
-            if _record_span_messages(mode):
-                span.set_attribute("gen_ai.output.messages", [{"role": "assistant", "parts": output_parts}])
-            event_attrs = {
-                "gen_ai.operation.name": "chat",
-                "gen_ai.provider.name": "ollama",
-                "gen_ai.request.model": request_model,
-                "gen_ai.request.stream": True,
-                "gen_ai.request.temperature": request_options["temperature"],
-                "gen_ai.request.top_p": request_options["top_p"],
-                "gen_ai.request.top_k": request_options["top_k"],
-                "gen_ai.request.frequency_penalty": request_options["frequency_penalty"],
-                "gen_ai.request.presence_penalty": request_options["presence_penalty"],
-                "gen_ai.request.stop_sequences": request_options["stop"],
-                "gen_ai.request.seed": request_options["seed"],
-            }
-            if tools and _record_event_messages(mode):
-                # The event records the offered tool definitions only when
-                # event capture is enabled, per the content capture
-                # configuration.
-                event_attrs["gen_ai.tool.definitions"] = _WEATHER_TOOL_DEFINITIONS
-            if _record_event_messages(mode):
-                event_attrs["gen_ai.input.messages"] = [
-                    {"role": m["role"], "parts": [{"type": "text", "content": m["content"]}]} for m in messages
-                ]
-                event_attrs["gen_ai.output.messages"] = [{"role": "assistant", "parts": output_parts}]
-            if request_options["num_predict"] >= 0:
-                event_attrs["gen_ai.request.max_tokens"] = request_options["num_predict"]
-            if first_chunk_at is not None:
-                event_attrs["gen_ai.response.time_to_first_chunk"] = first_chunk_at - started_at
-            if response_model:
-                event_attrs["gen_ai.response.model"] = response_model
-            if premature_end:
-                event_attrs["error.type"] = _PREMATURE_STREAM_CLOSE
-            event_attrs["gen_ai.response.finish_reasons"] = finish_reasons
-            if input_tokens is not None:
-                event_attrs["gen_ai.usage.input_tokens"] = input_tokens
-            if output_tokens is not None:
-                event_attrs["gen_ai.usage.output_tokens"] = output_tokens
-            if host:
-                event_attrs["server.address"] = host
-            if port is not None:
-                event_attrs["server.port"] = port
-            reference_event_logger().emit(
-                event_name="gen_ai.client.inference.operation.details",
-                severity_number=SeverityNumber.DEBUG,
-                body="Inference operation details",
-                attributes=event_attrs,
-            )
-
-    if expect_premature_end and not premature_end:
+    if expect_premature_end and not run.premature_end:
         raise RuntimeError(
             "run_chat_streaming expected a premature stream end, but the stream reported a finish reason"
         )
-    if caller_close_after and not caller_closed:
+    if caller_close_after and not run.caller_closed:
         raise RuntimeError("run_chat_streaming expected a caller-closed stream, but the stream ran to completion")
     if failure is not None:
         raise failure
-    for part in output_tool_calls:
+    for part in run.output_tool_calls:
         print(f"    -> tool call: {part['name']}({part['arguments']})")
-    if content_parts:
-        print(f"    -> {''.join(content_parts)[:60]}")
+    if run.content_parts:
+        print(f"    -> {''.join(run.content_parts)[:60]}")
 
 
 def run_embed(client, base_url, *, expect_error=False):
