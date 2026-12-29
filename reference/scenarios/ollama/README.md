@@ -10,7 +10,8 @@ Ollama server. The scenarios cover a basic chat completion, a chat completion
 that offers a tool and receives a tool call, a formatted chat completion requesting
 JSON output, a streaming chat completion, a streaming tool call served by a
 scenario-local `/api/chat` mock, a cached prompt-token chat served by a scenario-local
-`/api/chat` mock with a raw-response capture workaround, a streaming chat completion
+`/api/chat` mock with a raw-response capture workaround, a streaming cached-prompt-token
+chat captured via the transport's `iter_lines` wrapper, a streaming chat completion
 that fails mid-stream when a scenario-local mock drops the connection, a
 streaming chat completion whose scenario-local mock ends the HTTP response
 cleanly without the final done chunk (the premature-close path), chat
@@ -47,11 +48,13 @@ rule.
   - `gen_ai.request.stream` and `gen_ai.response.time_to_first_chunk` for streaming requests
     `options` object handed to the SDK call
   - `ollama.client.model.load.duration` histogram metric from the native Ollama load duration
-  - `gen_ai.usage.cache_read.input_tokens` for the cached prompt-token chat: the
-    scenario-local mock reports a non-zero `prompt_eval_cached_count` that
+  - `gen_ai.usage.cache_read.input_tokens` for the cached prompt-token chats: the
+    scenario-local mocks report a non-zero `prompt_eval_cached_count` that
     `ollama-python` drops when parsing, so a capture transport injected into the
     SDK's httpx client through the supported `transport` argument reads the field
-    from the raw response — a workaround that is removed once an SDK release
+    from the raw response — for non-streaming responses by reading the body, for
+    streaming responses by wrapping `iter_lines` to capture the value from the
+    final chunk as it arrives — a workaround that is removed once an SDK release
     exposes the field
 - `gen_ai.client.inference` span for a text completion
   (`gen_ai.operation.name = "text_completion"`) from the `client.generate` call,
@@ -92,15 +95,16 @@ fields as `gen_ai.usage.input_tokens` and `gen_ai.usage.output_tokens`. A chat r
 passes `num_predict = -1`, so the conformance assertions prove
 `gen_ai.request.max_tokens` stays unset on that span.
 
-The cached prompt-token chat additionally records the server's
+The cached prompt-token chats additionally record the server's
 `prompt_eval_cached_count` as `gen_ai.usage.cache_read.input_tokens`, a subset of
-`gen_ai.usage.input_tokens`, and counts it on the
+`gen_ai.usage.input_tokens`, and count it on the
 `gen_ai.client.inference.usage.cache_read.input_tokens` counter, a subset
 of the input-token usage counter. Because `ollama-python` drops the field when parsing
-the response, the scenario reads it from the raw response through a capture
-transport injected into the SDK's httpx client — a workaround that is removed once
-an SDK release exposes the field; streamed responses are skipped so the
-time-to-first-chunk timing is preserved.
+the response, the scenarios read it from the raw response through a capture
+transport injected into the SDK's httpx client — for non-streaming responses by
+reading the body, for streaming responses by wrapping `iter_lines` to capture the
+value from the final chunk as it arrives without buffering the stream; a workaround
+that is removed once an SDK release exposes the field.
 
 When a response omits an expected finish reason, for example a stream that ends
 without a final chunk, the fallback required by the generic conventions records
@@ -143,8 +147,8 @@ events carry the input and output messages, so the offered tool definitions
 are recorded. The span content capture modes are exercised with per-call
 overrides, so the runs with `SPAN_ONLY` and `SPAN_AND_EVENT` record the input and
 output messages on the span.
-The cached prompt-token chat asserts the cached, total input, and output
-token counts of its span.
+The cached prompt-token chats (non-streaming and streaming) assert the cached,
+total input, and output token counts of their spans.
 
 ## Running
 

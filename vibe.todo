@@ -1,0 +1,70 @@
+# Vibe Todo — Ollama PR #700 Readability & Wrapper Integration
+
+## Phase 1: Split `run_chat_streaming` ✅ TERMINE
+- [x] Extraire `_StreamingChatRun` dataclass — état mutable partagé
+- [x] Extraire `_build_streaming_span_attributes()` — attrs span initiales (31 l)
+- [x] Extraire `_consume_chat_stream()` — chunk processing loop (52 l)
+- [x] Extraire `_handle_streaming_error()` — error telemetry (56 l)
+- [x] Extraire `_build_streaming_event_attributes()` — event attrs (42 l)
+- [x] Extraire `_finalize_streaming_success()` — success telemetry (75 l)
+- [x] Tester avec la batterie locale (12/12)
+- [x] Non-régression PASSED
+- [x] Pousser — commit `8733f7f1`
+- **Résultat**: 432→94 lignes (-78%), complexity 70→~15-20
+
+## Phase 2: Mock handlers data-driven ✅ TERMINE
+- [x] Créer `_JsonMockHandler` base class
+- [x] Convertir `_GenerateMockHandler` — config only
+- [x] Convertir `_ErrorResponseMockHandler` — config only
+- [x] Convertir `_CachedPromptChatMockHandler` — config only
+- [x] Laisser les handlers streaming comme-is (comportement trop spécifique)
+- [x] Tester avec la batterie locale (12/12)
+- [x] Non-régression PASSED
+- [x] Pousser — commit `268a6d2e`
+- **Résultat**: 3 handlers ~35l → ~15l chacun
+
+## Phase 3: Extraire helpers telemetry commune ✅ TERMINE
+- [x] Créer `_record_inference_timing()` — duration + load_duration
+- [x] Créer `_record_operation_tokens()` — per-operation histograms
+- [x] Créer `_record_token_counters()` — token usage counters
+- [x] Créer `_set_error_span()` — error.type + ERROR status
+- [x] Créer `_emit_exception_event()` — exception event
+- [x] Appliquer à `run_chat` — error + success
+- [x] Appliquer à `_handle_streaming_error`, `_finalize_streaming_success`
+- [x] Appliquer à `run_chat_with_tools`, `run_chat_formatted`
+- [x] Appliquer à `run_text_completion`, `run_chat_cached_prompt`, `run_embed`
+- [x] Tester avec la batterie locale (12/12)
+- [x] Non-régression PASSED
+- [x] Pousser — commits `a20b61b2`, `fe1eebeb`
+- **Résultat**: -63 lignes nettes, duplication réduite
+
+## Phase 4: Intégrer wrapper `iter_lines()` ✅ TERMINE
+- [x] Modifier `_CacheReadCaptureTransport` — streaming via `iter_lines()` override
+- [x] Ajouter `_StreamingCachedPromptMockHandler` — stream avec cached count
+- [x] Étendre `run_chat_streaming` avec `cache_transport` parameter
+- [x] Enregistrer `gen_ai.usage.cache_read.input_tokens` (span + event + counter)
+- [x] Ajouter `run_chat_streaming_cached_prompt` scenario (seed=57)
+- [x] Mettre à jour `conformance.yaml` — assertions seed=57, count 11→12
+- [x] Tester avec la batterie locale (12/12)
+- [x] Scenario OK, non-régression PASSED
+- [x] Pousser — commit `d1121f10`
+- **Approche validée**: +3.8% overhead, 8/8 adversarial, vrai SDK OK
+- **Résultat**: Streaming cached-token capture fonctionnelle
+
+## Référence
+- Battery de tests: `reference/tests/test_scenario_battery.py` (6/6 passent)
+- Unit tests: `reference/tests/test_scenario_functions.py` (6/6 passent)
+- Non-régression: `reference/tests/non_regression.py`
+- Wrapper validé: `iter_lines()` override (+3.8% overhead, 8/8 adversarial)
+- QA readability: `run_chat_streaming` 432→94 lignes (complexity 70→~15-20)
+- Mock handlers: `_JsonMockHandler` base + 3 config subclasses
+- Telemetry helpers: 5 helpers appliqués à toutes les fonctions
+
+## Commits Phase 1-4
+| Commit | Description |
+|--------|-------------|
+| `8733f7f1` | Phase 1: Split run_chat_streaming |
+| `268a6d2e` | Phase 2: Data-driven mock handlers + split _finalize_streaming_success |
+| `a20b61b2` | Phase 3: Créér helpers telemetry |
+| `d1121f10` | Phase 4: Streaming cached-token capture |
+| `fe1eebeb` | Phase 3: Appliquer helpers aux fonctions restantes |
