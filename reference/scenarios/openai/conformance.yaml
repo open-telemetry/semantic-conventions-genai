@@ -108,7 +108,12 @@ scenarios:
       - match:
           attributes:
             gen_ai.operation.name: text_completion
+          kind: client
           type: gen_ai.client.inference
+        expect:
+          count: 1
+          attributes:
+            openai.api.type: completions
       - match:
           attributes:
             gen_ai.operation.name: embeddings

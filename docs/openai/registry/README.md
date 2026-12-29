@@ -37,7 +37,7 @@ Attributes defined in the `openai` namespace. Application developers are encoura
 
 | Key | Stability | Value Type | Description | Example Values |
 | --- | --- | --- | --- | --- |
-| <a id="openai-api-type" href="#openai-api-type">`openai.api.type`</a> | ![Development](https://img.shields.io/badge/-development-blue) | string | The type of OpenAI API being used. | `chat_completions`; `responses` |
+| <a id="openai-api-type" href="#openai-api-type">`openai.api.type`</a> | ![Development](https://img.shields.io/badge/-development-blue) | string | The type of OpenAI API being used. | `chat_completions`; `responses`; `completions` |
 | <a id="openai-response-system-fingerprint" href="#openai-response-system-fingerprint">`openai.response.system_fingerprint`</a> | ![Development](https://img.shields.io/badge/-development-blue) | string | A fingerprint to track any eventual change in the Generative AI environment. | `fp_44709d6fcb` |
 
 
@@ -48,4 +48,5 @@ Attributes defined in the `openai` namespace. Application developers are encoura
 | Value | Description | Stability |
 | --- | --- | --- |
 | `chat_completions` | The OpenAI [Chat Completions API](https://developers.openai.com/api/reference/chat-completions/overview). | ![Development](https://img.shields.io/badge/-development-blue) |
+| `completions` | The legacy OpenAI [Completions API](https://developers.openai.com/api/reference/resources/completions). | ![Development](https://img.shields.io/badge/-development-blue) |
 | `responses` | The OpenAI [Responses API](https://developers.openai.com/api/reference/responses/overview). | ![Development](https://img.shields.io/badge/-development-blue) |

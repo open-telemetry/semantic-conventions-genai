@@ -128,10 +128,10 @@ _reasoning_output_tokens = _reference_meter.create_counter(
 )
 
 
-def usage_metric_attributes(request_model, response_model, host, port):
+def usage_metric_attributes(request_model, response_model, host, port, *, operation_name="chat"):
     """Build the attributes shared by every inference usage instrument."""
     attributes = {
-        "gen_ai.operation.name": "chat",
+        "gen_ai.operation.name": operation_name,
         "gen_ai.provider.name": "openai",
         "gen_ai.request.model": request_model,
     }
@@ -1604,6 +1604,72 @@ def run_chat_audio_reference(client):
         print("    -> audio usage captured")
 
 
+def run_text_completion_reference():
+    """Scenario: legacy Completions API, where `openai.api.type` is `completions`."""
+    import httpx2
+    import openai
+
+    print("  [text_completion] legacy text completion (reference implementation)")
+    request_model = "gpt-3.5-turbo-instruct"
+    request_max_tokens = 16
+
+    # The pinned conformance mock server has no `/v1/completions` route.
+    def respond(request):
+        return httpx2.Response(
+            200,
+            json={
+                "id": "cmpl-mock-001",
+                "object": "text_completion",
+                "created": 1700000000,
+                "model": json.loads(request.content)["model"],
+                "choices": [{"index": 0, "text": "This is a test.", "logprobs": None, "finish_reason": "stop"}],
+                "usage": {"prompt_tokens": 5, "completion_tokens": 4, "total_tokens": 9},
+            },
+        )
+
+    host, port = mock_server_host_port(MOCK_BASE_URL)
+    span_attributes = {
+        "gen_ai.operation.name": "text_completion",
+        "gen_ai.provider.name": "openai",
+        "gen_ai.request.model": request_model,
+        "openai.api.type": "completions",
+    }
+    if host:
+        span_attributes["server.address"] = host
+    if port is not None:
+        span_attributes["server.port"] = port
+    with (
+        openai.OpenAI(
+            base_url=MOCK_BASE_URL,
+            api_key="mock-key",
+            http_client=httpx2.Client(transport=httpx2.MockTransport(respond)),
+        ) as client,
+        _reference_tracer.start_as_current_span(
+            "text_completion gpt-3.5-turbo-instruct", kind=SpanKind.CLIENT, attributes=span_attributes
+        ) as span,
+    ):
+        span.set_attribute("gen_ai.request.max_tokens", request_max_tokens)
+        resp = client.completions.create(
+            model=request_model,
+            prompt="Say this is a test",
+            max_tokens=request_max_tokens,
+        )
+        span.set_attribute("gen_ai.response.model", resp.model)
+        span.set_attribute("gen_ai.response.id", resp.id)
+        span.set_attribute("gen_ai.response.finish_reasons", [choice.finish_reason for choice in resp.choices])
+        usage = {}
+        if resp.usage:
+            usage["gen_ai.usage.input_tokens"] = resp.usage.prompt_tokens
+            usage["gen_ai.usage.output_tokens"] = resp.usage.completion_tokens
+        for attr, value in usage.items():
+            span.set_attribute(attr, value)
+        record_inference_usage(
+            usage,
+            usage_metric_attributes(request_model, resp.model, host, port, operation_name="text_completion"),
+        )
+        print(f"    -> {resp.choices[0].text[:60]}")
+
+
 def run_embeddings_reference(client):
     """Scenario: embedding generation with reference implementation."""
     print("  [embeddings] embedding generation (reference implementation)")
@@ -2464,6 +2530,7 @@ def main(*, caller_close=False):
     run_chat_with_document_input_reference(client)
     run_chat_image_reference(client)
     run_chat_audio_reference(client)
+    run_text_completion_reference()
     run_responses_with_prompt_template_reference(client)
     run_fetch_response_reference(client)
     run_background_inference_reference(client)
