@@ -280,32 +280,21 @@ def _require_failure(operation, client, base_url):
     raise RuntimeError(f"{operation.__name__} unexpectedly succeeded against {base_url}")
 
 
-class _GenerateMockHandler(BaseHTTPRequestHandler):
-    """Serve a canned /api/generate response.
+class _JsonMockHandler(BaseHTTPRequestHandler):
+    """Data-driven JSON mock handler. Subclasses configure mock_path, mock_status, mock_body."""
 
-    The shared conformance mock server implements /api/chat and /api/embed
-    only, so the text completion demonstration serves /api/generate from this
-    in-process HTTP server with a deterministic response, following the
-    scenario-local mock technique of reference/scenarios/gemini-live.
-    """
+    mock_path = None
+    mock_status = 200
+    mock_body = {}
 
     def do_POST(self):
-        if self.path != "/api/generate":
+        if self.path != self.mock_path:
             self.send_error(404)
             return
-        body = json.dumps(
-            {
-                "model": "llama3.2",
-                "created_at": "2026-01-01T00:00:00Z",
-                "response": "Hello!",
-                "done": True,
-                "done_reason": "stop",
-                "load_duration": 100000000,
-                "prompt_eval_count": 42,
-                "eval_count": 17,
-            }
-        ).encode()
-        self.send_response(200)
+        length = int(self.headers.get("Content-Length", 0))
+        self.rfile.read(length)
+        body = json.dumps(self.mock_body).encode()
+        self.send_response(self.mock_status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -314,6 +303,28 @@ class _GenerateMockHandler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         # Silence per-request stderr output; the scenario prints its own lines.
         return
+
+
+class _GenerateMockHandler(_JsonMockHandler):
+    """Serve a canned /api/generate response.
+
+    The shared conformance mock server implements /api/chat and /api/embed
+    only, so the text completion demonstration serves /api/generate from this
+    in-process HTTP server with a deterministic response, following the
+    scenario-local mock technique of reference/scenarios/gemini-live.
+    """
+
+    mock_path = "/api/generate"
+    mock_body = {
+        "model": "llama3.2",
+        "created_at": "2026-01-01T00:00:00Z",
+        "response": "Hello!",
+        "done": True,
+        "done_reason": "stop",
+        "load_duration": 100000000,
+        "prompt_eval_count": 42,
+        "eval_count": 17,
+    }
 
 
 class _StreamingToolsMockHandler(BaseHTTPRequestHandler):
@@ -457,7 +468,7 @@ class _PrematureCloseMockHandler(BaseHTTPRequestHandler):
         return
 
 
-class _ErrorResponseMockHandler(BaseHTTPRequestHandler):
+class _ErrorResponseMockHandler(_JsonMockHandler):
     """Service a /api/chat request that the server rejects with an HTTP error status.
 
     The ollama SDK raises ollama.ResponseError when the server reports a
@@ -466,25 +477,12 @@ class _ErrorResponseMockHandler(BaseHTTPRequestHandler):
     and premature-close runs fail inside an otherwise successful response.
     """
 
-    def do_POST(self):
-        if self.path != "/api/chat":
-            self.send_error(404)
-            return
-        length = int(self.headers.get("Content-Length", 0))
-        self.rfile.read(length)
-        body = json.dumps({"error": "internal server error"}).encode()
-        self.send_response(500)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
-    def log_message(self, format, *args):
-        # Silence per-request stderr output; the scenario prints its own lines.
-        return
+    mock_path = "/api/chat"
+    mock_status = 500
+    mock_body = {"error": "internal server error"}
 
 
-class _CachedPromptChatMockHandler(BaseHTTPRequestHandler):
+class _CachedPromptChatMockHandler(_JsonMockHandler):
     """Serve a canned non-streaming /api/chat response with cached prompt tokens.
 
     The shared conformance mock server does not report the server-side
@@ -494,32 +492,18 @@ class _CachedPromptChatMockHandler(BaseHTTPRequestHandler):
     gen_ai.usage.cache_read.input_tokens mapping relies on.
     """
 
-    def do_POST(self):
-        if self.path != "/api/chat":
-            self.send_error(404)
-            return
-        body = json.dumps(
-            {
-                "model": "llama3.2",
-                "created_at": "2026-01-01T00:00:00Z",
-                "message": {"role": "assistant", "content": "Hello!"},
-                "done": True,
-                "done_reason": "stop",
-                "load_duration": 100000000,
-                "prompt_eval_count": 100,
-                "prompt_eval_cached_count": 23,
-                "eval_count": 17,
-            }
-        ).encode()
-        self.send_response(200)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
-    def log_message(self, format, *args):
-        # Silence per-request stderr output; the scenario prints its own lines.
-        return
+    mock_path = "/api/chat"
+    mock_body = {
+        "model": "llama3.2",
+        "created_at": "2026-01-01T00:00:00Z",
+        "message": {"role": "assistant", "content": "Hello!"},
+        "done": True,
+        "done_reason": "stop",
+        "load_duration": 100000000,
+        "prompt_eval_count": 100,
+        "prompt_eval_cached_count": 23,
+        "eval_count": 17,
+    }
 
 
 class _CacheReadCaptureTransport(httpx.BaseTransport):
@@ -1369,6 +1353,48 @@ def _handle_streaming_error(run, exc):
     )
 
 
+def _build_streaming_event_attributes(run, output_parts, first_chunk_at, finish_reasons):
+    """Build the operation details event attributes for a streaming chat."""
+    event_attrs = {
+        "gen_ai.operation.name": "chat",
+        "gen_ai.provider.name": "ollama",
+        "gen_ai.request.model": run.request_model,
+        "gen_ai.request.stream": True,
+        "gen_ai.request.temperature": run.request_options["temperature"],
+        "gen_ai.request.top_p": run.request_options["top_p"],
+        "gen_ai.request.top_k": run.request_options["top_k"],
+        "gen_ai.request.frequency_penalty": run.request_options["frequency_penalty"],
+        "gen_ai.request.presence_penalty": run.request_options["presence_penalty"],
+        "gen_ai.request.stop_sequences": run.request_options["stop"],
+        "gen_ai.request.seed": run.request_options["seed"],
+    }
+    if run.tools and _record_event_messages(run.mode):
+        event_attrs["gen_ai.tool.definitions"] = _WEATHER_TOOL_DEFINITIONS
+    if _record_event_messages(run.mode):
+        event_attrs["gen_ai.input.messages"] = [
+            {"role": m["role"], "parts": [{"type": "text", "content": m["content"]}]} for m in run.messages
+        ]
+        event_attrs["gen_ai.output.messages"] = [{"role": "assistant", "parts": output_parts}]
+    if run.request_options["num_predict"] >= 0:
+        event_attrs["gen_ai.request.max_tokens"] = run.request_options["num_predict"]
+    if first_chunk_at is not None:
+        event_attrs["gen_ai.response.time_to_first_chunk"] = first_chunk_at - run.started_at
+    if run.response_model:
+        event_attrs["gen_ai.response.model"] = run.response_model
+    if run.premature_end:
+        event_attrs["error.type"] = _PREMATURE_STREAM_CLOSE
+    event_attrs["gen_ai.response.finish_reasons"] = finish_reasons
+    if run.input_tokens is not None:
+        event_attrs["gen_ai.usage.input_tokens"] = run.input_tokens
+    if run.output_tokens is not None:
+        event_attrs["gen_ai.usage.output_tokens"] = run.output_tokens
+    if run.host:
+        event_attrs["server.address"] = run.host
+    if run.port is not None:
+        event_attrs["server.port"] = run.port
+    return event_attrs
+
+
 def _finalize_streaming_success(run):
     """Record success telemetry for a completed stream."""
     elapsed = perf_counter() - run.started_at
@@ -1435,43 +1461,7 @@ def _finalize_streaming_success(run):
         raise RuntimeError("run_chat_streaming caller-close buffered no output parts before closing the stream")
     if _record_span_messages(run.mode):
         run.span.set_attribute("gen_ai.output.messages", [{"role": "assistant", "parts": output_parts}])
-    event_attrs = {
-        "gen_ai.operation.name": "chat",
-        "gen_ai.provider.name": "ollama",
-        "gen_ai.request.model": run.request_model,
-        "gen_ai.request.stream": True,
-        "gen_ai.request.temperature": run.request_options["temperature"],
-        "gen_ai.request.top_p": run.request_options["top_p"],
-        "gen_ai.request.top_k": run.request_options["top_k"],
-        "gen_ai.request.frequency_penalty": run.request_options["frequency_penalty"],
-        "gen_ai.request.presence_penalty": run.request_options["presence_penalty"],
-        "gen_ai.request.stop_sequences": run.request_options["stop"],
-        "gen_ai.request.seed": run.request_options["seed"],
-    }
-    if run.tools and _record_event_messages(run.mode):
-        event_attrs["gen_ai.tool.definitions"] = _WEATHER_TOOL_DEFINITIONS
-    if _record_event_messages(run.mode):
-        event_attrs["gen_ai.input.messages"] = [
-            {"role": m["role"], "parts": [{"type": "text", "content": m["content"]}]} for m in run.messages
-        ]
-        event_attrs["gen_ai.output.messages"] = [{"role": "assistant", "parts": output_parts}]
-    if run.request_options["num_predict"] >= 0:
-        event_attrs["gen_ai.request.max_tokens"] = run.request_options["num_predict"]
-    if first_chunk_at is not None:
-        event_attrs["gen_ai.response.time_to_first_chunk"] = first_chunk_at - run.started_at
-    if run.response_model:
-        event_attrs["gen_ai.response.model"] = run.response_model
-    if run.premature_end:
-        event_attrs["error.type"] = _PREMATURE_STREAM_CLOSE
-    event_attrs["gen_ai.response.finish_reasons"] = finish_reasons
-    if run.input_tokens is not None:
-        event_attrs["gen_ai.usage.input_tokens"] = run.input_tokens
-    if run.output_tokens is not None:
-        event_attrs["gen_ai.usage.output_tokens"] = run.output_tokens
-    if run.host:
-        event_attrs["server.address"] = run.host
-    if run.port is not None:
-        event_attrs["server.port"] = run.port
+    event_attrs = _build_streaming_event_attributes(run, output_parts, first_chunk_at, finish_reasons)
     reference_event_logger().emit(
         event_name="gen_ai.client.inference.operation.details",
         severity_number=SeverityNumber.DEBUG,
