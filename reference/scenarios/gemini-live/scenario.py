@@ -264,6 +264,7 @@ async def _run_generation(
     metric_attributes = _live_attributes(request_model, host, port, "realtime_inference")
     span = None
     generation_start_time = None
+    generation_start = None
     generation_end_time = None
     finish_reason = None
     input_transcript_deltas = []
@@ -273,19 +274,26 @@ async def _run_generation(
     usage = None
     function_call = None
 
-    def record_generation_end():
+    def record_generation_end(error_type=None):
         nonlocal generation_end_time
         if generation_end_time is not None:
             return
-        generation_end_time = time.time_ns()
-        # Usage can arrive in a later message. A tool call without earlier
-        # output has no observable start and therefore no duration.
-        if generation_start_time is not None:
-            _duration.record((generation_end_time - generation_start_time) / 1e9, metric_attributes)
+        # A tool call without earlier output is a single observed event.
+        if generation_start is None:
+            generation_end_time = generation_start_time
+            return
+        elapsed = time.perf_counter_ns() - generation_start
+        generation_end_time = generation_start_time + elapsed
+        # Usage can arrive in a later message.
+        attrs = {**metric_attributes, "error.type": error_type} if error_type else metric_attributes
+        _duration.record(elapsed / 1e9, attrs)
 
-    def start_generation_span():
-        nonlocal span
+    def start_generation_span(*, tool_only=False):
+        nonlocal span, generation_start_time, generation_start
         if span is None:
+            generation_start_time = time.time_ns()
+            if not tool_only:
+                generation_start = time.perf_counter_ns()
             span = _reference_tracer.start_span(
                 f"realtime_inference {request_model}",
                 kind=SpanKind.CLIENT,
@@ -344,7 +352,6 @@ async def _run_generation(
                     server_content.output_transcription and server_content.output_transcription.text
                 ) or bool(server_content.model_turn and server_content.model_turn.parts)
                 if has_output:
-                    generation_start_time = generation_start_time or time.time_ns()
                     start_generation_span()
                 provider_reason = _turn_complete_reason(server_content)
                 if provider_reason is not None:
@@ -365,7 +372,7 @@ async def _run_generation(
             if message.usage_metadata is not None:
                 usage = message.usage_metadata
             if break_on_tool_call and message.tool_call is not None and message.tool_call.function_calls:
-                start_generation_span()
+                start_generation_span(tool_only=True)
                 call = message.tool_call.function_calls[0]
                 function_call = {"id": call.id, "name": call.name, "args": dict(call.args or {})}
                 finish_reason = "tool_call"
@@ -423,11 +430,8 @@ async def _run_generation(
         if span is not None:
             span.set_attribute("error.type", error_type)
             span.set_status(Status(StatusCode.ERROR, str(error)))
-            end_time = generation_end_time or time.time_ns()
-            span.end(end_time=end_time)
-            if generation_start_time is not None and generation_end_time is None:
-                duration = (end_time - generation_start_time) / 1e9
-                _duration.record(duration, {**metric_attributes, "error.type": error_type})
+            record_generation_end(error_type)
+            span.end(end_time=generation_end_time)
         _fail_active_speech_span(speech_state, error)
         raise
 

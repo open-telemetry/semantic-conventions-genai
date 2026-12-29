@@ -241,16 +241,18 @@ class _RealtimeDriver:
         failure_time = time.time_ns()
         generation = self._gen or {}
         generation_span = generation.get("span")
-        generation_end = generation.get("end_time", failure_time)
+        generation_end = None
+        if generation_span is not None:
+            if "elapsed" not in generation:
+                generation["elapsed"] = time.perf_counter_ns() - generation["start"]
+            generation_end = generation["start_time"] + generation["elapsed"]
         for span, end_time in ((self._speech_span, failure_time), (generation_span, generation_end)):
             if span is not None:
                 span.set_attribute("error.type", error_type)
                 span.set_status(Status(StatusCode.ERROR, str(error)))
                 span.end(end_time=end_time)
         if generation_span is not None:
-            _duration.record(
-                (generation_end - generation["start_time"]) / 1e9, {**self._metric_attributes, "error.type": error_type}
-            )
+            _duration.record(generation["elapsed"] / 1e9, {**self._metric_attributes, "error.type": error_type})
         self._speech_span = None
         self._gen = None
 
@@ -329,6 +331,7 @@ class _RealtimeDriver:
             output_type=self.output_type,
         )
         start_time = time.time_ns()
+        start = time.perf_counter_ns()
         span = _reference_tracer.start_span(
             f"realtime_inference {self.request_model}",
             kind=SpanKind.CLIENT,
@@ -357,6 +360,7 @@ class _RealtimeDriver:
         span.set_attribute("gen_ai.response.model", self.response_model)
         self._gen["span"] = span
         self._gen["start_time"] = start_time
+        self._gen["start"] = start
         self._gen["response_id"] = response_id
 
     def _on_transcript_delta(self, event):
@@ -380,10 +384,10 @@ class _RealtimeDriver:
             }
 
     def _on_response_done(self, event):
-        self._gen["end_time"] = time.time_ns()
         span = self._gen["span"]
         if span is None:
             raise RuntimeError("Received response.done before response.created")
+        self._gen["elapsed"] = time.perf_counter_ns() - self._gen["start"]
         if self._gen["response_id"]:
             span.set_attribute("gen_ai.response.id", self._gen["response_id"])
         if self._function_call is not None:
@@ -482,9 +486,9 @@ class _RealtimeDriver:
                     input_details.cached_tokens,
                     input_details.cached_tokens_details,
                 )
-        end_time = self._gen["end_time"]
-        span.end(end_time=end_time)
-        _duration.record((end_time - self._gen["start_time"]) / 1e9, self._metric_attributes)
+        elapsed = self._gen["elapsed"]
+        span.end(end_time=self._gen["start_time"] + elapsed)
+        _duration.record(elapsed / 1e9, self._metric_attributes)
         self._gen = None
 
     def _record_tokens(self, span, counter, suffix, total, details):
