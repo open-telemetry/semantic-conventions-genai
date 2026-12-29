@@ -51,6 +51,7 @@
       "gen_ai.usage.output_tokens",
       "gen_ai.usage.reasoning.output_tokens",
       "openai.api.type",
+      "openai.request.reasoning.summary",
       "server.address",
       "server.port"
     ],
@@ -109,6 +110,7 @@
       "gen_ai.provider.name",
       "gen_ai.request.model",
       "gen_ai.request.previous_response.id",
+      "gen_ai.request.reasoning.level",
       "gen_ai.request.service_tier",
       "gen_ai.response.finish_reasons",
       "gen_ai.response.id",

@@ -358,6 +358,14 @@
             "title": "OutputMessage",
             "type": "object"
         },
+        "ReasoningContentKind": {
+            "enum": [
+                "raw",
+                "summary"
+            ],
+            "title": "ReasoningContentKind",
+            "type": "string"
+        },
         "ReasoningPart": {
             "additionalProperties": true,
             "description": "Represents reasoning/thinking content received from the model.",
@@ -372,6 +380,18 @@
                     "description": "Reasoning/thinking content received from the model.",
                     "title": "Content",
                     "type": "string"
+                },
+                "content_kind": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/ReasoningContentKind"
+                        },
+                        {
+                            "type": "string"
+                        }
+                    ],
+                    "description": "Whether `content` is the model's raw reasoning (`raw`) or a summary of it (`summary`). Instrumentations SHOULD set it when the provider API makes it known and omit it otherwise.",
+                    "title": "Content Kind"
                 }
             },
             "required": [

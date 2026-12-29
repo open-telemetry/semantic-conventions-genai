@@ -1,6 +1,7 @@
 {
   "spans": {
     "gen_ai.client.inference": [
+      "anthropic.request.thinking.display",
       "gen_ai.conversation.compacted",
       "gen_ai.input.messages",
       "gen_ai.input.messages_ref",

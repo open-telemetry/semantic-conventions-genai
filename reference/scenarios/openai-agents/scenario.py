@@ -22,6 +22,7 @@ from agents.models.openai_chatcompletions import OpenAIChatCompletionsModel
 from agents.models.openai_responses import OpenAIResponsesModel
 from agents.run import AgentRunner
 from agents.tool import FunctionTool, ToolContext
+from openai.types.shared import Reasoning
 from opentelemetry import context as otel_context
 from opentelemetry import trace
 from opentelemetry._logs import SeverityNumber
@@ -485,6 +486,28 @@ class _FinishReasonAsyncStream:
         return chunk
 
 
+def _reasoning_parts(result):
+    """Convert the reasoning items of the final model response into reasoning message parts.
+
+    `RunResult.raw_responses` holds one `ModelResponse` per model call. After a
+    tool round-trip the earlier responses carry their own reasoning items, but
+    one output message covers a single generation, so only the last response's
+    `output` is used. Text in `summary` entries (`summary_text`) is a `summary`
+    and text in `content` entries (`reasoning_text`) is `raw`.
+    """
+    if not result.raw_responses:
+        return []
+    parts = []
+    for item in result.raw_responses[-1].output:
+        if getattr(item, "type", None) != "reasoning":
+            continue
+        for entries, kind in ((item.summary, "summary"), (item.content, "raw")):
+            for entry in entries or []:
+                if entry.text:
+                    parts.append({"type": "reasoning", "content": entry.text, "content_kind": kind})
+    return parts
+
+
 async def _emit_agent_span(client, agent, input_text, *, stream: bool = False, **run_kwargs):
     captured_finish_reasons: list[list[str]] = []
     agent_span_attributes = {
@@ -567,7 +590,10 @@ async def _emit_agent_span(client, agent, input_text, *, stream: bool = False, *
                     [
                         {
                             "role": "assistant",
-                            "parts": [{"type": "text", "content": str(result.final_output)}],
+                            "parts": [
+                                *_reasoning_parts(result),
+                                {"type": "text", "content": str(result.final_output)},
+                            ],
                         }
                     ],
                 )
@@ -1056,6 +1082,90 @@ async def run_agent_responses_and_streaming():
     assert recorded_agents == ["responses-agent", "streaming-agent"], recorded_agents
 
 
+async def run_agent_with_reasoning():
+    """Run agents whose model returns a reasoning item and record it on the agent span.
+
+    The shared mock server returns no reasoning items, so a local transport answers
+    the Responses API call: a `summary` item for a GPT-5 model and a `content`
+    (raw) item for a gpt-oss model behind a compatible endpoint. The reasoning
+    parts of `gen_ai.output.messages` come from `RunResult.new_items`.
+    """
+    import httpx2
+
+    reasoning_items = {
+        "gpt-5-mini": {
+            "id": "rs_021",
+            "type": "reasoning",
+            "summary": [{"type": "summary_text", "text": "Multiplied 17 by 24 in two steps."}],
+        },
+        "gpt-oss-20b": {
+            "id": "rs_022",
+            "type": "reasoning",
+            "summary": [],
+            "content": [{"type": "reasoning_text", "text": "17 * 24 = 17 * 20 + 17 * 4 = 340 + 68."}],
+        },
+    }
+
+    request_summaries = {"gpt-5-mini": "auto", "gpt-oss-20b": None}
+
+    def respond(request):
+        assert request.url.path == "/v1/responses"
+        body = json.loads(request.content)
+        # only the GPT-5 case asks for a reasoning summary
+        assert body.get("reasoning", {}).get("summary") == request_summaries[body["model"]], body.get("reasoning")
+        return httpx2.Response(
+            200,
+            json={
+                "id": f"resp-agent-reasoning-{body['model']}",
+                "object": "response",
+                "created_at": 1700000000,
+                "status": "completed",
+                "model": body["model"],
+                "output": [
+                    reasoning_items[body["model"]],
+                    {
+                        "id": "msg_021",
+                        "type": "message",
+                        "role": "assistant",
+                        "status": "completed",
+                        "content": [{"type": "output_text", "text": "17 * 24 = 408.", "annotations": []}],
+                    },
+                ],
+                "usage": {
+                    "input_tokens": 14,
+                    "output_tokens": 40,
+                    "total_tokens": 54,
+                    "input_tokens_details": {"cached_tokens": 0},
+                    "output_tokens_details": {"reasoning_tokens": 31},
+                },
+            },
+        )
+
+    print("  [reasoning] agent run with a reasoning item (reference implementation)")
+    for request_model, agent_name in (
+        ("gpt-5-mini", "reasoning-summary-agent"),
+        ("gpt-oss-20b", "reasoning-raw-agent"),
+    ):
+        client = openai.AsyncOpenAI(
+            base_url=MOCK_BASE_URL,
+            api_key="mock-key",
+            max_retries=0,
+            http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(respond)),
+        )
+        recorded_agents = _instrument_openai_client(client)
+        summary = request_summaries[request_model]
+        model_settings = ModelSettings(reasoning=Reasoning(summary=summary) if summary else None)
+        agent = Agent(
+            name=agent_name,
+            instructions="You are a concise assistant.",
+            model=OpenAIResponsesModel(model=request_model, openai_client=client),
+            model_settings=model_settings,
+        )
+        await _emit_agent_span(client, agent, "What is 17 * 24?")
+        await client.close()
+        assert recorded_agents == [agent_name], recorded_agents
+
+
 def main():
     print("=== Reference Implementation: OpenAI Agents Reference Implementation ===")
 
@@ -1072,6 +1182,7 @@ def main():
         asyncio.run(run_command_execution())
         asyncio.run(run_runner())
         asyncio.run(run_agent_responses_and_streaming())
+        asyncio.run(run_agent_with_reasoning())
 
     tool_spans = [
         span
