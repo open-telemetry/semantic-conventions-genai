@@ -33,6 +33,7 @@ The scenario records `process.exit.code` from the skill tool result when a scrip
 | inference (`chat`) | No — delegates to the model client (`google-genai`) | ✅ Correctly not emitted |
 | invoke_agent (internal) | Yes — `BaseAgent.run_async` executes each agent | ✅ Span, duration and call counts |
 | invoke_runner | Yes — `Runner.run_async` is the SDK entrypoint | ✅ Span and duration |
+| invoke_workflow | Yes — the handoff scenario runs a `SequentialAgent` | ✅ Span and duration |
 | execute_tool | Yes — ADK runs the tool | ✅ Span and duration |
 | memory | No — ADK's in-memory memory service runs in the same process, which memory conventions don't cover yet (#782) | ✅ Correctly not emitted |
 | skills | Yes — `SkillToolset` runs the skill tools | ✅ Implemented |

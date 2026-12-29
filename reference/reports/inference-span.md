@@ -58,6 +58,7 @@
 | gen_ai.usage.text.cache_read.input_tokens | [google-genai], [vertexai] |
 | gen_ai.usage.text.input_tokens | [google-genai], [vertexai] |
 | gen_ai.usage.text.output_tokens | [google-genai], [vertexai] |
+| gen_ai.user.id | [anthropic] |
 | server.address | [anthropic], [aws-bedrock], [azure-ai-inference], [azure-openai], [cohere], [dspy], [google-genai], [groq], [litellm], [mistralai], [openai], [vertexai] |
 
 ## Opt-In

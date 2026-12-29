@@ -6,11 +6,13 @@
 import base64
 import json
 import os
+from contextlib import contextmanager
 from tempfile import mkdtemp
 from time import perf_counter
 
 import anthropic
 from anthropic.lib.tools import BetaToolRunner
+from opentelemetry.sdk.logs.export import InMemoryLogRecordExporter, SimpleLogRecordProcessor
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import SpanKind, StatusCode
@@ -138,7 +140,7 @@ def record_inference_usage(inv, request_model, server_address, server_port, *, e
         _reasoning_output_tokens.add(reasoning, metric_attributes)
 
 
-def run_chat(handler, client=None):
+def run_chat(handler, metadata: anthropic.types.MetadataParam, client=None):
     """Scenario: basic chat completion with reasoning.level."""
     print("  [chat] basic chat completion (util-genai handler)")
     request_model = "claude-sonnet-4-20250514"
@@ -166,6 +168,9 @@ def run_chat(handler, client=None):
         server_port=port,
     ) as inv:
         inv.max_tokens = request_max_tokens  # -> gen_ai.request.max_tokens
+        # user_id is an SDK-defined MetadataParam field, passed to messages.create below.
+        if metadata.get("user_id") is not None:
+            inv.attributes["gen_ai.user.id"] = metadata["user_id"]
         inv.attributes["gen_ai.request.reasoning.level"] = request_reasoning_level  # -> gen_ai.request.reasoning.level
         inv.attributes["gen_ai.request.service_tier"] = request_service_tier  # -> gen_ai.request.service_tier
         inv.system_instruction = [Text(content=system_instruction)]  # -> gen_ai.system_instructions
@@ -186,6 +191,7 @@ def run_chat(handler, client=None):
             max_tokens=request_max_tokens,
             messages=messages,
             output_config={"effort": request_reasoning_level},
+            metadata=metadata,
             service_tier=request_service_tier,
             system=system_instruction,
             tools=[tool],
@@ -350,7 +356,7 @@ def run_chat_with_thinking_tokens(handler):
         max_retries=0,
         http_client=httpx2.Client(transport=httpx2.MockTransport(respond)),
     ) as client:
-        run_chat(handler, client)
+        run_chat(handler, {"user_id": "usr_7f32a"}, client)
 
 
 def run_chat_streaming_close(handler, client, *, close_early=True):
@@ -628,6 +634,7 @@ def run_compaction(handler):
     print("  [chat_compaction] chat with server-side compaction (util-genai handler)")
     request_model = "claude-sonnet-4-20250514"
     request_max_tokens = 100
+    metadata: anthropic.types.beta.BetaMetadataParam = {"user_id": "usr_7f32a"}
     messages = [
         {
             "role": "assistant",
@@ -650,6 +657,7 @@ def run_compaction(handler):
         server_port=port,
     ) as inv:
         inv.max_tokens = request_max_tokens  # -> gen_ai.request.max_tokens
+        inv.attributes["gen_ai.user.id"] = metadata["user_id"]
 
         # Compaction blocks have no util-genai part type, but `dataclasses.asdict`
         # recurses into plain dicts, so a dict part reaches the span and the event
@@ -664,6 +672,7 @@ def run_compaction(handler):
             model=request_model,
             max_tokens=request_max_tokens,
             messages=messages,
+            metadata=metadata,
             context_management={
                 "edits": [
                     {
@@ -1142,7 +1151,7 @@ def run_tool_runner(tracer_provider):
     }, results
 
 
-def main(*, caller_close=False):
+def main(*, caller_close=False, without_user=False):
     """Run all Anthropic reference scenarios."""
     print("=== Reference Implementation: Anthropic (util-genai) ===")
 
@@ -1169,10 +1178,36 @@ def main(*, caller_close=False):
         flush_and_shutdown(tp, lp, mp)
         return
 
-    run_chat(handler)
-    run_chat_with_thinking_tokens(handler)
+    log_exporter = InMemoryLogRecordExporter()
+    lp.add_log_record_processor(SimpleLogRecordProcessor(log_exporter))
+
+    @contextmanager
+    def expect_event_user_id(expected):
+        log_exporter.clear()
+        yield
+        (event,) = (
+            entry.log_record
+            for entry in log_exporter.get_finished_logs()
+            if entry.log_record.event_name == "gen_ai.client.inference.operation.details"
+        )
+        if expected is None:
+            assert "gen_ai.user.id" not in event.attributes
+        else:
+            assert event.attributes["gen_ai.user.id"] == expected
+
+    if without_user:
+        with expect_event_user_id(None):
+            run_chat(handler, {})
+        flush_and_shutdown(tp, lp, mp)
+        return
+
+    with expect_event_user_id("usr_7f32a"):
+        run_chat(handler, {"user_id": "usr_7f32a"})
+    with expect_event_user_id("usr_7f32a"):
+        run_chat_with_thinking_tokens(handler)
     run_chat_with_tool_result(handler)
-    run_compaction(handler)
+    with expect_event_user_id("usr_7f32a"):
+        run_compaction(handler)
     run_chat_with_document_input(handler)
     run_chat_with_image_input(handler)
     run_chat_with_search_result_input(handler)
