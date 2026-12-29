@@ -1402,9 +1402,7 @@ def _handle_streaming_error(run, exc):
         "exception.stacktrace": traceback.format_exc(),
     }
     if _record_span_messages(run.mode) and _record_event_messages(run.mode) and partial_parts:
-        exception_event_attributes["gen_ai.output.messages"] = [
-            {"role": "assistant", "parts": partial_parts}
-        ]
+        exception_event_attributes["gen_ai.output.messages"] = [{"role": "assistant", "parts": partial_parts}]
     reference_event_logger().emit(
         event_name="gen_ai.client.inference.exception",
         severity_number=SeverityNumber.WARN,
@@ -1477,9 +1475,7 @@ def _finalize_streaming_success(run):
         run.response_model = run.stream_model
         run.span.set_attribute("gen_ai.response.model", run.stream_model)
     if run.cache_transport is not None and run.cache_transport.cached_prompt_tokens:
-        run.span.set_attribute(
-            "gen_ai.usage.cache_read.input_tokens", run.cache_transport.cached_prompt_tokens
-        )
+        run.span.set_attribute("gen_ai.usage.cache_read.input_tokens", run.cache_transport.cached_prompt_tokens)
     if run.caller_closed:
         finish_reasons = ["interrupted"]
     else:
@@ -2080,9 +2076,7 @@ def run_chat_streaming_cached_prompt(seed=57):
             cache_transport=transport,
         )
         if transport.cached_prompt_tokens != 23:
-            raise RuntimeError(
-                f"Expected cached_prompt_tokens=23, got {transport.cached_prompt_tokens}"
-            )
+            raise RuntimeError(f"Expected cached_prompt_tokens=23, got {transport.cached_prompt_tokens}")
         print(f"    -> cached prompt tokens captured: {transport.cached_prompt_tokens}")
     finally:
         server.shutdown()
