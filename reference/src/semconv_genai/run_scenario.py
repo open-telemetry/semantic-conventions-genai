@@ -7,14 +7,13 @@ saying how to run the scenario and what it must produce, and a committed
 starts the mock LLM server and weaver live-check, runs the scenario against
 them, checks what it emitted, and rewrites ``data.json``.
 
-Violations are reported as warnings by default -- the reference scenarios are
-being brought under the runner and their gaps are not yet declared. Pass
-``--strict`` to fail on them. A scenario that crashes or misses what its
+Semantic-convention violations fail the run by default. Pass ``--report-only``
+to report them as warnings. A scenario that crashes or misses what its
 ``conformance.yaml`` declares fails either way.
 
 Usage:
-    run-scenario <library> [--strict] [runner-args...]
-    run-scenario --all [--keep-going] [--strict] [runner-args...]
+    run-scenario <library> [--report-only] [runner-args...]
+    run-scenario --all [--keep-going] [--report-only] [runner-args...]
     run-scenario --print-ci-matrix
 """
 
@@ -38,15 +37,11 @@ def _parse_args(argv: list[str]) -> tuple[argparse.Namespace, list[str]]:
     parser = argparse.ArgumentParser(
         prog="run-scenario",
         description="Run reference scenarios under the pinned conformance runner.",
+        epilog="Violations fail the run by default. Pass --report-only to report them as warnings.",
     )
     parser.add_argument("library", nargs="?", help="Library slug")
     parser.add_argument("--all", action="store_true", help="Run all reference scenarios")
     parser.add_argument("--keep-going", action="store_true", help="Continue after failures when using --all")
-    parser.add_argument(
-        "--strict",
-        action="store_true",
-        help="Fail on semantic-convention violations instead of reporting them",
-    )
     parser.add_argument(
         "--print-ci-matrix",
         action="store_true",
@@ -102,11 +97,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.all:
             logger.info("[%s/%s] %s", index, len(selected), library)
         try:
-            exit_code = conformance.run(
-                reference_project_dir(library),
-                report_only=not args.strict,
-                extra_args=extra,
-            )
+            exit_code = conformance.run(reference_project_dir(library), extra_args=extra)
         except RuntimeError as e:
             # Fetching the runner, finding uv or installing weaver -- the
             # scenario never got to run, so say so rather than trace.

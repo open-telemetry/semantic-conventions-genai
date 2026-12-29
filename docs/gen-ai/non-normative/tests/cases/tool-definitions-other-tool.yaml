@@ -1,0 +1,10 @@
+# yaml-language-server: $schema=../case.schema.json
+description: >
+  An undocumented provider built-in tool recorded as an `_OTHER` tool
+  definition with `type` and `type_original` only
+schema: gen-ai-tool-definitions.json
+document: [
+  { "type": "_OTHER", "type_original": "web_search_20250305" }
+]
+# Regenerate with `uv run pytest --update-snapshots`, do not edit by hand.
+errors: []

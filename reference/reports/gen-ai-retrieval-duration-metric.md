@@ -1,6 +1,6 @@
 # Retrieval Duration Metric
 
-> **[Semantic Convention](../../docs/gen-ai/retrieval.md#metric-gen_airetrievalduration)**
+> **[Semantic Convention](../../docs/gen-ai/registry/metrics/gen_ai.retrieval.duration.md)**
 
 ## Required
 

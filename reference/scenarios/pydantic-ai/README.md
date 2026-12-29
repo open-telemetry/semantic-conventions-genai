@@ -4,6 +4,9 @@ Pydantic AI is an agent framework. It calls the model through a model provider,
 so it **delegates inference**. It owns the agent run and tool execution it
 drives directly.
 
+Tool spans wrap `FunctionToolset.call_tool`, capturing the SDK's tool definition,
+run context, arguments, and result rather than instrumenting the application callback.
+
 | Operation | Should be instrumented here | Status |
 | --- | --- | --- |
 | inference (`chat`) | No — delegates to the model provider (e.g. `openai`) | ✅ Correctly not emitted |

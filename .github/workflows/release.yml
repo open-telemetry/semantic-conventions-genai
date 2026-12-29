@@ -115,7 +115,7 @@ jobs:
           echo "NEXT_VERSION=$next_version" >> "$GITHUB_ENV"
           make set-schema-url-unreleased VERSION="$next_version"
 
-      - uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         id: otelbot-token
         with:
           client-id: ${{ vars.OTELBOT_SEMANTIC_CONVENTIONS_GENAI_CLIENT_ID }}

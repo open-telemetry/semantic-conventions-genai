@@ -7,32 +7,42 @@ server:
 
 env:
   MOCK_LLM_URL: ${MOCK_SERVER_URL}
+  OPENAI_AGENTS_DISABLE_TRACING: "true"
 
 scenarios:
   reference:
     run: uv run --frozen --python 3.12 --project . python scenario.py
     expected_violations:
-      - id: missing_attribute
+      - id: genai_expected_attribute_missing
         context:
-          attribute_key: process.executable.name
-        reason: Registry validation does not recognize this process attribute referenced by the command-tool refinement.
-      - id: missing_attribute
+          missing_attribute: gen_ai.response.finish_reasons
+          operation: invoke_agent
+        reason: The zero-turn agent run raises MaxTurnsExceeded before making a model call.
+      - id: genai_expected_attribute_missing
         context:
-          attribute_key: process.executable.path
-        reason: Registry validation does not recognize this process attribute referenced by the command-tool refinement.
-      - id: missing_attribute
+          missing_attribute: gen_ai.usage.input_tokens
+          operation: invoke_agent
+        reason: The zero-turn agent run raises MaxTurnsExceeded before making a model call.
+      - id: genai_expected_attribute_missing
         context:
-          attribute_key: process.exit.code
-        reason: Registry validation does not recognize this process attribute referenced by the command-tool refinement.
-      - id: genai_span_name_format
-        context:
-          expected_form: execute_tool exec_command
-          keyed_attr: gen_ai.tool.name
-          operation: execute_tool
-        reason: The runner does not recognize the span-name refinements for skill and command tools.
+          missing_attribute: gen_ai.usage.output_tokens
+          operation: invoke_agent
+        reason: The zero-turn agent run raises MaxTurnsExceeded before making a model call.
     events:
       - gen_ai.execute_tool.exception
       - gen_ai.invoke_agent.exception
+    metrics:
+      - gen_ai.client.inference.duration
+      - gen_ai.client.inference.operation.input_tokens
+      - gen_ai.client.inference.operation.output_tokens
+      - gen_ai.client.inference.time_per_output_chunk
+      - gen_ai.client.inference.time_to_first_chunk
+      - gen_ai.client.inference.usage.cache_read.input_tokens
+      - gen_ai.client.inference.usage.cache_write.input_tokens
+      - gen_ai.client.inference.usage.input_tokens
+      - gen_ai.client.inference.usage.output_tokens
+      - gen_ai.client.inference.usage.reasoning.output_tokens
+      - gen_ai.execute_tool.duration
     spans:
       - match:
           attributes:

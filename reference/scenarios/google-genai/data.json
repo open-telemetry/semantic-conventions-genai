@@ -15,6 +15,7 @@
       "gen_ai.response.finish_reasons",
       "gen_ai.response.id",
       "gen_ai.response.model",
+      "gen_ai.system_instructions",
       "gen_ai.tool.definitions",
       "gen_ai.usage.audio.cache_read.input_tokens",
       "gen_ai.usage.audio.input_tokens",
@@ -53,6 +54,7 @@
       "server.address"
     ],
     "gen_ai.execute_tool": [
+      "error.type",
       "gen_ai.operation.name",
       "gen_ai.tool.call.arguments",
       "gen_ai.tool.call.id",
