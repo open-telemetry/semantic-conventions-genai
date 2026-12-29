@@ -816,12 +816,12 @@ def main() -> None:
 
     for filename, model in SCHEMAS.items():
         target = output_dir / filename
+        schema = {
+            "$schema": NonNullableOptionalJsonSchema.schema_dialect,
+            **model.model_json_schema(schema_generator=NonNullableOptionalJsonSchema),
+        }
         with target.open("w", encoding="utf-8", newline="\n") as f:
-            json.dump(
-                model.model_json_schema(schema_generator=NonNullableOptionalJsonSchema),
-                f,
-                indent=4,
-            )
+            json.dump(schema, f, indent=4)
             f.write("\n")
         try:
             print(f"wrote {target.relative_to(repo_root)}")
