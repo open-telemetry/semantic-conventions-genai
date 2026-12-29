@@ -39,6 +39,10 @@ scenarios:
           attributes:
             gen_ai.operation.name: embeddings
           type: gen_ai.client.embeddings
+        expect:
+          count: 1
+          attributes:
+            gen_ai.embeddings.input_type: search_document
     metrics:
       - gen_ai.client.embeddings.duration
       - gen_ai.client.embeddings.operation.input_tokens
