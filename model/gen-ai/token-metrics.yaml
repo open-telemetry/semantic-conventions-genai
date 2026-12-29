@@ -246,6 +246,111 @@ metrics:
       - ref: gen_ai.response.cached
         requirement_level:
           recommended: When the response was served from a response cache.
+  - name: gen_ai.client.realtime_inference.usage.input_tokens
+    instrument: counter
+    unit: "{token}"
+    brief: 'The number of input (prompt) tokens used, including cached tokens.'
+    note: &realtime_inference_usage_note >
+      When a generation completes, is interrupted, or fails, instrumentations SHOULD
+      record the token usage the provider reported for it. Usage that arrives later
+      SHOULD be recorded with the attributes of that generation. Usage from
+      long-running or non-conversational generations SHOULD NOT be recorded by
+      default, as described for the
+      [`gen_ai.realtime_inference.client`](/docs/gen-ai/registry/spans/gen_ai.realtime_inference.client.md)
+      span.
+
+      When each generation's input count includes earlier turns, as in OpenAI
+      Realtime and Gemini Live, instrumentations SHOULD record it in full.
+
+      See `gen_ai.token.modality` attribute for how to split tokens by modality.
+
+      Tokens used by a separate transcription model SHOULD NOT be recorded on this
+      metric.
+    stability: development
+    annotations:
+      markdown:
+        operation: gen_ai.client.realtime_inference
+      code_generation:
+        metric_value_type: int
+    attributes:
+      - ref_group: metric_attributes.gen_ai
+      - ref: gen_ai.operation.name
+        annotations:
+          markdown:
+            omit_enum_table: true
+        examples: ["realtime_inference"]
+        note: SHOULD be `realtime_inference`.
+      - ref: gen_ai.token.modality
+        requirement_level: required
+      - ref_group: attributes.gen_ai.error
+  - name: gen_ai.client.realtime_inference.usage.output_tokens
+    instrument: counter
+    unit: "{token}"
+    brief: 'The number of output (completion) tokens used, including reasoning tokens.'
+    note: *realtime_inference_usage_note
+    stability: development
+    annotations:
+      markdown:
+        operation: gen_ai.client.realtime_inference
+      code_generation:
+        metric_value_type: int
+    attributes:
+      - ref_group: metric_attributes.gen_ai
+      - ref: gen_ai.operation.name
+        annotations:
+          markdown:
+            omit_enum_table: true
+        examples: ["realtime_inference"]
+        note: SHOULD be `realtime_inference`.
+      - ref: gen_ai.token.modality
+        requirement_level: required
+      - ref_group: attributes.gen_ai.error
+  - name: gen_ai.client.realtime_inference.usage.cache_read.input_tokens
+    instrument: counter
+    unit: "{token}"
+    brief: 'The number of input tokens served from a provider-managed cache.'
+    note: >
+      This value is a subset of `gen_ai.client.realtime_inference.usage.input_tokens`,
+      and the same recording rules apply.
+    stability: development
+    annotations:
+      markdown:
+        operation: gen_ai.client.realtime_inference
+      code_generation:
+        metric_value_type: int
+    attributes:
+      - ref_group: metric_attributes.gen_ai
+      - ref: gen_ai.operation.name
+        annotations:
+          markdown:
+            omit_enum_table: true
+        examples: ["realtime_inference"]
+        note: SHOULD be `realtime_inference`.
+      - ref: gen_ai.token.modality
+        requirement_level: required
+      - ref_group: attributes.gen_ai.error
+  - name: gen_ai.client.realtime_inference.usage.reasoning.output_tokens
+    instrument: counter
+    unit: "{token}"
+    brief: 'The number of output tokens used for reasoning (e.g. chain-of-thought, extended thinking).'
+    note: >
+      This value is a subset of `gen_ai.client.realtime_inference.usage.output_tokens`,
+      and the same recording rules apply, except that it is not split by modality.
+    stability: development
+    annotations:
+      markdown:
+        operation: gen_ai.client.realtime_inference
+      code_generation:
+        metric_value_type: int
+    attributes:
+      - ref_group: metric_attributes.gen_ai
+      - ref: gen_ai.operation.name
+        annotations:
+          markdown:
+            omit_enum_table: true
+        examples: ["realtime_inference"]
+        note: SHOULD be `realtime_inference`.
+      - ref_group: attributes.gen_ai.error
 metric_refinements:
   - id: openai.gen_ai.client.inference.usage.input_tokens
     ref: gen_ai.client.inference.usage.input_tokens

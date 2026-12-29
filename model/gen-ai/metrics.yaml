@@ -76,8 +76,9 @@ metrics:
       `delete_memory_store`.
 
       Instrumentations SHOULD NOT report this metric for other operations (for
-      example, `realtime_inference` or `user_speech`), and SHOULD use dedicated
-      metrics for inference (`gen_ai.client.inference.duration`), embeddings
+      example, `user_speech`), and SHOULD use dedicated metrics for inference
+      (`gen_ai.client.inference.duration`), realtime inference
+      (`gen_ai.client.realtime_inference.duration`), embeddings
       (`gen_ai.client.embeddings.duration`), execute tool
       (`gen_ai.execute_tool.duration`), retrieval (`gen_ai.retrieval.duration`),
       and client invoke agent (`gen_ai.client.invoke_agent.duration`).
@@ -196,6 +197,43 @@ metrics:
         requirement_level: required
         examples: ["invoke_agent"]
         note: SHOULD be `invoke_agent`.
+  - name: gen_ai.client.realtime_inference.duration
+    instrument: histogram
+    unit: "s"
+    brief: 'GenAI client realtime inference operation duration.'
+    note: >
+      Represents the duration of one model generation within a realtime session,
+      measured from when the generation starts to when it completes, is
+      interrupted, or fails, even if its token usage arrives later. The generations
+      to record by default and their start and end are the same as for the
+      [`gen_ai.realtime_inference.client`](/docs/gen-ai/registry/spans/gen_ai.realtime_inference.client.md)
+      span.
+
+      When this metric is reported alongside a `gen_ai.realtime_inference.client`
+      span, the metric value SHOULD be the same as the span duration.
+
+      Instrumentations SHOULD NOT set `error.type` when user speech interrupts the
+      generation.
+
+      When the provider does not report the start of a generation and its whole
+      output arrives in one message, such as a tool call, instrumentations SHOULD
+      NOT record this metric for that generation.
+    stability: development
+    annotations:
+      markdown:
+        operation: gen_ai.client.realtime_inference
+      code_generation:
+        explicit_bucket_boundaries: [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]
+        metric_value_type: double
+    attributes:
+      - ref_group: metric_attributes.gen_ai
+      - ref: gen_ai.operation.name
+        annotations:
+          markdown:
+            omit_enum_table: true
+        examples: ["realtime_inference"]
+        note: SHOULD be `realtime_inference`.
+      - ref_group: attributes.gen_ai.error
   - name: gen_ai.client.inference.time_to_first_chunk
     instrument: histogram
     unit: "s"

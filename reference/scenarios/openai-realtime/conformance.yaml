@@ -17,6 +17,11 @@ env:
 scenarios:
   reference:
     run: uv run --frozen --python 3.12 --project . python scenario.py
+    metrics:
+      - gen_ai.client.realtime_inference.duration
+      - gen_ai.client.realtime_inference.usage.cache_read.input_tokens
+      - gen_ai.client.realtime_inference.usage.input_tokens
+      - gen_ai.client.realtime_inference.usage.output_tokens
     expected_violations:
       - id: genai_expected_attribute_missing
         context:
