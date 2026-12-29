@@ -89,7 +89,7 @@ scenarios:
             gen_ai.response.finish_reasons: [stop]
           type: gen_ai.client.inference
         expect:
-          count: 11
+          count: 12
           attributes:
             ollama.request.num_ctx: 2048      # The tool-call scenario is singled out by its seed: the run uses the
       # SPAN_AND_EVENT capture mode, so the content capture configuration
@@ -302,6 +302,23 @@ scenarios:
         expect:
           count: 1
           attributes:
+            gen_ai.response.finish_reasons: [stop]
+            gen_ai.usage.input_tokens: 100
+            gen_ai.usage.output_tokens: 17
+            gen_ai.usage.cache_read.input_tokens: 23
+      # The streaming cached-prompt chat is singled out by its seed: the
+      # request is streamed and the final chunk carries the cached token
+      # count, captured via the transport's iter_lines wrapper since the
+      # SDK drops the field.
+      - match:
+          attributes:
+            gen_ai.operation.name: chat
+            gen_ai.request.seed: 57
+          type: gen_ai.client.inference
+        expect:
+          count: 1
+          attributes:
+            gen_ai.request.stream: true
             gen_ai.response.finish_reasons: [stop]
             gen_ai.usage.input_tokens: 100
             gen_ai.usage.output_tokens: 17

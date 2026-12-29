@@ -550,6 +550,60 @@ class _CachedPromptChatMockHandler(_JsonMockHandler):
     }
 
 
+class _StreamingCachedPromptMockHandler(BaseHTTPRequestHandler):
+    """Serve a /api/chat stream with prompt_eval_cached_count in the final chunk.
+
+    The shared conformance mock server does not report the server-side
+    prompt_eval_cached_count field, so the streaming cached prompt-token
+    demonstration serves /api/chat from this in-process HTTP server: the
+    final chunk carries 23 of the 100 prompt tokens served from the prompt
+    cache, a subset relationship the gen_ai.usage.cache_read.input_tokens
+    mapping relies on.
+    """
+
+    def do_POST(self):
+        if self.path != "/api/chat":
+            self.send_error(404)
+            return
+        length = int(self.headers.get("Content-Length", 0))
+        self.rfile.read(length)
+        chunks = [
+            {
+                "model": "llama3.2",
+                "created_at": "2026-01-01T00:00:00Z",
+                "message": {"role": "assistant", "content": "Hel"},
+                "done": False,
+            },
+            {
+                "model": "llama3.2",
+                "created_at": "2026-01-01T00:00:01Z",
+                "message": {"role": "assistant", "content": "lo!"},
+                "done": False,
+            },
+            {
+                "model": "llama3.2",
+                "created_at": "2026-01-01T00:00:02Z",
+                "message": {"role": "assistant", "content": ""},
+                "done": True,
+                "done_reason": "stop",
+                "load_duration": 100000000,
+                "prompt_eval_count": 100,
+                "prompt_eval_cached_count": 23,
+                "eval_count": 17,
+            },
+        ]
+        body = ("".join(json.dumps(chunk) + "\n" for chunk in chunks)).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/x-ndjson")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, format, *args):
+        # Silence per-request stderr output; the scenario prints its own lines.
+        return
+
+
 class _CacheReadCaptureTransport(httpx.BaseTransport):
     """Capture prompt_eval_cached_count from the raw /api/chat response.
 
@@ -559,11 +613,12 @@ class _CacheReadCaptureTransport(httpx.BaseTransport):
     reads the field from the raw response, as an instrumentation with raw API
     access would, for mapping to gen_ai.usage.cache_read.input_tokens. The
     SDK forwards keyword arguments to its httpx client, so the transport is
-    injected through the supported transport argument. Streamed responses
-    are skipped: the SDK reads a non-streaming response into memory anyway,
-    but buffering a streamed response would delay every chunk and distort the
-    time-to-first-chunk timing. Once an SDK release exposes the field, the
-    transport is removed and the value is read from the parsed response.
+    injected through the supported transport argument. For non-streaming
+    responses the body is read into memory; for streaming responses the
+    `iter_lines` method is wrapped so the field is captured from the final
+    chunk as it arrives, without buffering the stream. Once an SDK release
+    exposes the field, the transport is removed and the value is read from
+    the parsed response.
     """
 
     def __init__(self, transport):
@@ -576,8 +631,23 @@ class _CacheReadCaptureTransport(httpx.BaseTransport):
             return response
         payload = json.loads(request.content)
         if payload.get("stream"):
-            # A buffered read would delay streamed chunks, so streamed
-            # responses are not captured.
+            # Wrap iter_lines to capture prompt_eval_cached_count from the
+            # final chunk as it arrives, without buffering the stream.
+            original_iter_lines = response.iter_lines
+            transport = self
+
+            def wrapped_iter_lines(*args, **kwargs):
+                for line in original_iter_lines(*args, **kwargs):
+                    try:
+                        obj = json.loads(line)
+                        cached = obj.get("prompt_eval_cached_count")
+                        if cached:
+                            transport.cached_prompt_tokens = int(cached)
+                    except (json.JSONDecodeError, ValueError, TypeError):
+                        pass
+                    yield line
+
+            response.iter_lines = wrapped_iter_lines
             return response
         body = json.loads(response.read())
         cached = body.get("prompt_eval_cached_count")
@@ -1238,6 +1308,7 @@ class _StreamingChatRun:
     input_tokens: int = None
     output_tokens: int = None
     response_model: str = None
+    cache_transport: object = None
 
 
 def _build_streaming_span_attributes(request_model, request_options, host, port, tools, mode, messages):
@@ -1412,6 +1483,8 @@ def _build_streaming_event_attributes(run, output_parts, first_chunk_at, finish_
         event_attrs["gen_ai.usage.input_tokens"] = run.input_tokens
     if run.output_tokens is not None:
         event_attrs["gen_ai.usage.output_tokens"] = run.output_tokens
+    if run.cache_transport is not None and run.cache_transport.cached_prompt_tokens:
+        event_attrs["gen_ai.usage.cache_read.input_tokens"] = run.cache_transport.cached_prompt_tokens
     if run.host:
         event_attrs["server.address"] = run.host
     if run.port is not None:
@@ -1438,6 +1511,10 @@ def _finalize_streaming_success(run):
     if run.response_model is None and run.stream_model:
         run.response_model = run.stream_model
         run.span.set_attribute("gen_ai.response.model", run.stream_model)
+    if run.cache_transport is not None and run.cache_transport.cached_prompt_tokens:
+        run.span.set_attribute(
+            "gen_ai.usage.cache_read.input_tokens", run.cache_transport.cached_prompt_tokens
+        )
     if run.caller_closed:
         finish_reasons = ["interrupted"]
     else:
@@ -1467,6 +1544,11 @@ def _finalize_streaming_success(run):
     _record_inference_timing(elapsed, metric_attributes, load_ns)
     _record_operation_tokens(run.input_tokens, run.output_tokens, metric_attributes)
     _record_token_counters(run.input_tokens, run.output_tokens, metric_attributes)
+    if run.cache_transport is not None and run.cache_transport.cached_prompt_tokens:
+        _cache_read_input_tokens.add(
+            run.cache_transport.cached_prompt_tokens,
+            {**metric_attributes, "gen_ai.token.modality": "unknown"},
+        )
 
     content = "".join(run.content_parts)
     output_parts = []
@@ -1501,6 +1583,7 @@ def run_chat_streaming(
     capture_mode=None,
     mock_host=None,
     mock_port=None,
+    cache_transport=None,
 ):
     """Scenario: streaming chat completion with reference implementation.
 
@@ -1554,6 +1637,7 @@ def run_chat_streaming(
         mode=mode,
         messages=messages,
         caller_close_after=caller_close_after,
+        cache_transport=cache_transport,
     )
     failure = None
     with _reference_tracer.start_as_current_span(
@@ -2028,6 +2112,45 @@ def run_chat_cached_prompt(seed=50):
         print(f"    -> {content[:60]}")
 
 
+def run_chat_streaming_cached_prompt(seed=57):
+    """Scenario: streaming chat completion with cached prompt tokens.
+
+    The request is made with `stream=True` against a scenario-local /api/chat
+    mock whose final chunk carries `prompt_eval_cached_count`. The SDK drops
+    the field (ollama/ollama-python#773), so the `_CacheReadCaptureTransport`
+    wraps the response `iter_lines` method to capture the value from the
+    final chunk as it arrives, without buffering the stream. The captured
+    count is recorded as `gen_ai.usage.cache_read.input_tokens` on the span,
+    the operation details event, and the cache-read usage counter, a subset
+    of the usage input-token counter.
+    """
+    print("  [chat] streaming cached prompt tokens (local /api/chat mock, iter_lines capture)")
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _StreamingCachedPromptMockHandler)
+    port = server.server_address[1]
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+    try:
+        base_url = f"http://127.0.0.1:{port}"
+        transport = _CacheReadCaptureTransport(httpx.HTTPTransport())
+        client = ollama.Client(host=base_url, transport=transport)
+        run_chat_streaming(
+            client,
+            base_url,
+            seed=seed,
+            mock_host="127.0.0.1",
+            mock_port=port,
+            cache_transport=transport,
+        )
+        if transport.cached_prompt_tokens != 23:
+            raise RuntimeError(
+                f"Expected cached_prompt_tokens=23, got {transport.cached_prompt_tokens}"
+            )
+        print(f"    -> cached prompt tokens captured: {transport.cached_prompt_tokens}")
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 def run_chat_streaming_tools(seed=48, capture_mode="SPAN_AND_EVENT"):
     """Scenario: streaming chat completion offering a tool.
 
@@ -2196,6 +2319,7 @@ def main():
     run_embed(client, MOCK_BASE_URL)
     run_text_completion()
     run_chat_cached_prompt()
+    run_chat_streaming_cached_prompt()
     run_chat_streaming_tools()
     run_chat_streaming_tools(seed=52, capture_mode=None)
     run_chat_streaming_failure()
