@@ -9,9 +9,8 @@ on the standard GenAI client spans, using the `ollama` SDK against the mock
 Ollama server. The scenarios cover a basic chat completion, a chat completion
 that offers a tool and receives a tool call, a formatted chat completion requesting
 JSON output, a streaming chat completion, a streaming tool call served by a
-scenario-local `/api/chat` mock, a cached prompt-token chat served by a scenario-local
-`/api/chat` mock with a raw-response capture workaround, a streaming cached-prompt-token
-chat captured via the transport's `iter_lines` wrapper, a streaming chat completion
+scenario-local `/api/chat` mock, cached prompt-token chats (streaming and
+non-streaming) served by scenario-local `/api/chat` mocks, a streaming chat completion
 that fails mid-stream when a scenario-local mock drops the connection, a
 streaming chat completion whose scenario-local mock ends the HTTP response
 cleanly without the final done chunk (the premature-close path), chat
@@ -50,12 +49,8 @@ rule.
   - `ollama.client.model.load.duration` histogram metric from the native Ollama load duration
   - `gen_ai.usage.cache_read.input_tokens` for the cached prompt-token chats: the
     scenario-local mocks report a non-zero `prompt_eval_cached_count` that
-    `ollama-python` drops when parsing, so a capture transport injected into the
-    SDK's httpx client through the supported `transport` argument reads the field
-    from the raw response — for non-streaming responses by reading the body, for
-    streaming responses by wrapping `iter_lines` to capture the value from the
-    final chunk as it arrives — a workaround that is removed once an SDK release
-    exposes the field
+    the SDK drops when parsing, so the scenario captures it from the raw
+    response for both streaming and non-streaming requests
 - `gen_ai.client.inference` span for a text completion
   (`gen_ai.operation.name = "text_completion"`) from the `client.generate` call,
   served by a scenario-local `/api/generate` HTTP mock because the shared
@@ -99,12 +94,9 @@ The cached prompt-token chats additionally record the server's
 `prompt_eval_cached_count` as `gen_ai.usage.cache_read.input_tokens`, a subset of
 `gen_ai.usage.input_tokens`, and count it on the
 `gen_ai.client.inference.usage.cache_read.input_tokens` counter, a subset
-of the input-token usage counter. Because `ollama-python` drops the field when parsing
-the response, the scenarios read it from the raw response through a capture
-transport injected into the SDK's httpx client — for non-streaming responses by
-reading the body, for streaming responses by wrapping `iter_lines` to capture the
-value from the final chunk as it arrives without buffering the stream; a workaround
-that is removed once an SDK release exposes the field.
+of the input-token usage counter. Because the SDK drops the field when parsing
+the response, the scenarios capture it from the raw response for both
+streaming and non-streaming requests.
 
 When a response omits an expected finish reason, for example a stream that ends
 without a final chunk, the fallback required by the generic conventions records
