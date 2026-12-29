@@ -188,6 +188,26 @@
     },
     {
       "id": "genai_expected_attribute_missing",
+      "message": "Span 'execute_tool get_forecast' (operation 'execute_tool') is missing expected attribute 'gen_ai.authorization.decision.id'",
+      "signal_type": "span",
+      "signal_name": "execute_tool get_forecast",
+      "context": {
+        "missing_attribute": "gen_ai.authorization.decision.id",
+        "operation": "execute_tool"
+      }
+    },
+    {
+      "id": "genai_expected_attribute_missing",
+      "message": "Span 'execute_tool get_weather' (operation 'execute_tool') is missing expected attribute 'gen_ai.authorization.decision.id'",
+      "signal_type": "span",
+      "signal_name": "execute_tool get_weather",
+      "context": {
+        "missing_attribute": "gen_ai.authorization.decision.id",
+        "operation": "execute_tool"
+      }
+    },
+    {
+      "id": "genai_expected_attribute_missing",
       "message": "Span 'invoke_agent deep-research-pro-preview-12-2025' (operation 'invoke_agent') is missing expected attribute 'gen_ai.response.finish_reasons'",
       "signal_type": "span",
       "signal_name": "invoke_agent deep-research-pro-preview-12-2025",

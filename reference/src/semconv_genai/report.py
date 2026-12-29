@@ -100,6 +100,7 @@ SEMCONV_DOC_LINKS: dict[str, str] = {
     "gen_ai.evaluation.result": "../../docs/gen-ai/registry/events/gen_ai.evaluation.result.md",
     "gen_ai.execute_tool.exception": "../../docs/gen-ai/registry/events/gen_ai.execute_tool.exception.md",
     "gen_ai.invoke_agent.exception": "../../docs/gen-ai/registry/events/gen_ai.invoke_agent.exception.md",
+    "gen_ai.authorization.decision": "../../docs/gen-ai/registry/events/gen_ai.authorization.decision.md",
     "gen_ai.main_agent": "../../docs/gen-ai/registry/entities/gen_ai.main_agent.md",
     "gen_ai.client.inference.usage.input_tokens": "../../docs/gen-ai/registry/metrics/gen_ai.client.inference.usage.input_tokens.md",
     "gen_ai.client.inference.usage.output_tokens": "../../docs/gen-ai/registry/metrics/gen_ai.client.inference.usage.output_tokens.md",

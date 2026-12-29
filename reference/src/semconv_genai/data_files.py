@@ -53,6 +53,7 @@ EVENT_TYPE_ORDER = [
     "gen_ai.evaluation.result",
     "gen_ai.execute_tool.exception",
     "gen_ai.invoke_agent.exception",
+    "gen_ai.authorization.decision",
 ]
 
 # Display order for entity types in reports.
