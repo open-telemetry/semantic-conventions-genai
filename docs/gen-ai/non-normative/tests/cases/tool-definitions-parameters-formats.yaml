@@ -1,0 +1,27 @@
+# yaml-language-server: $schema=../case.schema.json
+description: >
+  Function `parameters` are recorded as provided to the model, whether a JSON
+  Schema document or a provider-specific format such as Gemini's OpenAPI-style
+  schema
+schema: gen-ai-tool-definitions.json
+document: [
+  {
+    "type": "function",
+    "name": "get_weather",
+    "parameters": {
+      "type": "object",
+      "properties": { "location": { "type": "string" } },
+      "required": ["location"]
+    }
+  },
+  {
+    "type": "function",
+    "name": "get_weather",
+    "parameters": {
+      "type": "OBJECT",
+      "properties": { "location": { "type": "STRING", "nullable": true } }
+    }
+  }
+]
+# Regenerate with `uv run pytest --update-snapshots`, do not edit by hand.
+errors: []
