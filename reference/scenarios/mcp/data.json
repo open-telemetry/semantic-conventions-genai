@@ -64,6 +64,19 @@
       "server.address",
       "server.port"
     ],
+    "mcp.client.request.active": [
+      "gen_ai.operation.name",
+      "gen_ai.prompt.name",
+      "gen_ai.tool.name",
+      "mcp.method.name",
+      "mcp.protocol.version",
+      "mcp.resource.uri",
+      "network.protocol.name",
+      "network.protocol.version",
+      "network.transport",
+      "server.address",
+      "server.port"
+    ],
     "mcp.client.session.duration": [
       "mcp.protocol.version",
       "network.protocol.name",
@@ -82,6 +95,17 @@
       "network.protocol.version",
       "network.transport",
       "rpc.status_code"
+    ],
+    "mcp.server.request.active": [
+      "gen_ai.operation.name",
+      "gen_ai.prompt.name",
+      "gen_ai.tool.name",
+      "mcp.method.name",
+      "mcp.protocol.version",
+      "mcp.resource.uri",
+      "network.protocol.name",
+      "network.protocol.version",
+      "network.transport"
     ],
     "mcp.server.session.duration": [
       "mcp.protocol.version",

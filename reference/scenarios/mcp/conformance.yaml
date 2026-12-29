@@ -7,7 +7,9 @@ scenarios:
     run: uv run --frozen --python 3.12 --project . python scenario.py
     metrics:
       - mcp.client.operation.duration
+      - mcp.client.request.active
       - mcp.server.operation.duration
+      - mcp.server.request.active
       - mcp.client.session.duration
       - mcp.server.session.duration
     spans:

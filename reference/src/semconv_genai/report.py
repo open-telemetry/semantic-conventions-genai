@@ -125,6 +125,8 @@ SEMCONV_DOC_LINKS: dict[str, str] = {
     "gen_ai.invoke_agent.tool_calls": "../../docs/gen-ai/registry/metrics/gen_ai.invoke_agent.tool_calls.md",
     "mcp.client.operation.duration": "../../docs/mcp/registry/metrics/mcp.client.operation.duration.md",
     "mcp.server.operation.duration": "../../docs/mcp/registry/metrics/mcp.server.operation.duration.md",
+    "mcp.client.request.active": "../../docs/mcp/registry/metrics/mcp.client.request.active.md",
+    "mcp.server.request.active": "../../docs/mcp/registry/metrics/mcp.server.request.active.md",
     "mcp.client.session.duration": "../../docs/mcp/registry/metrics/mcp.client.session.duration.md",
     "mcp.server.session.duration": "../../docs/mcp/registry/metrics/mcp.server.session.duration.md",
 }

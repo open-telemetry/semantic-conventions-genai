@@ -91,6 +91,8 @@ _METRICS = {
     "gen_ai.invoke_agent.tool_calls": "Invoke Agent Tool Calls",
     "mcp.client.operation.duration": "MCP Client Operation Duration",
     "mcp.server.operation.duration": "MCP Server Operation Duration",
+    "mcp.client.request.active": "MCP Client Request Active",
+    "mcp.server.request.active": "MCP Server Request Active",
     "mcp.client.session.duration": "MCP Client Session Duration",
     "mcp.server.session.duration": "MCP Server Session Duration",
 }

@@ -146,8 +146,10 @@ context, if it's present.
 | Metric | Stability | Description |
 | --- | --- | --- |
 | [`mcp.client.operation.duration`](/docs/mcp/registry/metrics/mcp.client.operation.duration.md) | ![Development](https://img.shields.io/badge/-development-blue) | The duration of the MCP request or notification as observed on the sender from the time it was sent until the response or ack is received. |
+| [`mcp.client.request.active`](/docs/mcp/registry/metrics/mcp.client.request.active.md) | ![Development](https://img.shields.io/badge/-development-blue) | The number of MCP requests in progress as observed on the sender. |
 | [`mcp.client.session.duration`](/docs/mcp/registry/metrics/mcp.client.session.duration.md) | ![Development](https://img.shields.io/badge/-development-blue) | The duration of the MCP session as observed on the MCP client. |
 | [`mcp.server.operation.duration`](/docs/mcp/registry/metrics/mcp.server.operation.duration.md) | ![Development](https://img.shields.io/badge/-development-blue) | MCP request or notification duration as observed on the receiver from the time it was received until the result or ack is sent. |
+| [`mcp.server.request.active`](/docs/mcp/registry/metrics/mcp.server.request.active.md) | ![Development](https://img.shields.io/badge/-development-blue) | The number of MCP requests in progress as observed on the receiver. |
 | [`mcp.server.session.duration`](/docs/mcp/registry/metrics/mcp.server.session.duration.md) | ![Development](https://img.shields.io/badge/-development-blue) | The duration of the MCP session as observed on the MCP server. |
 
 <!-- prettier-ignore-end -->

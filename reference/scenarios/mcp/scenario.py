@@ -7,7 +7,7 @@ import itertools
 import json
 import socket
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 from tempfile import mkdtemp
 from typing import Any
@@ -37,6 +37,8 @@ from mcp_types import (
     TextResourceContents,
 )
 from opentelemetry import trace
+from opentelemetry.sdk.metrics import MeterProvider
+from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import SpanKind, StatusCode
@@ -128,6 +130,16 @@ _server_operation_duration = _reference_meter.create_histogram(
     ),
     explicit_bucket_boundaries_advisory=_MCP_DURATION_BUCKETS,
 )
+_client_request_active = _reference_meter.create_up_down_counter(
+    "mcp.client.request.active",
+    unit="{request}",
+    description="The number of MCP requests in progress as observed on the sender.",
+)
+_server_request_active = _reference_meter.create_up_down_counter(
+    "mcp.server.request.active",
+    unit="{request}",
+    description="The number of MCP requests in progress as observed on the receiver.",
+)
 _client_session_duration = _reference_meter.create_histogram(
     "mcp.client.session.duration",
     unit="s",
@@ -158,36 +170,50 @@ async def _serve_reference_connection(server, dispatcher, *, connection: Connect
 
 
 class ReferenceMCPServerMiddleware(ServerMiddleware[Any]):
-    """MCP server middleware that emits `mcp.server` spans and `mcp.server.operation.duration`."""
+    """MCP server middleware that emits `mcp.server` spans and server operation metrics."""
 
     async def __call__(self, ctx: ServerRequestContext[Any, Any], call_next: CallNext) -> HandlerResult:
-        if ctx.method in ("initialize", "notifications/initialized"):
+        if ctx.method == "notifications/initialized":
             return await call_next(ctx)
 
         params = ctx.params or {}
         name = params.get("name")
         target = name if isinstance(name, str) else None
-        span_name = f"{ctx.method} {target}" if target else ctx.method
 
-        metric_attrs: dict[str, Any] = {
+        active_attrs: dict[str, Any] = {
             "mcp.method.name": ctx.method,
-            "mcp.protocol.version": ctx.protocol_version,
             "network.transport": "tcp",
             "network.protocol.name": "http",
         }
+        protocol_version = ctx.protocol_version or params.get("protocolVersion")
+        if isinstance(protocol_version, str) and protocol_version:
+            active_attrs["mcp.protocol.version"] = protocol_version
         if ctx.request is not None:
             http_version = ctx.request.scope.get("http_version")
             if http_version:
-                metric_attrs["network.protocol.version"] = str(http_version)
+                active_attrs["network.protocol.version"] = str(http_version)
 
         if ctx.method == "tools/call":
-            metric_attrs["gen_ai.operation.name"] = "execute_tool"
+            active_attrs["gen_ai.operation.name"] = "execute_tool"
             if target is not None:
-                metric_attrs["gen_ai.tool.name"] = target
+                active_attrs["gen_ai.tool.name"] = target
         elif ctx.method == "prompts/get" and target is not None:
-            metric_attrs["gen_ai.prompt.name"] = target
+            active_attrs["gen_ai.prompt.name"] = target
         elif ctx.method == "resources/read" and params.get("uri") is not None:
-            metric_attrs["mcp.resource.uri"] = str(params["uri"])
+            active_attrs["mcp.resource.uri"] = str(params["uri"])
+
+        if ctx.request_id is not None:
+            _server_request_active.add(1, active_attrs)
+
+        if ctx.method == "initialize":
+            try:
+                return await call_next(ctx)
+            finally:
+                if ctx.request_id is not None:
+                    _server_request_active.add(-1, active_attrs)
+
+        span_name = f"{ctx.method} {target}" if target else ctx.method
+        metric_attrs = dict(active_attrs)
 
         span_attrs = dict(metric_attrs)
         if ctx.request_id is not None:
@@ -282,6 +308,8 @@ class ReferenceMCPServerMiddleware(ServerMiddleware[Any]):
             finally:
                 assert "gen_ai.prompt.variables" not in metric_attrs
                 assert "gen_ai.prompt.variables_ref" not in metric_attrs
+                if ctx.request_id is not None:
+                    _server_request_active.add(-1, active_attrs)
                 _server_operation_duration.record(time.perf_counter() - start_time, metric_attrs)
 
 
@@ -353,9 +381,15 @@ def _free_port() -> int:
 
 
 @contextlib.asynccontextmanager
-async def _serve_mcp(mcp_server: MCPServer) -> AsyncIterator[str]:
+async def _serve_mcp(
+    mcp_server: MCPServer,
+    *,
+    asgi_wrapper: Callable[[Any], Any] | None = None,
+) -> AsyncIterator[str]:
     port = _free_port()
-    app = mcp_server.streamable_http_app(json_response=True)
+    app: Any = mcp_server.streamable_http_app(json_response=True)
+    if asgi_wrapper is not None:
+        app = asgi_wrapper(app)
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
     serving = asyncio.create_task(server.serve())
     while not server.started:
@@ -371,7 +405,7 @@ async def _serve_mcp(mcp_server: MCPServer) -> AsyncIterator[str]:
 
 
 class ReferenceMCPClientSession(ClientSession):
-    """MCP client session that emits `mcp.client` spans and `mcp.client.operation.duration` per request."""
+    """MCP client session that emits `mcp.client` spans and client operation metrics per request."""
 
     def __init__(
         self,
@@ -397,41 +431,48 @@ class ReferenceMCPClientSession(ClientSession):
     ) -> Any:
         data = request.model_dump(by_alias=True, mode="json", exclude_none=True)
         method: str = data["method"]
-        if method == "initialize":
-            return await super().send_request(
-                request,
-                result_type,
-                request_read_timeout_seconds=request_read_timeout_seconds,
-                metadata=metadata,
-                progress_callback=progress_callback,
-            )
-
         params: dict[str, Any] = data.get("params") or {}
         name = params.get("name")
         target = name if isinstance(name, str) else None
-        span_name = f"{method} {target}" if target else method
 
-        metric_attrs: dict[str, Any] = {
+        active_attrs: dict[str, Any] = {
             "mcp.method.name": method,
             "network.transport": "tcp",
             "network.protocol.name": "http",
             "network.protocol.version": "1.1",
         }
-        if self._negotiated_version:
-            metric_attrs["mcp.protocol.version"] = self._negotiated_version
+        protocol_version = self._negotiated_version or params.get("protocolVersion")
+        if isinstance(protocol_version, str) and protocol_version:
+            active_attrs["mcp.protocol.version"] = protocol_version
         if self._host:
-            metric_attrs["server.address"] = self._host
+            active_attrs["server.address"] = self._host
         if self._port is not None:
-            metric_attrs["server.port"] = self._port
+            active_attrs["server.port"] = self._port
 
         if method == "tools/call":
-            metric_attrs["gen_ai.operation.name"] = "execute_tool"
+            active_attrs["gen_ai.operation.name"] = "execute_tool"
             if target is not None:
-                metric_attrs["gen_ai.tool.name"] = target
+                active_attrs["gen_ai.tool.name"] = target
         elif method == "prompts/get" and target is not None:
-            metric_attrs["gen_ai.prompt.name"] = target
+            active_attrs["gen_ai.prompt.name"] = target
         elif method == "resources/read" and params.get("uri") is not None:
-            metric_attrs["mcp.resource.uri"] = str(params["uri"])
+            active_attrs["mcp.resource.uri"] = str(params["uri"])
+
+        if method == "initialize":
+            _client_request_active.add(1, active_attrs)
+            try:
+                return await super().send_request(
+                    request,
+                    result_type,
+                    request_read_timeout_seconds=request_read_timeout_seconds,
+                    metadata=metadata,
+                    progress_callback=progress_callback,
+                )
+            finally:
+                _client_request_active.add(-1, active_attrs)
+
+        span_name = f"{method} {target}" if target else method
+        metric_attrs = dict(active_attrs)
 
         span_attrs = dict(metric_attrs)
         # JSONRPCDispatcher._allocate_id() increments _next_id before returning the wire id.
@@ -440,6 +481,7 @@ class ReferenceMCPClientSession(ClientSession):
         if self._transport.session_id:
             span_attrs["mcp.session.id"] = self._transport.session_id
 
+        _client_request_active.add(1, active_attrs)
         start_time = time.perf_counter()
         with _reference_tracer.start_as_current_span(
             span_name,
@@ -507,6 +549,7 @@ class ReferenceMCPClientSession(ClientSession):
             finally:
                 assert "gen_ai.prompt.variables" not in metric_attrs
                 assert "gen_ai.prompt.variables_ref" not in metric_attrs
+                _client_request_active.add(-1, active_attrs)
                 _client_operation_duration.record(time.perf_counter() - start_time, metric_attrs)
 
 
@@ -636,8 +679,199 @@ async def run_scenarios() -> None:
             await run_tool_call_error_reference(session)
 
 
+async def _run_server_active_disconnect_check() -> None:
+    """Verify `mcp.server.request.active` stays active across HTTP disconnect until request handling finishes."""
+    reader = InMemoryMetricReader()
+    meter_provider = MeterProvider(metric_readers=[reader])
+    meter = meter_provider.get_meter("gen_ai.reference")
+    active_counter = meter.create_up_down_counter(
+        "mcp.server.request.active",
+        unit="{request}",
+        description="The number of MCP requests in progress as observed on the receiver.",
+    )
+    duration_histogram = meter.create_histogram(
+        "mcp.server.operation.duration",
+        unit="s",
+        description=(
+            "MCP request or notification duration as observed on the receiver "
+            "from the time it was received until the result or ack is sent."
+        ),
+        explicit_bucket_boundaries_advisory=_MCP_DURATION_BUCKETS,
+    )
+
+    def server_active_count(tool_name: str) -> int:
+        data = reader.get_metrics_data()
+        if data is None:
+            return 0
+        total = 0
+        for resource_metrics in data.resource_metrics:
+            for scope_metrics in resource_metrics.scope_metrics:
+                for metric in scope_metrics.metrics:
+                    if metric.name != "mcp.server.request.active":
+                        continue
+                    for point in metric.data.data_points:
+                        if point.attributes and point.attributes.get("gen_ai.tool.name") == tool_name:
+                            total += int(point.value)
+        return total
+
+    handler_entered = asyncio.Event()
+    release_handler = asyncio.Event()
+    handler_exited = asyncio.Event()
+    client_disconnected = asyncio.Event()
+
+    def observe_disconnect(app: Any) -> Any:
+        async def wrapped_app(scope: dict[str, Any], receive: Any, send: Any) -> None:
+            if scope.get("type") != "http" or scope.get("method") != "POST":
+                await app(scope, receive, send)
+                return
+
+            disconnect_task: asyncio.Task[dict[str, Any]] | None = None
+
+            async def watch_disconnect() -> dict[str, Any]:
+                while True:
+                    message = await receive()
+                    if message.get("type") == "http.disconnect":
+                        if handler_entered.is_set():
+                            client_disconnected.set()
+                        return message
+
+            async def wrapped_receive() -> dict[str, Any]:
+                nonlocal disconnect_task
+                if disconnect_task is not None:
+                    return await asyncio.shield(disconnect_task)
+                message = await receive()
+                msg_type = message.get("type")
+                if msg_type == "http.disconnect" and handler_entered.is_set():
+                    client_disconnected.set()
+                elif msg_type == "http.request" and not message.get("more_body", False):
+                    disconnect_task = asyncio.create_task(watch_disconnect())
+                return message
+
+            try:
+                await app(scope, wrapped_receive, send)
+            finally:
+                if disconnect_task is not None:
+                    if not disconnect_task.done():
+                        disconnect_task.cancel()
+                    with contextlib.suppress(asyncio.CancelledError):
+                        await disconnect_task
+
+        return wrapped_app
+
+    mcp_server = _build_mcp_server()
+
+    @mcp_server.tool()
+    async def blocking_weather(location: str) -> dict[str, object]:
+        handler_entered.set()
+        try:
+            await release_handler.wait()
+            return {"location": location, "temperature_f": 72, "conditions": "sunny"}
+        finally:
+            handler_exited.set()
+
+    try:
+        with (
+            patch(f"{__name__}._reference_tracer", trace.NoOpTracer()),
+            patch(f"{__name__}._server_request_active", active_counter),
+            patch(f"{__name__}._server_operation_duration", duration_histogram),
+        ):
+            async with _serve_mcp(mcp_server, asgi_wrapper=observe_disconnect) as url:
+                host, port = mock_server_host_port(url)
+                assert host is not None and port is not None
+                headers = {
+                    "Accept": "application/json, text/event-stream",
+                    "Content-Type": "application/json",
+                }
+                async with create_mcp_http_client() as http_client:
+                    init_resp = await http_client.post(
+                        url,
+                        headers=headers,
+                        json={
+                            "jsonrpc": "2.0",
+                            "id": 1,
+                            "method": "initialize",
+                            "params": {
+                                "protocolVersion": "2025-11-25",
+                                "capabilities": {},
+                                "clientInfo": {"name": "disconnect-check", "version": "0.1"},
+                            },
+                        },
+                    )
+                    init_resp.raise_for_status()
+                    session_id = init_resp.headers["mcp-session-id"]
+                    protocol_version = init_resp.json()["result"]["protocolVersion"]
+
+                    notif_resp = await http_client.post(
+                        url,
+                        headers={
+                            **headers,
+                            "mcp-session-id": session_id,
+                            "mcp-protocol-version": protocol_version,
+                        },
+                        json={"jsonrpc": "2.0", "method": "notifications/initialized"},
+                    )
+                    notif_resp.raise_for_status()
+
+                call_body = json.dumps(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 2,
+                        "method": "tools/call",
+                        "params": {"name": "blocking_weather", "arguments": {"location": "Seattle"}},
+                    }
+                ).encode()
+                _, writer = await asyncio.open_connection(host, port)
+                try:
+                    writer.write(
+                        (
+                            f"POST /mcp HTTP/1.1\r\n"
+                            f"Host: {host}:{port}\r\n"
+                            f"Content-Type: application/json\r\n"
+                            f"Accept: application/json, text/event-stream\r\n"
+                            f"Mcp-Session-Id: {session_id}\r\n"
+                            f"Mcp-Protocol-Version: {protocol_version}\r\n"
+                            f"Content-Length: {len(call_body)}\r\n"
+                            f"\r\n"
+                        ).encode()
+                        + call_body
+                    )
+                    await writer.drain()
+                    await asyncio.wait_for(handler_entered.wait(), timeout=5.0)
+                    assert not handler_exited.is_set()
+                    assert server_active_count("blocking_weather") == 1, (
+                        "Expected mcp.server.request.active == 1 while handler is blocked"
+                    )
+
+                    writer.close()
+                    await writer.wait_closed()
+                    await asyncio.wait_for(client_disconnected.wait(), timeout=5.0)
+
+                    assert not handler_exited.is_set(), "Handler should keep running after HTTP disconnect"
+                    assert server_active_count("blocking_weather") == 1, (
+                        "Expected mcp.server.request.active == 1 after POST disconnect while handler is still running"
+                    )
+                finally:
+                    if not writer.is_closing():
+                        writer.close()
+                        await writer.wait_closed()
+                    release_handler.set()
+
+                await asyncio.wait_for(handler_exited.wait(), timeout=5.0)
+
+            deadline = time.monotonic() + 5.0
+            while server_active_count("blocking_weather") != 0 and time.monotonic() < deadline:
+                await asyncio.sleep(0.01)
+            assert server_active_count("blocking_weather") == 0, (
+                "Expected mcp.server.request.active == 0 after handler exits"
+            )
+    finally:
+        meter_provider.shutdown()
+
+
 def main() -> None:
     print("=== Reference Implementation: MCP Python SDK ===")
+    # Keep disconnect lifecycle check separate from the OTLP-exported reference run.
+    asyncio.run(_run_server_active_disconnect_check())
     tp, lp, mp = setup_otel()
     span_exporter = InMemorySpanExporter()
     tp.add_span_processor(SimpleSpanProcessor(span_exporter))
