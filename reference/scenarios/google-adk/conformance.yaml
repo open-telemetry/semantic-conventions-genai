@@ -18,6 +18,37 @@ scenarios:
       - gen_ai.invoke_agent.tool_calls
     spans:
       - match:
+          type: gen_ai.invoke_agent.internal
+          kind: internal
+          attributes:
+            gen_ai.operation.name: invoke_runner
+            gen_ai.conversation.id: direct
+        expect:
+          count: 1
+          attributes:
+            gen_ai.agent.invocation.root: true
+            gen_ai.agent.invocation.input_channel: api
+      - match:
+          type: gen_ai.invoke_agent.internal
+          kind: internal
+          attributes:
+            gen_ai.operation.name: invoke_runner
+            gen_ai.agent.invocation.input_channel: pubsub
+        expect:
+          count: 1
+          attributes:
+            gen_ai.agent.invocation.root: true
+      - match:
+          type: gen_ai.invoke_agent.internal
+          attributes:
+            gen_ai.operation.name: invoke_agent
+            gen_ai.agent.name: support
+        expect:
+          count: 2
+          attributes:
+            gen_ai.agent.invocation.input_channel:
+              present: false
+      - match:
           attributes:
             gen_ai.operation.name: invoke_runner
           type: gen_ai.invoke_agent.internal

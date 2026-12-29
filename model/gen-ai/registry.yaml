@@ -583,6 +583,20 @@ attributes:
     brief: The version of the GenAI agent.
     examples: ["1.0.0", "2025-05-01"]
     stability: development
+  - key: gen_ai.agent.invocation.input_channel
+    type:
+      members:
+        - id: api
+          value: api
+          stability: development
+          brief: A direct request to the framework's external invocation API.
+        - id: webhook
+          value: webhook
+          stability: development
+          brief: An event received by a generic webhook handler.
+    brief: The channel through which the framework received this invocation's input.
+    examples: ["api", "webhook", "pubsub"]
+    stability: development
   - key: gen_ai.agent.invocation.root
     type: boolean
     brief: Whether this is the outermost agent invocation.

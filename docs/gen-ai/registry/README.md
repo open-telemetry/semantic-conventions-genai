@@ -94,6 +94,7 @@ Attributes defined in the `gen_ai` namespace. Application developers are encoura
 | --- | --- | --- | --- | --- |
 | <a id="gen-ai-agent-description" href="#gen-ai-agent-description">`gen_ai.agent.description`</a> | ![Development](https://img.shields.io/badge/-development-blue) | string | Free-form description of the GenAI agent provided by the application. | `Helps with math problems`; `Generates fiction stories` |
 | <a id="gen-ai-agent-id" href="#gen-ai-agent-id">`gen_ai.agent.id`</a> | ![Development](https://img.shields.io/badge/-development-blue) | string | The unique and stable identifier of the GenAI hosted agent resource. [1] | `asst_5j66UpCpwteGg4YSxUnt7lPY`; `arn:aws:bedrock:us-east-1:123:agent/42`; `urn:agent:projects-123:projects:123:locations:us-east1:aiplatform:reasoningEngines:456` |
+| <a id="gen-ai-agent-invocation-input-channel" href="#gen-ai-agent-invocation-input-channel">`gen_ai.agent.invocation.input_channel`</a> | ![Development](https://img.shields.io/badge/-development-blue) | string | The channel through which the framework received this invocation's input. | `api`; `webhook`; `pubsub` |
 | <a id="gen-ai-agent-invocation-root" href="#gen-ai-agent-invocation-root">`gen_ai.agent.invocation.root`</a> | ![Development](https://img.shields.io/badge/-development-blue) | boolean | Whether this is the outermost agent invocation. [2] | `true` |
 | <a id="gen-ai-agent-name" href="#gen-ai-agent-name">`gen_ai.agent.name`</a> | ![Development](https://img.shields.io/badge/-development-blue) | string | Human-readable name of the GenAI agent or workflow provided by the application. [3] | `Math Tutor`; `Fiction Writer` |
 | <a id="gen-ai-agent-version" href="#gen-ai-agent-version">`gen_ai.agent.version`</a> | ![Development](https://img.shields.io/badge/-development-blue) | string | The version of the GenAI agent. | `1.0.0`; `2025-05-01` |
@@ -735,6 +736,15 @@ The same tokens can be reported on multiple types of spans. See
 **[69] `gen_ai.usage.text.input_tokens`:** The value SHOULD be included in `gen_ai.usage.input_tokens`.
 
 **[70] `gen_ai.usage.text.output_tokens`:** The value SHOULD be included in `gen_ai.usage.output_tokens`.
+
+---
+
+`gen_ai.agent.invocation.input_channel` has the following list of well-known values. If one of them applies, then the respective value MUST be used; otherwise, a custom value MAY be used.
+
+| Value | Description | Stability |
+| --- | --- | --- |
+| `api` | A direct request to the framework's external invocation API. | ![Development](https://img.shields.io/badge/-development-blue) |
+| `webhook` | An event received by a generic webhook handler. | ![Development](https://img.shields.io/badge/-development-blue) |
 
 ---
 

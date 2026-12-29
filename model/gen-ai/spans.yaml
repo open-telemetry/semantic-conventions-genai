@@ -964,6 +964,18 @@ spans:
         sampling_relevant: true
       - ref: gen_ai.agent.name
         sampling_relevant: true
+      - ref: gen_ai.agent.invocation.input_channel
+        requirement_level: opt_in
+        note: |
+          Record only on the outermost invocation when the framework identifies
+          a single channel for the current input. Otherwise, omit the attribute.
+
+          Use a stable, low-cardinality channel name. Use `api` or `webhook` only
+          when no more specific channel is known. For example, record `pubsub`
+          for a Pub/Sub push delivered via webhook.
+
+          Do not infer the channel from HTTP alone, a prior turn, or the delivery
+          target. Do not record user or room IDs, URLs, or caller-supplied labels.
       - ref: gen_ai.agent.invocation.root
         requirement_level:
           conditionally_required: If and only if the invocation is not nested.
