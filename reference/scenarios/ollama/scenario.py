@@ -265,6 +265,50 @@ def _chunk_has_output(message):
     return False
 
 
+def _record_inference_timing(elapsed, metric_attributes, load_duration_ns=None, embeddings=False):
+    """Record inference or embeddings duration and optional load duration."""
+    if embeddings:
+        _embeddings_duration.record(elapsed, metric_attributes)
+    else:
+        _inference_duration.record(elapsed, metric_attributes)
+    if load_duration_ns is not None:
+        _load_duration.record(load_duration_ns / 1e9, _load_duration_attributes(metric_attributes))
+
+
+def _record_operation_tokens(input_tokens, output_tokens, metric_attributes):
+    """Record per-operation token histograms (0 when count is None)."""
+    _operation_input_tokens.record(input_tokens if input_tokens is not None else 0, metric_attributes)
+    _operation_output_tokens.record(output_tokens if output_tokens is not None else 0, metric_attributes)
+
+
+def _record_token_counters(input_tokens, output_tokens, metric_attributes):
+    """Record token usage counters (only positive values, unknown modality)."""
+    if input_tokens:
+        _input_tokens.add(input_tokens, {**metric_attributes, "gen_ai.token.modality": "unknown"})
+    if output_tokens:
+        _output_tokens.add(output_tokens, {**metric_attributes, "gen_ai.token.modality": "unknown"})
+
+
+def _set_error_span(span, exc):
+    """Set error.type attribute and ERROR status on a span."""
+    span.set_attribute("error.type", type(exc).__name__)
+    span.set_status(StatusCode.ERROR, str(exc))
+
+
+def _emit_exception_event(exc):
+    """Emit the gen_ai.client.inference.exception event."""
+    reference_event_logger().emit(
+        event_name="gen_ai.client.inference.exception",
+        severity_number=SeverityNumber.WARN,
+        body="Inference operation failed",
+        attributes={
+            "exception.type": f"{type(exc).__module__}.{type(exc).__qualname__}",
+            "exception.message": str(exc),
+            "exception.stacktrace": traceback.format_exc(),
+        },
+    )
+
+
 def _require_failure(operation, client, base_url):
     """Run `operation` against `base_url`, which accepts no connections.
 
@@ -635,12 +679,10 @@ def run_chat(client, base_url, *, expect_error=False, capture_mode=None, seed=42
             failure = exc
             elapsed = perf_counter() - started_at
             error_type = type(exc).__name__
-            exception_type = f"{type(exc).__module__}.{type(exc).__qualname__}"
-            span.set_attribute("error.type", error_type)
+            _set_error_span(span, exc)
             # The operation ended before any generation existed, so the
             # finish-reason guidance requires an "error" entry.
             span.set_attribute("gen_ai.response.finish_reasons", ["error"])
-            span.set_status(StatusCode.ERROR, str(exc))
             metric_attributes = {
                 "gen_ai.operation.name": "chat",
                 "gen_ai.provider.name": "ollama",
@@ -651,23 +693,12 @@ def run_chat(client, base_url, *, expect_error=False, capture_mode=None, seed=42
                 metric_attributes["server.address"] = host
             if port is not None:
                 metric_attributes["server.port"] = port
-            _inference_duration.record(elapsed, metric_attributes)
-            if "resp" in locals() and resp is not None and resp.load_duration is not None:
-                _load_duration.record(resp.load_duration / 1e9, _load_duration_attributes(metric_attributes))
+            load_ns = resp.load_duration if "resp" in locals() and resp is not None else None
+            _record_inference_timing(elapsed, metric_attributes, load_ns)
             # The per-operation histograms are recorded for every operation,
             # so a failure records zero tokens.
-            _operation_input_tokens.record(0, metric_attributes)
-            _operation_output_tokens.record(0, metric_attributes)
-            reference_event_logger().emit(
-                event_name="gen_ai.client.inference.exception",
-                severity_number=SeverityNumber.WARN,
-                body="Inference operation failed",
-                attributes={
-                    "exception.type": exception_type,
-                    "exception.message": str(exc),
-                    "exception.stacktrace": traceback.format_exc(),
-                },
-            )
+            _record_operation_tokens(0, 0, metric_attributes)
+            _emit_exception_event(exc)
         else:
             elapsed = perf_counter() - started_at
             if resp.model:
@@ -694,21 +725,16 @@ def run_chat(client, base_url, *, expect_error=False, capture_mode=None, seed=42
                 metric_attributes["server.address"] = host
             if port is not None:
                 metric_attributes["server.port"] = port
-            _inference_duration.record(elapsed, metric_attributes)
-            if "resp" in locals() and resp is not None and resp.load_duration is not None:
-                _load_duration.record(resp.load_duration / 1e9, _load_duration_attributes(metric_attributes))
+            load_ns = resp.load_duration if "resp" in locals() and resp is not None else None
+            _record_inference_timing(elapsed, metric_attributes, load_ns)
             # The per-operation histograms are recorded for every inference
             # operation: the value is the token count returned by the
             # provider, or 0 when the response contains no token usage.
-            _operation_input_tokens.record(input_tokens if input_tokens is not None else 0, metric_attributes)
-            _operation_output_tokens.record(output_tokens if output_tokens is not None else 0, metric_attributes)
+            _record_operation_tokens(input_tokens, output_tokens, metric_attributes)
             # Ollama reports no per-modality token breakdown, so every counter
             # point goes to the unknown modality, and the usage counters are
             # only incremented for known positive counts.
-            if input_tokens:
-                _input_tokens.add(input_tokens, {**metric_attributes, "gen_ai.token.modality": "unknown"})
-            if output_tokens:
-                _output_tokens.add(output_tokens, {**metric_attributes, "gen_ai.token.modality": "unknown"})
+            _record_token_counters(input_tokens, output_tokens, metric_attributes)
 
             content = resp.message.content
             if _record_span_messages(mode):
@@ -1321,11 +1347,9 @@ def _handle_streaming_error(run, exc):
         metric_attributes["server.port"] = run.port
     if run.stream_model:
         metric_attributes["gen_ai.response.model"] = run.stream_model
-    _inference_duration.record(elapsed, metric_attributes)
-    if run.final_chunk is not None and run.final_chunk.load_duration is not None:
-        _load_duration.record(run.final_chunk.load_duration / 1e9, _load_duration_attributes(metric_attributes))
-    _operation_input_tokens.record(0, metric_attributes)
-    _operation_output_tokens.record(0, metric_attributes)
+    load_ns = run.final_chunk.load_duration if run.final_chunk is not None else None
+    _record_inference_timing(elapsed, metric_attributes, load_ns)
+    _record_operation_tokens(0, 0, metric_attributes)
     partial_parts = []
     partial_content = "".join(run.content_parts)
     if partial_content:
@@ -1439,15 +1463,10 @@ def _finalize_streaming_success(run):
         metric_attributes["server.address"] = run.host
     if run.port is not None:
         metric_attributes["server.port"] = run.port
-    _inference_duration.record(elapsed, metric_attributes)
-    if run.final_chunk is not None and run.final_chunk.load_duration is not None:
-        _load_duration.record(run.final_chunk.load_duration / 1e9, _load_duration_attributes(metric_attributes))
-    _operation_input_tokens.record(run.input_tokens if run.input_tokens is not None else 0, metric_attributes)
-    _operation_output_tokens.record(run.output_tokens if run.output_tokens is not None else 0, metric_attributes)
-    if run.input_tokens:
-        _input_tokens.add(run.input_tokens, {**metric_attributes, "gen_ai.token.modality": "unknown"})
-    if run.output_tokens:
-        _output_tokens.add(run.output_tokens, {**metric_attributes, "gen_ai.token.modality": "unknown"})
+    load_ns = run.final_chunk.load_duration if run.final_chunk is not None else None
+    _record_inference_timing(elapsed, metric_attributes, load_ns)
+    _record_operation_tokens(run.input_tokens, run.output_tokens, metric_attributes)
+    _record_token_counters(run.input_tokens, run.output_tokens, metric_attributes)
 
     content = "".join(run.content_parts)
     output_parts = []
