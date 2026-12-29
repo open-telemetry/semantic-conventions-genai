@@ -88,6 +88,7 @@
       "gen_ai.operation.name",
       "gen_ai.provider.name",
       "gen_ai.request.model",
+      "gen_ai.request.service_tier",
       "gen_ai.response.model",
       "server.address",
       "server.port"
@@ -96,6 +97,7 @@
       "gen_ai.operation.name",
       "gen_ai.provider.name",
       "gen_ai.request.model",
+      "gen_ai.request.service_tier",
       "gen_ai.response.model",
       "server.address",
       "server.port"
@@ -104,6 +106,7 @@
       "gen_ai.operation.name",
       "gen_ai.provider.name",
       "gen_ai.request.model",
+      "gen_ai.request.service_tier",
       "gen_ai.response.model",
       "server.address",
       "server.port"
@@ -120,6 +123,7 @@
       "gen_ai.operation.name",
       "gen_ai.provider.name",
       "gen_ai.request.model",
+      "gen_ai.request.service_tier",
       "gen_ai.response.model",
       "gen_ai.token.modality",
       "server.address",
@@ -129,6 +133,7 @@
       "gen_ai.operation.name",
       "gen_ai.provider.name",
       "gen_ai.request.model",
+      "gen_ai.request.service_tier",
       "gen_ai.response.model",
       "gen_ai.token.modality",
       "server.address",
@@ -138,6 +143,7 @@
       "gen_ai.operation.name",
       "gen_ai.provider.name",
       "gen_ai.request.model",
+      "gen_ai.request.service_tier",
       "gen_ai.response.model",
       "gen_ai.token.modality",
       "server.address",
@@ -147,6 +153,7 @@
       "gen_ai.operation.name",
       "gen_ai.provider.name",
       "gen_ai.request.model",
+      "gen_ai.request.service_tier",
       "gen_ai.response.model",
       "gen_ai.token.modality",
       "server.address",
@@ -156,6 +163,7 @@
       "gen_ai.operation.name",
       "gen_ai.provider.name",
       "gen_ai.request.model",
+      "gen_ai.request.service_tier",
       "gen_ai.response.model",
       "server.address",
       "server.port"

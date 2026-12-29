@@ -21,6 +21,7 @@
 
 | Attribute | Supporting Libraries |
 | --- | --- |
+| gen_ai.request.service_tier | [anthropic], [groq], [openai] |
 | gen_ai.response.cached | [dspy], [litellm] |
 | gen_ai.response.model | [anthropic], [azure-ai-inference], [azure-openai], [dspy], [google-genai], [groq], [litellm], [openai], [openai-agents] |
 | gen_ai.response.service_tier | [azure-openai], [groq], [openai], [openai-agents] |
