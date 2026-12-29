@@ -7,7 +7,6 @@ Azure AI Foundry server, with manual span instrumentation.
 
 import os
 import time
-from urllib.parse import urlparse
 
 from azure.ai.projects import AIProjectClient
 from azure.ai.projects.models import PromptAgentDefinition
@@ -17,6 +16,7 @@ from opentelemetry._logs import SeverityNumber
 from opentelemetry.trace import SpanKind, StatusCode
 from reference_shared import (
     flush_and_shutdown,
+    mock_server_host_port,
     reference_event_logger,
     reference_meter,
     reference_tracer,
@@ -24,9 +24,7 @@ from reference_shared import (
 )
 
 MOCK_BASE_URL = os.environ["MOCK_LLM_URL"]
-_parsed = urlparse(MOCK_BASE_URL)
-_SERVER_ADDRESS = _parsed.hostname or "localhost"
-_SERVER_PORT = _parsed.port or 443
+_SERVER_ADDRESS, _SERVER_PORT = mock_server_host_port(MOCK_BASE_URL)
 
 tracer = reference_tracer("gen_ai.client.azure_ai_foundry")
 _reference_meter = reference_meter()
@@ -99,8 +97,9 @@ def run_create_agent(client):
         "gen_ai.request.model": AGENT_MODEL,
         "gen_ai.agent.name": AGENT_NAME,
         "server.address": _SERVER_ADDRESS,
-        "server.port": _SERVER_PORT,
     }
+    if _SERVER_PORT is not None:
+        span_attributes["server.port"] = _SERVER_PORT
     with tracer.start_as_current_span(
         f"create_agent {AGENT_NAME}", kind=SpanKind.CLIENT, attributes=span_attributes
     ) as span:
@@ -131,8 +130,9 @@ def run_invoke_agent(openai_client, agent):
         "gen_ai.request.model": AGENT_MODEL,
         "gen_ai.agent.name": agent.name,
         "server.address": _SERVER_ADDRESS,
-        "server.port": _SERVER_PORT,
     }
+    if _SERVER_PORT is not None:
+        span_attributes["server.port"] = _SERVER_PORT
     metric_attributes = dict(span_attributes)
     start_time = time.perf_counter()
     with tracer.start_as_current_span(

@@ -10,7 +10,6 @@ import os
 import time
 from io import BytesIO
 from unittest.mock import patch
-from urllib.parse import urlparse
 
 import boto3
 from botocore.awsrequest import AWSResponse
@@ -18,6 +17,7 @@ from opentelemetry._logs import SeverityNumber
 from opentelemetry.trace import SpanKind, StatusCode
 from reference_shared import (
     flush_and_shutdown,
+    mock_server_host_port,
     reference_event_logger,
     reference_meter,
     reference_tracer,
@@ -26,9 +26,7 @@ from reference_shared import (
 from urllib3.response import HTTPResponse
 
 MOCK_BASE_URL = os.environ["MOCK_LLM_URL"]
-_parsed = urlparse(MOCK_BASE_URL)
-_SERVER_ADDRESS = _parsed.hostname or "localhost"
-_SERVER_PORT = _parsed.port or 443
+_SERVER_ADDRESS, _SERVER_PORT = mock_server_host_port(MOCK_BASE_URL)
 
 tracer = reference_tracer("gen_ai.client.aws_bedrock")
 _reference_meter = reference_meter()
@@ -82,8 +80,9 @@ def run_create_agent(client):
         "gen_ai.request.model": foundation_model,
         "gen_ai.agent.name": agent_name,
         "server.address": _SERVER_ADDRESS,
-        "server.port": _SERVER_PORT,
     }
+    if _SERVER_PORT is not None:
+        span_attributes["server.port"] = _SERVER_PORT
     with tracer.start_as_current_span(
         f"create_agent {agent_name}", kind=SpanKind.CLIENT, attributes=span_attributes
     ) as span:
@@ -116,8 +115,9 @@ def run_invoke_agent(client, agent_id):
         "gen_ai.operation.name": "invoke_agent",
         "gen_ai.provider.name": "aws.bedrock",
         "server.address": _SERVER_ADDRESS,
-        "server.port": _SERVER_PORT,
     }
+    if _SERVER_PORT is not None:
+        span_attributes["server.port"] = _SERVER_PORT
     metric_attributes = dict(span_attributes)
     start_time = time.perf_counter()
     with tracer.start_as_current_span(

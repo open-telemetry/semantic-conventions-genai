@@ -117,15 +117,20 @@ def to_plain(value):
     return value
 
 
+_DEFAULT_PORTS = {"http": 80, "https": 443, "ws": 80, "wss": 443}
+
+
 def mock_server_host_port(url: str) -> tuple[str | None, int | None]:
-    """Return ``(hostname, port)`` parsed from ``url``.
+    """Return ``(hostname, port)`` parsed from ``url``, with ``port`` as ``None`` when default.
 
     Callers set ``server.address`` / ``server.port`` span attributes inline
-    using these values; this helper only does the URL parsing. Pass the same
+    using these values; this helper sets no attributes. Pass the same
     URL the SDK client connects to (typically the scenario's ``MOCK_BASE_URL``)
     so the connection is visible at the call site.
     """
     parsed = urlparse(url)
+    if parsed.port == _DEFAULT_PORTS.get(parsed.scheme):
+        return parsed.hostname, None
     return parsed.hostname, parsed.port
 
 
