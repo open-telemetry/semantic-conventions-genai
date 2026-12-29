@@ -2,8 +2,11 @@
 
 import os
 import time
+from unittest.mock import patch
 
 from opentelemetry._logs import SeverityNumber
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import SpanKind, StatusCode
 from reference_shared import (
     flush_and_shutdown,
@@ -19,24 +22,18 @@ MOCK_BASE_URL = os.environ["MOCK_LLM_URL"]
 _reference_tracer = reference_tracer()
 _reference_meter = reference_meter()
 
+_DURATION_BUCKET_BOUNDARIES = (0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60)
 _embeddings_duration = _reference_meter.create_histogram(
     "gen_ai.client.embeddings.duration",
     unit="s",
     description="GenAI client embeddings operation duration.",
-    explicit_bucket_boundaries_advisory=[
-        0.01,
-        0.025,
-        0.05,
-        0.1,
-        0.25,
-        0.5,
-        1,
-        2.5,
-        5,
-        10,
-        30,
-        60,
-    ],
+    explicit_bucket_boundaries_advisory=_DURATION_BUCKET_BOUNDARIES,
+)
+_inference_duration = _reference_meter.create_histogram(
+    "gen_ai.client.inference.duration",
+    unit="s",
+    description="GenAI client inference operation duration.",
+    explicit_bucket_boundaries_advisory=_DURATION_BUCKET_BOUNDARIES,
 )
 
 _TOKEN_BUCKET_BOUNDARIES = (1, 4, 16, 64, 256, 1024, 4096, 16384, 65536, 262144, 1048576, 4194304, 16777216, 67108864)
@@ -78,18 +75,23 @@ def run_chat_reference(client):
     metric_attributes = dict(span_attributes)
     input_token_count = 0
     output_token_count = 0
+    messages = [{"role": "user", "content": "Say hello."}]
+    start_time = time.time_ns()
+    start = time.perf_counter_ns()
     with _reference_tracer.start_as_current_span(
         "chat gpt-4o-mini",
         kind=SpanKind.CLIENT,
         attributes=span_attributes,
+        start_time=start_time,
         record_exception=False,
+        end_on_exit=False,
     ) as span:
         try:
-            messages = [{"role": "user", "content": "Say hello."}]
-            resp = client.chat.completions.create(
-                model=request_model,
-                messages=messages,
-            )
+            try:
+                resp = client.chat.completions.create(model=request_model, messages=messages)
+            finally:
+                # Stop timing before processing the response or recording the error.
+                elapsed = time.perf_counter_ns() - start
             span.set_attribute("gen_ai.response.model", resp.model)
             metric_attributes["gen_ai.response.model"] = resp.model
             if resp.service_tier is not None:
@@ -104,15 +106,17 @@ def run_chat_reference(client):
                     input_token_count = resp.usage.prompt_tokens
                 if resp.usage.completion_tokens is not None:
                     output_token_count = resp.usage.completion_tokens
-            print(f"    -> {resp.choices[0].message.content[:60]}")
         except Exception as e:
             span.set_status(StatusCode.ERROR, str(e))
             span.set_attribute("error.type", type(e).__qualname__)
             metric_attributes["error.type"] = type(e).__qualname__
             raise
         finally:
+            span.end(end_time=start_time + elapsed)
+            _inference_duration.record(elapsed / 1_000_000_000, metric_attributes)
             _operation_input_tokens.record(input_token_count, metric_attributes)
             _operation_output_tokens.record(output_token_count, metric_attributes)
+    print(f"    -> {resp.choices[0].message.content[:60]}")
 
 
 def run_embeddings_reference(client):
@@ -183,7 +187,17 @@ def main():
         api_version="2024-06-01",
     )
 
-    run_chat_reference(client)
+    span_exporter = InMemorySpanExporter()
+    tp.add_span_processor(SimpleSpanProcessor(span_exporter))
+    with patch.object(_inference_duration, "record", wraps=_inference_duration.record) as durations:
+        run_chat_reference(client)
+
+    (chat_span,) = span_exporter.get_finished_spans()
+    durations.assert_called_once()
+    duration, attributes = durations.call_args.args
+    assert attributes["gen_ai.operation.name"] == "chat"
+    assert duration == (chat_span.end_time - chat_span.start_time) / 1_000_000_000
+
     run_embeddings_reference(client)
 
     flush_and_shutdown(tp, lp, mp)
