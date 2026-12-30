@@ -26,7 +26,9 @@ VERSION=$1
 
 URL_PREFIX="https://github.com/open-telemetry/semantic-conventions/blob/"
 
-find model docs AGENTS.md -type f \( -name '*.yaml' -o -name '*.md' \) -print0 |
+# The migration guide links to the old upstream version on purpose.
+find model docs AGENTS.md -type f \( -name '*.yaml' -o -name '*.md' \) \
+  -not -path docs/gen-ai/non-normative/migration.md -print0 |
   while IFS= read -r -d '' file; do
     perl -pi -e "s,\Q${URL_PREFIX}\Ev\d+\.\d+\.\d+,${URL_PREFIX}${VERSION},g" "$file"
   done
