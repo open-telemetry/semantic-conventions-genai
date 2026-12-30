@@ -964,6 +964,8 @@ spans:
         sampling_relevant: true
       - ref: gen_ai.agent.name
         sampling_relevant: true
+      - ref: gen_ai.agent.invocation.input_channel
+        requirement_level: opt_in
       - ref: gen_ai.agent.invocation.root
         requirement_level:
           conditionally_required: If and only if the invocation is not nested.

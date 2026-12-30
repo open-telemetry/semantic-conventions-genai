@@ -5,12 +5,13 @@ import base64
 import contextlib
 import os
 import pathlib
+import re
 import shutil
 import tempfile
 import time
 from contextvars import ContextVar
 from dataclasses import dataclass
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from opentelemetry import trace as _trace
 from opentelemetry._logs import NoOpLogger, SeverityNumber
@@ -396,6 +397,69 @@ def run_agent_reference():
                         print(f"    -> {text[:60]}")
 
     asyncio.run(_run())
+
+
+async def run_input_channel_reference():
+    """Run one agent through ADK's run API and Pub/Sub push handler."""
+    import httpx
+    from google.adk.agents import Agent
+    from google.adk.cli.fast_api import get_fast_api_app
+    from google.adk.models.google_llm import Gemini
+    from google.adk.runners import Runner
+
+    agent = Agent(name="support", model=Gemini(model="gemini-2.0-flash", base_url=MOCK_BASE_URL))
+    run_async = Runner.run_async
+    input_channel = ContextVar("input_channel", default=None)
+
+    async def trace_run(runner, **kwargs):
+        channel = input_channel.get() if is_root_invocation() else None
+        with _runner_span() as span:
+            span.set_attribute("gen_ai.conversation.id", kwargs["session_id"])
+            if channel:
+                span.set_attribute("gen_ai.agent.invocation.input_channel", channel)
+            async for event in run_async(runner, **kwargs):
+                yield event
+
+    with tempfile.TemporaryDirectory() as agents_dir, patch("google.adk.cli.api_server._setup_telemetry"):
+        app = get_fast_api_app(
+            agents_dir=agents_dir,
+            agent_loader=Mock(load_agent=lambda _: agent),
+            web=False,
+            use_local_storage=False,
+            auto_create_session=True,
+            trigger_sources=["pubsub"],
+            trigger_auth_verifier=lambda request: None,
+        )
+        app._telemetry.update(tracing=False, metrics=False, logs=False)
+
+        @app.middleware("http")
+        async def trace_endpoint(request, call_next):
+            path = request.url.path
+            if path == "/run":
+                channel = "api"
+            elif re.fullmatch(r"/apps/[^/]+/trigger/pubsub", path):
+                channel = "pubsub"
+            else:
+                return await call_next(request)
+
+            token = input_channel.set(channel)
+            try:
+                return await call_next(request)
+            finally:
+                input_channel.reset(token)
+
+        transport = httpx.ASGITransport(app=app)
+        with patch.object(Runner, "run_async", trace_run):
+            async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+                direct = {
+                    "appName": "support",
+                    "userId": "user",
+                    "sessionId": "direct",
+                    "newMessage": {"role": "user", "parts": [{"text": "Hello"}]},
+                }
+                (await client.post("/run", json=direct)).raise_for_status()
+                push = {"message": {"messageId": "1", "data": base64.b64encode(b"Hello").decode()}}
+                (await client.post("/apps/support/trigger/pubsub", json=push)).raise_for_status()
 
 
 def _function_response_part_to_message_part(part):
@@ -947,6 +1011,7 @@ def main():
         patch.object(_tool_execution_duration, "record", wraps=_tool_execution_duration.record) as tool_durations,
     ):
         run_agent_reference()
+        asyncio.run(run_input_channel_reference())
         run_tool_media_reference()
         _run_and_check_delegation(span_exporter)
         with patch.object(_tool_calls, "record", wraps=_tool_calls.record) as handoff_tool_calls:
