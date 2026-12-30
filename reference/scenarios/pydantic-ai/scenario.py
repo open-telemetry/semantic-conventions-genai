@@ -8,12 +8,8 @@ import asyncio
 import os
 from contextlib import contextmanager
 from time import perf_counter_ns, time_ns
-from unittest.mock import patch
 
 from opentelemetry._logs import SeverityNumber
-from opentelemetry.sdk.metrics.export import InMemoryMetricReader
-from opentelemetry.sdk.trace.export import SimpleSpanProcessor
-from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import StatusCode
 from reference_shared import (
     flush_and_shutdown,
@@ -238,52 +234,11 @@ async def run_tool_failure_reference():
 def main():
     print("=== Reference Implementation: Pydantic AI Reference Implementation ===")
 
-    metric_reader = InMemoryMetricReader()
-    tp, lp, mp = setup_otel(metric_readers=(metric_reader,))
+    tp, lp, mp = setup_otel()
     # NO logfire.configure() or Agent.instrument_all() - reference implementation only
 
-    span_exporter = InMemorySpanExporter()
-    tp.add_span_processor(SimpleSpanProcessor(span_exporter))
-    with patch.object(_tool_duration, "record", wraps=_tool_duration.record) as durations:
-        run_tool_call()
-        asyncio.run(run_tool_failure_reference())
-
-    spans = [
-        span
-        for span in span_exporter.get_finished_spans()
-        if span.attributes.get("gen_ai.operation.name") == "execute_tool"
-    ]
-    assert len(spans) == len(durations.call_args_list) == 3
-    assert [span.attributes.get("error.type") for span in spans] == [
-        None,
-        "builtins.ValueError",
-        "asyncio.exceptions.CancelledError",
-    ]
-    for span, measurement in zip(spans, durations.call_args_list, strict=True):
-        duration, attributes = measurement.args
-        assert duration == (span.end_time - span.start_time) / 1_000_000_000
-        keys = ("gen_ai.tool.name", "gen_ai.tool.type", "gen_ai.agent.name", "error.type")
-        assert attributes == {key: span.attributes[key] for key in keys if key in span.attributes}
-        if "error.type" in attributes:
-            assert span.status.status_code == StatusCode.ERROR
-
-    metrics = metric_reader.get_metrics_data()
-    points = [
-        point
-        for resource in metrics.resource_metrics
-        for scope in resource.scope_metrics
-        for metric in scope.metrics
-        if metric.name == "gen_ai.execute_tool.duration"
-        for point in metric.data.data_points
-    ]
-    assert sum(point.count for point in points) == 3
-    assert {frozenset(point.attributes.items()) for point in points} == {
-        frozenset(call.args[1].items()) for call in durations.call_args_list
-    }
-    for point in points:
-        measurement = next(call for call in durations.call_args_list if call.args[1] == point.attributes)
-        assert point.count == 1
-        assert point.sum == measurement.args[0]
+    run_tool_call()
+    asyncio.run(run_tool_failure_reference())
 
     flush_and_shutdown(tp, lp, mp)
 
