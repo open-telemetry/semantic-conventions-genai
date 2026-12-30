@@ -22,11 +22,11 @@ scenarios:
           type: gen_ai.client.inference
       - match:
           attributes:
-            gen_ai.operation.name: text_completion
+            gen_ai.operation.name: complete_text
           type: gen_ai.client.inference
       - match:
           attributes:
-            gen_ai.operation.name: embeddings
+            gen_ai.operation.name: embed
           type: gen_ai.client.embeddings
     metrics:
       - gen_ai.client.embeddings.duration

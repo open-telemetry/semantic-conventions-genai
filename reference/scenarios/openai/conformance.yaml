@@ -59,17 +59,17 @@ scenarios:
       - id: genai_expected_attribute_missing
         context:
           missing_attribute: gen_ai.embeddings.dimension.count
-          operation: embeddings
+          operation: embed
         reason: Error span has no response; the conformance policy does not skip response attributes on error spans.
       - id: genai_expected_attribute_missing
         context:
           missing_attribute: gen_ai.response.model
-          operation: embeddings
+          operation: embed
         reason: Error span has no response; the conformance policy does not skip response attributes on error spans.
       - id: genai_expected_attribute_missing
         context:
           missing_attribute: gen_ai.usage.input_tokens
-          operation: embeddings
+          operation: embed
         reason: Error span has no response; the conformance policy does not skip response attributes on error spans.
       - id: genai_expected_attribute_missing
         context:
@@ -107,11 +107,11 @@ scenarios:
           type: gen_ai.client.inference
       - match:
           attributes:
-            gen_ai.operation.name: text_completion
+            gen_ai.operation.name: complete_text
           type: gen_ai.client.inference
       - match:
           attributes:
-            gen_ai.operation.name: embeddings
+            gen_ai.operation.name: embed
           type: gen_ai.client.embeddings
       - match:
           attributes:

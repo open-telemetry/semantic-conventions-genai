@@ -22,9 +22,9 @@ scenarios:
           type: gen_ai.client.inference
       - match:
           attributes:
-            gen_ai.operation.name: text_completion
+            gen_ai.operation.name: complete_text
           type: gen_ai.client.inference
       - match:
           attributes:
-            gen_ai.operation.name: execute_tool
+            gen_ai.operation.name: call_tool
           type: gen_ai.execute_tool

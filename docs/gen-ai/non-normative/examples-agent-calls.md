@@ -31,13 +31,13 @@ and resumes after the specialist returns. Content capturing is disabled.
 
 | Property | Value |
 | --- | --- |
-| Span name | `"execute_tool weather_specialist"` |
+| Span name | `"call_tool weather_specialist"`    |
 | Span kind | `INTERNAL` |
 | Span status | `UNSET` |
 | Trace id | `"4bf92f3577b34da6a3ce929d0e0e4736"` |
 | Span id | `"b9c7c989f97918e1"` |
 | Parent span id | `"00f067aa0ba902b7"` |
-| `gen_ai.operation.name` | `"execute_tool"` |
+| `gen_ai.operation.name` | `"call_tool"`    |
 | `gen_ai.agent.name` | `"root_agent"` |
 | `gen_ai.tool.name` | `"weather_specialist"` |
 | `gen_ai.tool.type` | `"function"` |
@@ -95,13 +95,13 @@ Content capturing is disabled.
 
 | Property | Value |
 | --- | --- |
-| Span name | `"execute_tool transfer_to_agent_b"` |
+| Span name | `"call_tool transfer_to_agent_b"`    |
 | Span kind | `INTERNAL` |
 | Span status | `UNSET` |
 | Trace id | `"7d3a91e25c6f408ab2e019f7d4c83560"` |
 | Span id | `"3b7d9f102468ace0"` |
 | Parent span id | `"2a6c8e0f13579bdf"` |
-| `gen_ai.operation.name` | `"execute_tool"` |
+| `gen_ai.operation.name` | `"call_tool"`    |
 | `gen_ai.agent.name` | `"agent-a"` |
 | `gen_ai.tool.name` | `"transfer_to_agent_b"` |
 | `gen_ai.tool.type` | `"function"` |

@@ -127,7 +127,7 @@ def _patch_automatic_function_calling():
             if func is None:
                 continue
             tool_span_attributes = {
-                "gen_ai.operation.name": "execute_tool",
+                "gen_ai.operation.name": "call_tool",
                 "gen_ai.tool.name": call.name,
                 "gen_ai.tool.type": "function",
             }
@@ -135,7 +135,7 @@ def _patch_automatic_function_calling():
             if description:
                 tool_span_attributes["gen_ai.tool.description"] = description[0]
             with _reference_tracer.start_as_current_span(
-                f"execute_tool {call.name}", attributes=tool_span_attributes, record_exception=False
+                f"call_tool {call.name}", attributes=tool_span_attributes, record_exception=False
             ) as tool_span:
                 try:
                     if call.id:
@@ -877,7 +877,7 @@ def run_embeddings():
     )
     request_model = "text-embedding-004"
     span_attributes_4 = {
-        "gen_ai.operation.name": "embeddings",
+        "gen_ai.operation.name": "embed",
         "gen_ai.provider.name": "gcp.gemini",
         "gen_ai.request.model": request_model,
         "server.address": _SERVER_ADDRESS,
@@ -885,7 +885,7 @@ def run_embeddings():
     start_time = time.perf_counter()
     metric_attributes = dict(span_attributes_4)
     with _reference_tracer.start_as_current_span(
-        "embeddings text-embedding-004",
+        "embed text-embedding-004",
         kind=SpanKind.CLIENT,
         attributes=span_attributes_4,
         record_exception=False,

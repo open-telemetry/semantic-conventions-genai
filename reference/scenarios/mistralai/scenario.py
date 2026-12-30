@@ -290,7 +290,7 @@ def run_embeddings(client):
     host, port = mock_server_host_port(MOCK_BASE_URL)
     encoding_format = "float"
     span_attributes_4 = {
-        "gen_ai.operation.name": "embeddings",
+        "gen_ai.operation.name": "embed",
         "gen_ai.provider.name": "mistral",
         "gen_ai.request.model": request_model,
     }
@@ -302,7 +302,7 @@ def run_embeddings(client):
     metric_attributes = dict(span_attributes_4)
     input_token_count = 0
     with _reference_tracer.start_as_current_span(
-        "embeddings mistral-embed",
+        "embed mistral-embed",
         kind=SpanKind.CLIENT,
         attributes=span_attributes_4,
         record_exception=False,

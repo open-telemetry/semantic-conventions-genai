@@ -48,10 +48,10 @@ def run_retrieval():
     # run() accepts a per-call top_k that overrides the component setting.
     top_k = 1
 
-    metric_attributes = {"gen_ai.operation.name": "retrieval"}
+    metric_attributes = {"gen_ai.operation.name": "retrieve"}
     start_time = time.perf_counter()
     with _reference_tracer.start_as_current_span(
-        "retrieval", attributes=metric_attributes, record_exception=False
+        "retrieve", attributes=metric_attributes, record_exception=False
     ) as span:
         try:
             span.set_attribute("gen_ai.retrieval.top_k", top_k)

@@ -20,17 +20,17 @@ scenarios:
       - id: genai_expected_attribute_missing
         context:
           missing_attribute: gen_ai.request.encoding_formats
-          operation: embeddings
+          operation: embed
         reason: The Gemini embedContent API has no encoding format parameter.
       - id: genai_expected_attribute_missing
         context:
           missing_attribute: gen_ai.response.model
-          operation: embeddings
+          operation: embed
         reason: The Gemini embedContent response does not include a model.
       - id: genai_expected_attribute_missing
         context:
           missing_attribute: gen_ai.usage.input_tokens
-          operation: embeddings
+          operation: embed
         reason: The SDK does not expose usage for embedContent.
       - id: genai_expected_attribute_missing
         context:
@@ -48,11 +48,11 @@ scenarios:
           type: gen_ai.client.inference
       - match:
           attributes:
-            gen_ai.operation.name: text_completion
+            gen_ai.operation.name: complete_text
           type: gen_ai.client.inference
       - match:
           attributes:
-            gen_ai.operation.name: embeddings
+            gen_ai.operation.name: embed
           type: gen_ai.client.embeddings
       - match:
           attributes:
@@ -61,5 +61,5 @@ scenarios:
           type: gen_ai.client.invoke_agent
       - match:
           attributes:
-            gen_ai.operation.name: execute_tool
+            gen_ai.operation.name: call_tool
           type: gen_ai.execute_tool

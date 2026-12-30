@@ -29,14 +29,14 @@ def _trace_tool_calls():
 
     async def _call_tool_with_span(self, name, tool_args, ctx, tool):
         tool_span_attributes = {
-            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.operation.name": "call_tool",
             "gen_ai.tool.name": name,
             "gen_ai.tool.type": "function",
         }
         if ctx.agent is not None and ctx.agent.name:
             tool_span_attributes["gen_ai.agent.name"] = ctx.agent.name
         with _reference_tracer.start_as_current_span(
-            f"execute_tool {name}", attributes=tool_span_attributes, record_exception=False
+            f"call_tool {name}", attributes=tool_span_attributes, record_exception=False
         ) as tool_span:
             try:
                 if tool.tool_def.description:

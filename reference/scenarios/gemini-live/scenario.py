@@ -211,7 +211,7 @@ async def _run_generation(
     from google.genai import types
 
     output_type = _output_type(config.response_modalities)
-    attributes = _live_attributes(request_model, host, port, "realtime_inference", output_type=output_type)
+    attributes = _live_attributes(request_model, host, port, "generate_realtime", output_type=output_type)
     span = None
     generation_end_time = None
     finish_reason = None
@@ -226,7 +226,7 @@ async def _run_generation(
         nonlocal span
         if span is None:
             span = _reference_tracer.start_span(
-                f"realtime_inference {request_model}", kind=SpanKind.CLIENT, attributes=attributes
+                f"generate_realtime {request_model}", kind=SpanKind.CLIENT, attributes=attributes
             )
             span.set_attribute("gen_ai.input.messages", input_messages)
             if config.temperature is not None:
@@ -257,9 +257,9 @@ async def _run_generation(
                     if speech_state.span is not None:
                         raise RuntimeError("Received ACTIVITY_START before ACTIVITY_END")
                     speech_state.span = _reference_tracer.start_span(
-                        "user_speech",
+                        "capture_speech",
                         attributes={
-                            "gen_ai.operation.name": "user_speech",
+                            "gen_ai.operation.name": "capture_speech",
                             "gen_ai.provider.name": "gcp.gemini",
                         },
                     )

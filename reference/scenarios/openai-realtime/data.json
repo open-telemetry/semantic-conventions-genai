@@ -54,32 +54,32 @@
   "findings": [
     {
       "id": "genai_expected_attribute_missing",
-      "message": "Span 'realtime_inference gpt-realtime' (operation 'realtime_inference') is missing expected attribute 'gen_ai.response.finish_reasons'",
+      "message": "Span 'generate_realtime gpt-realtime' (operation 'generate_realtime') is missing expected attribute 'gen_ai.response.finish_reasons'",
       "signal_type": "span",
-      "signal_name": "realtime_inference gpt-realtime",
+      "signal_name": "generate_realtime gpt-realtime",
       "context": {
         "missing_attribute": "gen_ai.response.finish_reasons",
-        "operation": "realtime_inference"
+        "operation": "generate_realtime"
       }
     },
     {
       "id": "genai_expected_attribute_missing",
-      "message": "Span 'realtime_inference gpt-realtime' (operation 'realtime_inference') is missing expected attribute 'gen_ai.usage.input_tokens'",
+      "message": "Span 'generate_realtime gpt-realtime' (operation 'generate_realtime') is missing expected attribute 'gen_ai.usage.input_tokens'",
       "signal_type": "span",
-      "signal_name": "realtime_inference gpt-realtime",
+      "signal_name": "generate_realtime gpt-realtime",
       "context": {
         "missing_attribute": "gen_ai.usage.input_tokens",
-        "operation": "realtime_inference"
+        "operation": "generate_realtime"
       }
     },
     {
       "id": "genai_expected_attribute_missing",
-      "message": "Span 'realtime_inference gpt-realtime' (operation 'realtime_inference') is missing expected attribute 'gen_ai.usage.output_tokens'",
+      "message": "Span 'generate_realtime gpt-realtime' (operation 'generate_realtime') is missing expected attribute 'gen_ai.usage.output_tokens'",
       "signal_type": "span",
-      "signal_name": "realtime_inference gpt-realtime",
+      "signal_name": "generate_realtime gpt-realtime",
       "context": {
         "missing_attribute": "gen_ai.usage.output_tokens",
-        "operation": "realtime_inference"
+        "operation": "generate_realtime"
       }
     }
   ]

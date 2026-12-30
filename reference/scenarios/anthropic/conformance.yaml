@@ -23,7 +23,7 @@ scenarios:
           type: gen_ai.client.inference
       - match:
           attributes:
-            gen_ai.operation.name: text_completion
+            gen_ai.operation.name: complete_text
           type: gen_ai.client.inference
   caller_close:
     run: uv run --frozen --python 3.12 --project . python -c 'import scenario; scenario.main(caller_close=True)'

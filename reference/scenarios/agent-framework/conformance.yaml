@@ -58,7 +58,7 @@ scenarios:
       - match:
           type: gen_ai.execute_tool
           attributes:
-            gen_ai.operation.name: execute_tool
+            gen_ai.operation.name: call_tool
             gen_ai.tool.name: get_weather
         expect:
           count: 3
@@ -71,7 +71,7 @@ scenarios:
       - match:
           type: gen_ai.execute_tool
           attributes:
-            gen_ai.operation.name: execute_tool
+            gen_ai.operation.name: call_tool
             gen_ai.tool.name: load_skill
         expect:
           count: 1
@@ -85,7 +85,7 @@ scenarios:
       - match:
           type: gen_ai.execute_tool
           attributes:
-            gen_ai.operation.name: execute_tool
+            gen_ai.operation.name: call_tool
             gen_ai.tool.name: read_skill_resource
         expect:
           count: 1
@@ -98,7 +98,7 @@ scenarios:
       - match:
           type: gen_ai.execute_tool
           attributes:
-            gen_ai.operation.name: execute_tool
+            gen_ai.operation.name: call_tool
             gen_ai.tool.name: run_skill_script
         expect:
           count: 1

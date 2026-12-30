@@ -132,8 +132,8 @@ attribute_groups:
           markdown:
             omit_enum_table: true
         requirement_level: required
-        examples: ["retrieval"]
-        note: SHOULD be `retrieval`.
+        examples: ["retrieve"]
+        note: SHOULD be `retrieve`.
 
   - id: attributes.gen_ai.embeddings
     visibility: internal
@@ -151,8 +151,8 @@ attribute_groups:
           markdown:
             omit_enum_table: true
         requirement_level: required
-        examples: ["embeddings"]
-        note: SHOULD be `embeddings`.
+        examples: ["embed"]
+        note: SHOULD be `embed`.
       - ref: gen_ai.provider.name
         requirement_level: required
       - ref: gen_ai.response.model

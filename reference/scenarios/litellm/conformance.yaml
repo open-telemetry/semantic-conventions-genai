@@ -22,11 +22,11 @@ scenarios:
           type: gen_ai.client.inference
       - match:
           attributes:
-            gen_ai.operation.name: text_completion
+            gen_ai.operation.name: complete_text
           type: gen_ai.client.inference
       - match:
           attributes:
-            gen_ai.operation.name: embeddings
+            gen_ai.operation.name: embed
           type: gen_ai.client.embeddings
     metrics:
       - gen_ai.client.embeddings.duration
@@ -105,7 +105,7 @@ scenarios:
               present: false
       - match:
           attributes:
-            gen_ai.operation.name: embeddings
+            gen_ai.operation.name: embed
             gen_ai.response.cached: null
           type: gen_ai.client.embeddings
         expect:
@@ -115,7 +115,7 @@ scenarios:
               present: true
       - match:
           attributes:
-            gen_ai.operation.name: embeddings
+            gen_ai.operation.name: embed
             gen_ai.response.cached: true
           type: gen_ai.client.embeddings
         expect:
@@ -150,5 +150,5 @@ scenarios:
       - id: genai_expected_attribute_missing
         context:
           missing_attribute: gen_ai.usage.input_tokens
-          operation: embeddings
+          operation: embed
         reason: "Cached response span intentionally omits token usage attributes; tracked in https://github.com/open-telemetry/semantic-conventions-conformance/issues/695."

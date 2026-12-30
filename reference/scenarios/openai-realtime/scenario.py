@@ -240,7 +240,7 @@ class _RealtimeDriver:
 
     def _on_speech_started(self, event):
         attributes = {
-            "gen_ai.operation.name": "user_speech",
+            "gen_ai.operation.name": "capture_speech",
             "gen_ai.provider.name": self.provider,
         }
         if self.session_id:
@@ -248,7 +248,7 @@ class _RealtimeDriver:
         # A speech_started received while a generation is still open is a
         # barge-in; the new utterance and the in-flight generation are tracked
         # independently.
-        self._speech_span = _reference_tracer.start_span("user_speech", attributes=attributes)
+        self._speech_span = _reference_tracer.start_span("capture_speech", attributes=attributes)
 
     def _on_speech_stopped(self, event):
         self._speech_span.end()
@@ -288,11 +288,11 @@ class _RealtimeDriver:
             self.session_id,
             self.host,
             self.port,
-            "realtime_inference",
+            "generate_realtime",
             output_type=self.output_type,
         )
         span = _reference_tracer.start_span(
-            f"realtime_inference {self.request_model}", kind=SpanKind.CLIENT, attributes=attributes
+            f"generate_realtime {self.request_model}", kind=SpanKind.CLIENT, attributes=attributes
         )
         response_id = event.response.id
         span.set_attribute("gen_ai.input.messages", self._gen["input_messages"])

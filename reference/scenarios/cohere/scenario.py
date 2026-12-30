@@ -193,7 +193,7 @@ def run_embeddings(client):
     encoding_formats = ["float"]
     host, port = mock_server_host_port(MOCK_BASE_URL)
     span_attributes_3 = {
-        "gen_ai.operation.name": "embeddings",
+        "gen_ai.operation.name": "embed",
         "gen_ai.provider.name": "cohere",
         "gen_ai.request.model": request_model,
     }
@@ -205,7 +205,7 @@ def run_embeddings(client):
     metric_attributes = dict(span_attributes_3)
     input_token_count = 0
     with _reference_tracer.start_as_current_span(
-        "embeddings embed-v4.0",
+        "embed embed-v4.0",
         kind=SpanKind.CLIENT,
         attributes=span_attributes_3,
         record_exception=False,

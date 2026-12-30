@@ -27,5 +27,5 @@ scenarios:
           type: gen_ai.invoke_agent.internal
       - match:
           attributes:
-            gen_ai.operation.name: execute_tool
+            gen_ai.operation.name: call_tool
           type: gen_ai.execute_tool

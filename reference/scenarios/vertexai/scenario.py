@@ -64,7 +64,7 @@ def _patch_automatic_function_calling():
 
         def instrumented_function(**kwargs):
             tool_span_attributes = {
-                "gen_ai.operation.name": "execute_tool",
+                "gen_ai.operation.name": "call_tool",
                 "gen_ai.tool.name": raw_call["name"],
                 "gen_ai.tool.type": "function",
             }
@@ -72,7 +72,7 @@ def _patch_automatic_function_calling():
             if description:
                 tool_span_attributes["gen_ai.tool.description"] = description
             with _reference_tracer.start_as_current_span(
-                f"execute_tool {raw_call['name']}", attributes=tool_span_attributes, record_exception=False
+                f"call_tool {raw_call['name']}", attributes=tool_span_attributes, record_exception=False
             ) as tool_span:
                 try:
                     if raw_call.get("id"):

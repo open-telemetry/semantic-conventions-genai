@@ -181,7 +181,7 @@ class ReferenceMCPServerMiddleware(ServerMiddleware[Any]):
                 metric_attrs["network.protocol.version"] = str(http_version)
 
         if ctx.method == "tools/call":
-            metric_attrs["gen_ai.operation.name"] = "execute_tool"
+            metric_attrs["gen_ai.operation.name"] = "call_tool"
             if target is not None:
                 metric_attrs["gen_ai.tool.name"] = target
         elif ctx.method == "prompts/get" and target is not None:
@@ -425,7 +425,7 @@ class ReferenceMCPClientSession(ClientSession):
             metric_attrs["server.port"] = self._port
 
         if method == "tools/call":
-            metric_attrs["gen_ai.operation.name"] = "execute_tool"
+            metric_attrs["gen_ai.operation.name"] = "call_tool"
             if target is not None:
                 metric_attrs["gen_ai.tool.name"] = target
         elif method == "prompts/get" and target is not None:

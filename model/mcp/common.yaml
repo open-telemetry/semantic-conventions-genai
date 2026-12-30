@@ -8,7 +8,7 @@ attribute_groups:
           conditionally_required: When operation is related to a specific tool.
       - ref: gen_ai.operation.name
         brief: The name of the GenAI operation being performed.
-        examples: ["execute_tool"]
+        examples: ["call_tool"]
         requirement_level:
           recommended: >
             SHOULD be set to `execute_tool` when the operation describes a tool
