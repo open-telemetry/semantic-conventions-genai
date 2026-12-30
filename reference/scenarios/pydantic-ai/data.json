@@ -1,6 +1,7 @@
 {
   "spans": {
     "gen_ai.execute_tool": [
+      "error.type",
       "gen_ai.agent.name",
       "gen_ai.operation.name",
       "gen_ai.tool.call.arguments",
@@ -23,8 +24,21 @@
       "gen_ai.usage.output_tokens"
     ]
   },
-  "events": {},
-  "metrics": {},
+  "events": {
+    "gen_ai.execute_tool.exception": [
+      "exception.message",
+      "exception.stacktrace",
+      "exception.type"
+    ]
+  },
+  "metrics": {
+    "gen_ai.execute_tool.duration": [
+      "error.type",
+      "gen_ai.agent.name",
+      "gen_ai.tool.name",
+      "gen_ai.tool.type"
+    ]
+  },
   "entities": {},
   "findings": []
 }

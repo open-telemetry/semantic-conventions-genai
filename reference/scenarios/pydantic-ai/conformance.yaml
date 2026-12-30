@@ -11,6 +11,10 @@ env:
 scenarios:
   reference:
     run: uv run --frozen --python 3.12 --project . python scenario.py
+    events:
+      - gen_ai.execute_tool.exception
+    metrics:
+      - gen_ai.execute_tool.duration
     spans:
       - match:
           attributes:
