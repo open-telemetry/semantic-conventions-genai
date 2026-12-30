@@ -6,14 +6,15 @@
 
 | Attribute | Supporting Libraries |
 | --- | --- |
-| exception.message | [langchain], [openai-agents] |
-| exception.type | [langchain], [openai-agents] |
+| exception.message | [langchain], [llamaindex], [openai-agents] |
+| exception.type | [langchain], [llamaindex], [openai-agents] |
 
 ## Recommended
 
 | Attribute | Supporting Libraries |
 | --- | --- |
-| exception.stacktrace | [langchain], [openai-agents] |
+| exception.stacktrace | [langchain], [llamaindex], [openai-agents] |
 
 [langchain]: ../scenarios/langchain/scenario.py
+[llamaindex]: ../scenarios/llamaindex/scenario.py
 [openai-agents]: ../scenarios/openai-agents/scenario.py
