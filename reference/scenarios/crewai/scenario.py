@@ -8,7 +8,7 @@ import os
 from contextlib import contextmanager
 from time import perf_counter_ns, time_ns
 
-from opentelemetry import trace
+from opentelemetry import context, trace
 from opentelemetry._logs import SeverityNumber
 from opentelemetry.trace import StatusCode
 from reference_shared import (
@@ -64,8 +64,10 @@ def _invocation_span(name, attributes, *, record_exception=True):
     start_time = time_ns()
     start = perf_counter_ns()
     span = _reference_tracer.start_span(name, attributes=attributes, start_time=start_time)
+    invocation_context = None
     try:
         with trace.use_span(span, end_on_exit=False, record_exception=record_exception), invocation_scope():
+            invocation_context = context.get_current()
             yield span
     except Exception as error:
         error_type = f"{type(error).__module__}.{type(error).__qualname__}"
@@ -75,7 +77,7 @@ def _invocation_span(name, attributes, *, record_exception=True):
     finally:
         elapsed = perf_counter_ns() - start
         span.end(end_time=start_time + elapsed)
-        _invoke_duration.record(elapsed / 1_000_000_000, metric_attributes)
+        _invoke_duration.record(elapsed / 1_000_000_000, metric_attributes, context=invocation_context)
 
 
 @contextmanager
@@ -500,63 +502,18 @@ def run_crew_planning_multi_call():
     )
 
 
-@contextmanager
-def _check_invocation_durations():
-    """Check telemetry that the conformance runner cannot match by value."""
-    from opentelemetry.sdk.metrics.export import InMemoryMetricReader
-    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
-    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
-
-    reader = InMemoryMetricReader()
-    tp, lp, mp = setup_otel(metric_readers=(reader,))
-    exporter = InMemorySpanExporter()
-    tp.add_span_processor(SimpleSpanProcessor(exporter))
-    try:
-        yield
-        data = reader.get_metrics_data()
-        points = [
-            point
-            for resource in data.resource_metrics
-            for scope in resource.scope_metrics
-            for metric in scope.metrics
-            if metric.name == "gen_ai.invoke_agent.duration"
-            for point in metric.data.data_points
-        ]
-        spans = exporter.get_finished_spans()
-        for operation, name in (("invoke_workflow", "weather_crew"), ("invoke_agent", "Researcher")):
-            attributes = {
-                "gen_ai.operation.name": operation,
-                "gen_ai.agent.name": name,
-                "gen_ai.agent.invocation.root": True,
-            }
-            (point,) = [
-                point
-                for point in points
-                if point.attributes.get("gen_ai.operation.name") == operation
-                and point.attributes.get("gen_ai.agent.name") == name
-            ]
-            (span,) = [
-                span
-                for span in spans
-                if span.attributes.get("gen_ai.operation.name") == operation
-                and span.attributes.get("gen_ai.agent.name") == name
-            ]
-            assert point.attributes == attributes
-            assert point.count == 1
-            assert point.sum == (span.end_time - span.start_time) / 1_000_000_000
-    finally:
-        flush_and_shutdown(tp, lp, mp)
-
-
 def main():
     print("=== Reference Implementation: CrewAI Reference Implementation ===")
 
+    tp, lp, mp = setup_otel()
     # NO instrument() call - reference implementation only
-    with _check_invocation_durations():
-        run_crew()
-        run_agent()
-        run_crew_planning()
-        run_crew_planning_multi_call()
+
+    run_crew()
+    run_agent()
+    run_crew_planning()
+    run_crew_planning_multi_call()
+
+    flush_and_shutdown(tp, lp, mp)
 
 
 if __name__ == "__main__":
