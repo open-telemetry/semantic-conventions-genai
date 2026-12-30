@@ -18,6 +18,10 @@ Groq reports them.
 The basic chat scenario records Groq's response service tier on duration and
 token metrics when Groq returns it.
 
-The streaming-only conformance cases use Groq SDK chunks with usage in
-`x_groq.usage`. A terminal `x_groq.error` chunk sets `error.type` on the span,
-operation histograms, and usage counters for reported token counts.
+Streaming chat measures time to first chunk from request start, including retries,
+until any choice delivers non-empty text, reasoning, a function name, or arguments.
+Metadata-only streams omit both the span attribute and histogram.
+
+The streaming fixtures report usage in `x_groq.usage`. A terminal `x_groq.error`
+sets `error.type` on the span, duration histogram, and token metrics without
+changing the first-chunk measurement.

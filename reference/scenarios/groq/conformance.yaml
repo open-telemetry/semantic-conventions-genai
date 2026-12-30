@@ -15,7 +15,25 @@ scenarios:
       - match:
           attributes:
             gen_ai.operation.name: chat
+            gen_ai.request.stream: true
+          kind: client
           type: gen_ai.client.inference
+        expect:
+          count: 1
+          attributes:
+            gen_ai.response.time_to_first_chunk:
+              present: true
+      - match:
+          attributes:
+            gen_ai.operation.name: chat
+            gen_ai.request.stream: null
+          kind: client
+          type: gen_ai.client.inference
+        expect:
+          count: 2
+          attributes:
+            gen_ai.response.time_to_first_chunk:
+              present: false
       - match:
           attributes:
             gen_ai.operation.name: generate_content
@@ -28,6 +46,7 @@ scenarios:
       - gen_ai.client.inference.duration
       - gen_ai.client.inference.operation.input_tokens
       - gen_ai.client.inference.operation.output_tokens
+      - gen_ai.client.inference.time_to_first_chunk
       - gen_ai.client.inference.usage.input_tokens
       - gen_ai.client.inference.usage.output_tokens
 
@@ -37,10 +56,14 @@ scenarios:
       - match:
           attributes:
             gen_ai.operation.name: chat
+          kind: client
           type: gen_ai.client.inference
         expect:
           count: 1
           attributes:
+            gen_ai.request.stream: true
+            gen_ai.response.time_to_first_chunk: 0.25
+            gen_ai.response.finish_reasons: [stop]
             gen_ai.usage.input_tokens: 5
             gen_ai.usage.output_tokens: 2
             gen_ai.usage.cache_read.input_tokens: 3
@@ -51,20 +74,25 @@ scenarios:
       - gen_ai.client.inference.duration
       - gen_ai.client.inference.operation.input_tokens
       - gen_ai.client.inference.operation.output_tokens
+      - gen_ai.client.inference.time_to_first_chunk
       - gen_ai.client.inference.usage.input_tokens
       - gen_ai.client.inference.usage.output_tokens
       - gen_ai.client.inference.usage.cache_read.input_tokens
       - gen_ai.client.inference.usage.reasoning.output_tokens
+
   streaming_early_stop:
     run: uv run --frozen --python 3.12 --project . python scenario.py --stream-fixture early-stop
     spans:
       - match:
           attributes:
             gen_ai.operation.name: chat
+          kind: client
           type: gen_ai.client.inference
         expect:
           count: 1
           attributes:
+            gen_ai.request.stream: true
+            gen_ai.response.time_to_first_chunk: 0.25
             gen_ai.usage.input_tokens: 5
             gen_ai.usage.output_tokens: 2
             gen_ai.usage.cache_read.input_tokens: 3
@@ -75,7 +103,28 @@ scenarios:
       - gen_ai.client.inference.duration
       - gen_ai.client.inference.operation.input_tokens
       - gen_ai.client.inference.operation.output_tokens
+      - gen_ai.client.inference.time_to_first_chunk
       - gen_ai.client.inference.usage.input_tokens
       - gen_ai.client.inference.usage.output_tokens
       - gen_ai.client.inference.usage.cache_read.input_tokens
       - gen_ai.client.inference.usage.reasoning.output_tokens
+
+  streaming_metadata_only:
+    run: uv run --frozen --python 3.12 --project . python scenario.py --stream-fixture metadata-only
+    spans:
+      - match:
+          attributes:
+            gen_ai.operation.name: chat
+          kind: client
+          type: gen_ai.client.inference
+        expect:
+          count: 1
+          attributes:
+            gen_ai.request.stream: true
+            gen_ai.response.time_to_first_chunk:
+              present: false
+    metrics:
+      - gen_ai.client.inference.duration
+      - gen_ai.client.inference.operation.input_tokens
+      - gen_ai.client.inference.operation.output_tokens
+      - gen_ai.client.inference.usage.input_tokens
