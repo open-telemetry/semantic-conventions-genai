@@ -9,6 +9,7 @@
       "gen_ai.tool.type"
     ],
     "gen_ai.invoke_agent.internal": [
+      "gen_ai.agent.invocation.root",
       "gen_ai.agent.name",
       "gen_ai.input.messages",
       "gen_ai.operation.name",
@@ -26,7 +27,13 @@
     ]
   },
   "events": {},
-  "metrics": {},
+  "metrics": {
+    "gen_ai.invoke_agent.duration": [
+      "gen_ai.agent.invocation.root",
+      "gen_ai.agent.name",
+      "gen_ai.operation.name"
+    ]
+  },
   "entities": {},
   "findings": []
 }

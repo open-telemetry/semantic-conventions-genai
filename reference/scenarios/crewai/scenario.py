@@ -6,14 +6,76 @@ against a mock OpenAI server, with manual OTel spans.
 
 import os
 from contextlib import contextmanager
+from time import perf_counter_ns, time_ns
 
+from opentelemetry import trace
 from opentelemetry._logs import SeverityNumber
 from opentelemetry.trace import StatusCode
-from reference_shared import flush_and_shutdown, reference_event_logger, reference_tracer, setup_otel
+from reference_shared import (
+    flush_and_shutdown,
+    invocation_scope,
+    is_root_invocation,
+    reference_event_logger,
+    reference_meter,
+    reference_tracer,
+    setup_otel,
+)
 
 MOCK_BASE_URL = os.environ["MOCK_LLM_URL"] + "/v1"
 
 _reference_tracer = reference_tracer()
+_invoke_duration = reference_meter().create_histogram(
+    "gen_ai.invoke_agent.duration",
+    unit="s",
+    description="The end-to-end duration of a single in-process agent, workflow, or framework entrypoint invocation.",
+    explicit_bucket_boundaries_advisory=[
+        0.1,
+        0.25,
+        0.5,
+        1,
+        2.5,
+        5,
+        10,
+        30,
+        60,
+        120,
+        300,
+        600,
+        1800,
+        3600,
+        7200,
+        21600,
+        43200,
+        86400,
+    ],
+)
+
+
+@contextmanager
+def _invocation_span(name, attributes, *, record_exception=True):
+    # CrewAI supports separate models via function_calling_llm and
+    # PlanningConfig.llm, even when this agent configures only one model.
+    metric_attributes = {
+        key: attributes[key] for key in ("gen_ai.operation.name", "gen_ai.agent.name") if key in attributes
+    }
+    if is_root_invocation():
+        attributes["gen_ai.agent.invocation.root"] = True
+        metric_attributes["gen_ai.agent.invocation.root"] = True
+    start_time = time_ns()
+    start = perf_counter_ns()
+    span = _reference_tracer.start_span(name, attributes=attributes, start_time=start_time)
+    try:
+        with trace.use_span(span, end_on_exit=False, record_exception=record_exception), invocation_scope():
+            yield span
+    except Exception as error:
+        error_type = f"{type(error).__module__}.{type(error).__qualname__}"
+        span.set_attribute("error.type", error_type)
+        metric_attributes["error.type"] = error_type
+        raise
+    finally:
+        elapsed = perf_counter_ns() - start
+        span.end(end_time=start_time + elapsed)
+        _invoke_duration.record(elapsed / 1_000_000_000, metric_attributes)
 
 
 @contextmanager
@@ -125,9 +187,7 @@ def run_crew():
     }
     with (
         _trace_tool_calls(),
-        _reference_tracer.start_as_current_span(
-            f"invoke_workflow {crew.name}", attributes=workflow_span_attributes
-        ) as workflow_span,
+        _invocation_span(f"invoke_workflow {crew.name}", attributes=workflow_span_attributes) as workflow_span,
     ):
         workflow_span.set_attribute(
             "gen_ai.input.messages",
@@ -215,7 +275,7 @@ def run_agent():
 
     with (
         _trace_tool_calls(),
-        _reference_tracer.start_as_current_span(
+        _invocation_span(
             f"invoke_agent {researcher_role}", attributes=agent_span_attributes, record_exception=False
         ) as agent_span,
     ):
@@ -440,18 +500,63 @@ def run_crew_planning_multi_call():
     )
 
 
+@contextmanager
+def _check_invocation_durations():
+    """Check telemetry that the conformance runner cannot match by value."""
+    from opentelemetry.sdk.metrics.export import InMemoryMetricReader
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+    reader = InMemoryMetricReader()
+    tp, lp, mp = setup_otel(metric_readers=(reader,))
+    exporter = InMemorySpanExporter()
+    tp.add_span_processor(SimpleSpanProcessor(exporter))
+    try:
+        yield
+        data = reader.get_metrics_data()
+        points = [
+            point
+            for resource in data.resource_metrics
+            for scope in resource.scope_metrics
+            for metric in scope.metrics
+            if metric.name == "gen_ai.invoke_agent.duration"
+            for point in metric.data.data_points
+        ]
+        spans = exporter.get_finished_spans()
+        for operation, name in (("invoke_workflow", "weather_crew"), ("invoke_agent", "Researcher")):
+            attributes = {
+                "gen_ai.operation.name": operation,
+                "gen_ai.agent.name": name,
+                "gen_ai.agent.invocation.root": True,
+            }
+            (point,) = [
+                point
+                for point in points
+                if point.attributes.get("gen_ai.operation.name") == operation
+                and point.attributes.get("gen_ai.agent.name") == name
+            ]
+            (span,) = [
+                span
+                for span in spans
+                if span.attributes.get("gen_ai.operation.name") == operation
+                and span.attributes.get("gen_ai.agent.name") == name
+            ]
+            assert point.attributes == attributes
+            assert point.count == 1
+            assert point.sum == (span.end_time - span.start_time) / 1_000_000_000
+    finally:
+        flush_and_shutdown(tp, lp, mp)
+
+
 def main():
     print("=== Reference Implementation: CrewAI Reference Implementation ===")
 
-    tp, lp, mp = setup_otel()
     # NO instrument() call - reference implementation only
-
-    run_crew()
-    run_agent()
-    run_crew_planning()
-    run_crew_planning_multi_call()
-
-    flush_and_shutdown(tp, lp, mp)
+    with _check_invocation_durations():
+        run_crew()
+        run_agent()
+        run_crew_planning()
+        run_crew_planning_multi_call()
 
 
 if __name__ == "__main__":

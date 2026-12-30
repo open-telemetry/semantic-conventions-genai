@@ -12,8 +12,8 @@ callbacks.
 | Operation | Should be instrumented here | Status |
 | --- | --- | --- |
 | inference (`chat`) | No — delegates to the LLM client | ✅ Correctly not emitted |
-| invoke_agent (internal) | Yes — agent task execution (`Agent.kickoff`) | ✅ Implemented |
-| invoke_workflow | Yes — crew execution (`Crew.kickoff`) | ✅ Implemented |
+| invoke_agent (internal) | Yes — agent task execution (`Agent.kickoff`) | ✅ Implemented with a duration histogram |
+| invoke_workflow | Yes — crew execution (`Crew.kickoff`) | ✅ Implemented with a duration histogram |
 | plan | Yes — `CrewPlanner` planning phase | ✅ Implemented |
 | execute_tool | Yes — CrewAI runs the tool | ✅ Implemented |
 
