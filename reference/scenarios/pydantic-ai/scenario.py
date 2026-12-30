@@ -4,14 +4,21 @@ Exercises: agent run with tool calling
 against a mock OpenAI server, with manual OTel spans (no logfire/Agent.instrument_all).
 """
 
+import asyncio
 import os
 from contextlib import contextmanager
+from time import perf_counter_ns, time_ns
+from unittest.mock import patch
 
 from opentelemetry._logs import SeverityNumber
+from opentelemetry.sdk.metrics.export import InMemoryMetricReader
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import StatusCode
 from reference_shared import (
     flush_and_shutdown,
     reference_event_logger,
+    reference_meter,
     reference_tracer,
     setup_otel,
 )
@@ -19,6 +26,12 @@ from reference_shared import (
 MOCK_BASE_URL = os.environ["MOCK_LLM_URL"] + "/v1"
 
 _reference_tracer = reference_tracer()
+_tool_duration = reference_meter().create_histogram(
+    "gen_ai.execute_tool.duration",
+    unit="s",
+    description="The duration of a single tool execution.",
+    explicit_bucket_boundaries_advisory=[0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60],
+)
 
 
 @contextmanager
@@ -35,8 +48,19 @@ def _trace_tool_calls():
         }
         if ctx.agent is not None and ctx.agent.name:
             tool_span_attributes["gen_ai.agent.name"] = ctx.agent.name
+        metric_attributes = {
+            key: tool_span_attributes[key]
+            for key in ("gen_ai.tool.name", "gen_ai.tool.type", "gen_ai.agent.name")
+            if key in tool_span_attributes
+        }
+        start_time = time_ns()
+        start = perf_counter_ns()
         with _reference_tracer.start_as_current_span(
-            f"execute_tool {name}", attributes=tool_span_attributes, record_exception=False
+            f"execute_tool {name}",
+            attributes=tool_span_attributes,
+            start_time=start_time,
+            record_exception=False,
+            end_on_exit=False,
         ) as tool_span:
             try:
                 if tool.tool_def.description:
@@ -47,15 +71,21 @@ def _trace_tool_calls():
                 result = await original_call_tool(self, name, tool_args, ctx, tool)
                 tool_span.set_attribute("gen_ai.tool.call.result", {"value": result})
                 return result
-            except Exception as e:
+            except (Exception, asyncio.CancelledError) as e:
                 tool_span.set_status(StatusCode.ERROR, str(e))
-                tool_span.set_attribute("error.type", f"{type(e).__module__}.{type(e).__qualname__}")
+                error_type = f"{type(e).__module__}.{type(e).__qualname__}"
+                tool_span.set_attribute("error.type", error_type)
+                metric_attributes["error.type"] = error_type
                 reference_event_logger().emit(
                     event_name="gen_ai.execute_tool.exception",
                     severity_number=SeverityNumber.WARN,
                     exception=e,
                 )
                 raise
+            finally:
+                elapsed = perf_counter_ns() - start
+                tool_span.end(end_time=start_time + elapsed)
+                _tool_duration.record(elapsed / 1_000_000_000, metric_attributes)
 
     FunctionToolset.call_tool = _call_tool_with_span
     try:
@@ -167,13 +197,93 @@ def run_tool_call():
             raise
 
 
+async def run_tool_failure_reference():
+    """Exercise errors and cancellation at the same Pydantic AI tool boundary."""
+    from pydantic_ai import RunContext
+    from pydantic_ai.models.test import TestModel
+    from pydantic_ai.toolsets.function import FunctionToolset
+    from pydantic_ai.usage import RunUsage
+
+    async def failing_tool() -> str:
+        raise ValueError("tool failed")
+
+    started = asyncio.Event()
+
+    async def cancelled_tool() -> str:
+        started.set()
+        await asyncio.Event().wait()
+        return "unreachable"
+
+    toolset = FunctionToolset([failing_tool, cancelled_tool])
+    ctx = RunContext(deps=None, model=TestModel(), usage=RunUsage())
+    tools = await toolset.get_tools(ctx)
+    with _trace_tool_calls():
+        try:
+            await toolset.call_tool("failing_tool", {}, ctx, tools["failing_tool"])
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("Expected ValueError from failing_tool")
+        task = asyncio.create_task(toolset.call_tool("cancelled_tool", {}, ctx, tools["cancelled_tool"]))
+        await started.wait()
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+        else:
+            raise AssertionError("Expected cancellation from cancelled_tool")
+
+
 def main():
     print("=== Reference Implementation: Pydantic AI Reference Implementation ===")
 
-    tp, lp, mp = setup_otel()
+    metric_reader = InMemoryMetricReader()
+    tp, lp, mp = setup_otel(metric_readers=(metric_reader,))
     # NO logfire.configure() or Agent.instrument_all() - reference implementation only
 
-    run_tool_call()
+    span_exporter = InMemorySpanExporter()
+    tp.add_span_processor(SimpleSpanProcessor(span_exporter))
+    with patch.object(_tool_duration, "record", wraps=_tool_duration.record) as durations:
+        run_tool_call()
+        asyncio.run(run_tool_failure_reference())
+
+    spans = [
+        span
+        for span in span_exporter.get_finished_spans()
+        if span.attributes.get("gen_ai.operation.name") == "execute_tool"
+    ]
+    assert len(spans) == len(durations.call_args_list) == 3
+    assert [span.attributes.get("error.type") for span in spans] == [
+        None,
+        "builtins.ValueError",
+        "asyncio.exceptions.CancelledError",
+    ]
+    for span, measurement in zip(spans, durations.call_args_list, strict=True):
+        duration, attributes = measurement.args
+        assert duration == (span.end_time - span.start_time) / 1_000_000_000
+        keys = ("gen_ai.tool.name", "gen_ai.tool.type", "gen_ai.agent.name", "error.type")
+        assert attributes == {key: span.attributes[key] for key in keys if key in span.attributes}
+        if "error.type" in attributes:
+            assert span.status.status_code == StatusCode.ERROR
+
+    metrics = metric_reader.get_metrics_data()
+    points = [
+        point
+        for resource in metrics.resource_metrics
+        for scope in resource.scope_metrics
+        for metric in scope.metrics
+        if metric.name == "gen_ai.execute_tool.duration"
+        for point in metric.data.data_points
+    ]
+    assert sum(point.count for point in points) == 3
+    assert {frozenset(point.attributes.items()) for point in points} == {
+        frozenset(call.args[1].items()) for call in durations.call_args_list
+    }
+    for point in points:
+        measurement = next(call for call in durations.call_args_list if call.args[1] == point.attributes)
+        assert point.count == 1
+        assert point.sum == measurement.args[0]
 
     flush_and_shutdown(tp, lp, mp)
 

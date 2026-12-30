@@ -11,10 +11,10 @@ run context, arguments, and result rather than instrumenting the application cal
 | --- | --- | --- |
 | inference (`chat`) | No — delegates to the model provider (e.g. `openai`) | ✅ Correctly not emitted |
 | invoke_agent (internal) | Yes — `Agent.run` | ✅ Implemented |
-| execute_tool | Yes — the agent runs the tool | ✅ Implemented |
+| execute_tool | Yes — the agent runs the tool | ✅ Implemented with a duration histogram |
 
 The tool execution error handler records a correlated
-`gen_ai.execute_tool.exception` WARN log. This scenario does not exercise that path.
+`gen_ai.execute_tool.exception` WARN log. The scenario exercises failure and cancellation.
 
 The internal agent invocation error handler records a correlated
 `gen_ai.invoke_agent.exception` WARN log. This scenario does not exercise that path.
