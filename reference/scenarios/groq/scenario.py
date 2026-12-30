@@ -375,7 +375,7 @@ def run_chat_tool_call_reference(client):
             print(f"    -> {choice.message.content[:60]}")
 
 
-def _stream_fixture_response(request, *, fixture):
+def _stream_fixture_response(request, *, fixture, clock):
     """Serve Groq-shaped SSE through the regular SDK parser."""
     import httpx
 
@@ -387,10 +387,7 @@ def _stream_fixture_response(request, *, fixture):
         "created": 0,
         "model": "llama-3.1-8b-instant",
     }
-    first = {
-        **chunk,
-        "choices": [{"index": 0, "delta": {"content": "Hello"}, "finish_reason": None}],
-    }
+    deltas = [(0.02, {"role": "assistant", "content": ""})]
     last = {
         **chunk,
         "choices": [],
@@ -409,31 +406,68 @@ def _stream_fixture_response(request, *, fixture):
     else:
         last["choices"] = [{"index": 0, "delta": {}, "finish_reason": "stop"}]
     if fixture == "metadata-only":
-        first["choices"][0]["delta"] = {"role": "assistant", "content": ""}
         last["x_groq"]["usage"] = {"prompt_tokens": 5, "completion_tokens": 0, "total_tokens": 5}
-    body = "".join(f"data: {json.dumps(event)}\n\n" for event in (first, last))
-    return httpx.Response(200, headers={"content-type": "text/event-stream"}, text=body + "data: [DONE]\n\n")
+    else:
+        deltas.extend([(0.25, {"content": "Hello"}), (0.40, {"content": "!"})])
+
+    def body():
+        # Advance the scenario clock as the SDK reads each event.
+        start = clock.return_value
+        for elapsed, delta in deltas:
+            clock.return_value = start + elapsed
+            event = {**chunk, "choices": [{"index": 0, "delta": delta, "finish_reason": None}]}
+            yield f"data: {json.dumps(event)}\n\n".encode()
+        clock.return_value = start + 0.50
+        yield f"data: {json.dumps(last)}\n\ndata: [DONE]\n\n".encode()
+
+    return httpx.Response(200, headers={"content-type": "text/event-stream"}, content=body())
+
+
+def _assert_fixture_ttfc(reader, fixture):
+    """Check the histogram against the same first-output latency as the span in conformance.yaml."""
+    points = [
+        point
+        for resource in reader.get_metrics_data().resource_metrics
+        for scope in resource.scope_metrics
+        for metric in scope.metrics
+        if metric.name == "gen_ai.client.inference.time_to_first_chunk"
+        for point in metric.data.data_points
+    ]
+    if fixture == "metadata-only":
+        assert not points
+    else:
+        assert len(points) == 1
+        assert points[0].count == 1
+        assert points[0].sum == 0.25
 
 
 def main(*, stream_fixture=None):
     print("=== Reference Implementation: Groq ===")
 
     import groq
+    from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 
-    tp, lp, mp = setup_otel()
+    reader = InMemoryMetricReader() if stream_fixture is not None else None
+    tp, lp, mp = setup_otel(metric_readers=(reader,) if reader is not None else ())
     try:
         if stream_fixture is not None:
             from functools import partial
+            from unittest.mock import Mock, patch
 
             import httpx
 
-            respond = partial(_stream_fixture_response, fixture=stream_fixture)
-            with groq.Groq(
-                base_url=MOCK_BASE_URL,
-                api_key="mock-key",
-                http_client=httpx.Client(transport=httpx.MockTransport(respond)),
-            ) as client:
+            clock = Mock(return_value=1.0)
+            respond = partial(_stream_fixture_response, fixture=stream_fixture, clock=clock)
+            with (
+                patch(f"{__name__}.time", perf_counter=clock),
+                groq.Groq(
+                    base_url=MOCK_BASE_URL,
+                    api_key="mock-key",
+                    http_client=httpx.Client(transport=httpx.MockTransport(respond)),
+                ) as client,
+            ):
                 run_chat_streaming_reference(client)
+            _assert_fixture_ttfc(reader, stream_fixture)
             return
 
         with groq.Groq(base_url=MOCK_BASE_URL, api_key="mock-key") as client:
