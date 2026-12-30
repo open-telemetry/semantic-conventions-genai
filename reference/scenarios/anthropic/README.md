@@ -12,6 +12,9 @@ The scenario publishes inference durations from `opentelemetry-util-genai`
 under `gen_ai.client.inference.duration` using an OTel SDK view.
 When a Messages stream fails, counters for reported token usage carry the same
 `error.type` as the span.
+Thinking blocks are recorded as reasoning parts. Redacted thinking
+(`redacted_thinking.data`) is encrypted reasoning only Anthropic can decrypt, so
+the scenario does not record it in output messages.
 
 The same client also drives the **Managed Agents** service (`beta.agents`,
 `beta.sessions`, `beta.memory_stores`), where agents run server-side. The client

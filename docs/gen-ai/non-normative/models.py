@@ -233,6 +233,12 @@ class Modality(StrEnum):
 class ReasoningPart(BaseModel):
     """
     Represents reasoning/thinking content received from the model.
+    Encrypted or redacted reasoning that only the provider can decrypt, such as Anthropic
+    `redacted_thinking.data`, Amazon Bedrock `reasoningContent.redactedContent`,
+    OpenAI Responses `reasoning.encrypted_content` or Gemini `thoughtSignature`,
+    SHOULD NOT be recorded in `content`.
+    When a provider returns only encrypted reasoning, instrumentations MAY record
+    a reasoning part without `content` to show that reasoning was received.
     """
 
     type: Literal["reasoning"] = Field(
@@ -240,7 +246,7 @@ class ReasoningPart(BaseModel):
     )
     content: Optional[str] = Field(
         default=None,
-        description="Reasoning/thinking content received from the model.",
+        description="Reasoning/thinking text received from the model. It SHOULD NOT contain encrypted or redacted reasoning.",
     )
 
     model_config = ConfigDict(extra="allow")

@@ -21,6 +21,7 @@ from opentelemetry.util.genai.types import (
     FunctionToolDefinition,
     InputMessage,
     OutputMessage,
+    Reasoning,
     Text,
     ToolCallRequest,
     ToolCallResponse,
@@ -219,6 +220,9 @@ def run_chat(handler, client=None):
         for block in resp.content:
             if hasattr(block, "text"):
                 output_parts.append(Text(content=block.text))
+            elif block.type == "thinking":
+                output_parts.append(Reasoning(content=block.thinking))
+            # `redacted_thinking` carries encrypted reasoning that only Anthropic can decrypt, so it is not recorded.
             elif block.type == "tool_use":
                 output_parts.append(
                     ToolCallRequest(
@@ -351,6 +355,80 @@ def run_chat_with_thinking_tokens(handler):
         http_client=httpx2.Client(transport=httpx2.MockTransport(respond)),
     ) as client:
         run_chat(handler, client)
+
+
+_REDACTED_THINKING_DATA = "EncryptedReasoningOnlyAnthropicCanRead=="
+
+
+def _redacted_thinking_client():
+    """A client whose Messages response carries thinking, redacted thinking and text blocks."""
+    import httpx2
+
+    def respond(request):
+        assert request.url.path == "/v1/messages"
+        return httpx2.Response(
+            200,
+            json={
+                "id": "msg-redacted-thinking",
+                "type": "message",
+                "role": "assistant",
+                "model": "claude-sonnet-4-20250514",
+                "content": [
+                    {"type": "thinking", "thinking": "The user wants a greeting.", "signature": "sig"},
+                    {"type": "redacted_thinking", "data": _REDACTED_THINKING_DATA},
+                    {"type": "text", "text": "Hello!"},
+                ],
+                "stop_reason": "end_turn",
+                "usage": {"input_tokens": 10, "output_tokens": 12},
+            },
+        )
+
+    return anthropic.Anthropic(
+        api_key="mock-key",
+        base_url=MOCK_BASE_URL,
+        max_retries=0,
+        http_client=httpx2.Client(transport=httpx2.MockTransport(respond)),
+    )
+
+
+def run_chat_with_redacted_thinking(handler):
+    """Scenario: chat whose response carries thinking and redacted (encrypted) thinking.
+
+    The thinking text is recorded as a reasoning part; the encrypted reasoning is not recorded.
+    """
+    with _redacted_thinking_client() as client:
+        run_chat(handler, client)
+
+
+def run_redacted_thinking_check():
+    """Check that encrypted reasoning stays out of the recorded output messages."""
+    from opentelemetry.sdk._logs import LoggerProvider
+    from opentelemetry.sdk.metrics import MeterProvider
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.util.genai.handler import TelemetryHandler
+
+    exporter = InMemorySpanExporter()
+    tracer_provider = TracerProvider()
+    tracer_provider.add_span_processor(SimpleSpanProcessor(exporter))
+    meter_provider = MeterProvider()
+    logger_provider = LoggerProvider()
+    try:
+        handler = TelemetryHandler(
+            tracer_provider=tracer_provider, meter_provider=meter_provider, logger_provider=logger_provider
+        )
+        run_chat_with_redacted_thinking(handler)
+        (span,) = exporter.get_finished_spans()
+        recorded = to_plain(span.attributes["gen_ai.output.messages"])
+        assert _REDACTED_THINKING_DATA not in json.dumps(recorded), recorded
+        (message,) = recorded
+        assert message["parts"] == [
+            {"type": "reasoning", "content": "The user wants a greeting."},
+            {"type": "text", "content": "Hello!"},
+        ], message
+    finally:
+        tracer_provider.shutdown()
+        meter_provider.shutdown()
+        logger_provider.shutdown()
 
 
 def run_chat_streaming_close(handler, client, *, close_early=True):
@@ -1152,6 +1230,8 @@ def main(*, caller_close=False):
     os.environ["OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"] = "SPAN_AND_EVENT"
     os.environ["OTEL_INSTRUMENTATION_GENAI_EMIT_EVENT"] = "true"
 
+    run_redacted_thinking_check()
+
     tp, lp, mp = setup_otel(metric_views=(inference_duration_view(),))
     os.environ["OTEL_INSTRUMENTATION_GENAI_COMPLETION_HOOK"] = "upload"
     os.environ["OTEL_INSTRUMENTATION_GENAI_UPLOAD_BASE_PATH"] = mkdtemp()
@@ -1171,6 +1251,7 @@ def main(*, caller_close=False):
 
     run_chat(handler)
     run_chat_with_thinking_tokens(handler)
+    run_chat_with_redacted_thinking(handler)
     run_chat_with_tool_result(handler)
     run_compaction(handler)
     run_chat_with_document_input(handler)
