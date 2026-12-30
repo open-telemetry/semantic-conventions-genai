@@ -13,9 +13,9 @@ calls it makes. The tool count is recorded only if ADK made a client-side tool
 available to the agent, including built-in transfer tools. Nested agents have
 their own counts, and HTTP retries inside one model call do not add to the count.
 
-The input channel scenario sends a direct request and a Pub/Sub push to the same
-agent. The runner span records `api` or `pubsub` based on the ADK request type
-selected by FastAPI. The nested agent spans omit the channel.
+ADK's `Runner.run_async` has no input channel parameter. Middleware on the ADK
+app identifies `/run` as `api` and `/apps/{app_name}/trigger/pubsub` as `pubsub`.
+Only the outer runner span records the channel.
 
 The agent-as-tool scenario records the caller's session ID on the tool span.
 The specialist span wraps ADK's actual agent execution, after tool argument

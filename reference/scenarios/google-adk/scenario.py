@@ -5,6 +5,7 @@ import base64
 import contextlib
 import os
 import pathlib
+import re
 import shutil
 import tempfile
 import time
@@ -401,27 +402,14 @@ def run_agent_reference():
 async def run_input_channel_reference():
     """Run one agent through ADK's run API and Pub/Sub push handler."""
     import httpx
-    from fastapi import routing
     from google.adk.agents import Agent
-    from google.adk.cli.api_server import RunAgentRequest
     from google.adk.cli.fast_api import get_fast_api_app
-    from google.adk.cli.trigger_routes import PubSubTriggerRequest
     from google.adk.models.google_llm import Gemini
     from google.adk.runners import Runner
 
     agent = Agent(name="support", model=Gemini(model="gemini-2.0-flash", base_url=MOCK_BASE_URL))
     run_async = Runner.run_async
-    dispatch = routing.run_endpoint_function
     input_channel = ContextVar("input_channel", default=None)
-    channels = {RunAgentRequest: "api", PubSubTriggerRequest: "pubsub"}
-
-    async def trace_endpoint(*, values, **kwargs):
-        # FastAPI passes the validated ADK request to the handler as `req`.
-        token = input_channel.set(channels.get(type(values.get("req"))))
-        try:
-            return await dispatch(values=values, **kwargs)
-        finally:
-            input_channel.reset(token)
 
     async def trace_run(runner, **kwargs):
         channel = input_channel.get() if is_root_invocation() else None
@@ -443,11 +431,25 @@ async def run_input_channel_reference():
             trigger_auth_verifier=lambda request: None,
         )
         app._telemetry.update(tracing=False, metrics=False, logs=False)
+
+        @app.middleware("http")
+        async def trace_endpoint(request, call_next):
+            path = request.url.path
+            if path == "/run":
+                channel = "api"
+            elif re.fullmatch(r"/apps/[^/]+/trigger/pubsub", path):
+                channel = "pubsub"
+            else:
+                return await call_next(request)
+
+            token = input_channel.set(channel)
+            try:
+                return await call_next(request)
+            finally:
+                input_channel.reset(token)
+
         transport = httpx.ASGITransport(app=app)
-        with (
-            patch.object(routing, "run_endpoint_function", trace_endpoint),
-            patch.object(Runner, "run_async", trace_run),
-        ):
+        with patch.object(Runner, "run_async", trace_run):
             async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
                 direct = {
                     "appName": "support",

@@ -595,6 +595,16 @@ attributes:
           stability: development
           brief: An event received by a generic webhook handler.
     brief: The channel through which the framework received this invocation's input.
+    note: |
+      Record only on the outermost invocation when the framework identifies
+      a single channel for the current input. Otherwise, omit the attribute.
+
+      Use a stable, low-cardinality channel name. Use `api` or `webhook` only
+      when no more specific channel is known. For example, record `pubsub`
+      for a Pub/Sub push delivered via webhook.
+
+      Do not infer the channel from HTTP alone, a prior turn, or the delivery
+      target. Do not record user or room IDs, URLs, or caller-supplied labels.
     examples: ["api", "webhook", "pubsub"]
     stability: development
   - key: gen_ai.agent.invocation.root
