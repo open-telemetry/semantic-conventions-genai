@@ -5,6 +5,7 @@ import time
 from contextlib import contextmanager
 
 from opentelemetry._logs import SeverityNumber
+from opentelemetry.context import get_current
 from opentelemetry.trace import SpanKind, StatusCode, use_span
 from reference_shared import (
     flush_and_shutdown,
@@ -91,6 +92,7 @@ def _inference_span(name, attributes, metric_attributes=None):
     span = _reference_tracer.start_span(name, kind=SpanKind.CLIENT, attributes=attributes, start_time=start_time)
     try:
         with use_span(span, set_status_on_exception=False):
+            span_context = get_current()
             yield span
     except Exception as exc:
         error_type = f"{type(exc).__module__}.{type(exc).__qualname__}"
@@ -101,7 +103,7 @@ def _inference_span(name, attributes, metric_attributes=None):
     finally:
         elapsed_ns = time.perf_counter_ns() - start_tick
         span.end(end_time=start_time + elapsed_ns)
-        _inference_duration.record(elapsed_ns / 1_000_000_000, metric_attributes)
+        _inference_duration.record(elapsed_ns / 1_000_000_000, metric_attributes, context=span_context)
 
 
 def run_converse_reference(client, guardrail_config=None):
@@ -511,12 +513,18 @@ def _check_inference_duration():
     from math import isclose
     from unittest.mock import Mock, patch
 
+    from opentelemetry.sdk.metrics import Histogram, MeterProvider, TraceBasedExemplarFilter
+    from opentelemetry.sdk.metrics.export import AggregationTemporality, InMemoryMetricReader
     from opentelemetry.sdk.trace import TracerProvider
     from opentelemetry.sdk.trace.export import SimpleSpanProcessor
     from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+    from opentelemetry.sdk.trace.sampling import ALWAYS_ON
 
+    reader = InMemoryMetricReader(preferred_temporality={Histogram: AggregationTemporality.DELTA})
+    meters = MeterProvider(metric_readers=[reader], exemplar_filter=TraceBasedExemplarFilter())
+    duration = meters.get_meter(__name__).create_histogram("gen_ai.client.inference.duration", unit="s")
     exporter = InMemorySpanExporter()
-    provider = TracerProvider()
+    provider = TracerProvider(sampler=ALWAYS_ON)
     provider.add_span_processor(SimpleSpanProcessor(exporter))
     client = Mock()
     with (
@@ -524,7 +532,7 @@ def _check_inference_duration():
         patch(f"{__name__}.reference_event_logger"),
         patch(f"{__name__}.print", create=True),
         patch(f"{__name__}.time") as clock,
-        patch(f"{__name__}._inference_duration") as duration,
+        patch(f"{__name__}._inference_duration", duration),
         patch(f"{__name__}._embeddings_duration") as embeddings,
         patch(f"{__name__}._embeddings_input_tokens") as tokens,
     ):
@@ -546,7 +554,6 @@ def _check_inference_duration():
             (run_converse_reference, TimeoutError("Converse timed out")),
         ):
             exporter.clear()
-            duration.reset_mock()
             clock.time_ns.return_value = 2_000_000_000
             clock.perf_counter_ns.side_effect = [100, 123_456_889]
             try:
@@ -557,8 +564,16 @@ def _check_inference_duration():
                 assert error is None
             assert clock.time_ns.return_value == 1_000_000_000
             (span,) = exporter.get_finished_spans()
-            duration.record.assert_called_once()
-            seconds, attributes = duration.record.call_args.args
+            assert span.parent is None and span.context.trace_flags.sampled
+            (resource,) = reader.get_metrics_data().resource_metrics
+            (scope,) = resource.scope_metrics
+            (metric,) = scope.metrics
+            (point,) = metric.data.data_points
+            assert point.count == 1
+            (exemplar,) = point.exemplars
+            assert exemplar.trace_id == span.context.trace_id
+            assert exemplar.span_id == span.context.span_id
+            seconds, attributes = point.sum, point.attributes
             assert span.start_time == 2_000_000_000
             assert span.end_time - span.start_time == 123_456_789
             assert seconds >= 0 and isclose(seconds, (span.end_time - span.start_time) / 1e9)
@@ -571,12 +586,11 @@ def _check_inference_duration():
 
         embeddings.record.assert_not_called()
         tokens.record.assert_not_called()
-        duration.reset_mock()
         exporter.clear()
         clock.perf_counter.side_effect = [1.0, 1.25]
         client.invoke_model.return_value = {"body": BytesIO(b'{"embedding":[0.5],"inputTextTokenCount":3}')}
         run_embeddings_reference(client)
-        duration.record.assert_not_called()
+        assert reader.get_metrics_data() is None
         (span,) = exporter.get_finished_spans()
         assert span.attributes["gen_ai.operation.name"] == "embeddings"
         assert span.attributes["gen_ai.usage.input_tokens"] == 3
@@ -584,6 +598,7 @@ def _check_inference_duration():
         seconds, attributes = embeddings.record.call_args.args
         assert seconds == 0.25 and attributes["gen_ai.operation.name"] == "embeddings"
         tokens.record.assert_called_once_with(3, attributes)
+    meters.shutdown()
     provider.shutdown()
 
 
