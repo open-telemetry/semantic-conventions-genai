@@ -6,14 +6,78 @@ against a mock OpenAI server, with manual OTel spans.
 
 import os
 from contextlib import contextmanager
+from time import perf_counter_ns, time_ns
 
+from opentelemetry import context, trace
 from opentelemetry._logs import SeverityNumber
 from opentelemetry.trace import StatusCode
-from reference_shared import flush_and_shutdown, reference_event_logger, reference_tracer, setup_otel
+from reference_shared import (
+    flush_and_shutdown,
+    invocation_scope,
+    is_root_invocation,
+    reference_event_logger,
+    reference_meter,
+    reference_tracer,
+    setup_otel,
+)
 
 MOCK_BASE_URL = os.environ["MOCK_LLM_URL"] + "/v1"
 
 _reference_tracer = reference_tracer()
+_invoke_duration = reference_meter().create_histogram(
+    "gen_ai.invoke_agent.duration",
+    unit="s",
+    description="The end-to-end duration of a single in-process agent, workflow, or framework entrypoint invocation.",
+    explicit_bucket_boundaries_advisory=[
+        0.1,
+        0.25,
+        0.5,
+        1,
+        2.5,
+        5,
+        10,
+        30,
+        60,
+        120,
+        300,
+        600,
+        1800,
+        3600,
+        7200,
+        21600,
+        43200,
+        86400,
+    ],
+)
+
+
+@contextmanager
+def _invocation_span(name, attributes, *, record_exception=True):
+    # CrewAI supports separate models via function_calling_llm and
+    # PlanningConfig.llm, even when this agent configures only one model.
+    metric_attributes = {
+        key: attributes[key] for key in ("gen_ai.operation.name", "gen_ai.agent.name") if key in attributes
+    }
+    if is_root_invocation():
+        attributes["gen_ai.agent.invocation.root"] = True
+        metric_attributes["gen_ai.agent.invocation.root"] = True
+    start_time = time_ns()
+    start = perf_counter_ns()
+    span = _reference_tracer.start_span(name, attributes=attributes, start_time=start_time)
+    invocation_context = None
+    try:
+        with trace.use_span(span, end_on_exit=False, record_exception=record_exception), invocation_scope():
+            invocation_context = context.get_current()
+            yield span
+    except Exception as error:
+        error_type = f"{type(error).__module__}.{type(error).__qualname__}"
+        span.set_attribute("error.type", error_type)
+        metric_attributes["error.type"] = error_type
+        raise
+    finally:
+        elapsed = perf_counter_ns() - start
+        span.end(end_time=start_time + elapsed)
+        _invoke_duration.record(elapsed / 1_000_000_000, metric_attributes, context=invocation_context)
 
 
 @contextmanager
@@ -125,9 +189,7 @@ def run_crew():
     }
     with (
         _trace_tool_calls(),
-        _reference_tracer.start_as_current_span(
-            f"invoke_workflow {crew.name}", attributes=workflow_span_attributes
-        ) as workflow_span,
+        _invocation_span(f"invoke_workflow {crew.name}", attributes=workflow_span_attributes) as workflow_span,
     ):
         workflow_span.set_attribute(
             "gen_ai.input.messages",
@@ -215,7 +277,7 @@ def run_agent():
 
     with (
         _trace_tool_calls(),
-        _reference_tracer.start_as_current_span(
+        _invocation_span(
             f"invoke_agent {researcher_role}", attributes=agent_span_attributes, record_exception=False
         ) as agent_span,
     ):

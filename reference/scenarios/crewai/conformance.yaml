@@ -11,12 +11,32 @@ env:
 scenarios:
   reference:
     run: uv run --frozen --python 3.12 --project . python scenario.py
+    metrics:
+      - gen_ai.invoke_agent.duration
     spans:
       - match:
           attributes:
             gen_ai.operation.name: invoke_workflow
+            gen_ai.agent.name: weather_crew
           type: gen_ai.invoke_agent.internal
+        expect:
+          count: 1
+          attributes:
+            gen_ai.agent.invocation.root: true
+      - match:
+          attributes:
+            gen_ai.operation.name: invoke_agent
+            gen_ai.agent.name: Researcher
+          type: gen_ai.invoke_agent.internal
+        expect:
+          count: 1
+          attributes:
+            gen_ai.agent.invocation.root: true
       - match:
           attributes:
             gen_ai.operation.name: execute_tool
           type: gen_ai.execute_tool
+      - match:
+          attributes:
+            gen_ai.operation.name: plan
+          type: gen_ai.plan.internal
