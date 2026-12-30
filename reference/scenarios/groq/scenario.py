@@ -20,6 +20,7 @@ MOCK_BASE_URL = os.environ["MOCK_LLM_URL"]
 _reference_tracer = reference_tracer()
 _meter = reference_meter()
 # Bucket boundaries advised for each metric in docs/gen-ai/registry/metrics/.
+_DURATION_BUCKETS = [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]
 _TOKEN_BUCKETS = [1, 4, 16, 64, 256, 1024, 4096, 16384, 65536, 262144, 1048576, 4194304, 16777216, 67108864]
 _input_tokens = _meter.create_histogram(
     "gen_ai.client.inference.operation.input_tokens",
@@ -57,20 +58,13 @@ _inference_duration = _meter.create_histogram(
     "gen_ai.client.inference.duration",
     unit="s",
     description="GenAI client inference operation duration.",
-    explicit_bucket_boundaries_advisory=[
-        0.01,
-        0.025,
-        0.05,
-        0.1,
-        0.25,
-        0.5,
-        1,
-        2.5,
-        5,
-        10,
-        30,
-        60,
-    ],
+    explicit_bucket_boundaries_advisory=_DURATION_BUCKETS,
+)
+_time_to_first_chunk = _meter.create_histogram(
+    "gen_ai.client.inference.time_to_first_chunk",
+    unit="s",
+    description="Time to receive the first output chunk of a streaming inference operation.",
+    explicit_bucket_boundaries_advisory=_DURATION_BUCKETS,
 )
 _SERVER_ADDRESS, _SERVER_PORT = mock_server_host_port(MOCK_BASE_URL)
 
@@ -183,6 +177,14 @@ def run_chat_reference(client):
         print(f"    -> {resp.choices[0].message.content[:60]}")
 
 
+def _has_output(delta):
+    if delta.content or delta.reasoning:
+        return True
+    if delta.function_call and (delta.function_call.name or delta.function_call.arguments):
+        return True
+    return any(call.function and (call.function.name or call.function.arguments) for call in delta.tool_calls or [])
+
+
 def run_chat_streaming_reference(client):
     """Scenario: streaming chat completion with reference implementation."""
     print("  [chat_streaming] streaming chat completion (reference implementation)")
@@ -192,6 +194,7 @@ def run_chat_streaming_reference(client):
         "gen_ai.operation.name": "chat",
         "gen_ai.provider.name": "groq",
         "gen_ai.request.model": request_model,
+        "gen_ai.request.stream": True,
         "server.address": _SERVER_ADDRESS,
     }
     with _reference_tracer.start_as_current_span(
@@ -214,6 +217,7 @@ def run_chat_streaming_reference(client):
         finish_reasons = []
         usage = None
         streaming = False
+        ttfc = None
         start_time = time.perf_counter()
         try:
             stream = client.chat.completions.create(
@@ -224,7 +228,15 @@ def run_chat_streaming_reference(client):
             streaming = True
             with stream:
                 for chunk in stream:
+                    received_at = time.perf_counter()
                     model = model or getattr(chunk, "model", None)
+                    if ttfc is None and any(_has_output(choice.delta) for choice in chunk.choices):
+                        ttfc = received_at - start_time
+                        span.set_attribute("gen_ai.response.time_to_first_chunk", ttfc)
+                        chunk_attributes = metric_attributes.copy()
+                        if model:
+                            chunk_attributes["gen_ai.response.model"] = model
+                        _time_to_first_chunk.record(ttfc, chunk_attributes)
                     response_id = response_id or getattr(chunk, "id", None)
                     usage = chunk.usage or (chunk.x_groq and chunk.x_groq.usage) or usage
                     if chunk.choices and chunk.choices[0].delta.content:
@@ -363,7 +375,7 @@ def run_chat_tool_call_reference(client):
             print(f"    -> {choice.message.content[:60]}")
 
 
-def _stream_fixture_response(request, *, early_stop):
+def _stream_fixture_response(request, *, fixture):
     """Serve Groq-shaped SSE through the regular SDK parser."""
     import httpx
 
@@ -392,10 +404,13 @@ def _stream_fixture_response(request, *, early_stop):
             },
         },
     }
-    if early_stop:
+    if fixture == "early-stop":
         last["x_groq"]["error"] = "stream stopped by Groq"
     else:
         last["choices"] = [{"index": 0, "delta": {}, "finish_reason": "stop"}]
+    if fixture == "metadata-only":
+        first["choices"][0]["delta"] = {"role": "assistant", "content": ""}
+        last["x_groq"]["usage"] = {"prompt_tokens": 5, "completion_tokens": 0, "total_tokens": 5}
     body = "".join(f"data: {json.dumps(event)}\n\n" for event in (first, last))
     return httpx.Response(200, headers={"content-type": "text/event-stream"}, text=body + "data: [DONE]\n\n")
 
@@ -412,7 +427,7 @@ def main(*, stream_fixture=None):
 
             import httpx
 
-            respond = partial(_stream_fixture_response, early_stop=stream_fixture == "early-stop")
+            respond = partial(_stream_fixture_response, fixture=stream_fixture)
             with groq.Groq(
                 base_url=MOCK_BASE_URL,
                 api_key="mock-key",
@@ -431,5 +446,5 @@ def main(*, stream_fixture=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--stream-fixture", choices=["usage", "early-stop"])
+    parser.add_argument("--stream-fixture", choices=["usage", "early-stop", "metadata-only"])
     main(stream_fixture=parser.parse_args().stream_fixture)
