@@ -604,7 +604,8 @@ def run_responses_compaction_reference(client, *, request_compaction=True):
         # response: a ResponseCompactionItem (`type: "compaction"`) in
         # response.output. The request option alone is not enough.
         conversation_compacted = response_has_compaction_item(response)
-        span.set_attribute("gen_ai.conversation.compacted", conversation_compacted)
+        if conversation_compacted:
+            span.set_attribute("gen_ai.conversation.compacted", True)
         span.set_attribute("gen_ai.response.model", response.model)
         span.set_attribute("gen_ai.response.id", response.id)
         finish_reason = responses_finish_reason(response)
@@ -632,7 +633,6 @@ def run_responses_compaction_reference(client, *, request_compaction=True):
         event_attrs = {
             "gen_ai.operation.name": "chat",
             "gen_ai.provider.name": "openai",
-            "gen_ai.conversation.compacted": conversation_compacted,
             "gen_ai.request.model": request_model,
             "gen_ai.response.id": response.id,
             "gen_ai.response.model": response.model,
@@ -640,6 +640,8 @@ def run_responses_compaction_reference(client, *, request_compaction=True):
                 {"role": "user", "parts": [{"type": "text", "content": conversation[0]["content"]}]}
             ],
         }
+        if conversation_compacted:
+            event_attrs["gen_ai.conversation.compacted"] = True
         if finish_reason is not None:
             event_attrs["gen_ai.response.finish_reasons"] = [finish_reason]
         if output_messages:
