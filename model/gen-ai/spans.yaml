@@ -1270,6 +1270,38 @@ span_refinements:
       - ref: aws.bedrock.knowledge_base.id
         requirement_level: recommended
 
+  - id: gcp.gemini.gen_ai.client.embeddings
+    ref: gen_ai.client.embeddings
+    brief: Describes an embeddings call to [Gemini Developer API](https://ai.google.dev/api/embeddings).
+    note: |
+      The embeddings API does not accept an encoding format or return a model name.
+    stability: development
+    attributes:
+      - ref: gen_ai.provider.name
+        note: MUST be set to `gcp.gemini`.
+        examples: ["gcp.gemini"]
+        annotations:
+          markdown:
+            omit_enum_table: true
+      - unref: gen_ai.request.encoding_formats
+      - unref: gen_ai.response.model
+
+  - id: gcp.vertex_ai.gen_ai.client.embeddings
+    ref: gen_ai.client.embeddings
+    brief: Describes an embeddings call to [Vertex AI](https://cloud.google.com/vertex-ai/generative-ai/docs/model-reference/text-embeddings-api).
+    note: |
+      The embeddings API does not accept an encoding format or return a model name.
+    stability: development
+    attributes:
+      - ref: gen_ai.provider.name
+        note: MUST be set to `gcp.vertex_ai`.
+        examples: ["gcp.vertex_ai"]
+        annotations:
+          markdown:
+            omit_enum_table: true
+      - unref: gen_ai.request.encoding_formats
+      - unref: gen_ai.response.model
+
   - id: gen_ai.execute_tool.transfer
     ref: gen_ai.execute_tool
     brief: >

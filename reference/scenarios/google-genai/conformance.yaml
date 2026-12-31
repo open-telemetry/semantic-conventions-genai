@@ -19,19 +19,9 @@ scenarios:
         reason: The Interactions API exposes interaction status, not per-generation finish reasons.
       - id: genai_expected_attribute_missing
         context:
-          missing_attribute: gen_ai.request.encoding_formats
-          operation: embeddings
-        reason: The Gemini embedContent API has no encoding format parameter.
-      - id: genai_expected_attribute_missing
-        context:
-          missing_attribute: gen_ai.response.model
-          operation: embeddings
-        reason: The Gemini embedContent response does not include a model.
-      - id: genai_expected_attribute_missing
-        context:
           missing_attribute: gen_ai.usage.input_tokens
           operation: embeddings
-        reason: The SDK does not expose usage for embedContent.
+        reason: The existing embeddings reference does not record input-token usage; token accounting is outside this refinement change.
       - id: genai_expected_attribute_missing
         context:
           missing_attribute: gen_ai.response.finish_reasons
@@ -53,7 +43,25 @@ scenarios:
       - match:
           attributes:
             gen_ai.operation.name: embeddings
+            gen_ai.provider.name: gcp.gemini
+          kind: client
           type: gen_ai.client.embeddings
+        expect:
+          count: 1
+          attributes:
+            gen_ai.request.encoding_formats:
+              present: false
+            gen_ai.response.model:
+              present: false
+            gen_ai.request.model:
+              present: true
+            gen_ai.embeddings.dimension.count:
+              present: true
+      - match:
+          attributes:
+            gen_ai.operation.name: create_agent
+          kind: client
+          type: gen_ai.create_agent.client
       - match:
           attributes:
             gen_ai.operation.name: invoke_agent
@@ -63,3 +71,32 @@ scenarios:
           attributes:
             gen_ai.operation.name: execute_tool
           type: gen_ai.execute_tool
+
+  vertex_embeddings:
+    run: uv run --frozen --python 3.12 --project . python -c 'import scenario; scenario.main_vertex_embeddings()'
+    expected_violations:
+      - id: genai_expected_attribute_missing
+        context:
+          missing_attribute: gen_ai.usage.input_tokens
+          operation: embeddings
+        reason: The mock Vertex AI predict response has no input-token count; billable characters are not tokens.
+    spans:
+      - match:
+          attributes:
+            gen_ai.operation.name: embeddings
+            gen_ai.provider.name: gcp.vertex_ai
+          kind: client
+          type: gen_ai.client.embeddings
+        expect:
+          count: 1
+          attributes:
+            gen_ai.request.encoding_formats:
+              present: false
+            gen_ai.response.model:
+              present: false
+            gen_ai.request.model:
+              present: true
+            gen_ai.embeddings.dimension.count:
+              present: true
+    metrics:
+      - gen_ai.client.embeddings.duration
