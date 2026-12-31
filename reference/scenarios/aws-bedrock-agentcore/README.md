@@ -17,3 +17,7 @@ here as client spans — the same way `aws-bedrock-agent` instruments
 | create_agent | No — `CreateAgentRuntime` deploys a container, not an agent configuration | ➖ Out of scope |
 | execute_tool | Yes — `InvokeCodeInterpreter` / `InvokeBrowser` built-in tools | ❌ Not implemented |
 | inference (`chat`) | No — runs remotely inside the agent runtime | ✅ Correctly not emitted |
+
+Endpoint coverage routes all six memory operations through a local gateway at
+`localhost` to the mock backend at `127.0.0.1`. It verifies that the configured
+gateway host and port are retained on each memory CLIENT span.

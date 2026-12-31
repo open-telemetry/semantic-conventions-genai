@@ -6,14 +6,16 @@ against a mock OpenAI server, with manual span instrumentation.
 
 import json
 import os
+import threading
 import time
-from urllib.parse import urlparse
+from contextlib import contextmanager
 
 from openai import OpenAI
 from opentelemetry._logs import SeverityNumber
 from opentelemetry.trace import SpanKind, StatusCode
 from reference_shared import (
     flush_and_shutdown,
+    mock_server_host_port,
     reference_event_logger,
     reference_meter,
     reference_tracer,
@@ -21,9 +23,6 @@ from reference_shared import (
 )
 
 MOCK_BASE_URL = os.environ["MOCK_LLM_URL"]
-_parsed = urlparse(MOCK_BASE_URL)
-_SERVER_ADDRESS = _parsed.hostname or "localhost"
-_SERVER_PORT = _parsed.port or 443
 
 tracer = reference_tracer("gen_ai.client.openai")
 _reference_meter = reference_meter()
@@ -55,14 +54,13 @@ _invoke_agent_duration = _reference_meter.create_histogram(
 )
 
 
-def run_invoke_agent(client):
+def run_invoke_agent(client, *, request_model="gpt-4o-mini"):
     """Exercise OpenAI Assistants API with manual OTel spans.
 
     Wraps the SDK call that starts the run and waits for its response.
     Application tool execution, run resumption, and message retrieval are separate.
     """
     print("  [invoke_agent] OpenAI Assistants: create + run")
-    request_model = "gpt-4o-mini"
     assistant_name = "refimpl-test-assistant"
     assistant_instructions = "You are a helpful assistant."
     assistant_description = "Reference assistant for the OpenAI Assistants API flow."
@@ -91,14 +89,17 @@ def run_invoke_agent(client):
     ]
 
     # Create assistant
+    host, port = mock_server_host_port(str(client.base_url))
     span_attributes = {
         "gen_ai.operation.name": "create_agent",
         "gen_ai.provider.name": "openai",
         "gen_ai.request.model": request_model,
         "gen_ai.agent.name": assistant_name,
-        "server.address": _SERVER_ADDRESS,
-        "server.port": _SERVER_PORT,
     }
+    if host:
+        span_attributes["server.address"] = host
+    if port is not None:
+        span_attributes["server.port"] = port
     with tracer.start_as_current_span(
         f"create_agent {assistant_name}", kind=SpanKind.CLIENT, attributes=span_attributes
     ) as span:
@@ -129,9 +130,11 @@ def run_invoke_agent(client):
         "gen_ai.provider.name": "openai",
         "gen_ai.request.model": request_model,
         "gen_ai.agent.name": assistant.name or "",
-        "server.address": _SERVER_ADDRESS,
-        "server.port": _SERVER_PORT,
     }
+    if host:
+        run_attributes["server.address"] = host
+    if port is not None:
+        run_attributes["server.port"] = port
     metric_attributes = dict(run_attributes)
     start_time = time.perf_counter()
     with tracer.start_as_current_span(
@@ -218,10 +221,9 @@ def run_invoke_agent(client):
     client.beta.assistants.delete(assistant.id)
 
 
-def run_invoke_agent_streaming(client):
+def run_invoke_agent_streaming(client, *, request_model="gpt-4o-mini"):
     """Exercise OpenAI Assistants API streaming run with manual OTel spans."""
     print("  [invoke_agent_streaming] OpenAI Assistants: streaming run")
-    request_model = "gpt-4o-mini"
     assistant_name = "refimpl-test-assistant"
 
     # Create assistant
@@ -242,14 +244,17 @@ def run_invoke_agent_streaming(client):
         content=user_message,
     )
 
+    host, port = mock_server_host_port(str(client.base_url))
     span_attributes = {
         "gen_ai.operation.name": "invoke_agent",
         "gen_ai.provider.name": "openai",
         "gen_ai.request.model": request_model,
         "gen_ai.agent.name": assistant.name or "",
-        "server.address": _SERVER_ADDRESS,
-        "server.port": _SERVER_PORT,
     }
+    if host:
+        span_attributes["server.address"] = host
+    if port is not None:
+        span_attributes["server.port"] = port
     metric_attributes = dict(span_attributes)
     span_attributes["gen_ai.request.stream"] = True
     start_time = time.perf_counter()
@@ -300,16 +305,120 @@ def run_invoke_agent_streaming(client):
     client.beta.assistants.delete(assistant.id)
 
 
-if __name__ == "__main__":
+@contextmanager
+def _endpoint_forwarder(target_base_url):
+    """Forward HTTP requests through a local gateway to the mock backend."""
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from urllib.parse import urlsplit
+
+    import httpx2
+
+    target = urlsplit(target_base_url)
+    target_origin = f"{target.scheme}://{target.netloc}"
+
+    class ForwardHandler(BaseHTTPRequestHandler):
+        def _forward(self):
+            request_body = self.rfile.read(int(self.headers.get("content-length", "0")))
+            self.server.forwarded_requests.append(self.path)
+            headers = {
+                name: value
+                for name, value in self.headers.items()
+                if name.lower() not in {"connection", "content-length", "host", "transfer-encoding"}
+            }
+            target_url = f"{target_origin}{self.path}"
+            with httpx2.Client(trust_env=False, timeout=30) as client:
+                response = client.request(self.command, target_url, content=request_body, headers=headers)
+
+            self.send_response(response.status_code)
+            for name, value in response.headers.items():
+                if name.lower() not in {"connection", "content-encoding", "content-length", "transfer-encoding"}:
+                    self.send_header(name, value)
+            self.send_header("Content-Length", str(len(response.content)))
+            self.end_headers()
+            self.wfile.write(response.content)
+
+        do_DELETE = _forward
+        do_GET = _forward
+        do_PATCH = _forward
+        do_POST = _forward
+        do_PUT = _forward
+
+        def log_message(self, format, *args):
+            return
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), ForwardHandler)
+    server.forwarded_requests = []
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield server
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
+
+
+def main():
     print("=== Manual: OpenAI Assistants Invoke Agent Reference Implementation ===")
-    tp, lp, mp = setup_otel()
+    from opentelemetry.sdk.metrics.export import InMemoryMetricReader
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-    client = OpenAI(
-        api_key="mock-key",
-        base_url=f"{MOCK_BASE_URL}/v1",
-    )
+    metric_reader = InMemoryMetricReader()
+    tp, lp, mp = setup_otel(metric_readers=(metric_reader,))
+    span_exporter = InMemorySpanExporter()
+    tp.add_span_processor(SimpleSpanProcessor(span_exporter))
+    _, backend_port = mock_server_host_port(MOCK_BASE_URL)
 
-    run_invoke_agent(client)
-    run_invoke_agent_streaming(client)
+    with _endpoint_forwarder(MOCK_BASE_URL) as gateway:
+        gateway_port = gateway.server_address[1]
+        gateway_host = "localhost"
+        assert gateway_port != backend_port
+        gateway_url = f"http://{gateway_host}:{gateway_port}/v1"
+        with OpenAI(api_key="mock-key", base_url=gateway_url, max_retries=0) as client:
+            run_invoke_agent(client, request_model="gpt-4o-mini-gateway-assistants")
+            run_invoke_agent_streaming(client, request_model="gpt-4o-mini-gateway-assistants-streaming")
+
+        assert any(path.startswith("/v1/assistants") for path in gateway.forwarded_requests)
+        assert any(path.startswith("/v1/threads") for path in gateway.forwarded_requests)
+
+    expected_models = {
+        "gpt-4o-mini-gateway-assistants",
+        "gpt-4o-mini-gateway-assistants-streaming",
+    }
+    relevant_spans = [
+        span
+        for span in span_exporter.get_finished_spans()
+        if span.attributes.get("gen_ai.operation.name") in {"create_agent", "invoke_agent"}
+    ]
+    assert len(relevant_spans) == 3
+    for span in relevant_spans:
+        assert span.kind.name == "CLIENT"
+        assert span.attributes["server.address"] == gateway_host
+        assert span.attributes["server.port"] == gateway_port
+    assert {
+        span.attributes["gen_ai.request.model"]
+        for span in relevant_spans
+        if span.attributes.get("gen_ai.operation.name") == "invoke_agent"
+    } == expected_models
+
+    metric_data = metric_reader.get_metrics_data()
+    assert metric_data is not None
+    duration_points = [
+        point
+        for resource_metrics in metric_data.resource_metrics
+        for scope_metrics in resource_metrics.scope_metrics
+        for metric in scope_metrics.metrics
+        if metric.name == "gen_ai.client.invoke_agent.duration"
+        for point in metric.data.data_points
+    ]
+    assert len(duration_points) == 2
+    for point in duration_points:
+        assert point.attributes["server.address"] == gateway_host
+        assert point.attributes["server.port"] == gateway_port
 
     flush_and_shutdown(tp, lp, mp)
+
+
+if __name__ == "__main__":
+    main()

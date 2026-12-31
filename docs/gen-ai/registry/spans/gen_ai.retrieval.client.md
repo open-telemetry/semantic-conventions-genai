@@ -66,9 +66,9 @@ applicable `aws.bedrock.*` attributes and are not expected to include
 
 **[5] `gen_ai.request.model`:** The name of the GenAI model a request is being made to. If the model is supplied by a vendor, then the value must be the exact name of the model requested. If the model is a fine-tuned custom model, the value should have a more specific name than the base model that's been fine-tuned.
 
-**[6] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
+**[6] `server.port`:** For client-side GenAI telemetry, `server.port` SHOULD be the port of the GenAI endpoint reported in `server.address`.
 
-**[7] `server.address`:** When observed from the client side, and when communicating through an intermediary, `server.address` SHOULD represent the server address behind any intermediaries, for example proxies, if it's available.
+**[7] `server.address`:** When observed from the client side, `server.address` SHOULD be the GenAI endpoint host specified in the client configuration, whether it's a model provider, a gateway, a proxy, or another intermediary.
 
 **[8] `gen_ai.retrieval.documents`:** Each document object SHOULD contain the following properties when available:
 `id` (string): A unique identifier for the document, `score` (double): The relevance score of the document

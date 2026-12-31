@@ -1,0 +1,1 @@
+Change the client-side SHOULD recommendation for `server.address` and `server.port` to identify the configured GenAI endpoint, including a gateway, rather than the model provider behind it.

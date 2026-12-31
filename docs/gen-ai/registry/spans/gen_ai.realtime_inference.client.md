@@ -169,7 +169,7 @@ Instrumentations MUST NOT use `gen_ai.conversation.id` as a realtime session ide
 
 **[11] `gen_ai.request.top_k`:** This is a decoding/sampling parameter (e.g., Anthropic `top_k`, Cohere `k`, Google `topK`), not an output-shaping parameter. In particular, OpenAI's `top_logprobs` controls how many per-token log-probabilities are returned in the response and does not change generation; it MUST NOT be reported as `gen_ai.request.top_k`.
 
-**[12] `server.port`:** When observed from the client side, and when communicating through an intermediary, `server.port` SHOULD represent the server port behind any intermediaries, for example proxies, if it's available.
+**[12] `server.port`:** For client-side GenAI telemetry, `server.port` SHOULD be the port of the GenAI endpoint reported in `server.address`.
 
 **[13] `gen_ai.request.reasoning.level`:** The value SHOULD be the exact string value sent to the provider.
 Semantic conventions for individual providers SHOULD document which input parameter maps to this attribute.
@@ -244,7 +244,7 @@ The same tokens can be reported on multiple types of spans. See
 
 **[28] `gen_ai.usage.text.output_tokens`:** The value SHOULD be included in `gen_ai.usage.output_tokens`.
 
-**[29] `server.address`:** When observed from the client side, and when communicating through an intermediary, `server.address` SHOULD represent the server address behind any intermediaries, for example proxies, if it's available.
+**[29] `server.address`:** When observed from the client side, `server.address` SHOULD be the GenAI endpoint host specified in the client configuration, whether it's a model provider, a gateway, a proxy, or another intermediary.
 
 **[30] `gen_ai.input.messages`:** This attribute represents the input that initiated the generation. It SHOULD NOT include intermediate events that occur while the generation is active, such as a tool result sent in response to a tool call.
 

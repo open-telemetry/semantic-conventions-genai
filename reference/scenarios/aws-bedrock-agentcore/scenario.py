@@ -3,11 +3,19 @@
 import argparse
 import json
 import os
+import threading
+from contextlib import contextmanager
 from datetime import UTC, datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from tempfile import mkdtemp
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
+from urllib.request import ProxyHandler, Request, build_opener
 
 import boto3
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import SpanKind
 from reference_shared import flush_and_shutdown, mock_server_host_port, reference_tracer, setup_otel
 
@@ -50,22 +58,96 @@ def should_upload_content() -> bool:
     return hook == "upload"
 
 
-def create_agentcore_control_client():
+def _client_endpoint_attributes(client):
+    host, port = mock_server_host_port(client.meta.endpoint_url)
+    attributes = {}
+    if host:
+        attributes["server.address"] = host
+    if port is not None:
+        attributes["server.port"] = port
+    return attributes
+
+
+@contextmanager
+def _endpoint_forwarder(target_base_url):
+    """Forward AgentCore HTTP requests through a local gateway."""
+    target = urlsplit(target_base_url)
+    target_origin = f"{target.scheme}://{target.netloc}"
+    opener = build_opener(ProxyHandler({}))
+
+    class ForwardHandler(BaseHTTPRequestHandler):
+        def _forward(self):
+            request_body = self.rfile.read(int(self.headers.get("content-length", "0")))
+            self.server.forwarded_requests.append(self.path)
+            headers = {
+                name: value
+                for name, value in self.headers.items()
+                if name.lower() not in {"connection", "content-length", "host", "transfer-encoding"}
+            }
+            request = Request(
+                f"{target_origin}{self.path}",
+                data=request_body or None,
+                headers=headers,
+                method=self.command,
+            )
+            try:
+                with opener.open(request, timeout=30) as response:
+                    status = response.status
+                    response_body = response.read()
+                    response_headers = response.headers
+            except HTTPError as response:
+                status = response.code
+                response_body = response.read()
+                response_headers = response.headers
+            except URLError as error:
+                self.send_error(502, str(error.reason))
+                return
+
+            self.send_response(status)
+            for name, value in response_headers.items():
+                if name.lower() not in {"connection", "content-encoding", "content-length", "transfer-encoding"}:
+                    self.send_header(name, value)
+            self.send_header("Content-Length", str(len(response_body)))
+            self.end_headers()
+            self.wfile.write(response_body)
+
+        do_DELETE = _forward
+        do_GET = _forward
+        do_PATCH = _forward
+        do_POST = _forward
+        do_PUT = _forward
+
+        def log_message(self, format, *args):
+            return
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), ForwardHandler)
+    server.forwarded_requests = []
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield server
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
+
+
+def create_agentcore_control_client(endpoint_url=MOCK_BASE_URL):
     """Create an AgentCore control client."""
     return boto3.client(
         "bedrock-agentcore-control",
-        endpoint_url=MOCK_BASE_URL,
+        endpoint_url=endpoint_url,
         region_name="us-east-1",
         aws_access_key_id="mock",
         aws_secret_access_key="mock",
     )
 
 
-def create_agentcore_data_client():
+def create_agentcore_data_client(endpoint_url=MOCK_BASE_URL):
     """Create an AgentCore data-plane client."""
     return boto3.client(
         "bedrock-agentcore",
-        endpoint_url=MOCK_BASE_URL,
+        endpoint_url=endpoint_url,
         region_name="us-east-1",
         aws_access_key_id="mock",
         aws_secret_access_key="mock",
@@ -76,15 +158,11 @@ def run_create_memory_store_reference(client):
     """Scenario: Bedrock AgentCore create_memory_store operation."""
     print("  [create_memory_store] Bedrock AgentCore create_memory_store")
     event_expiry_duration = 30
-    host, port = mock_server_host_port(MOCK_BASE_URL)
     span_attributes = {
         "gen_ai.operation.name": "create_memory_store",
         "gen_ai.provider.name": "aws.bedrock",
+        **_client_endpoint_attributes(client),
     }
-    if host:
-        span_attributes["server.address"] = host
-    if port is not None:
-        span_attributes["server.port"] = port
     with _reference_tracer.start_as_current_span(
         "create_memory_store", kind=SpanKind.CLIENT, attributes=span_attributes
     ) as span:
@@ -111,16 +189,13 @@ def run_create_and_update_memory_reference(client, memory_id):
         }
     ]
 
-    host, port = mock_server_host_port(MOCK_BASE_URL)
+    endpoint_attributes = _client_endpoint_attributes(client)
     span_attributes = {
         "gen_ai.operation.name": "create_memory",
         "gen_ai.provider.name": "aws.bedrock",
         "gen_ai.memory.store.id": memory_id,
+        **endpoint_attributes,
     }
-    if host:
-        span_attributes["server.address"] = host
-    if port is not None:
-        span_attributes["server.port"] = port
     with _reference_tracer.start_as_current_span(
         "create_memory", kind=SpanKind.CLIENT, attributes=span_attributes
     ) as span:
@@ -164,11 +239,8 @@ def run_create_and_update_memory_reference(client, memory_id):
         "gen_ai.operation.name": "update_memory",
         "gen_ai.provider.name": "aws.bedrock",
         "gen_ai.memory.store.id": memory_id,
+        **endpoint_attributes,
     }
-    if host:
-        span_attributes_2["server.address"] = host
-    if port is not None:
-        span_attributes_2["server.port"] = port
     with _reference_tracer.start_as_current_span(
         "update_memory", kind=SpanKind.CLIENT, attributes=span_attributes_2
     ) as span:
@@ -206,16 +278,12 @@ def run_search_memory_reference(client, memory_id):
         "topK": 3,
     }
 
-    host, port = mock_server_host_port(MOCK_BASE_URL)
     span_attributes = {
         "gen_ai.operation.name": "search_memory",
         "gen_ai.provider.name": "aws.bedrock",
         "gen_ai.memory.store.id": memory_id,
+        **_client_endpoint_attributes(client),
     }
-    if host:
-        span_attributes["server.address"] = host
-    if port is not None:
-        span_attributes["server.port"] = port
     with _reference_tracer.start_as_current_span(
         "search_memory", kind=SpanKind.CLIENT, attributes=span_attributes
     ) as span:
@@ -257,16 +325,12 @@ def run_search_memory_reference(client, memory_id):
 def run_delete_memory_reference(client, memory_id, memory_record_id):
     """Scenario: AgentCore DeleteMemoryRecord."""
     print("  [delete_memory] Bedrock AgentCore DeleteMemoryRecord")
-    host, port = mock_server_host_port(MOCK_BASE_URL)
     span_attributes = {
         "gen_ai.operation.name": "delete_memory",
         "gen_ai.provider.name": "aws.bedrock",
         "gen_ai.memory.store.id": memory_id,
+        **_client_endpoint_attributes(client),
     }
-    if host:
-        span_attributes["server.address"] = host
-    if port is not None:
-        span_attributes["server.port"] = port
     with _reference_tracer.start_as_current_span(
         "delete_memory", kind=SpanKind.CLIENT, attributes=span_attributes
     ) as span:
@@ -282,16 +346,12 @@ def run_delete_memory_store_reference(client, memory_id):
     """Scenario: Bedrock AgentCore delete_memory_store operation."""
     print("  [delete_memory_store] Bedrock AgentCore delete_memory_store")
     client_token = "delete-memory-store-token"
-    host, port = mock_server_host_port(MOCK_BASE_URL)
     span_attributes = {
         "gen_ai.operation.name": "delete_memory_store",
         "gen_ai.provider.name": "aws.bedrock",
         "gen_ai.memory.store.id": memory_id,
+        **_client_endpoint_attributes(client),
     }
-    if host:
-        span_attributes["server.address"] = host
-    if port is not None:
-        span_attributes["server.port"] = port
     with _reference_tracer.start_as_current_span(
         "delete_memory_store", kind=SpanKind.CLIENT, attributes=span_attributes
     ):
@@ -306,14 +366,46 @@ def main(*, upload_only: bool = False):
     os.environ["OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT"] = "NO_CONTENT" if upload_only else "SPAN_ONLY"
     os.environ["OTEL_INSTRUMENTATION_GENAI_CONTENT_HOOK"] = "upload"
     tp, lp, mp = setup_otel()
+    span_exporter = InMemorySpanExporter()
+    tp.add_span_processor(SimpleSpanProcessor(span_exporter))
+    _, backend_port = mock_server_host_port(MOCK_BASE_URL)
 
-    control_client = create_agentcore_control_client()
-    data_client = create_agentcore_data_client()
-    memory_id = run_create_memory_store_reference(control_client)
-    memory_record_id = run_create_and_update_memory_reference(data_client, memory_id)
-    run_search_memory_reference(data_client, memory_id)
-    run_delete_memory_reference(data_client, memory_id, memory_record_id)
-    run_delete_memory_store_reference(control_client, memory_id)
+    with _endpoint_forwarder(MOCK_BASE_URL) as gateway:
+        gateway_host = "localhost"
+        gateway_port = gateway.server_address[1]
+        assert gateway_port != backend_port
+        gateway_url = f"http://{gateway_host}:{gateway_port}"
+        control_client = create_agentcore_control_client(endpoint_url=gateway_url)
+        data_client = create_agentcore_data_client(endpoint_url=gateway_url)
+        memory_id = run_create_memory_store_reference(control_client)
+        memory_record_id = run_create_and_update_memory_reference(data_client, memory_id)
+        run_search_memory_reference(data_client, memory_id)
+        run_delete_memory_reference(data_client, memory_id, memory_record_id)
+        run_delete_memory_store_reference(control_client, memory_id)
+        assert len(gateway.forwarded_requests) == 6
+
+    expected_operations = {
+        "create_memory_store": 1,
+        "create_memory": 1,
+        "update_memory": 1,
+        "search_memory": 1,
+        "delete_memory": 1,
+        "delete_memory_store": 1,
+    }
+    memory_spans = [
+        span
+        for span in span_exporter.get_finished_spans()
+        if span.attributes.get("gen_ai.operation.name") in expected_operations
+    ]
+    assert len(memory_spans) == sum(expected_operations.values())
+    assert {
+        operation: sum(span.attributes.get("gen_ai.operation.name") == operation for span in memory_spans)
+        for operation in expected_operations
+    } == expected_operations
+    for span in memory_spans:
+        assert span.kind == SpanKind.CLIENT
+        assert span.attributes["server.address"] == gateway_host
+        assert span.attributes["server.port"] == gateway_port
 
     flush_and_shutdown(tp, lp, mp)
 

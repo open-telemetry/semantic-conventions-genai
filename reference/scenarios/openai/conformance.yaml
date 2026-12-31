@@ -103,6 +103,38 @@ scenarios:
           type: gen_ai.client.inference
       - match:
           attributes:
+            gen_ai.operation.name: chat
+            gen_ai.request.model: gpt-4o-mini-gateway-endpoint
+          kind: client
+          type: gen_ai.client.inference
+        expect:
+          count: 1
+      - match:
+          attributes:
+            gen_ai.operation.name: chat
+            gen_ai.request.model: gpt-4o-mini-transport-proxy
+          kind: client
+          type: gen_ai.client.inference
+        expect:
+          count: 1
+      - match:
+          attributes:
+            gen_ai.operation.name: chat
+            gen_ai.request.model: gpt-4o-mini-gateway-streaming-endpoint
+          kind: client
+          type: gen_ai.client.inference
+        expect:
+          count: 1
+      - match:
+          attributes:
+            gen_ai.operation.name: embeddings
+            gen_ai.request.model: text-embedding-3-small-gateway-endpoint
+          kind: client
+          type: gen_ai.client.embeddings
+        expect:
+          count: 1
+      - match:
+          attributes:
             gen_ai.operation.name: generate_content
           type: gen_ai.client.inference
       - match:
