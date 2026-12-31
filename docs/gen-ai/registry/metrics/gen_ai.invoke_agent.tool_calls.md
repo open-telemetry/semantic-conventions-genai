@@ -28,6 +28,10 @@ are counted. Tools executed server-side by the model provider (for
 example, provider built-in web search or code execution) are not
 counted here.
 
+Each logical client-side tool execution counts once, regardless of how
+many automatic retry attempts it takes. A separately requested execution
+counts again, even if the tool, arguments, or tool call ID match.
+
 This metric SHOULD be emitted together with the
 `gen_ai.invoke_agent.internal` span for the same invocation.
 
