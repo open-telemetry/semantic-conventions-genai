@@ -1430,8 +1430,15 @@ attributes:
       This attribute describes the evaluator's own selection. It MUST NOT include
       the probability of trace or log sampling.
 
+      The value is the probability that applied to this operation, which can
+      differ from the evaluator's default rate. If the attribute is absent, the
+      probability is unknown, and consumers SHOULD NOT assume `1.0`.
+
       Consumers can weight each result by the inverse of this value to estimate
-      rates over all operations eligible for the evaluation.
+      rates over all operations eligible for the evaluation. This attribute does
+      not account for selected evaluations that fail to produce a result, or for
+      telemetry that is dropped or not retained. Estimates based only on completed
+      evaluations or retained traces can still be biased.
     examples: [0.1, 1.0]
     stability: development
   - key: gen_ai.prompt.name

@@ -29,7 +29,7 @@ This event captures the result of evaluating GenAI output for quality, accuracy,
 the canonical name of exception that occurred, or another low-cardinality error identifier.
 Instrumentations SHOULD document the list of errors they report.
 
-**[2] `gen_ai.evaluation.sampling.probability`:** If and only if the operation was selected by probability sampling and the probability is known.
+**[2] `gen_ai.evaluation.sampling.probability`:** If and only if the probability is known, including `1.0` when the evaluator runs on every eligible operation.
 
 **[3] `gen_ai.evaluation.sampling.probability`:** The value MUST be greater than 0 and less than or equal to 1. It is the
 probability in effect when the operation was selected, before the outcome
@@ -38,8 +38,15 @@ of the selection was known.
 This attribute describes the evaluator's own selection. It MUST NOT include
 the probability of trace or log sampling.
 
+The value is the probability that applied to this operation, which can
+differ from the evaluator's default rate. If the attribute is absent, the
+probability is unknown, and consumers SHOULD NOT assume `1.0`.
+
 Consumers can weight each result by the inverse of this value to estimate
-rates over all operations eligible for the evaluation.
+rates over all operations eligible for the evaluation. This attribute does
+not account for selected evaluations that fail to produce a result, or for
+telemetry that is dropped or not retained. Estimates based only on completed
+evaluations or retained traces can still be biased.
 
 **[4] `gen_ai.evaluation.score.label`:** This attribute provides a human-readable interpretation of the evaluation score produced by an evaluator. For example, a score value of 1 could mean "relevant" in one evaluation system and "not relevant" in another, depending on the scoring range and evaluator. The label SHOULD have low cardinality. Possible values depend on the evaluation metric and evaluator used; implementations SHOULD document the possible values.
 
