@@ -557,7 +557,7 @@ def run_chat_parse_error_reference():
             raise AssertionError("Expected the SDK to reject the truncated structured output")
 
 
-def run_responses_compaction_reference(client):
+def run_responses_compaction_reference(client, *, request_compaction=True):
     """Scenario: Responses API server-side compaction signal from output items."""
     print("  [responses_compaction] responses with server-side compaction (reference implementation)")
     request_model = "gpt-4o-mini"
@@ -588,11 +588,17 @@ def run_responses_compaction_reference(client):
             [{"role": "user", "parts": [{"type": "text", "content": conversation[0]["content"]}]}],
         )
         start_time = perf_counter()
+        response_kwargs = {}
+        if request_compaction:
+            response_kwargs["context_management"] = [
+                {"type": "compaction", "compact_threshold": 200000}
+            ]
+
         response = client.responses.create(
             model=request_model,
             input=conversation,
             store=False,
-            context_management=[{"type": "compaction", "compact_threshold": 200000}],
+            **response_kwargs,
         )
         duration = perf_counter() - start_time
 
@@ -2443,14 +2449,14 @@ def run_background_inference_checks():
     print("    -> background inference checks passed")
 
 
-def run_and_assert_inference_duration(scenario, client, *, compacted):
+def run_and_assert_inference_duration(scenario, client, *, compacted, **scenario_kwargs):
     from unittest.mock import patch
 
     with patch(
         f"{__name__}._inference_duration",
         wraps=_inference_duration,
     ) as duration_metric:
-        scenario(client)
+        scenario(client, **scenario_kwargs)
 
     duration_metric.record.assert_called_once()
     attributes = duration_metric.record.call_args.args[1]
@@ -2484,6 +2490,12 @@ def main(*, caller_close=False):
     run_chat_error_reference()
     run_chat_parse_error_reference()
     run_and_assert_inference_duration(run_responses_compaction_reference, client, compacted=True)
+    run_and_assert_inference_duration(
+        run_responses_compaction_reference,
+        client,
+        compacted=False,
+        request_compaction=False,
+    )
     run_responses_continuation_reference(client)
     run_responses_roleless_tool_items_reference(client)
     run_chat_streaming_reference(client)
