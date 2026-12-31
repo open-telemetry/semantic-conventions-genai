@@ -2133,6 +2133,7 @@ def run_background_inference_reference(client):
     """
     print("  [background_inference] create and poll a background response (reference implementation)")
     response = _create_and_poll_response(client, "gpt-4o-mini", "Summarize OpenTelemetry in one sentence.")
+    assert not response_has_compaction_item(response)
     _emit_fetch_response_span(client, response.id)
 
 
@@ -2442,6 +2443,24 @@ def run_background_inference_checks():
     print("    -> background inference checks passed")
 
 
+def run_and_assert_inference_duration(scenario, client, *, compacted):
+    from unittest.mock import patch
+
+    with patch(
+        f"{__name__}._inference_duration",
+        wraps=_inference_duration,
+    ) as duration_metric:
+        scenario(client)
+
+    duration_metric.record.assert_called_once()
+    attributes = duration_metric.record.call_args.args[1]
+
+    if compacted:
+        assert attributes.get("gen_ai.conversation.compacted") is True
+    else:
+        assert "gen_ai.conversation.compacted" not in attributes
+
+
 def main(*, caller_close=False):
     print("=== Reference Implementation: OpenAI Reference Implementation ===")
 
@@ -2464,7 +2483,9 @@ def main(*, caller_close=False):
     run_chat_reference(client)
     run_chat_error_reference()
     run_chat_parse_error_reference()
-    run_responses_compaction_reference(client)
+    run_and_assert_inference_duration(
+        run_responses_compaction_reference, client, compacted=True
+    )
     run_responses_continuation_reference(client)
     run_responses_roleless_tool_items_reference(client)
     run_chat_streaming_reference(client)
@@ -2474,7 +2495,9 @@ def main(*, caller_close=False):
     run_chat_audio_reference(client)
     run_responses_with_prompt_template_reference(client)
     run_fetch_response_reference(client)
-    run_background_inference_reference(client)
+    run_and_assert_inference_duration(
+        run_background_inference_reference, client, compacted=False
+    )
     run_fetch_response_with_tools_reference()
     run_fetch_response_error_reference()
     run_embeddings_reference(client)
