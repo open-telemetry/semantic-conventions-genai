@@ -29,13 +29,26 @@ Attributes defined in the `mcp` namespace. Application developers are encouraged
 
 | Key | Stability | Value Type | Description | Example Values |
 | --- | --- | --- | --- | --- |
+| <a id="mcp-elicitation-action" href="#mcp-elicitation-action">`mcp.elicitation.action`</a> | ![Development](https://img.shields.io/badge/-development-blue) | string | The action returned in an MCP elicitation result. [1] | `accept`; `decline`; `cancel` |
 | <a id="mcp-method-name" href="#mcp-method-name">`mcp.method.name`</a> | ![Development](https://img.shields.io/badge/-development-blue) | string | The name of the request or notification method. | `notifications/cancelled`; `initialize`; `notifications/initialized` |
 | <a id="mcp-protocol-version" href="#mcp-protocol-version">`mcp.protocol.version`</a> | ![Development](https://img.shields.io/badge/-development-blue) | string | The [version](https://modelcontextprotocol.io/specification/versioning) of the Model Context Protocol used. | `2025-06-18` |
-| <a id="mcp-resource-uri" href="#mcp-resource-uri">`mcp.resource.uri`</a> | ![Development](https://img.shields.io/badge/-development-blue) | string | The value of the resource uri. [1] | `postgres://database/customers/schema`; `file:///home/user/documents/report.pdf` |
+| <a id="mcp-resource-uri" href="#mcp-resource-uri">`mcp.resource.uri`</a> | ![Development](https://img.shields.io/badge/-development-blue) | string | The value of the resource uri. [2] | `postgres://database/customers/schema`; `file:///home/user/documents/report.pdf` |
 | <a id="mcp-session-id" href="#mcp-session-id">`mcp.session.id`</a> | ![Development](https://img.shields.io/badge/-development-blue) | string | Identifies [MCP session](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports#session-management). | `191c4850af6c49e08843a3f6c80e5046` |
 
 
-**[1] `mcp.resource.uri`:** This is a URI of the resource provided in the following requests or notifications: `resources/read`, `resources/subscribe`, `resources/unsubscribe`, or `notifications/resources/updated`.
+**[1] `mcp.elicitation.action`:** Record only the `action` from the `ElicitResult` of an `elicitation/create` request in [MCP 2025-11-25](https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation#response-actions). An `accept` result is not evidence of authorization or, in URL mode, completion of the external interaction. Do not record elicitation content in this attribute.
+
+**[2] `mcp.resource.uri`:** This is a URI of the resource provided in the following requests or notifications: `resources/read`, `resources/subscribe`, `resources/unsubscribe`, or `notifications/resources/updated`.
+
+---
+
+`mcp.elicitation.action` has the following list of well-known values. If one of them applies, then the respective value MUST be used; otherwise, a custom value MAY be used.
+
+| Value | Description | Stability |
+| --- | --- | --- |
+| `accept` | The client returned acceptance of the elicitation request. | ![Development](https://img.shields.io/badge/-development-blue) |
+| `cancel` | The client dismissed the elicitation request without an explicit choice. | ![Development](https://img.shields.io/badge/-development-blue) |
+| `decline` | The client explicitly declined the elicitation request. | ![Development](https://img.shields.io/badge/-development-blue) |
 
 ---
 

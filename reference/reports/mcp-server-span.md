@@ -15,6 +15,7 @@
 | gen_ai.prompt.name | [mcp] |
 | gen_ai.tool.name | [mcp] |
 | jsonrpc.request.id | [mcp] |
+| mcp.elicitation.action | [mcp] |
 | mcp.resource.uri | [mcp] |
 | rpc.status_code | [mcp] |
 
