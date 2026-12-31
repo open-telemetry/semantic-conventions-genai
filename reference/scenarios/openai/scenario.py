@@ -2483,9 +2483,7 @@ def main(*, caller_close=False):
     run_chat_reference(client)
     run_chat_error_reference()
     run_chat_parse_error_reference()
-    run_and_assert_inference_duration(
-        run_responses_compaction_reference, client, compacted=True
-    )
+    run_and_assert_inference_duration(run_responses_compaction_reference, client, compacted=True)
     run_responses_continuation_reference(client)
     run_responses_roleless_tool_items_reference(client)
     run_chat_streaming_reference(client)
@@ -2495,9 +2493,7 @@ def main(*, caller_close=False):
     run_chat_audio_reference(client)
     run_responses_with_prompt_template_reference(client)
     run_fetch_response_reference(client)
-    run_and_assert_inference_duration(
-        run_background_inference_reference, client, compacted=False
-    )
+    run_and_assert_inference_duration(run_background_inference_reference, client, compacted=False)
     run_fetch_response_with_tools_reference()
     run_fetch_response_error_reference()
     run_embeddings_reference(client)
