@@ -590,9 +590,7 @@ def run_responses_compaction_reference(client, *, request_compaction=True):
         start_time = perf_counter()
         response_kwargs = {}
         if request_compaction:
-            response_kwargs["context_management"] = [
-                {"type": "compaction", "compact_threshold": 200000}
-            ]
+            response_kwargs["context_management"] = [{"type": "compaction", "compact_threshold": 200000}]
 
         response = client.responses.create(
             model=request_model,
