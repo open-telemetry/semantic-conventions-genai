@@ -54,9 +54,31 @@ def _trace_tool_calls():
         Tool.run = original_run
 
 
+@contextmanager
+def _capture_last_completion(llm):
+    """CrewAI's completion event exposes only the first choice's finish reason."""
+    completions = llm._get_sync_client().chat.completions.with_raw_response
+    original_create = completions.create
+    last_response = None
+
+    def capture(*args, **kwargs):
+        nonlocal last_response
+        last_response = original_create(*args, **kwargs)
+        return last_response
+
+    def get_completion():
+        return last_response.parse() if last_response is not None else None
+
+    completions.create = capture
+    try:
+        yield get_completion
+    finally:
+        completions.create = original_create
+
+
 def run_crew():
-    """Scenario: basic crew task execution with reference implementation."""
-    print("  [crew] basic crew task execution (reference implementation)")
+    """Run a sequential crew with implicit and explicit task context."""
+    print("  [crew] agent tasks with implicit and explicit context")
     os.environ["CREWAI_DISABLE_TELEMETRY"] = "true"
     os.environ["CREWAI_DISABLE_TRACKING"] = "true"
     os.environ["CREWAI_TRACING_ENABLED"] = "false"
@@ -97,10 +119,40 @@ def run_crew():
         return "Sunny, 72°F"
 
     tools = [get_weather]
+    agent_spans = {}
 
-    researcher_role = "Researcher"
-    researcher = Agent(
-        role=researcher_role,
+    class TracedAgent(Agent):
+        def execute_task(self, task: Task, context=None, tools=None):
+            attributes = {
+                "gen_ai.operation.name": "invoke_agent",
+                "gen_ai.agent.name": self.role,
+                "gen_ai.request.model": self.llm.model,
+                "gen_ai.task.id": str(task.id),
+            }
+            # CrewAI also passes rendered context for implicit sequential inputs.
+            # Only Task.context identifies tasks explicitly selected by the caller.
+            if isinstance(task.context, list) and task.context:
+                attributes["gen_ai.request.reference_task_ids"] = [str(ref.id) for ref in task.context]
+
+            with _reference_tracer.start_as_current_span(f"invoke_agent {self.role}", attributes=attributes) as span:
+                before = self.llm.get_token_usage_summary()
+
+                with _capture_last_completion(self.llm) as get_completion:
+                    result = super().execute_task(task, context=context, tools=tools)
+                completion = get_completion()
+                if completion is not None:
+                    span.set_attribute(
+                        "gen_ai.response.finish_reasons",
+                        [choice.finish_reason or "error" for choice in completion.choices],
+                    )
+                usage = self.llm.get_token_usage_summary().delta_since(before)
+                span.set_attribute("gen_ai.usage.input_tokens", usage.prompt_tokens)
+                span.set_attribute("gen_ai.usage.output_tokens", usage.completion_tokens)
+            agent_spans[self.role] = span
+            return result
+
+    researcher = TracedAgent(
+        role="Weather researcher",
         goal="Find information",
         backstory=system_prompt,
         tools=tools,
@@ -114,10 +166,23 @@ def run_crew():
         expected_output="The current weather.",
         agent=researcher,
     )
+    planner = TracedAgent(role="Travel planner", goal="Plan a day trip", backstory="Local guide", llm=llm)
+    plan = Task(
+        description="Suggest an activity in Seattle given the weather.",
+        expected_output="A suggested activity.",
+        agent=planner,
+    )
+    editor = TracedAgent(role="Editor", goal="Summarize the trip", backstory="Travel writer", llm=llm)
+    summary = Task(
+        description="Combine the weather report and the suggested activity.",
+        expected_output="A one-sentence itinerary.",
+        agent=editor,
+        context=[task, plan],
+    )
 
     # CrewAI names every crew "crew" unless the application names it, and that default
     # identifies nothing, so the crew gets an application-defined name.
-    crew = Crew(name="weather_crew", agents=[researcher], tasks=[task], verbose=False)
+    crew = Crew(name="weather_crew", agents=[researcher, planner, editor], tasks=[task, plan, summary], verbose=False)
 
     workflow_span_attributes = {
         "gen_ai.operation.name": "invoke_workflow",
@@ -134,8 +199,7 @@ def run_crew():
             [{"role": "user", "parts": [{"type": "text", "content": task.description}]}],
         )
         # CrewAI delegates the LLM call to the underlying LLM client, whose
-        # own instrumentation owns the inference span. This scenario emits only
-        # the workflow and tool operations CrewAI runs itself.
+        # own instrumentation owns the inference span.
         result = crew.kickoff()
         workflow_span.set_attribute(
             "gen_ai.output.messages",
@@ -147,6 +211,11 @@ def run_crew():
             ],
         )
         print(f"    -> {str(result)[:60]}")
+
+    # CrewAI assigns the IDs at runtime, so compare them with the finished spans here.
+    for assigned in crew.tasks:
+        assert agent_spans[assigned.agent.role].attributes["gen_ai.task.id"] == str(assigned.id)
+    assert agent_spans[editor.role].attributes["gen_ai.request.reference_task_ids"] == (str(task.id), str(plan.id))
 
 
 def run_agent():
@@ -185,7 +254,6 @@ def run_agent():
         frequency_penalty=request_frequency_penalty,
         presence_penalty=request_presence_penalty,
     )
-    captured_completion = None
 
     @tool
     def get_weather(location: str) -> str:
@@ -237,23 +305,10 @@ def run_agent():
                     for t in researcher.tools
                 ],
             )
-            original_create = researcher.llm._client.chat.completions.create
-
-            def _capture_completion(*args, **kwargs):
-                nonlocal captured_completion
-                response = original_create(*args, **kwargs)
-                captured_completion = response
-                return response
-
-            researcher.llm._client.chat.completions.create = _capture_completion
-            try:
+            with _capture_last_completion(researcher.llm) as get_completion:
                 result = researcher.kickoff(task_description)
-            finally:
-                researcher.llm._client.chat.completions.create = original_create
-
+            captured_completion = get_completion()
             if captured_completion is not None:
-                if hasattr(captured_completion, "parse"):
-                    captured_completion = captured_completion.parse()
                 agent_span.set_attribute("gen_ai.response.model", captured_completion.model)
                 agent_span.set_attribute("gen_ai.response.id", captured_completion.id)
                 agent_span.set_attribute(

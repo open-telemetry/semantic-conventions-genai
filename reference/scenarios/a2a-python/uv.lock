@@ -16,6 +16,7 @@ source = { virtual = "." }
 dependencies = [
     { name = "a2a-sdk", extra = ["http-server"] },
     { name = "genai-reference-shared" },
+    { name = "grpcio" },
     { name = "opentelemetry-instrumentation-asgi" },
     { name = "uvicorn" },
 ]
@@ -24,6 +25,7 @@ dependencies = [
 requires-dist = [
     { name = "a2a-sdk", extras = ["http-server"], specifier = "==1.4.1" },
     { name = "genai-reference-shared", editable = "../../shared" },
+    { name = "grpcio" },
     { name = "opentelemetry-instrumentation-asgi" },
     { name = "uvicorn" },
 ]

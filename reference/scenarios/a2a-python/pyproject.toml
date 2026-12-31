@@ -5,6 +5,7 @@ requires-python = ">=3.12"
 dependencies = [
     "a2a-sdk[http-server]==1.4.1",
     "genai-reference-shared",
+    "grpcio",
     "opentelemetry-instrumentation-asgi",
     "uvicorn",
 ]

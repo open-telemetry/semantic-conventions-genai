@@ -187,6 +187,20 @@ attributes:
       which input parameter maps to this attribute.
     examples: ['low', 'medium', 'high']
     stability: development
+  - key: gen_ai.request.reference_task_ids
+    type: string[]
+    brief: Identifiers of tasks explicitly referenced by the request for additional context.
+    note: |
+      Record only explicit references, such as the tasks listed in CrewAI
+      `Task.context` or the IDs in an A2A message's `referenceTaskIds`.
+      Instrumentations SHOULD omit this attribute when no references are
+      supplied, even if the framework automatically includes prior outputs.
+
+      References can be present without a current `gen_ai.task.id`. They do
+      not imply a parent task, a dependency, or a retry.
+    examples:
+      - ["task-research", "task-analysis"]
+    stability: development
   - key: gen_ai.request.previous_response.id
     type: string
     brief: The unique identifier of a previous response or interaction used to provide context for the current operation.
@@ -493,6 +507,23 @@ attributes:
       provider reports 300 input tokens and 100 of them are audio, record 100 as
       `audio` and 200 as `unknown`.
     examples: ['text', 'image', 'audio']
+    stability: development
+  - key: gen_ai.task.id
+    type: string
+    brief: The identifier of the task targeted by the operation.
+    note: |
+      A task is a unit of work assigned to one or more agents. Its identifier
+      is scoped to the system that manages the task. Multiple invocations
+      or traces can relate to the same task.
+
+      Instrumentations SHOULD use the identifier assigned by the application,
+      framework, or protocol. For example, use the `id` of the CrewAI `Task`
+      passed to `Agent.execute_task` or the `id` of an A2A `Task`.
+
+      Instrumentations SHOULD omit this attribute when they cannot identify
+      a single task. They SHOULD NOT generate an ID or substitute a conversation
+      ID, trace ID, execution attempt ID, or the ID of a referenced task.
+    examples: ["task-5f2a7c7d9f8e4d2a", "org/repo#123"]
     stability: development
   - key: gen_ai.conversation.id
     type: string

@@ -23,7 +23,9 @@
 | Attribute | Supporting Libraries |
 | --- | --- |
 | gen_ai.request.model | [adk_a2a], [agent-framework], [autogen], [crewai], [google-adk], [langchain], [openai-agents], [pydantic-ai] |
+| gen_ai.request.reference_task_ids | [crewai] |
 | gen_ai.response.finish_reasons | [adk_a2a], [agent-framework], [autogen], [crewai], [google-adk], [langchain], [openai-agents], [pydantic-ai] |
+| gen_ai.task.id | [crewai] |
 | gen_ai.usage.input_tokens | [adk_a2a], [agent-framework], [autogen], [crewai], [google-adk], [langchain], [openai-agents], [pydantic-ai] |
 | gen_ai.usage.output_tokens | [adk_a2a], [agent-framework], [autogen], [crewai], [google-adk], [langchain], [openai-agents], [pydantic-ai] |
 

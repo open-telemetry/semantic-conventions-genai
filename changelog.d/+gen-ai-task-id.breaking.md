@@ -1,0 +1,1 @@
+Replace `a2a.task.id` with `gen_ai.task.id` and `a2a.message.reference_task_ids` with `gen_ai.request.reference_task_ids` on A2A spans and transport span refinements. Both old attributes are deprecated.
