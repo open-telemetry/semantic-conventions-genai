@@ -63,3 +63,5 @@ Fetch response exercises the SDK's `NotFoundError` from
 `client.responses.retrieve` using a mock HTTP 404 response. The error handler
 records a correlated `gen_ai.client.fetch_response.exception` WARN log and
 re-raises the exception.
+
+The Responses API compaction scenario detects `gen_ai.conversation.compacted` from a `ResponseCompactionItem` in the SDK response and records `gen_ai.client.inference.duration` with the attribute set to `true` only when compaction is observed.

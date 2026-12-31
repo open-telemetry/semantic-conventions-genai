@@ -587,12 +587,14 @@ def run_responses_compaction_reference(client):
             "gen_ai.input.messages",
             [{"role": "user", "parts": [{"type": "text", "content": conversation[0]["content"]}]}],
         )
+        start_time = perf_counter()
         response = client.responses.create(
             model=request_model,
             input=conversation,
             store=False,
             context_management=[{"type": "compaction", "compact_threshold": 200000}],
         )
+        duration = perf_counter() - start_time
 
         # Provider-side instrumentation derives this from the live SDK
         # response: a ResponseCompactionItem (`type: "compaction"`) in
@@ -615,6 +617,12 @@ def run_responses_compaction_reference(client):
         if response.service_tier is not None:
             span.set_attribute("gen_ai.response.service_tier", response.service_tier)
             metric_attributes["gen_ai.response.service_tier"] = response.service_tier
+
+        duration_attributes = dict(metric_attributes)
+        if conversation_compacted:
+            duration_attributes["gen_ai.conversation.compacted"] = True
+
+        _inference_duration.record(duration, duration_attributes)
         record_inference_usage(usage, metric_attributes)
 
         event_attrs = {

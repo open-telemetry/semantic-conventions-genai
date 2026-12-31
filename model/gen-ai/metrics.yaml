@@ -128,6 +128,9 @@ metrics:
       - ref_group: metric_attributes.gen_ai
       - ref_group: metric_attributes.gen_ai.inference
       - ref_group: attributes.gen_ai.error
+      - ref: gen_ai.conversation.compacted
+        requirement_level:
+          recommended: When available.
       - ref: gen_ai.response.cached
         requirement_level:
           recommended: When the response was served from a response cache.
