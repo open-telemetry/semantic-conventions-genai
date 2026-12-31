@@ -557,7 +557,7 @@ def run_chat_parse_error_reference():
             raise AssertionError("Expected the SDK to reject the truncated structured output")
 
 
-def run_responses_compaction_reference(client):
+def run_responses_compaction_reference(client, *, request_compaction=True):
     """Scenario: Responses API server-side compaction signal from output items."""
     print("  [responses_compaction] responses with server-side compaction (reference implementation)")
     request_model = "gpt-4o-mini"
@@ -587,18 +587,25 @@ def run_responses_compaction_reference(client):
             "gen_ai.input.messages",
             [{"role": "user", "parts": [{"type": "text", "content": conversation[0]["content"]}]}],
         )
+        start_time = perf_counter()
+        response_kwargs = {}
+        if request_compaction:
+            response_kwargs["context_management"] = [{"type": "compaction", "compact_threshold": 200000}]
+
         response = client.responses.create(
             model=request_model,
             input=conversation,
             store=False,
-            context_management=[{"type": "compaction", "compact_threshold": 200000}],
+            **response_kwargs,
         )
+        duration = perf_counter() - start_time
 
         # Provider-side instrumentation derives this from the live SDK
         # response: a ResponseCompactionItem (`type: "compaction"`) in
         # response.output. The request option alone is not enough.
         conversation_compacted = response_has_compaction_item(response)
-        span.set_attribute("gen_ai.conversation.compacted", conversation_compacted)
+        if conversation_compacted:
+            span.set_attribute("gen_ai.conversation.compacted", True)
         span.set_attribute("gen_ai.response.model", response.model)
         span.set_attribute("gen_ai.response.id", response.id)
         finish_reason = responses_finish_reason(response)
@@ -615,12 +622,17 @@ def run_responses_compaction_reference(client):
         if response.service_tier is not None:
             span.set_attribute("gen_ai.response.service_tier", response.service_tier)
             metric_attributes["gen_ai.response.service_tier"] = response.service_tier
+
+        duration_attributes = dict(metric_attributes)
+        if conversation_compacted:
+            duration_attributes["gen_ai.conversation.compacted"] = True
+
+        _inference_duration.record(duration, duration_attributes)
         record_inference_usage(usage, metric_attributes)
 
         event_attrs = {
             "gen_ai.operation.name": "chat",
             "gen_ai.provider.name": "openai",
-            "gen_ai.conversation.compacted": conversation_compacted,
             "gen_ai.request.model": request_model,
             "gen_ai.response.id": response.id,
             "gen_ai.response.model": response.model,
@@ -628,6 +640,8 @@ def run_responses_compaction_reference(client):
                 {"role": "user", "parts": [{"type": "text", "content": conversation[0]["content"]}]}
             ],
         }
+        if conversation_compacted:
+            event_attrs["gen_ai.conversation.compacted"] = True
         if finish_reason is not None:
             event_attrs["gen_ai.response.finish_reasons"] = [finish_reason]
         if output_messages:
@@ -2125,6 +2139,7 @@ def run_background_inference_reference(client):
     """
     print("  [background_inference] create and poll a background response (reference implementation)")
     response = _create_and_poll_response(client, "gpt-4o-mini", "Summarize OpenTelemetry in one sentence.")
+    assert not response_has_compaction_item(response)
     _emit_fetch_response_span(client, response.id)
 
 
@@ -2434,6 +2449,24 @@ def run_background_inference_checks():
     print("    -> background inference checks passed")
 
 
+def run_and_assert_inference_duration(scenario, client, *, compacted, **scenario_kwargs):
+    from unittest.mock import patch
+
+    with patch(
+        f"{__name__}._inference_duration",
+        wraps=_inference_duration,
+    ) as duration_metric:
+        scenario(client, **scenario_kwargs)
+
+    duration_metric.record.assert_called_once()
+    attributes = duration_metric.record.call_args.args[1]
+
+    if compacted:
+        assert attributes.get("gen_ai.conversation.compacted") is True
+    else:
+        assert "gen_ai.conversation.compacted" not in attributes
+
+
 def main(*, caller_close=False):
     print("=== Reference Implementation: OpenAI Reference Implementation ===")
 
@@ -2456,7 +2489,13 @@ def main(*, caller_close=False):
     run_chat_reference(client)
     run_chat_error_reference()
     run_chat_parse_error_reference()
-    run_responses_compaction_reference(client)
+    run_and_assert_inference_duration(run_responses_compaction_reference, client, compacted=True)
+    run_and_assert_inference_duration(
+        run_responses_compaction_reference,
+        client,
+        compacted=False,
+        request_compaction=False,
+    )
     run_responses_continuation_reference(client)
     run_responses_roleless_tool_items_reference(client)
     run_chat_streaming_reference(client)
@@ -2466,7 +2505,7 @@ def main(*, caller_close=False):
     run_chat_audio_reference(client)
     run_responses_with_prompt_template_reference(client)
     run_fetch_response_reference(client)
-    run_background_inference_reference(client)
+    run_and_assert_inference_duration(run_background_inference_reference, client, compacted=False)
     run_fetch_response_with_tools_reference()
     run_fetch_response_error_reference()
     run_embeddings_reference(client)
