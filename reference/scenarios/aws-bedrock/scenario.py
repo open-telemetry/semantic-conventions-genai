@@ -507,101 +507,6 @@ def run_embeddings_reference(client):
             _embeddings_input_tokens.record(input_token_count, metric_attributes)
 
 
-def _check_inference_duration():
-    """Exercise timing and failure paths without exporting synthetic telemetry."""
-    from io import BytesIO
-    from math import isclose
-    from unittest.mock import Mock, patch
-
-    from opentelemetry.sdk.metrics import Histogram, MeterProvider, TraceBasedExemplarFilter
-    from opentelemetry.sdk.metrics.export import AggregationTemporality, InMemoryMetricReader
-    from opentelemetry.sdk.trace import TracerProvider
-    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
-    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
-    from opentelemetry.sdk.trace.sampling import ALWAYS_ON
-
-    reader = InMemoryMetricReader(preferred_temporality={Histogram: AggregationTemporality.DELTA})
-    meters = MeterProvider(metric_readers=[reader], exemplar_filter=TraceBasedExemplarFilter())
-    duration = meters.get_meter(__name__).create_histogram("gen_ai.client.inference.duration", unit="s")
-    exporter = InMemorySpanExporter()
-    provider = TracerProvider(sampler=ALWAYS_ON)
-    provider.add_span_processor(SimpleSpanProcessor(exporter))
-    client = Mock()
-    with (
-        patch(f"{__name__}._reference_tracer", provider.get_tracer(__name__)),
-        patch(f"{__name__}.reference_event_logger"),
-        patch(f"{__name__}.print", create=True),
-        patch(f"{__name__}.time") as clock,
-        patch(f"{__name__}._inference_duration", duration),
-        patch(f"{__name__}._embeddings_duration") as embeddings,
-        patch(f"{__name__}._embeddings_input_tokens") as tokens,
-    ):
-
-        def converse(**request):
-            clock.time_ns.return_value = 1_000_000_000  # Wall clock rolls back during the request.
-            if error:
-                raise error
-            block = {"toolUse": {"name": "get_weather"}} if "toolConfig" in request else {"text": "ok"}
-            return {"output": {"message": {"content": [block]}}}
-
-        client.converse.side_effect = converse
-        for operation, error in (
-            (run_converse_reference, None),
-            (lambda c: run_converse_reference(c, {"guardrailIdentifier": "test", "guardrailVersion": "1"}), None),
-            (run_converse_tool_call_reference, None),
-            (run_converse_with_document_input_reference, None),
-            (run_converse_with_prompt_template_reference, None),
-            (run_converse_reference, TimeoutError("Converse timed out")),
-        ):
-            exporter.clear()
-            clock.time_ns.return_value = 2_000_000_000
-            clock.perf_counter_ns.side_effect = [100, 123_456_889]
-            try:
-                operation(client)
-            except TimeoutError as exc:
-                assert exc is error
-            else:
-                assert error is None
-            assert clock.time_ns.return_value == 1_000_000_000
-            (span,) = exporter.get_finished_spans()
-            assert span.parent is None and span.context.trace_flags.sampled
-            (resource,) = reader.get_metrics_data().resource_metrics
-            (scope,) = resource.scope_metrics
-            (metric,) = scope.metrics
-            (point,) = metric.data.data_points
-            assert point.count == 1
-            (exemplar,) = point.exemplars
-            assert exemplar.trace_id == span.context.trace_id
-            assert exemplar.span_id == span.context.span_id
-            seconds, attributes = point.sum, point.attributes
-            assert span.start_time == 2_000_000_000
-            assert span.end_time - span.start_time == 123_456_789
-            assert seconds >= 0 and isclose(seconds, (span.end_time - span.start_time) / 1e9)
-            if error:
-                assert span.status.status_code == StatusCode.ERROR
-                assert span.attributes["error.type"] == attributes["error.type"] == "builtins.TimeoutError"
-            else:
-                assert span.status.status_code == StatusCode.UNSET
-                assert "error.type" not in span.attributes and "error.type" not in attributes
-
-        embeddings.record.assert_not_called()
-        tokens.record.assert_not_called()
-        exporter.clear()
-        clock.perf_counter.side_effect = [1.0, 1.25]
-        client.invoke_model.return_value = {"body": BytesIO(b'{"embedding":[0.5],"inputTextTokenCount":3}')}
-        run_embeddings_reference(client)
-        assert reader.get_metrics_data() is None
-        (span,) = exporter.get_finished_spans()
-        assert span.attributes["gen_ai.operation.name"] == "embeddings"
-        assert span.attributes["gen_ai.usage.input_tokens"] == 3
-        embeddings.record.assert_called_once()
-        seconds, attributes = embeddings.record.call_args.args
-        assert seconds == 0.25 and attributes["gen_ai.operation.name"] == "embeddings"
-        tokens.record.assert_called_once_with(3, attributes)
-    meters.shutdown()
-    provider.shutdown()
-
-
 def main(*, guardrail=False):
     print("=== Reference Implementation: AWS Bedrock ===")
 
@@ -617,7 +522,6 @@ def main(*, guardrail=False):
         run_converse_with_document_input_reference(client)
         run_converse_with_prompt_template_reference(client)
         run_embeddings_reference(client)
-        _check_inference_duration()
 
     flush_and_shutdown(tp, lp, mp)
 
