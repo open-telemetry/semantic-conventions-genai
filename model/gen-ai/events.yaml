@@ -107,6 +107,9 @@ events:
           conditionally_required: If applicable.
       - ref: gen_ai.evaluation.explanation
         requirement_level: recommended
+      - ref: gen_ai.evaluation.sampling.probability
+        requirement_level:
+          conditionally_required: If and only if the probability is known, including `1.0` when the evaluator runs on every eligible operation.
       - ref: gen_ai.response.id
         requirement_level:
           recommended: When available.
