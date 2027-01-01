@@ -49,6 +49,7 @@ rule.
   - `gen_ai.request.stream` and `gen_ai.response.time_to_first_chunk` for streaming requests
     `options` object handed to the SDK call
   - `ollama.client.model.load.duration` histogram metric from the native Ollama load duration
+    when the SDK exposes it; an explicit zero is recorded as `0.0`, while an absent field is skipped
   - `gen_ai.usage.cache_read.input_tokens` for the cached prompt-token chats: the
     scenario-local mocks report a non-zero `prompt_eval_cached_count` that
     `ollama-python` drops when parsing, so a capture transport injected into the
@@ -66,7 +67,7 @@ rule.
   (`gen_ai.operation.name = "embeddings"`) with the embedding dimension count, the
   input token usage, and the `num_ctx` in the `options` object. The native Ollama
   load duration is recorded separately as the `ollama.client.model.load.duration`
-  histogram metric.
+  histogram metric when exposed by the SDK; an explicit zero is recorded as `0.0`.
 - `gen_ai.client.inference.operation.details` event (DEBUG severity) with the input
   and output messages — the event carries them when the `EVENT_ONLY` or
   `SPAN_AND_EVENT` capture mode is enabled via `OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT`,

@@ -108,9 +108,10 @@ counts, the field appears on the final chunk of a streaming response.
 
 For streaming chat requests, `gen_ai.request.stream` and `gen_ai.response.time_to_first_chunk`
 follow the generic GenAI client conventions. The usage counts are span attributes read from
-the final chunk of the stream. The model load timing is recorded separately as the
-`ollama.client.model.load.duration` histogram metric whenever a response includes a
-`load_duration` field, for both streaming and non-streaming operations.
+the final chunk of the stream. Instrumentations SHOULD record the model load timing
+separately as the `ollama.client.model.load.duration` histogram metric when a successful
+response exposes a `load_duration` field, for both streaming and non-streaming operations.
+An explicit zero is recorded as `0.0` seconds; the metric is omitted when the field is unavailable.
 
 When a streaming response ends without its final chunk, the generation has ended
 unexpectedly: per the generic finish-reason guidance the finish reason falls back
@@ -728,7 +729,7 @@ and `gen_ai.client.embeddings.operation.input_tokens`.
 
 Additionally, Ollama defines the following provider-specific metric:
 
-- `ollama.client.model.load.duration`: histogram (unit: s) recording the time the model took to load, as reported by the response's `load_duration` field (converted from nanoseconds). Recorded whenever a response includes a `load_duration` field, for both streaming and non-streaming operations. Includes `gen_ai.operation.name`, `gen_ai.provider.name`, `gen_ai.request.model`, `gen_ai.response.model`, `server.address`, and `server.port` attributes.
+- `ollama.client.model.load.duration`: histogram (unit: s) recording the time the model took to load, as reported by the response's `load_duration` field (converted from nanoseconds). Instrumentations SHOULD record it when a successful response exposes `load_duration`, for both streaming and non-streaming operations. An explicit zero is recorded as `0.0` seconds; the metric is omitted when the field is unavailable. It uses the shared GenAI metric attributes.
 
 [DocumentStatus]: https://opentelemetry.io/docs/specs/otel/document-status
 

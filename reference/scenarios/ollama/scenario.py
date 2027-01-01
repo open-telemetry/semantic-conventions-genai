@@ -185,15 +185,12 @@ _load_duration = _reference_meter.create_histogram(
 
 
 def _load_duration_attributes(metric_attributes):
-    """Return attributes for the model load duration metric.
+    """Return the shared GenAI attributes for a successful load-duration measurement.
 
     The load duration metric only records when a successful response
-    includes a load duration, so error.type is never applicable. Per
-    maintainer feedback, includes gen_ai.request.model, gen_ai.response.model,
-    server.address, and server.port so users can tell which model and server
-    took long to load.
+    includes a load duration, so error.type is never applicable.
     """
-    required = {
+    shared_attributes = {
         "gen_ai.operation.name",
         "gen_ai.provider.name",
         "gen_ai.request.model",
@@ -201,7 +198,7 @@ def _load_duration_attributes(metric_attributes):
         "server.address",
         "server.port",
     }
-    return {k: v for k, v in metric_attributes.items() if k in required}
+    return {k: v for k, v in metric_attributes.items() if k in shared_attributes}
 
 
 def _bucket_view(instrument_name, boundaries):
@@ -267,7 +264,7 @@ def _chunk_has_output(message):
 
 
 def _record_inference_timing(elapsed, metric_attributes, load_duration_ns=None, embeddings=False):
-    """Record inference or embeddings duration and optional load duration."""
+    """Record operation duration and load duration; zero is recorded, None is skipped."""
     if embeddings:
         _embeddings_duration.record(elapsed, metric_attributes)
     else:
