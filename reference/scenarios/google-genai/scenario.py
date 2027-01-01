@@ -892,6 +892,7 @@ def run_embeddings(*, vertexai=False):
         "gen_ai.provider.name": provider,
         "gen_ai.request.model": request_model,
         "server.address": _SERVER_ADDRESS,
+        "server.port": _SERVER_PORT,
     }
     start_time = time.perf_counter()
     metric_attributes = dict(span_attributes)

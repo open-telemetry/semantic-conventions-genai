@@ -5,7 +5,8 @@
       "gen_ai.operation.name",
       "gen_ai.provider.name",
       "gen_ai.request.model",
-      "server.address"
+      "server.address",
+      "server.port"
     ],
     "gen_ai.client.inference": [
       "gen_ai.operation.name",
@@ -95,7 +96,8 @@
       "gen_ai.operation.name",
       "gen_ai.provider.name",
       "gen_ai.request.model",
-      "server.address"
+      "server.address",
+      "server.port"
     ],
     "gen_ai.client.inference.operation.input_tokens": [
       "gen_ai.operation.name",

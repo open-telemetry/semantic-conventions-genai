@@ -57,6 +57,8 @@ scenarios:
               present: true
             gen_ai.embeddings.dimension.count:
               present: true
+            server.port:
+              present: true
       - match:
           attributes:
             gen_ai.operation.name: create_agent
@@ -97,6 +99,8 @@ scenarios:
             gen_ai.request.model:
               present: true
             gen_ai.embeddings.dimension.count:
+              present: true
+            server.port:
               present: true
     metrics:
       - gen_ai.client.embeddings.duration
