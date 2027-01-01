@@ -1251,6 +1251,21 @@ span_refinements:
         note: >
           Corresponds to `usage.output_tokens_details.thinking_tokens` in the model response.
 
+  - id: aws.bedrock.gen_ai.client.embeddings
+    ref: gen_ai.client.embeddings
+    brief: Describes an embeddings call to [AWS Bedrock](https://aws.amazon.com/bedrock/).
+    note: |
+      Bedrock embeddings responses do not return a model name.
+    stability: development
+    attributes:
+      - ref: gen_ai.provider.name
+        note: MUST be set to `aws.bedrock`.
+        examples: ["aws.bedrock"]
+        annotations:
+          markdown:
+            omit_enum_table: true
+      - unref: gen_ai.response.model
+
   - id: aws.bedrock.gen_ai.client.inference
     ref: gen_ai.client.inference
     brief: Describes an inference call to [AWS Bedrock](https://aws.amazon.com/bedrock/).
