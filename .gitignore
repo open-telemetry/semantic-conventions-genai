@@ -19,3 +19,5 @@ Thumbs.db
 # Editor/IDE local state
 .idea/
 .vscode/
+reference/tests/.baseline_data.json
+vibe.todo

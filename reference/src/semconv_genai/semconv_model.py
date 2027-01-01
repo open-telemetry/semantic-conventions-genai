@@ -93,6 +93,7 @@ _METRICS = {
     "mcp.server.operation.duration": "MCP Server Operation Duration",
     "mcp.client.session.duration": "MCP Client Session Duration",
     "mcp.server.session.duration": "MCP Server Session Duration",
+    "ollama.client.model.load.duration": "Ollama Client Model Load Duration",
 }
 
 _ENTITIES = {

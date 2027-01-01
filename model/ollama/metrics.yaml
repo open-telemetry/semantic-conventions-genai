@@ -1,0 +1,21 @@
+file_format: definition/2
+
+metrics:
+  - name: ollama.client.model.load.duration
+    instrument: histogram
+    unit: "s"
+    brief: >
+      The time in seconds the model took to load, as reported by the Ollama
+      response's `load_duration` field (converted from nanoseconds).
+    note: >
+      Instrumentations SHOULD record this metric when a successful response
+      exposes a load duration. An explicit zero is recorded as `0.0` seconds;
+      the metric is omitted when the field is unavailable. `error.type` is not
+      applicable because the metric requires a successful response.
+    stability: development
+    annotations:
+      code_generation:
+        explicit_bucket_boundaries: [0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300, 600]
+        metric_value_type: double
+    attributes:
+      - ref_group: metric_attributes.gen_ai
