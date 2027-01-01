@@ -15,9 +15,9 @@ attribute_groups:
       - ref: mcp.elicitation.action
         requirement_level:
           conditionally_required: >
-            When an MCP 2025-11-25 `elicitation/create` request returns an
-            `ElicitResult`. Omit on errors, when no response is available, or
-            when the response is a `CreateTaskResult`.
+            When `mcp.method.name` is `elicitation/create` and the JSON-RPC
+            response is an `ElicitResult`. Omit on errors, when no response is
+            available, or when the response is a `CreateTaskResult`.
       - ref: gen_ai.tool.call.arguments
         requirement_level: opt_in
       - ref: gen_ai.tool.call.arguments_ref

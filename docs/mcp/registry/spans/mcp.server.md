@@ -85,7 +85,7 @@ the JSON-RPC error code. Unlike `rpc.status_code`,
 **[2] `jsonrpc.request.id`:** Under the [JSON-RPC specification](https://www.jsonrpc.org/specification), the `id` property may be a string, number, null, or omitted entirely. When omitted, the request is treated as a notification. Using `null` is not equivalent to omitting the `id`, but it is discouraged.
 Instrumentations SHOULD NOT capture this attribute when the `id` is `null` or omitted.
 
-**[3] `mcp.elicitation.action`:** When an MCP 2025-11-25 `elicitation/create` request returns an `ElicitResult`. Omit on errors, when no response is available, or when the response is a `CreateTaskResult`.
+**[3] `mcp.elicitation.action`:** When `mcp.method.name` is `elicitation/create` and the JSON-RPC response is an `ElicitResult`. Omit on errors, when no response is available, or when the response is a `CreateTaskResult`.
 
 **[4] `mcp.elicitation.action`:** Record only the `action` from the `ElicitResult` of an `elicitation/create` request in [MCP 2025-11-25](https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation#response-actions). An `accept` result is not evidence of authorization or, in URL mode, completion of the external interaction. Do not record elicitation content in this attribute.
 
