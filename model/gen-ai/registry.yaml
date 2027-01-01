@@ -1435,10 +1435,12 @@ attributes:
       probability is unknown, and consumers SHOULD NOT assume `1.0`.
 
       Consumers can weight each result by the inverse of this value to estimate
-      rates over all operations eligible for the evaluation. This attribute does
-      not account for selected evaluations that fail to produce a result, or for
-      telemetry that is dropped or not retained. Estimates based only on completed
-      evaluations or retained traces can still be biased.
+      rates over all operations eligible for the evaluation, provided every
+      eligible operation has a nonzero selection probability.
+
+      This attribute does not account for selected evaluations that fail to produce
+      a result, or for telemetry that is dropped or not retained. Estimates based
+      only on completed evaluations or retained traces can still be biased.
     examples: [0.1, 1.0]
     stability: development
   - key: gen_ai.prompt.name

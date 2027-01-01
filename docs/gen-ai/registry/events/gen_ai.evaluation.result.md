@@ -43,10 +43,12 @@ differ from the evaluator's default rate. If the attribute is absent, the
 probability is unknown, and consumers SHOULD NOT assume `1.0`.
 
 Consumers can weight each result by the inverse of this value to estimate
-rates over all operations eligible for the evaluation. This attribute does
-not account for selected evaluations that fail to produce a result, or for
-telemetry that is dropped or not retained. Estimates based only on completed
-evaluations or retained traces can still be biased.
+rates over all operations eligible for the evaluation, provided every
+eligible operation has a nonzero selection probability.
+
+This attribute does not account for selected evaluations that fail to produce
+a result, or for telemetry that is dropped or not retained. Estimates based
+only on completed evaluations or retained traces can still be biased.
 
 **[4] `gen_ai.evaluation.score.label`:** This attribute provides a human-readable interpretation of the evaluation score produced by an evaluator. For example, a score value of 1 could mean "relevant" in one evaluation system and "not relevant" in another, depending on the scoring range and evaluator. The label SHOULD have low cardinality. Possible values depend on the evaluation metric and evaluator used; implementations SHOULD document the possible values.
 
