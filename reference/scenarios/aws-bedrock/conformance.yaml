@@ -48,6 +48,7 @@ scenarios:
             gen_ai.operation.name: embeddings
           type: gen_ai.client.embeddings
     metrics:
+      - gen_ai.client.inference.duration
       - gen_ai.client.embeddings.duration
       - gen_ai.client.embeddings.operation.input_tokens
 
@@ -76,3 +77,5 @@ scenarios:
           attributes:
             aws.bedrock.guardrail.id:
               present: true
+    metrics:
+      - gen_ai.client.inference.duration

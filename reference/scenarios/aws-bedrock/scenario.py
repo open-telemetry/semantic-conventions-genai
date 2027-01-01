@@ -2,9 +2,11 @@
 
 import os
 import time
+from contextlib import contextmanager
 
 from opentelemetry._logs import SeverityNumber
-from opentelemetry.trace import SpanKind, StatusCode
+from opentelemetry.context import get_current
+from opentelemetry.trace import SpanKind, StatusCode, use_span
 from reference_shared import (
     flush_and_shutdown,
     mock_server_host_port,
@@ -19,6 +21,12 @@ MOCK_BASE_URL = os.environ["MOCK_LLM_URL"]
 _reference_tracer = reference_tracer()
 _reference_meter = reference_meter()
 
+_inference_duration = _reference_meter.create_histogram(
+    "gen_ai.client.inference.duration",
+    unit="s",
+    description="GenAI client inference operation duration.",
+    explicit_bucket_boundaries_advisory=[0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60],
+)
 _embeddings_duration = _reference_meter.create_histogram(
     "gen_ai.client.embeddings.duration",
     unit="s",
@@ -74,6 +82,30 @@ def create_bedrock_client():
     )
 
 
+@contextmanager
+def _inference_span(name, attributes, metric_attributes=None):
+    if metric_attributes is None:
+        metric_attributes = dict(attributes)
+    # Anchor the span to Unix time, but measure both signals with the same monotonic clock.
+    start_time = time.time_ns()
+    start_tick = time.perf_counter_ns()
+    span = _reference_tracer.start_span(name, kind=SpanKind.CLIENT, attributes=attributes, start_time=start_time)
+    try:
+        with use_span(span, set_status_on_exception=False):
+            span_context = get_current()
+            yield span
+    except Exception as exc:
+        error_type = f"{type(exc).__module__}.{type(exc).__qualname__}"
+        span.set_status(StatusCode.ERROR, str(exc))
+        span.set_attribute("error.type", error_type)
+        metric_attributes["error.type"] = error_type
+        raise
+    finally:
+        elapsed_ns = time.perf_counter_ns() - start_tick
+        span.end(end_time=start_time + elapsed_ns)
+        _inference_duration.record(elapsed_ns / 1_000_000_000, metric_attributes, context=span_context)
+
+
 def run_converse_reference(client, guardrail_config=None):
     """Scenario: Bedrock Converse API with reference implementation.
 
@@ -108,9 +140,7 @@ def run_converse_reference(client, guardrail_config=None):
         span_attributes["server.address"] = host
     if port is not None:
         span_attributes["server.port"] = port
-    with _reference_tracer.start_as_current_span(
-        "chat anthropic.claude-3-haiku-20240307-v1:0", kind=SpanKind.CLIENT, attributes=span_attributes
-    ) as span:
+    with _inference_span(f"chat {request_model}", span_attributes) as span:
         if guardrail_config is not None:
             span.set_attribute("aws.bedrock.guardrail.id", guardrail_config["guardrailIdentifier"])
         span.set_attribute("gen_ai.system_instructions", system_instructions)
@@ -204,9 +234,7 @@ def run_converse_tool_call_reference(client):
         span_attributes_2["server.address"] = host
     if port is not None:
         span_attributes_2["server.port"] = port
-    with _reference_tracer.start_as_current_span(
-        "chat anthropic.claude-3-haiku-20240307-v1:0", kind=SpanKind.CLIENT, attributes=span_attributes_2
-    ) as span:
+    with _inference_span(f"chat {request_model}", span_attributes_2) as span:
         span.set_attribute(
             "gen_ai.tool.definitions",
             [
@@ -309,9 +337,7 @@ def run_converse_with_document_input_reference(client):
         span_attributes_doc["server.address"] = host
     if port is not None:
         span_attributes_doc["server.port"] = port
-    with _reference_tracer.start_as_current_span(
-        "chat anthropic.claude-3-haiku-20240307-v1:0", kind=SpanKind.CLIENT, attributes=span_attributes_doc
-    ) as span:
+    with _inference_span(f"chat {request_model}", span_attributes_doc) as span:
         span.set_attribute("gen_ai.input.messages", input_messages)
         response = client.converse(
             modelId=request_model,
@@ -360,14 +386,15 @@ def run_converse_with_prompt_template_reference(client):
     span_attributes = {
         "gen_ai.operation.name": "chat",
         "gen_ai.provider.name": "aws.bedrock",
-        "gen_ai.prompt.name": prompt_name,
-        "gen_ai.prompt.version": prompt_version,
     }
     if host:
         span_attributes["server.address"] = host
     if port is not None:
         span_attributes["server.port"] = port
-    with _reference_tracer.start_as_current_span("chat", kind=SpanKind.CLIENT, attributes=span_attributes) as span:
+    metric_attributes = dict(span_attributes)
+    span_attributes["gen_ai.prompt.name"] = prompt_name
+    span_attributes["gen_ai.prompt.version"] = prompt_version
+    with _inference_span("chat", span_attributes, metric_attributes) as span:
         span.set_attribute(
             "gen_ai.prompt.variables",
             {name: value["text"] for name, value in bedrock_prompt_variables.items()},
