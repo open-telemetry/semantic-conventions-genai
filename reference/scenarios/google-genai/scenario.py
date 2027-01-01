@@ -862,36 +862,48 @@ def run_chat_streaming():
         print(f"    -> {text[:60]}")
 
 
-def run_embeddings():
-    """Scenario: embedding generation with reference implementation."""
+def run_embeddings(*, vertexai=False):
+    """Scenario: embedding generation through either Google GenAI backend."""
     from google import genai
     from google.genai import types
+    from google.oauth2.credentials import Credentials
 
-    print("  [embeddings] embedding generation via Google GenAI (reference implementation)")
+    client_options = {"vertexai": vertexai}
+    if vertexai:
+        client_options.update(
+            project="reference-project",
+            location="us-central1",
+            credentials=Credentials(token="mock-token"),
+        )
+    else:
+        client_options["api_key"] = "mock-key"
     client = genai.Client(
-        api_key="mock-key",
+        **client_options,
         http_options=types.HttpOptions(
             base_url=MOCK_BASE_URL,
-            api_version="v1beta",
+            api_version="v1" if vertexai else "v1beta",
         ),
     )
+    provider = "gcp.vertex_ai" if client.vertexai else "gcp.gemini"
+    print(f"  [embeddings] embedding generation via {provider} (reference implementation)")
     request_model = "text-embedding-004"
-    span_attributes_4 = {
+    span_attributes = {
         "gen_ai.operation.name": "embeddings",
-        "gen_ai.provider.name": "gcp.gemini",
+        "gen_ai.provider.name": provider,
         "gen_ai.request.model": request_model,
         "server.address": _SERVER_ADDRESS,
+        "server.port": _SERVER_PORT,
     }
     start_time = time.perf_counter()
-    metric_attributes = dict(span_attributes_4)
+    metric_attributes = dict(span_attributes)
     with _reference_tracer.start_as_current_span(
         "embeddings text-embedding-004",
         kind=SpanKind.CLIENT,
-        attributes=span_attributes_4,
+        attributes=span_attributes,
         record_exception=False,
     ) as span:
         try:
-            # The SDK exposes no input-token usage for this response.
+            # Input-token accounting is a separate reference coverage limitation.
             response = client.models.embed_content(
                 model=request_model,
                 contents="Hello, world!",
@@ -912,6 +924,15 @@ def run_embeddings():
             raise
         finally:
             _embeddings_duration.record(time.perf_counter() - start_time, metric_attributes)
+            client.close()
+
+
+def main_vertex_embeddings():
+    tp, lp, mp = setup_otel()
+    try:
+        run_embeddings(vertexai=True)
+    finally:
+        flush_and_shutdown(tp, lp, mp)
 
 
 def run_create_agent():

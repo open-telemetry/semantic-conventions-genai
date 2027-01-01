@@ -5,7 +5,8 @@
       "gen_ai.operation.name",
       "gen_ai.provider.name",
       "gen_ai.request.model",
-      "server.address"
+      "server.address",
+      "server.port"
     ],
     "gen_ai.client.inference": [
       "gen_ai.operation.name",
@@ -95,7 +96,8 @@
       "gen_ai.operation.name",
       "gen_ai.provider.name",
       "gen_ai.request.model",
-      "server.address"
+      "server.address",
+      "server.port"
     ],
     "gen_ai.client.inference.operation.input_tokens": [
       "gen_ai.operation.name",
@@ -154,26 +156,6 @@
       "context": {
         "missing_attribute": "gen_ai.response.finish_reasons",
         "operation": "chat"
-      }
-    },
-    {
-      "id": "genai_expected_attribute_missing",
-      "message": "Span 'embeddings text-embedding-004' (operation 'embeddings') is missing expected attribute 'gen_ai.request.encoding_formats'",
-      "signal_type": "span",
-      "signal_name": "embeddings text-embedding-004",
-      "context": {
-        "missing_attribute": "gen_ai.request.encoding_formats",
-        "operation": "embeddings"
-      }
-    },
-    {
-      "id": "genai_expected_attribute_missing",
-      "message": "Span 'embeddings text-embedding-004' (operation 'embeddings') is missing expected attribute 'gen_ai.response.model'",
-      "signal_type": "span",
-      "signal_name": "embeddings text-embedding-004",
-      "context": {
-        "missing_attribute": "gen_ai.response.model",
-        "operation": "embeddings"
       }
     },
     {
