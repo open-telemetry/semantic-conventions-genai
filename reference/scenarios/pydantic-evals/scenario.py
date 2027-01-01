@@ -69,7 +69,7 @@ def instrument_online_evaluation():
                 }
                 if result.reason is not None:
                     attributes["gen_ai.evaluation.explanation"] = result.reason
-                # A callable can return a yes or no decision, which has no probability.
+                # A callable can return a yes or no decision, which hides the probability.
                 if not isinstance(sample_rate, bool):
                     attributes["gen_ai.evaluation.sampling.probability"] = min(float(sample_rate), 1.0)
 
@@ -152,7 +152,7 @@ def check_emitted_events(log_exporter):
     assert sorted(results) == [(0.0, 1.0)] * 4 + [(1.0, 0.25)] * 7
     # A registration that runs on every call records 1.0, not the rate of the other one.
     assert emitted_results(log_exporter, "NotEmpty") == [(1.0, 1.0)] * CALLS
-    # A yes or no decision has no probability, so the attribute is absent.
+    # The probability behind a yes or no decision is unknown, so the attribute is absent.
     assert emitted_results(log_exporter, "HasOrderNumber") == [(1.0, None)] * 4
 
     failed = [probability for score, probability in results if score == 0]
