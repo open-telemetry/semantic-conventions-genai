@@ -492,11 +492,14 @@ async def _emit_agent_span(client, agent, input_text, *, stream: bool = False, *
         "gen_ai.request.model": agent.model.model,
         "gen_ai.agent.name": agent.name,
     }
+    if is_root_invocation():
+        agent_span_attributes["gen_ai.agent.invocation.root"] = True
     with (
         _reference_tracer.start_as_current_span(
             f"invoke_agent {agent.name}", attributes=agent_span_attributes, record_exception=False
         ) as agent_span,
         _agent_context(agent.name),
+        invocation_scope(),
     ):
         try:
             if agent.instructions:

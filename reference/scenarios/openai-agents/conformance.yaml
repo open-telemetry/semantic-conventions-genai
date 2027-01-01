@@ -48,7 +48,83 @@ scenarios:
           attributes:
             gen_ai.operation.name: invoke_runner
           type: gen_ai.invoke_agent.internal
+        expect:
+          count: 1
+          attributes:
+            gen_ai.agent.invocation.root: true
       - match:
           attributes:
             gen_ai.operation.name: execute_tool
           type: gen_ai.execute_tool
+      - match:
+          attributes:
+            gen_ai.operation.name: invoke_agent
+            gen_ai.agent.name: test-agent
+          type: gen_ai.invoke_agent.internal
+        expect:
+          count: 1
+          attributes:
+            gen_ai.agent.invocation.root: true
+      - match:
+          attributes:
+            gen_ai.operation.name: invoke_agent
+            gen_ai.agent.name: turn-limit-agent
+          type: gen_ai.invoke_agent.internal
+        expect:
+          count: 1
+          attributes:
+            gen_ai.agent.invocation.root: true
+      - match:
+          attributes:
+            gen_ai.operation.name: invoke_agent
+            gen_ai.agent.name: responses-agent
+          type: gen_ai.invoke_agent.internal
+        expect:
+          count: 1
+          attributes:
+            gen_ai.agent.invocation.root: true
+      - match:
+          attributes:
+            gen_ai.operation.name: invoke_agent
+            gen_ai.agent.name: streaming-agent
+          type: gen_ai.invoke_agent.internal
+        expect:
+          count: 1
+          attributes:
+            gen_ai.agent.invocation.root: true
+      - match:
+          attributes:
+            gen_ai.operation.name: invoke_agent
+            gen_ai.agent.name: assistant
+          type: gen_ai.invoke_agent.internal
+        expect:
+          count: 1
+          attributes:
+            gen_ai.agent.invocation.root: true
+      - match:
+          attributes:
+            gen_ai.operation.name: invoke_agent
+            gen_ai.agent.name: weather-specialist
+          type: gen_ai.invoke_agent.internal
+        expect:
+          count: 1
+          attributes:
+            gen_ai.agent.invocation.root: {present: false}
+      - match:
+          attributes:
+            gen_ai.operation.name: invoke_agent
+            gen_ai.agent.name: agent-a
+          type: gen_ai.invoke_agent.internal
+        expect:
+          count: 1
+          attributes:
+            gen_ai.agent.invocation.root: {present: false}
+      - match:
+          attributes:
+            gen_ai.operation.name: invoke_agent
+            gen_ai.agent.name: agent-b
+          type: gen_ai.invoke_agent.internal
+        expect:
+          count: 1
+          attributes:
+            gen_ai.agent.invocation.root: {present: false}
