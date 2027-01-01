@@ -14,7 +14,10 @@ from reference_shared import flush_and_shutdown, reference_event_logger, referen
 CALLS = 40
 
 _reference_tracer = reference_tracer()
-# Sample rates the library resolved for the current call, keyed by evaluator identity.
+# The registration whose sample rate the library is resolving.
+_registration: ContextVar[OnlineEvaluator] = ContextVar("registration")
+# Sample rates the library resolved for the current call, keyed by registration identity.
+# One evaluator can be registered more than once, each time with its own rate.
 _resolved_rates: ContextVar[dict[int, float | bool]] = ContextVar("resolved_rates")
 
 
@@ -33,6 +36,7 @@ def instrument_online_evaluation():
     online._open_call_span = _open_reference_span
 
     sample_evaluators = _online.sample_evaluators
+    resolve_sample_rate_field = _online._resolve_sample_rate_field
     resolve_sample_rate = _online._resolve_sample_rate
     run_and_collect = _online._run_and_collect
 
@@ -41,15 +45,20 @@ def instrument_online_evaluation():
         _resolved_rates.set({})
         return sample_evaluators(*args, **kwargs)
 
+    def resolve_sample_rate_field_wrapper(online_eval, config):
+        # The library calls this for each registration, just before it resolves the rate.
+        _registration.set(online_eval)
+        return resolve_sample_rate_field(online_eval, config)
+
     def resolve_sample_rate_wrapper(rate, sampling_context):
         resolved = resolve_sample_rate(rate, sampling_context)
-        _resolved_rates.get()[id(sampling_context.evaluator)] = resolved
+        _resolved_rates.get()[id(_registration.get())] = resolved
         return resolved
 
     async def run_and_collect_wrapper(online_eval, context, span_reference, target, config, group, *args, **kwargs):
         await run_and_collect(online_eval, context, span_reference, target, config, group, *args, **kwargs)
 
-        sample_rate = _resolved_rates.get()[id(online_eval.evaluator)]
+        sample_rate = _resolved_rates.get()[id(online_eval)]
         for evaluator, results, _failures in group.outcomes:
             if evaluator is not online_eval:
                 continue
@@ -72,6 +81,7 @@ def instrument_online_evaluation():
                 )
 
     _online.sample_evaluators = sample_evaluators_wrapper
+    _online._resolve_sample_rate_field = resolve_sample_rate_field_wrapper
     _online._resolve_sample_rate = resolve_sample_rate_wrapper
     _online._run_and_collect = run_and_collect_wrapper
 
@@ -100,8 +110,12 @@ async def run_online_evaluation():
     # events are off, so give it a sink.
     config = OnlineEvalConfig(default_sample_rate=1.0, emit_otel_events=False, default_sink=_discard)
 
+    not_empty = NotEmpty()
+
     @config.evaluate(
-        NotEmpty(),
+        not_empty,
+        # The same evaluator, registered again with a different rate.
+        OnlineEvaluator(evaluator=not_empty, sample_rate=0.0),
         OnlineEvaluator(
             evaluator=WithinRefundLimit(),
             sample_rate=lambda ctx: 1.0 if ctx.inputs["amount"] > 200 else 0.25,
@@ -136,7 +150,7 @@ def check_emitted_events(log_exporter):
     results = emitted_results(log_exporter, "WithinRefundLimit")
     # All 4 refunds over the limit are selected, and 7 of the other 36.
     assert sorted(results) == [(0.0, 1.0)] * 4 + [(1.0, 0.25)] * 7
-    # An evaluator that runs on every call records 1.0.
+    # A registration that runs on every call records 1.0, not the rate of the other one.
     assert emitted_results(log_exporter, "NotEmpty") == [(1.0, 1.0)] * CALLS
     # A yes or no decision has no probability, so the attribute is absent.
     assert emitted_results(log_exporter, "HasOrderNumber") == [(1.0, None)] * 4
