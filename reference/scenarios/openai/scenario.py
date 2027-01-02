@@ -2110,7 +2110,13 @@ def _create_and_poll_response(client, request_model, user_input):
         if error_type is not None:
             metric_attributes["error.type"] = error_type
         _inference_duration.record(duration, metric_attributes)
-        record_inference_usage(usage, metric_attributes, record_missing=True, error_type=error_type)
+        record_inference_usage(
+            usage,
+            metric_attributes,
+            record_missing=True,
+            error_type=error_type,
+            cache_write_by_ttl=responses_cache_write_by_ttl(response),
+        )
 
         event_attrs = {
             "gen_ai.operation.name": "chat",
@@ -2424,7 +2430,19 @@ def run_background_inference_checks():
         status = next(response_statuses)
         if status == 429:
             return httpx2.Response(429, json={"error": {"message": "Rate limit exceeded"}})
-        usage = {"input_tokens": 25, "output_tokens": 12, "total_tokens": 37} if status == "completed" else None
+        usage = None
+        if status == "completed":
+            usage = {
+                "input_tokens": 25,
+                "input_tokens_details": {
+                    "cached_tokens": 0,
+                    "cache_write_tokens": 8,
+                    "cache_write_tokens_details": {"ttl_30m_tokens": 5, "ttl_12h_tokens": 3},
+                },
+                "output_tokens": 12,
+                "output_tokens_details": {"reasoning_tokens": 0},
+                "total_tokens": 37,
+            }
         response = {
             "id": "resp-background-check",
             "object": "response",
@@ -2480,7 +2498,11 @@ def run_background_inference_checks():
                     assert "gen_ai.response.id" not in chat.attributes
                 record_usage.assert_called_once()
                 assert record_usage.call_args.args[0] == {}
-                assert record_usage.call_args.kwargs == {"record_missing": True, "error_type": error_type}
+                expected_kwargs = {"record_missing": True, "error_type": error_type}
+                if statuses[-1] != 429:
+                    # A failed or cancelled response reports no usage, so it has no cache writes per TTL.
+                    expected_kwargs["cache_write_by_ttl"] = None
+                assert record_usage.call_args.kwargs == expected_kwargs
                 duration_metric.record.assert_called_once()
                 elapsed, duration_attrs = duration_metric.record.call_args.args
                 assert elapsed == 1.0 + 0.25 * len(polls)
@@ -2508,10 +2530,16 @@ def run_background_inference_checks():
         {key: value for key, value in span.attributes.items() if key.startswith("gen_ai.usage.")}
         for span in (chat, first_poll, completed_poll, later_read)
     ]
-    expected_usage = {"gen_ai.usage.input_tokens": 25, "gen_ai.usage.output_tokens": 12}
+    expected_usage = {
+        "gen_ai.usage.input_tokens": 25,
+        "gen_ai.usage.output_tokens": 12,
+        "gen_ai.usage.cache_write.input_tokens": 8,
+    }
     assert usages == [expected_usage, {}, expected_usage, expected_usage]
     record_usage.assert_called_once()
     assert record_usage.call_args.args[0] == expected_usage
+    # The helper passes on the cache writes per TTL that the final response reports.
+    assert record_usage.call_args.kwargs["cache_write_by_ttl"] == {"30m": 5, "12h": 3}
     # One create and two polls. The later read belongs only to its own fetch.
     duration_metric.record.assert_called_once_with(1.5, record_usage.call_args.args[1])
     assert "error.type" not in record_usage.call_args.args[1]
@@ -2525,8 +2553,6 @@ def main(*, caller_close=False):
     run_chat_streaming_timing_checks()
     run_fetch_response_checks()
     run_cache_write_ttl_checks()
-
-
     run_background_inference_checks()
 
     tp, lp, mp = setup_otel()
@@ -2553,7 +2579,7 @@ def main(*, caller_close=False):
     run_chat_audio_reference(client)
     run_with_cache_write_ttl_check(run_responses_with_prompt_template_reference, client)
     run_fetch_response_reference(client)
-    run_background_inference_reference(client)
+    run_with_cache_write_ttl_check(run_background_inference_reference, client)
     run_fetch_response_with_tools_reference()
     run_fetch_response_error_reference()
     run_embeddings_reference(client)
