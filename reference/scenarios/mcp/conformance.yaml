@@ -89,6 +89,18 @@ scenarios:
               present: true
       - match:
           attributes:
+            mcp.method.name: notifications/initialized
+          kind: server
+          type: mcp.server
+        expect:
+          count: 1
+          attributes:
+            mcp.client.name: Weather-Agent
+            mcp.client.version: 1.2.0-Beta
+            mcp.session.id:
+              present: true
+      - match:
+          attributes:
             mcp.method.name: tools/list
           kind: server
           type: mcp.server
