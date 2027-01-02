@@ -131,6 +131,24 @@ def _provider_name(model_name: str) -> str:
     return provider or model_name
 
 
+def _cache_write_by_ttl(input_tokens_details) -> dict[str, int]:
+    """Map `input_tokens_details.cache_write_tokens_details` to cache writes per TTL.
+
+    LiteLLM keeps the Responses API names, so `ttl_30m_tokens` and `ttl_12h_tokens`
+    become `30m` and `12h`. Returns an empty dict when there is no breakdown.
+    """
+    details = getattr(input_tokens_details, "cache_write_tokens_details", None)
+    if details is None:
+        return {}
+    if not isinstance(details, dict):
+        details = details.model_dump()
+    by_ttl = {}
+    for key, tokens in details.items():
+        if key.startswith("ttl_") and key.endswith("_tokens") and isinstance(tokens, int) and tokens > 0:
+            by_ttl[key[len("ttl_") : -len("_tokens")]] = tokens
+    return by_ttl
+
+
 def run_chat():
     """Scenario: basic chat completion with reference implementation."""
     import litellm
@@ -536,7 +554,16 @@ def run_chat_cached():
                     _inference_input_tokens.add(input_tokens, modality_attrs)
                     _inference_output_tokens.add(output_tokens, modality_attrs)
                     _inference_cache_read_input_tokens.add(cache_read_tokens, modality_attrs)
-                    _inference_cache_write_input_tokens.add(cache_write_tokens, modality_attrs)
+                    # Cache writes are recorded once per TTL the response reports. Any part of
+                    # the total left without a TTL is recorded without one, so they add up.
+                    cache_write_remainder = cache_write_tokens
+                    for ttl, tokens in _cache_write_by_ttl(resp.usage.input_tokens_details).items():
+                        _inference_cache_write_input_tokens.add(
+                            tokens, {**modality_attrs, "gen_ai.token.cache_write.ttl": ttl}
+                        )
+                        cache_write_remainder -= tokens
+                    if cache_write_remainder > 0:
+                        _inference_cache_write_input_tokens.add(cache_write_remainder, modality_attrs)
                     _inference_reasoning_output_tokens.add(reasoning_tokens, metric_attributes)
 
                 reference_event_logger().emit(
@@ -825,7 +852,6 @@ def _assert_cached_telemetry(
         "gen_ai.client.inference.usage.input_tokens": chat_input_tokens + stream_input_tokens,
         "gen_ai.client.inference.usage.output_tokens": chat_output_tokens + stream_output_tokens,
         "gen_ai.client.inference.usage.cache_read.input_tokens": chat_cache_read_tokens,
-        "gen_ai.client.inference.usage.cache_write.input_tokens": chat_cache_write_tokens,
         "gen_ai.client.inference.usage.reasoning.output_tokens": chat_reasoning_tokens,
     }
     for name, expected_total in expected_counters.items():
@@ -835,6 +861,18 @@ def _assert_cached_telemetry(
             f"{name}: counter must not carry gen_ai.response.cached"
         )
         assert points[0].value == expected_total, f"{name}: expected total {expected_total}, got {points[0].value}"
+
+    # The mock reports 8 cache-write tokens: 5 with a 30m TTL and 3 with a 12h TTL.
+    name = "gen_ai.client.inference.usage.cache_write.input_tokens"
+    points = points_by_metric.get(name, [])
+    assert all("gen_ai.response.cached" not in (p.attributes or {}) for p in points), (
+        f"{name}: counter must not carry gen_ai.response.cached"
+    )
+    cache_writes = sorted(((p.attributes or {}).get("gen_ai.token.cache_write.ttl", ""), p.value) for p in points)
+    assert cache_writes == [("12h", 3), ("30m", 5)], f"{name}: expected one data point per TTL, got {cache_writes}"
+    assert sum(p.value for p in points) == chat_cache_write_tokens, (
+        f"{name}: expected total {chat_cache_write_tokens}, got {sum(p.value for p in points)}"
+    )
 
     detail_events = [
         record.log_record
