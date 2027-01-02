@@ -173,9 +173,6 @@ class ReferenceMCPServerMiddleware(ServerMiddleware[Any]):
     """MCP server middleware that emits `mcp.server` spans and `mcp.server.operation.duration`."""
 
     async def __call__(self, ctx: ServerRequestContext[Any, Any], call_next: CallNext) -> HandlerResult:
-        if ctx.method == "notifications/initialized":
-            return await call_next(ctx)
-
         params = ctx.params or {}
         name = params.get("name")
         target = name if isinstance(name, str) else None
@@ -808,13 +805,14 @@ def main() -> None:
     finished_spans = span_exporter.get_finished_spans()
     client_spans = [s for s in finished_spans if s.kind == SpanKind.CLIENT and s.attributes]
     all_server_spans = [s for s in finished_spans if s.kind == SpanKind.SERVER and s.attributes]
-    # The 2026-07-28 requests are sent without a reference client span, and the client
-    # reports the server's `ping`; `conformance.yaml` checks those spans.
+    # The 2026-07-28 requests are sent without a reference client span, the client reports
+    # the server's `ping`, and `notifications/initialized` is not a request, so it has no
+    # request ID to pair on; `conformance.yaml` checks those spans.
     server_spans = [
         s
         for s in all_server_spans
         if s.attributes.get("mcp.protocol.version") != _MODERN_PROTOCOL_VERSION
-        and s.attributes.get("mcp.method.name") != "ping"
+        and s.attributes.get("mcp.method.name") not in ("ping", "notifications/initialized")
     ]
     for spans in (client_spans, server_spans):
         results = {
