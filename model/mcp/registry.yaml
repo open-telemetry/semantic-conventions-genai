@@ -149,3 +149,26 @@ attributes:
     brief: The [version](https://modelcontextprotocol.io/specification/versioning) of the Model Context Protocol used.
     examples: ["2025-06-18"]
     stability: development
+  - key: mcp.elicitation.action
+    type:
+      members:
+        - id: accept
+          value: accept
+          brief: The client returned acceptance of the elicitation request.
+          stability: development
+        - id: decline
+          value: decline
+          brief: The client explicitly declined the elicitation request.
+          stability: development
+        - id: cancel
+          value: cancel
+          brief: The client dismissed the elicitation request without an explicit choice.
+          stability: development
+    brief: The action returned in an MCP elicitation result.
+    note: >
+      Record only the `action` from the `ElicitResult` of an `elicitation/create`
+      request in [MCP 2025-11-25](https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation#response-actions).
+      An `accept` result is not evidence of authorization or, in URL mode,
+      completion of the external interaction. Do not record elicitation content
+      in this attribute.
+    stability: development

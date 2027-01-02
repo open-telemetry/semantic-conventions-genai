@@ -353,9 +353,9 @@ def _free_port() -> int:
 
 
 @contextlib.asynccontextmanager
-async def _serve_mcp(mcp_server: MCPServer) -> AsyncIterator[str]:
+async def _serve_mcp(mcp_server: MCPServer, *, json_response: bool = True) -> AsyncIterator[str]:
     port = _free_port()
-    app = mcp_server.streamable_http_app(json_response=True)
+    app = mcp_server.streamable_http_app(json_response=json_response)
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
     serving = asyncio.create_task(server.serve())
     while not server.started:
@@ -381,8 +381,9 @@ class ReferenceMCPClientSession(ClientSession):
         transport: StreamableHTTPTransport,
         host: str | None,
         port: int | None,
+        elicitation_callback: Any = None,
     ) -> None:
-        super().__init__(read_stream, write_stream)
+        super().__init__(read_stream, write_stream, elicitation_callback=elicitation_callback)
         self._transport = transport
         self._host = host
         self._port = port
@@ -515,6 +516,8 @@ async def _connect_session(
     url: str,
     host: str | None,
     port: int | None,
+    *,
+    elicitation_callback: Any = None,
 ) -> AsyncIterator[ReferenceMCPClientSession]:
     http_client = create_mcp_http_client()
     transport = StreamableHTTPTransport(url)
@@ -555,6 +558,7 @@ async def _connect_session(
                         transport=transport,
                         host=host,
                         port=port,
+                        elicitation_callback=elicitation_callback,
                     ) as session:
                         initialization = await session.initialize()
                         if transport.session_id:

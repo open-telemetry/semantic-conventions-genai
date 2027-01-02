@@ -51,3 +51,47 @@ scenarios:
             mcp.method.name: resources/read
           kind: server
           type: mcp.server
+  elicitation:
+    run: uv run --frozen --python 3.12 --project . python elicitation.py
+    metrics:
+      - mcp.client.operation.duration
+      - mcp.server.operation.duration
+      - mcp.client.session.duration
+      - mcp.server.session.duration
+    spans:
+      - match:
+          attributes:
+            mcp.method.name: elicitation/create
+            mcp.elicitation.action: accept
+          kind: client
+          type: mcp.client
+      - match:
+          attributes:
+            mcp.method.name: elicitation/create
+            mcp.elicitation.action: decline
+          kind: client
+          type: mcp.client
+      - match:
+          attributes:
+            mcp.method.name: elicitation/create
+            mcp.elicitation.action: cancel
+          kind: client
+          type: mcp.client
+      - match:
+          attributes:
+            mcp.method.name: elicitation/create
+            mcp.elicitation.action: accept
+          kind: server
+          type: mcp.server
+      - match:
+          attributes:
+            mcp.method.name: elicitation/create
+            mcp.elicitation.action: decline
+          kind: server
+          type: mcp.server
+      - match:
+          attributes:
+            mcp.method.name: elicitation/create
+            mcp.elicitation.action: cancel
+          kind: server
+          type: mcp.server
