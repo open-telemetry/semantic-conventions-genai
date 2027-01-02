@@ -26,6 +26,8 @@
 | client.port | [mcp] |
 | gen_ai.operation.name | [mcp] |
 | jsonrpc.protocol.version | (none) |
+| mcp.client.name | [mcp] |
+| mcp.client.version | [mcp] |
 | mcp.protocol.version | [mcp] |
 | mcp.session.id | [mcp] |
 | network.protocol.name | [mcp] |

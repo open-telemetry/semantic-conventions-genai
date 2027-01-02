@@ -212,6 +212,8 @@ MCP server span (`s2`):
 | Span parent                      | `s1` (MCP client span)               |
 | Span status                      | `UNSET`                              |
 | Attribute `jsonrpc.request.id`   | `"1"`                                |
+| Attribute `mcp.client.name`      | `"claude-code"`                      |
+| Attribute `mcp.client.version`   | `"2.1.4"`                            |
 | Attribute `mcp.method.name`      | `"initialize"`                       |
 | Attribute `mcp.session.id`       | `"8267461134f24305af708e66b8eda71a"` |
 | Attribute `mcp.protocol.version` | `"2025-06-18"`                       |
@@ -261,6 +263,8 @@ MCP server span (`s4`):
 | Attribute `gen_ai.tool.call.result`    | (if enabled)<br>{<br>&nbsp;&nbsp;"value": {<br>&nbsp;&nbsp;&nbsp;&nbsp;"temperature_range": {<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"high": 75,<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"low": 60<br>&nbsp;&nbsp;&nbsp;&nbsp;}<br>&nbsp;&nbsp;},<br>&nbsp;&nbsp;"parts": [<br>&nbsp;&nbsp;&nbsp;&nbsp;{<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"type": "text",<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"content": "{\"temperature_range\": {\"high\": 75, \"low\": 60}}"<br>&nbsp;&nbsp;&nbsp;&nbsp;}<br>&nbsp;&nbsp;]<br>} |
 | Attribute `gen_ai.tool.name`           | `"get-weather"`                                                                                                                                           |
 | Attribute `jsonrpc.request.id`         | `"3"`                                                                                                                                                     |
+| Attribute `mcp.client.name`            | `"claude-code"`                                                                                                                                           |
+| Attribute `mcp.client.version`         | `"2.1.4"`                                                                                                                                                 |
 | Attribute `mcp.method.name`            | `"tools/call"`                                                                                                                                            |
 | Attribute `mcp.session.id`             | `"8267461134f24305af708e66b8eda71a"`                                                                                                                      |
 | Attribute `mcp.protocol.version`       | `"2025-06-18"`                                                                                                                                            |
@@ -316,6 +320,8 @@ MCP server span (`s4`):
 | Span links                           | [`s3`] (HTTP server span)            |
 | Span status                          | `UNSET`                              |
 | Attribute `jsonrpc.request.id`       | `"1"`                                |
+| Attribute `mcp.client.name`          | `"claude-code"`                      |
+| Attribute `mcp.client.version`       | `"2.1.4"`                            |
 | Attribute `mcp.method.name`          | `"initialize"`                       |
 | Attribute `mcp.session.id`           | `"8267461134f24305af708e66b8eda71a"` |
 | Attribute `mcp.protocol.version`     | `"2025-06-18"`                       |
@@ -381,6 +387,8 @@ MCP server span (`s7`):
 | Attribute `gen_ai.tool.call.result`    | (if enabled)<br>{<br>&nbsp;&nbsp;"value": {<br>&nbsp;&nbsp;&nbsp;&nbsp;"temperature_range": {<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"high": 75,<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"low": 60<br>&nbsp;&nbsp;&nbsp;&nbsp;}<br>&nbsp;&nbsp;},<br>&nbsp;&nbsp;"parts": [<br>&nbsp;&nbsp;&nbsp;&nbsp;{<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"type": "text",<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"content": "{\"temperature_range\": {\"high\": 75, \"low\": 60}}"<br>&nbsp;&nbsp;&nbsp;&nbsp;}<br>&nbsp;&nbsp;]<br>} |
 | Attribute `gen_ai.tool.name`           | `"get-weather"`                                                                                                                                           |
 | Attribute `jsonrpc.request.id`         | `"3"`                                                                                                                                                     |
+| Attribute `mcp.client.name`            | `"claude-code"`                                                                                                                                           |
+| Attribute `mcp.client.version`         | `"2.1.4"`                                                                                                                                                 |
 | Attribute `mcp.method.name`            | `"tools/call"`                                                                                                                                            |
 | Attribute `mcp.session.id`             | `"8267461134f24305af708e66b8eda71a"`                                                                                                                      |
 | Attribute `mcp.protocol.version`       | `"2025-06-18"`                                                                                                                                            |
