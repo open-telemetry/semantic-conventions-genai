@@ -16,7 +16,7 @@
 | --- | --- |
 | gen_ai.agent.name | [openai-agents] |
 | gen_ai.request.model | [anthropic], [litellm], [openai], [openai-agents] |
-| gen_ai.token.cache_write.ttl | [anthropic], [openai], [openai-agents] |
+| gen_ai.token.cache_write.ttl | [anthropic], [litellm], [openai], [openai-agents] |
 | server.port | [anthropic], [litellm], [openai], [openai-agents] |
 
 ## Recommended
