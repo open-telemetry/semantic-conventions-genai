@@ -14,6 +14,9 @@ This span describes the processing of the MCP request or notification initiated 
 It's reported by the MCP server when client initiates the request
 (or notification) or by the MCP client when server initiates the operation.
 
+Instrumentations SHOULD NOT set `mcp.client.name` or `mcp.client.version` on a
+span reported by the MCP client, or when the client did not provide that value.
+
 **Span status**: refer to the [Recording Errors](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/docs/general/recording-errors.md)
 document for details on how to record span status. See also `rpc.status_code` attribute
 for the details on which values classify as errors.
